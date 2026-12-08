@@ -170,4 +170,4 @@ if [ "$#" -eq 0 ]; then
 fi
 
 OPEN_COMPLIANCE_AUDIT_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
-    pnpm --dir apps/web test --workers=1 "$@"
+    pnpm --dir apps/web test:matrix --workers=1 "$@"

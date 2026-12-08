@@ -66,7 +66,7 @@ function deferred() {
   return { promise, release };
 }
 
-test("opens a workspace-bound retained Failed receipt from its address without touching the checks list or current revision", { tag: "@matrix" }, async ({ page }) => {
+test("opens a workspace-bound retained Failed receipt from its address without touching the checks list or current revision", { tag: "@narrow" }, async ({ page }) => {
   await workspace(page);
   const eager: string[] = [];
   const exact: string[] = [];

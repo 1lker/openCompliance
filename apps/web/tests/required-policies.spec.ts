@@ -262,7 +262,7 @@ function requiredTable(page: Page) {
   return page.getByRole("table", { name: "Required by the active frameworks" });
 }
 
-test("required policies list each policy control with its requirements, status and one action", { tag: "@matrix" }, async ({ page }) => {
+test("required policies list each policy control with its requirements, status and one action", { tag: "@narrow" }, async ({ page }) => {
   await fixture(page);
   const table = requiredTable(page);
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
@@ -295,7 +295,7 @@ test("required policies list each policy control with its requirements, status a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("required policies arriving move nothing already on screen", { tag: "@matrix" }, async ({ page, browserName }) => {
+test("required policies arriving move nothing already on screen", { tag: ["@narrow", "@tablet"] }, async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Only Chromium reports layout shifts.");
   let release!: () => void;
   await fixture(page, { requiredHeld: new Promise<void>((resolve) => { release = resolve; }) });
@@ -405,7 +405,7 @@ test("after a row's flow creates its control, closing it puts focus on that row'
   await expect(riskRow(page).getByRole("button", { name: "Link policy", exact: true })).toBeFocused();
 });
 
-test("the required table needs no sideways scroll and keeps every action in view", { tag: "@matrix" }, async ({ page }, info) => {
+test("the required table needs no sideways scroll and keeps every action in view", { tag: ["@narrow", "@tablet"] }, async ({ page }, info) => {
   await fixture(page, { templates: true });
   const table = requiredTable(page);
   await expect(table.getByRole("button", { name: "Add control", exact: true })).toBeVisible();
@@ -491,7 +491,7 @@ test("a retired policy's links can still be ended", async ({ page }) => {
   await expect.poll(() => unlinks.length).toBe(1);
 });
 
-test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", { tag: "@matrix" }, async ({ page }) => {
+test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", { tag: "@narrow" }, async ({ page }) => {
   const { unlinks } = await fixture(page);
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("button", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("button", { name: "Controls", exact: true }).click();

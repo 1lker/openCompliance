@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 
-test("explains how to get access when a protected view is denied", { tag: "@matrix" }, async ({ page }) => {
+test("explains how to get access when a protected view is denied", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.goto("/?view=evidence");

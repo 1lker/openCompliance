@@ -23,7 +23,7 @@ use open_compliance_core::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::{
@@ -660,15 +660,10 @@ fn redaction_detector_fails_when_any_fixture_secret_is_logged() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_bodies_in_logs_or_metrics()
  {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
 
     let evidence_dir = tempfile::tempdir().unwrap();
     fs::set_permissions(evidence_dir.path(), fs::Permissions::from_mode(0o700)).unwrap();

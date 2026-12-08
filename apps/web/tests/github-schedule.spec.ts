@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
+import { waitForFiniteAnimations } from "./support/animations";
 import { routeChecks } from "./support/checkRoutes";
 
 function emptyOverview(access: WorkspaceAccess): Overview {
@@ -22,9 +23,11 @@ async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
+    await waitForFiniteAnimations(page);
     await expect(drawer.getByText(role, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
+    await waitForFiniteAnimations(page);
   } else {
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByText(role, { exact: true })).toBeVisible();
@@ -34,7 +37,10 @@ async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
 /** Opens the schedule drawer from the section's action and submits it. */
 async function enableSchedule(page: Page, panel: Locator) {
   await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await drawer.getByRole("button", { name: "Enable schedule" }).click();
 }
 
 const path = "**/api/connectors/github/schedule*";
@@ -48,6 +54,11 @@ const run = {
   ruleVersion: "github.change-approval@1", result: "failed", complete: true,
   reason: null, checkIds: [evidenceId],
 };
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+});
 
 test("manages the schedule and pages one UTC run history page at a time", { tag: "@matrix" }, async ({ page }) => {
   let configured = true;
@@ -148,7 +159,7 @@ test("manages the schedule and pages one UTC run history page at a time", { tag:
   ]);
 });
 
-test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@matrix" }, async ({ page }) => {
+test("keeps the schedule unavailable to reviewers and discards results from a switched workspace", { tag: "@narrow" }, async ({ page }) => {
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
@@ -322,7 +333,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@matrix" }, async ({ page }) => {
+test("sends the selected run id and reports 409 backfill_scope_changed separately from checkpoint conflicts", { tag: "@narrow" }, async ({ page }) => {
   const firstFrom = "2026-11-24T01:00:00Z";
   const firstUntil = "2026-11-24T05:00:00Z";
   const secondFrom = "2026-11-24T05:00:00Z";
@@ -381,7 +392,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@matrix" }, async ({ page }) => {
+test("revalidates the session after stale operator 401 and 403 schedule or backfill failures so a replacement operator recovers", { tag: "@narrow" }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -517,7 +528,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
-test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: "@matrix" }, async ({ page }) => {
+test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
@@ -555,10 +566,13 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
     json: { error: "permission_denied" },
   }));
 
+  const initialOverview = page.waitForResponse("**/api/overview");
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await initialOverview;
   const initialOverviews = overviewGets;
+  expect(initialOverviews).toBeGreaterThanOrEqual(1);
   expect(checksGets).toBe(0);
 
   await enableSchedule(page, panel);
@@ -566,6 +580,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await expect(drawer.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
+  await waitForFiniteAnimations(page);
   await expectAccountRole(page, "Operator");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);
@@ -578,6 +593,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   const field = form.getByLabel("Cutoff (UTC, exclusive)");
   await expect(field).toBeFocused();
   await field.fill(cutoff);
+  await expect(form.getByRole("button", { name: "Collect backfill window" })).toBeEnabled();
   await field.press("Enter");
 
   await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
@@ -649,7 +665,7 @@ test("shows a first-load skeleton, gives every schedule banner a heading title, 
   await expect(actionAlert.getByRole("heading", { level: 3 })).toBeVisible();
 });
 
-test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@matrix" }, async ({ page }) => {
+test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@webkit" }, async ({ page }) => {
   const secondEvidenceId = "capture-" + "b".repeat(56);
   const from = "2026-11-24T01:00:00Z";
   const until = "2026-11-24T09:00:00Z";

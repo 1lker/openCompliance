@@ -40,7 +40,7 @@ async function hiddenWidth(time: Locator) {
   });
 }
 
-test("the Status column shows the whole end time, wrapping rather than cutting it", { tag: "@matrix" }, async ({ page }) => {
+test("the Status column shows the whole end time, wrapping rather than cutting it", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   await openMembers(page);
   const row = page.getByRole("row", { name: /Rex Reviewer/ });
   const time = row.locator('time[datetime="2026-12-03T09:30:00Z"]').first();

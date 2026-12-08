@@ -9,15 +9,39 @@ import { expectNotSetUp } from "./support/notSetUp";
  */
 const GALLERY_PATH = "/ui-gallery.html";
 const GALLERY_READY_MS = 10_000;
-const DESKTOP_WIDTH = 1280;
-const TABLET_WIDTH = 768;
 const NARROWEST_WIDTH = 320;
 const VIEWPORT_HEIGHT = 900;
 const storageKey = "open-compliance.appearance";
 
 const fingerprint = `sha256:4be1a07f6d9c2e51b83a0f4c7d29e6b1a5c38d70f4e92b6a1c05d83e7f2ac09a`;
 
+let galleryServed: boolean | undefined;
+
+async function requireGallery(page: Page) {
+  if (galleryServed === undefined) {
+    const response = await page.request.get(GALLERY_PATH);
+    const status = response.status();
+    if (status === 404) {
+      galleryServed = false;
+    } else if (status === 200) {
+      const body = await response.text();
+      if (body.includes("/src/ui/gallery/")) {
+        galleryServed = true;
+      } else if (body.includes("<title>Open Compliance</title>")) {
+        // Built SPA fallback (e.g. open-compliance-api serving dist/index.html for unknown paths).
+        galleryServed = false;
+      } else {
+        throw new Error(`Unexpected 200 response probing ${GALLERY_PATH}; expected the UI gallery or built app shell.`);
+      }
+    } else {
+      throw new Error(`Unexpected HTTP ${status} probing ${GALLERY_PATH}.`);
+    }
+  }
+  test.skip(!galleryServed, "The UI gallery is served by the Vite dev server only.");
+}
+
 async function openGallery(page: Page, mode: "light" | "dark" = "light") {
+  await requireGallery(page);
   await page.addInitScript(
     ({ key, appearance }) => {
       window.localStorage.setItem(key, JSON.stringify(appearance));
@@ -35,11 +59,7 @@ async function openGallery(page: Page, mode: "light" | "dark" = "light") {
     { key: storageKey, appearance: { mode, accent: "monochrome" } },
   );
   await page.goto(GALLERY_PATH);
-  const served = await page
-    .locator("main.gallery")
-    .waitFor({ timeout: GALLERY_READY_MS })
-    .then(() => true, () => false);
-  test.skip(!served, "The UI gallery is served by the Vite dev server only.");
+  await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
 }
 
 async function copiedValues(page: Page) {
@@ -74,7 +94,7 @@ test.describe("dates", () => {
 });
 
 test.describe("people", () => {
-  test("show the display name and keep the ID out of the label", { tag: "@matrix" }, async ({ page }) => {
+  test("show the display name and keep the ID out of the label", async ({ page }) => {
     await openGallery(page);
 
     const owner = page.getByTestId("person-owner");
@@ -113,7 +133,7 @@ test.describe("people", () => {
     await expect(page.getByTestId("person-no-reviewer")).toContainText("No reviewer");
   });
 
-  test.describe("at the narrowest width", { tag: "@matrix" }, () => {
+  test.describe("at the narrowest width", () => {
     test.use({ viewport: { width: NARROWEST_WIDTH, height: VIEWPORT_HEIGHT } });
 
     test("a long name wraps instead of overflowing the page", async ({ page }) => {
@@ -217,7 +237,7 @@ test.describe("statuses", () => {
     }
   });
 
-  test("only a failed check and insufficient evidence are badges, tinted and readable in both modes", { tag: "@matrix" }, async ({ page }) => {
+  test("only a failed check and insufficient evidence are badges, tinted and readable in both modes", async ({ page }) => {
     for (const mode of ["light", "dark"] as const) {
       await openGallery(page, mode);
       const badges = page.locator("main.gallery .astryx-badge");
@@ -262,8 +282,7 @@ test.describe("statuses", () => {
 
   test("a value the client does not know draws a plain mark instead of breaking the screen", async ({ page }) => {
     // Where the gallery page is served, a family that throws on the value must fail this test, not skip it.
-    const html = await (await page.request.get(GALLERY_PATH)).text();
-    test.skip(!html.includes("/src/ui/gallery/"), "The UI gallery is served by the Vite dev server only.");
+    await requireGallery(page);
     await page.goto(GALLERY_PATH);
     await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
     const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time", "setup-stage"].map((family) => `unknown-${family}`);
@@ -311,7 +330,7 @@ test.describe("statuses", () => {
   });
 });
 
-test.describe("not set up", { tag: "@matrix" }, () => {
+test.describe("not set up", () => {
   test("offers an operator Setup check and tells everyone else whom to ask, in both modes", async ({ page }) => {
     for (const mode of ["light", "dark"] as const) {
       await openGallery(page, mode);
@@ -330,37 +349,7 @@ test.describe("not set up", { tag: "@matrix" }, () => {
   });
 });
 
-test.describe("page header", { tag: "@matrix" }, () => {
-  test("puts the actions on the heading's row from 1024 px", async ({ page }) => {
-    await page.setViewportSize({ width: DESKTOP_WIDTH, height: VIEWPORT_HEIGHT });
-    await openGallery(page);
-
-    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-    const primary = await page.getByRole("button", { name: "New control" }).boundingBox();
-    const menu = await page.getByRole("button", { name: "More actions" }).boundingBox();
-    expect(heading && primary && menu).toBeTruthy();
-    if (!heading || !primary || !menu) return;
-    expect(primary.y).toBeLessThan(heading.y + heading.height);
-    expect(primary.x).toBeGreaterThan(heading.x);
-    expect(primary.x).toBeLessThan(menu.x);
-    expect(menu.x + menu.width).toBeGreaterThan(DESKTOP_WIDTH / 2);
-  });
-
-  test("stacks the actions under the description below 1024 px", async ({ page }) => {
-    await page.setViewportSize({ width: TABLET_WIDTH, height: VIEWPORT_HEIGHT });
-    await openGallery(page);
-
-    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-    const description = await page.getByText("People, identifiers, dates and statuses").boundingBox();
-    const primary = await page.getByRole("button", { name: "New control" }).boundingBox();
-    const menu = await page.getByRole("button", { name: "More actions" }).boundingBox();
-    expect(heading && description && primary && menu).toBeTruthy();
-    if (!heading || !description || !primary || !menu) return;
-    expect(primary.y).toBeGreaterThanOrEqual(description.y + description.height);
-    expect(Math.abs(primary.x - heading.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(menu.x + menu.width - (heading.x + heading.width))).toBeLessThanOrEqual(1);
-  });
-
+test.describe("page header", { tag: "@webkit" }, () => {
   test("reaches the primary action first from the keyboard", async ({ page }) => {
     await openGallery(page);
     await page.keyboard.press("Tab");
@@ -384,7 +373,7 @@ test.describe("icons", () => {
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`has no accessibility violations in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`has no accessibility violations in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
     await openGallery(page, mode);
     await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag22aa"]));

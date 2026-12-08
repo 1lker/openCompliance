@@ -45,7 +45,7 @@ const rowOf = (region: ReturnType<typeof repositoriesRegion>, name: string) =>
   region.getByRole("row").filter({ hasText: name });
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Decide repository" });
 
-test("lists every repository with its decision and shows the roll-up and what is not covered", { tag: "@matrix" }, async ({ page }) => {
+test("lists every repository with its decision and shows the roll-up and what is not covered", { tag: "@narrow" }, async ({ page }) => {
   const reads = await routeRepositories(page);
   await openPage(page);
 
@@ -74,7 +74,7 @@ test("lists every repository with its decision and shows the roll-up and what is
   expect(width.content).toBeLessThanOrEqual(width.available);
 });
 
-test("selects an undecided repository under a Program scope entry and updates both lists", { tag: "@matrix" }, async ({ page }) => {
+test("selects an undecided repository under a Program scope entry and updates both lists", async ({ page }) => {
   let current = fiveRepositories();
   const writes: unknown[] = [];
   await routeRepositories(page, () => current);
@@ -119,7 +119,7 @@ test("selects an undecided repository under a Program scope entry and updates bo
   await expect(uncovered.getByRole("button", { name: "Decide example/sandbox" })).toHaveCount(0);
 });
 
-test("marks a repository out of scope only with a trimmed reason of one to a thousand characters", { tag: "@matrix" }, async ({ page }) => {
+test("marks a repository out of scope only with a trimmed reason of one to a thousand characters", async ({ page }) => {
   let current = fiveRepositories();
   const writes: unknown[] = [];
   await routeRepositories(page, () => current);
@@ -216,7 +216,7 @@ test("asks for confirmation before discarding what was entered in the panel", as
   await expect(panel).toBeHidden();
 });
 
-test("lists a rename, a transfer and a revoked repository under Not covered", { tag: "@matrix" }, async ({ page }) => {
+test("lists a rename, a transfer and a revoked repository under Not covered", async ({ page }) => {
   // The server reports a selected repository on the Not covered list as not covered.
   const listed = { coverage: "not_covered" } as const;
   const renamed = selected("201", "example/new-name", { ...listed, previousNames: ["example/old-name"] });
@@ -264,7 +264,7 @@ test("lists a rename, a transfer and a revoked repository under Not covered", { 
   await expect(panel.getByLabel("Reason")).toBeVisible();
 });
 
-test("verifies the repositories again and keeps the list when GitHub refuses", { tag: "@matrix" }, async ({ page }) => {
+test("verifies the repositories again and keeps the list when GitHub refuses", async ({ page }) => {
   let current = fiveRepositories();
   const writes: unknown[] = [];
   const responses = [{ status: 502, json: { error: "source_unavailable" } }, undefined];
@@ -359,7 +359,7 @@ test("names the only selected repository in a pull request and a window", async 
   ]);
 });
 
-test("asks which selected repository to collect a window from and explains the refusal", { tag: "@matrix" }, async ({ page }) => {
+test("asks which selected repository to collect a window from and explains the refusal", { tag: "@webkit" }, async ({ page }) => {
   const bodies: unknown[] = [];
   await page.clock.setFixedTime(today);
   await routeRepositories(page);
@@ -434,7 +434,7 @@ for (const [route, refuse] of [
   });
 }
 
-test("shows the configured repository only until a repository is decided", { tag: "@matrix" }, async ({ page }) => {
+test("shows the configured repository only until a repository is decided", async ({ page }) => {
   const sandbox = repository("104", "example/sandbox");
   let current = reportOf([sandbox], [notCovered(sandbox, "undecided")]);
   await routeRepositories(page, () => current);

@@ -101,10 +101,6 @@ export type MockOptions = {
   offered?: LibraryChange[][];
   /** Answers write number `index` (from 0) with a failure. */
   fail?: (write: Write, index: number) => Failure | undefined;
-  /** Milliseconds each write waits before it is answered. */
-  writeDelay?: number;
-  /** Milliseconds each history read after the first waits. */
-  historyDelay?: number;
   /** The control's reads answer 404 once a write has failed. */
   goneAfterFailure?: boolean;
   /** The items the control lists, when a spec needs others than `evidenceItems`. */
@@ -171,7 +167,6 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     if (route.request().method() === "POST") {
       const write = { path: "library-changes", body: route.request().postDataJSON() };
       writes.push(write);
-      if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
       if (await answerFailure(route, write, writes.length - 1)) return;
       return route.fulfill({ status: 201, json: { access: session, version: 1, changes: [] } });
     }
@@ -187,7 +182,6 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     if (route.request().method() === "GET") {
       if (gone) return notFound(route);
       state.historyReads += 1;
-      if (options.historyDelay && state.historyReads > 1) await new Promise((resolve) => setTimeout(resolve, options.historyDelay));
       const revisions = options.revisions
         ?? history.get(itemId ?? "")
         ?? [{ revision: found.revision, definition: definition(found), status: found.status, notApplicableReason: found.notApplicableReason,
@@ -197,7 +191,6 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const write = { path: kind ?? "", body };
     writes.push(write);
-    if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
     if (await answerFailure(route, write, writes.length - 1)) return;
     const next = kind === "revisions"
       ? { ...found, ...definitionFields(body), revision: found.revision + 1, status: body.status, notApplicableReason: body.notApplicableReason,
@@ -219,7 +212,6 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
       const body = route.request().postDataJSON() as Record<string, unknown>;
       const write = { path: "items", body };
       writes.push(write);
-      if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
       if (await answerFailure(route, write, writes.length - 1)) return;
       const item = {
         ...evidenceItems[3], ...definitionFields(body), id: String(40 + added.length), libraryItemId: null, revision: 1,

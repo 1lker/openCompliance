@@ -776,15 +776,15 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_capture_storage_is_idempotent_workspace_scoped_and_atomic() {
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
         )
         .await
         .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-a'), ('capture-b')")
             .execute(&mut *tx)
@@ -1022,15 +1022,15 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_capture_identity_survives_repository_rename() {
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
         )
         .await
         .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-identity')")
             .execute(&mut *tx)

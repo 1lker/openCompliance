@@ -15,12 +15,14 @@ use super::{
     observe,
     rules::{
         self, ACCOUNT_2FA_ENFORCED, ACCOUNT_SETTINGS_READ, ACCOUNT_WAF_READ, ADMINS_2FA,
-        ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS, AUDIT_LOGS_ACTIVE, CLOUDFLARE_MANAGED_RULESET_ID,
-        CLOUDFLARE_OWASP_RULESET_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES, GroupMembersListing,
-        LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome, PARAMETERS,
-        REQUIRE_EVENTS_IN_DAYS, RULES, Receipt, RuleSettings, SSL_MODE_FULL_STRICT,
-        SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE, SourceError, WAF_MANAGED_RULES_ENABLED,
-        ZONE_READ, ZONE_SETTINGS_READ, ZONE_WAF_READ,
+        ALL_MEMBERS_2FA, ALWAYS_USE_HTTPS, AUDIT_LOGS_ACTIVE, CATALOG,
+        CLOUDFLARE_MANAGED_RULESET_ID, CLOUDFLARE_OWASP_RULESET_ID,
+        CLOUDFLARE_OWASP_SCORING_RULE_ID, EXCLUDED_MEMBER_EMAILS, EXEMPT_ZONES,
+        GroupMembersListing, LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MIN_TLS_VERSION, Outcome,
+        PARAMETERS, RECEIPT_VERSION, RECEIPT_VERSION_V1, REQUIRE_EVENTS_IN_DAYS, RULES, Receipt,
+        RuleSettings, SSL_MODE_FULL_STRICT, SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_RANGE,
+        SourceError, V1_RULES, WAF_MANAGED_RULES_ENABLED, WAF_MANAGED_RULES_ENABLED_V1, ZONE_READ,
+        ZONE_SETTINGS_READ, ZONE_WAF_READ,
     },
     test_support::{
         ACCOUNT_ID, FakeCloudflare, GROUP_ADMINS, MEMBER_ANA, MEMBER_BEN, MEMBER_CORA, Page, TOKEN,
@@ -91,9 +93,34 @@ async fn collect_with(
     settings: &RuleSettings,
     roster: Option<&Recorded>,
 ) -> super::Collected {
-    let (_directory, file) = token_file();
-    let config = Config::fixture(WORKSPACE, ACCOUNT_ID, fake.origin.clone(), file);
-    observe(&config, settings, roster, super::deadline()).await
+    Harness::new(fake).collect(fake, settings, roster).await
+}
+
+struct Harness {
+    _directory: tempfile::TempDir,
+    config: std::sync::Arc<Config>,
+}
+
+impl Harness {
+    fn new(fake: &FakeCloudflare) -> Self {
+        let (_directory, file) = token_file();
+        let config = Config::fixture(WORKSPACE, ACCOUNT_ID, fake.origin.clone(), file);
+        Self { _directory, config }
+    }
+
+    async fn collect(
+        &self,
+        fake: &FakeCloudflare,
+        settings: &RuleSettings,
+        roster: Option<&Recorded>,
+    ) -> super::Collected {
+        if self.config.origin() == &fake.origin {
+            observe(&self.config, settings, roster, super::deadline()).await
+        } else {
+            let config = self.config.with_origin(fake.origin.clone());
+            observe(&config, settings, roster, super::deadline()).await
+        }
+    }
 }
 
 fn verify_all_portable(inputs: &rules::Inputs) {
@@ -278,6 +305,7 @@ async fn admins_2fa_resolves_iam_user_groups_and_fails_when_group_admin_lacks_2f
 #[tokio::test]
 async fn all_members_2fa_respects_unset_none_and_normalized_exclusions_and_catches_tampering() {
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
         vec![Page::ok(paged_envelope(
@@ -306,7 +334,7 @@ async fn all_members_2fa_respects_unset_none_and_normalized_exclusions_and_catch
 
     // Unset -> InsufficientEvidence because verdict depends on excluded_member_emails.
     let unset = RuleSettings::defaults();
-    let collected = collect_with(&fake, &unset, None).await;
+    let collected = harness.collect(&fake, &unset, None).await;
     assert_eq!(
         collected.receipt.outcomes[ALL_MEMBERS_2FA.id],
         Outcome::InsufficientEvidence
@@ -315,7 +343,7 @@ async fn all_members_2fa_respects_unset_none_and_normalized_exclusions_and_catch
 
     // Confirmed none -> Failed.
     let confirmed_none = configured_settings();
-    let collected = collect_with(&fake, &confirmed_none, None).await;
+    let collected = harness.collect(&fake, &confirmed_none, None).await;
     assert_eq!(
         collected.receipt.outcomes[ALL_MEMBERS_2FA.id],
         Outcome::Failed
@@ -332,7 +360,7 @@ async fn all_members_2fa_respects_unset_none_and_normalized_exclusions_and_catch
             }),
         )
         .into_vec();
-    let collected = collect_with(&fake, &with_exclusion, None).await;
+    let collected = harness.collect(&fake, &with_exclusion, None).await;
     assert_eq!(
         collected.receipt.outcomes[ALL_MEMBERS_2FA.id],
         Outcome::Passed
@@ -364,10 +392,11 @@ async fn all_members_2fa_respects_unset_none_and_normalized_exclusions_and_catch
 #[tokio::test]
 async fn super_admin_count_checks_range_and_leaves_unset_as_insufficient() {
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
 
     // Default unset -> InsufficientEvidence.
     let unset = RuleSettings::defaults();
-    let collected = collect_with(&fake, &unset, None).await;
+    let collected = harness.collect(&fake, &unset, None).await;
     assert_eq!(
         collected.receipt.outcomes[SUPER_ADMIN_COUNT.id],
         Outcome::InsufficientEvidence
@@ -387,7 +416,7 @@ async fn super_admin_count_checks_range_and_leaves_unset_as_insufficient() {
                 SettingValue::Range { min, max },
             )
             .into_vec();
-        let collected = collect_with(&fake, &settings, None).await;
+        let collected = harness.collect(&fake, &settings, None).await;
         assert_eq!(
             collected.receipt.outcomes[SUPER_ADMIN_COUNT.id], expected,
             "{min}..={max}"
@@ -399,11 +428,12 @@ async fn super_admin_count_checks_range_and_leaves_unset_as_insufficient() {
 #[tokio::test]
 async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_memberships() {
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     let settings = configured_settings();
     let today = Utc::now().date_naive();
 
     // Missing HR roster -> InsufficientEvidence.
-    let collected = collect_with(&fake, &settings, None).await;
+    let collected = harness.collect(&fake, &settings, None).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -412,7 +442,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
 
     // Incomplete HR roster -> InsufficientEvidence.
     let incomplete = sample_roster(Vec::new(), false);
-    let collected = collect_with(&fake, &settings, Some(&incomplete)).await;
+    let collected = harness.collect(&fake, &settings, Some(&incomplete)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -429,7 +459,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
         )],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&active_only)).await;
+    let collected = harness.collect(&fake, &settings, Some(&active_only)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::NotApplicable
@@ -471,7 +501,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
         )],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&stale_leaver)).await;
+    let collected = harness.collect(&fake, &settings, Some(&stale_leaver)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::Failed
@@ -480,7 +510,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
 
     // Same leaver with leaver_grace_days UNSET -> InsufficientEvidence (SettingNotSet).
     let unset = RuleSettings::defaults();
-    let collected = collect_with(&fake, &unset, Some(&stale_leaver)).await;
+    let collected = harness.collect(&fake, &unset, Some(&stale_leaver)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -503,6 +533,7 @@ async fn leavers_removed_follows_hr_roster_grace_precedence_and_pending_membersh
 #[tokio::test]
 async fn audit_logs_active_handles_empty_events_with_and_without_window_and_missing_permission() {
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}/logs/audit"),
         vec![Page::ok(envelope(json!([])))],
@@ -510,7 +541,7 @@ async fn audit_logs_active_handles_empty_events_with_and_without_window_and_miss
 
     // Unset require_events_in_days -> readable endpoint passes even with 0 events.
     let unset = RuleSettings::defaults();
-    let collected = collect_with(&fake, &unset, None).await;
+    let collected = harness.collect(&fake, &unset, None).await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::Passed
@@ -519,7 +550,7 @@ async fn audit_logs_active_handles_empty_events_with_and_without_window_and_miss
 
     // require_events_in_days = 7 with 0 events -> Failed.
     let with_days = configured_settings();
-    let collected = collect_with(&fake, &with_days, None).await;
+    let collected = harness.collect(&fake, &with_days, None).await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::Failed
@@ -531,7 +562,7 @@ async fn audit_logs_active_handles_empty_events_with_and_without_window_and_miss
         &format!("/client/v4/accounts/{ACCOUNT_ID}/logs/audit"),
         vec![Page::ok(envelope(json!([audit_event_json(3, "dash")])))],
     );
-    let collected = collect_with(&fake, &with_days, None).await;
+    let collected = harness.collect(&fake, &with_days, None).await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::Passed
@@ -547,7 +578,7 @@ async fn audit_logs_active_handles_empty_events_with_and_without_window_and_miss
             "Authentication error",
         )],
     );
-    let collected = collect_with(&fake, &with_days, None).await;
+    let collected = harness.collect(&fake, &with_days, None).await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::InsufficientEvidence
@@ -572,6 +603,7 @@ async fn audit_logs_active_handles_empty_events_with_and_without_window_and_miss
 #[tokio::test]
 async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
         vec![Page::ok(paged_envelope(
@@ -625,7 +657,7 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
 
     // Unset exempt_zones -> InsufficientEvidence (verdict depends on exempt_zones).
     let unset = RuleSettings::defaults();
-    let collected = collect_with(&fake, &unset, None).await;
+    let collected = harness.collect(&fake, &unset, None).await;
     for rule in [SSL_MODE_FULL_STRICT, ALWAYS_USE_HTTPS, MIN_TLS_VERSION] {
         assert_eq!(
             collected.receipt.outcomes[rule.id],
@@ -638,7 +670,7 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
 
     // Confirmed empty exempt_zones -> all 3 TLS rules Fail (while WAF with OWASP passes!).
     let confirmed_none = configured_settings();
-    let collected = collect_with(&fake, &confirmed_none, None).await;
+    let collected = harness.collect(&fake, &confirmed_none, None).await;
     for rule in [SSL_MODE_FULL_STRICT, ALWAYS_USE_HTTPS, MIN_TLS_VERSION] {
         assert_eq!(
             collected.receipt.outcomes[rule.id],
@@ -666,7 +698,7 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
     with_exempt.ssl_mode_full_strict = exempt_setting.clone();
     with_exempt.always_use_https = exempt_setting.clone();
     with_exempt.min_tls_version = exempt_setting;
-    let collected = collect_with(&fake, &with_exempt, None).await;
+    let collected = harness.collect(&fake, &with_exempt, None).await;
     for rule in [SSL_MODE_FULL_STRICT, ALWAYS_USE_HTTPS, MIN_TLS_VERSION] {
         assert_eq!(
             collected.receipt.outcomes[rule.id],
@@ -686,7 +718,7 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
         &format!("/client/v4/zones/{ZONE_PROD_ID}/settings/min_tls_version"),
         vec![Page::ok(setting_json("min_tls_version", "1.1"))],
     );
-    let collected = collect_with(&fake, &with_exempt, None).await;
+    let collected = harness.collect(&fake, &with_exempt, None).await;
     assert_eq!(
         collected.receipt.outcomes[SSL_MODE_FULL_STRICT.id],
         Outcome::Failed
@@ -702,8 +734,11 @@ async fn zone_tls_checks_fail_weak_settings_and_honor_exempt_zones() {
 async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_and_permissions() {
     // 1. Free-plan zone -> InsufficientEvidence with OutOfLicence, NEVER Failed, health Verified!
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.seed_free_zone();
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -739,7 +774,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             Some("log"),
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -757,7 +794,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             None,
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -775,7 +814,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -848,7 +889,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Passed
@@ -865,7 +908,9 @@ async fn free_plan_waf_is_out_of_licence_never_fail_and_pro_waf_enforces_rules_a
             "Authentication error",
         )],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -926,6 +971,7 @@ async fn revoked_token_and_unreadable_token_file_record_exact_failures_and_stop_
 async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_recovers() {
     // 1. Multi-page members: page 2 fails with 500 -> PaginationGap -> InsufficientEvidence.
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
         vec![Page::ok(paged_envelope(
@@ -946,7 +992,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=2&per_page=50"),
         vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.members_error,
         Some(SourceError::PaginationGap)
@@ -982,7 +1030,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
             }))),
         ],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[ACCOUNT_2FA_ENFORCED.id],
         Outcome::Passed
@@ -995,7 +1045,9 @@ async fn pagination_gap_and_rate_limit_never_pass_and_retry_after_waits_and_reco
         &format!("/client/v4/accounts/{ACCOUNT_ID}"),
         vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.account_error,
         Some(SourceError::RateLimited)
@@ -1186,6 +1238,7 @@ async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitl
     //    `int64` `feature.id` values and mixed allocation types (`max_count`, `bool`,
     //    `enum_number`).
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
         vec![Page::ok(envelope(json!([
@@ -1243,7 +1296,9 @@ async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitl
             }
         ])))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(
@@ -1282,7 +1337,9 @@ async fn zone_entitlements_decodes_numeric_feature_id_and_ignores_deleted_entitl
             }
         ])))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.zones[0].entitlements.is_empty());
     assert_eq!(
@@ -1324,6 +1381,7 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
     // 1. Mixed Enterprise + Pro zones on an Enterprise account: account-level WAF covers ONLY
     //    the Enterprise zone; the Pro zone lacking zone-level WAF must fail (never false pass).
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}"),
         vec![Page::ok(envelope(json!({
@@ -1387,7 +1445,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -1404,7 +1464,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -1477,7 +1539,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(
@@ -1499,7 +1563,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "cf.zone.name eq \"staging.northwind.example\" and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Failed
@@ -1519,7 +1585,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "(cf.zone.name in {\"staging.northwind.example\" \"prod.northwind.example\"}) and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::Passed
@@ -1539,7 +1607,9 @@ async fn account_waf_fallback_checks_enterprise_zones_standard_accounts_and_expr
             "(http.request.uri.path starts_with \"/admin\") and cf.zone.plan eq \"ENT\"",
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
         Outcome::InsufficientEvidence
@@ -1631,6 +1701,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
     // 1. Active member lacking a non-empty email prevents an unmatched leaver from passing:
     //    settles to `InsufficientEvidence` (`SourceUnavailable`) with an evidence-gap observation.
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
         vec![Page::ok(paged_envelope_without_total_pages(
@@ -1669,7 +1740,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         )],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&cleo_roster)).await;
+    let collected = harness.collect(&fake, &settings, Some(&cleo_roster)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1739,7 +1810,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         ],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&undecided_and_not_due)).await;
+    let collected = harness
+        .collect(&fake, &settings, Some(&undecided_and_not_due))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1787,7 +1860,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         )],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&zero_leavers)).await;
+    let collected = harness.collect(&fake, &settings, Some(&zero_leavers)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::NotApplicable
@@ -1823,7 +1896,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
             1,
         ))],
     );
-    let collected = collect_with(&fake_all_missing, &settings, Some(&cleo_roster)).await;
+    let collected = harness
+        .collect(&fake_all_missing, &settings, Some(&cleo_roster))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1857,7 +1932,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         ],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&both_roster)).await;
+    let collected = harness.collect(&fake, &settings, Some(&both_roster)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::Failed
@@ -1917,7 +1992,7 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         )],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&ben_roster)).await;
+    let collected = harness.collect(&fake, &settings, Some(&ben_roster)).await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::Failed
@@ -1950,7 +2025,9 @@ async fn leavers_removed_flags_email_less_members_and_fails_duplicate_provider_m
         ],
         true,
     );
-    let collected = collect_with(&fake, &settings, Some(&hr_collision_roster)).await;
+    let collected = harness
+        .collect(&fake, &settings, Some(&hr_collision_roster))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[LEAVERS_REMOVED.id],
         Outcome::InsufficientEvidence
@@ -1963,6 +2040,7 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
     // 1. Explicit JSON `null` for optional arrays and strings (`errors`, `roles`, `policies`,
     //    `permission_groups`, `rules`, `status`, `id`, `name`) decodes cleanly to empty defaults.
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}/members?page=1&per_page=50"),
         vec![Page::ok(json!({
@@ -2062,7 +2140,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
             }
         }))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Verified);
     assert!(collected.receipt.inputs.cloudflare_complete());
     assert_eq!(collected.receipt.outcomes[ADMINS_2FA.id], Outcome::Passed);
@@ -2096,7 +2176,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
         &format!("/client/v4/zones/{ZONE_PROD_ID}/entitlements"),
         vec![Page::ok(json!({ "success": true, "errors": [] }))],
     );
-    let collected = collect_with(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &RuleSettings::defaults(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.audit_logs_error,
         Some(SourceError::InvalidResponse)
@@ -2119,7 +2201,9 @@ async fn decodes_explicit_null_optional_fields_and_rejects_missing_result_wrappe
         &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
         vec![Page::ok(json!({ "success": true, "errors": [] }))],
     );
-    let collected = collect_with(&fake, &RuleSettings::defaults(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &RuleSettings::defaults(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.zones_error,
         Some(SourceError::InvalidResponse)
@@ -2136,6 +2220,7 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
     // 1. HTTP 403 on `/zones` -> `Zone Read` `granted == Some(false)` and all 4 zone checks
     //    report `MissingPermission` naming `Zone Read`.
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
         vec![Page::cf_error(
@@ -2144,7 +2229,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
         collected.health.reason,
@@ -2196,7 +2283,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             "Unauthorized to access requested resource",
         )],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_READ, Some(false))));
     let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
@@ -2232,7 +2321,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             )],
         );
     }
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert!(rules::granted(&collected.receipt.inputs).contains(&(ZONE_SETTINGS_READ, Some(false))));
     assert_eq!(
@@ -2348,7 +2439,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             2,
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(fake.hits(&members_p1), 1);
     assert_eq!(fake.hits(&members_p2), 1);
     assert_eq!(fake.hits(&groups_p1), 1);
@@ -2378,7 +2471,9 @@ async fn zone_permissions_403_attribution_and_total_count_only_multipage_paginat
             3,
         ))],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.members_error,
         Some(SourceError::PaginationGap)
@@ -2424,6 +2519,7 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
     //    `r=0;t=999` (past the run lease), client picks `t=999` and stops immediately as
     //    `RateLimited` without sleeping 0s on `default`.
     let fake = FakeCloudflare::start().await;
+    let harness = Harness::new(&fake);
     fake.set(
         &format!("/client/v4/accounts/{ACCOUNT_ID}"),
         vec![
@@ -2431,7 +2527,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
                 .header("ratelimit", "\"default\";r=50;t=0, \"burst\";r=0;t=999"),
         ],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.inputs.account_error,
         Some(SourceError::RateLimited)
@@ -2454,7 +2552,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
             }))),
         ],
     );
-    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &configured_settings(), Some(&clean_roster()))
+        .await;
     assert_eq!(fake.hits(&format!("/client/v4/accounts/{ACCOUNT_ID}")), 2);
     assert_eq!(
         collected.receipt.outcomes[ACCOUNT_2FA_ENFORCED.id],
@@ -2475,7 +2575,9 @@ async fn ratelimit_reset_audit_direction_desc_and_zero_day_window_behave_cleanly
     zero_days.audit_logs_active = Settings::defaults(PARAMETERS[3].parameters)
         .with(REQUIRE_EVENTS_IN_DAYS.key, SettingValue::Days { days: 0 })
         .into_vec();
-    let collected = collect_with(&fake, &zero_days, Some(&clean_roster())).await;
+    let collected = harness
+        .collect(&fake, &zero_days, Some(&clean_roster()))
+        .await;
     assert_eq!(
         collected.receipt.outcomes[AUDIT_LOGS_ACTIVE.id],
         Outcome::InsufficientEvidence
@@ -2575,4 +2677,590 @@ async fn duplicate_user_groups_and_group_member_errors_deduplicate_cleanly() {
         assert_eq!(err_obs[0].label, "Rate limited", "{}", rule.id);
     }
     verify_all_portable(&dup_inputs);
+}
+
+fn owasp_ruleset_with_rule_overrides(expression: Option<&str>, override_rules: Value) -> Value {
+    let mut rule = json!({
+        "id": "rule-owasp-1",
+        "action": "execute",
+        "enabled": true,
+        "action_parameters": {
+            "id": CLOUDFLARE_OWASP_RULESET_ID,
+            "overrides": {
+                "rules": override_rules
+            }
+        }
+    });
+    if let Some(expr) = expression {
+        rule["expression"] = json!(expr);
+    }
+    envelope(json!({
+        "id": "ep-waf-owasp",
+        "phase": "http_request_firewall_managed",
+        "version": "1",
+        "last_updated": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "rules": [rule]
+    }))
+}
+
+#[tokio::test]
+async fn owasp_scoring_rule_overrides_reject_log_skip_and_disabled_at_zone_and_account_scope() {
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Zone-level OWASP Core Ruleset with scoring rule 6179ae15870a4bb7b2d480d4843b323c
+    //    overridden to monitor-only `log` (plus extra Cloudflare fields like `score_threshold`),
+    //    whitespace/case-variant `LOG`, `skip`, or `enabled: false` must fail.
+    for (case, override_rules) in [
+        (
+            "log action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "action": "log",
+                "score_threshold": 40
+            }]),
+        ),
+        (
+            "trimmed uppercase log action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID.to_ascii_uppercase(),
+                "action": "  LOG  "
+            }]),
+        ),
+        (
+            "skip action",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "action": "skip"
+            }]),
+        ),
+        (
+            "disabled scoring rule",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "enabled": false,
+                "action": "block"
+            }]),
+        ),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("true"),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Failed,
+            "zone OWASP case '{case}' must fail"
+        );
+        let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+            .into_iter()
+            .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+            .unwrap();
+        assert!(
+            waf_check
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(CLOUDFLARE_OWASP_SCORING_RULE_ID)),
+            "zone OWASP failure observation should name scoring rule for '{case}'"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 2. Zone-level OWASP Core Ruleset with scoring rule set to enforcing `managed_challenge`,
+    //    with a different non-scoring rule disabled, or with `"rules": null` passes cleanly.
+    for (case, override_rules) in [
+        (
+            "managed_challenge",
+            json!([{
+                "id": CLOUDFLARE_OWASP_SCORING_RULE_ID,
+                "enabled": true,
+                "action": "managed_challenge"
+            }]),
+        ),
+        (
+            "unrelated individual rule disabled",
+            json!([{
+                "id": "11111111111111111111111111111111",
+                "enabled": false
+            }]),
+        ),
+        ("null override rules list", Value::Null),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("true"),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Passed,
+            "zone OWASP case '{case}' must pass"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 3. Enterprise account-level OWASP Core Ruleset also rejects monitor-only/disabled scoring
+    //    rule overrides and accepts enforcing overrides.
+    let account_waf_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+    let seed_enterprise = |fake: &FakeCloudflare| {
+        fake.set(
+            &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+            vec![Page::ok(envelope(json!({
+                "id": ACCOUNT_ID,
+                "name": "Northwind Ent",
+                "type": "enterprise",
+                "settings": { "enforce_twofactor": true }
+            })))],
+        );
+        fake.set(
+            &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+            vec![Page::ok(paged_envelope(
+                vec![zone_json(
+                    ZONE_PROD_ID,
+                    "northwind.example",
+                    "enterprise",
+                    "Enterprise Website",
+                    false,
+                )],
+                1,
+                50,
+                1,
+                1,
+            ))],
+        );
+        fake.set(
+            &zone_waf_path,
+            vec![Page::cf_error(
+                StatusCode::NOT_FOUND,
+                10003,
+                "could not find entrypoint ruleset",
+            )],
+        );
+    };
+
+    for (case, override_rules, expected) in [
+        (
+            "account OWASP log",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+            Outcome::Failed,
+        ),
+        (
+            "account OWASP disabled",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "enabled": false }]),
+            Outcome::Failed,
+        ),
+        (
+            "account OWASP managed_challenge",
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "managed_challenge" }]),
+            Outcome::Passed,
+        ),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        seed_enterprise(&fake);
+        fake.set(
+            &account_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(
+                Some("cf.zone.plan eq \"ENT\""),
+                override_rules,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id], expected,
+            "enterprise account case '{case}'"
+        );
+        if expected == Outcome::Failed {
+            let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+                .into_iter()
+                .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+                .unwrap();
+            assert!(
+                waf_check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains(CLOUDFLARE_OWASP_SCORING_RULE_ID)),
+                "account OWASP failure observation should name scoring rule for '{case}'"
+            );
+        }
+        verify_all_portable(&collected.receipt.inputs);
+    }
+}
+
+#[tokio::test]
+async fn zone_waf_expression_requires_full_zone_scope_and_never_passes_ent_plan_on_pro_or_business()
+{
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Narrow subset expressions and Enterprise-only plan predicates on a Pro zone must fail.
+    for (case, expr) in [
+        (
+            "uri path subset",
+            "http.request.uri.path starts_with \"/admin\"",
+        ),
+        ("host subset", "http.host eq \"api.northwind.example\""),
+        ("ENT plan predicate on Pro", "cf.zone.plan eq \"ENT\""),
+        ("ne PRO predicate on Pro", "cf.zone.plan ne \"PRO\""),
+        ("other zone name", "cf.zone.name eq \"other.example\""),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(waf_ruleset_json_with_expression(
+                CLOUDFLARE_MANAGED_RULESET_ID,
+                true,
+                None,
+                expr,
+            ))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Failed,
+            "Pro zone expression case '{case}' must fail"
+        );
+        if case == "uri path subset" {
+            let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+                .into_iter()
+                .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+                .unwrap();
+            assert!(
+                waf_check
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.detail.contains("subset")),
+                "narrow zone expression failure should explain traffic subset scoping"
+            );
+        }
+        verify_all_portable(&collected.receipt.inputs);
+    }
+
+    // 2. Business zone with `cf.zone.plan eq "ENT"` must also fail (never falsely pass).
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+        vec![Page::ok(paged_envelope(
+            vec![zone_json(
+                ZONE_PROD_ID,
+                "northwind.example",
+                "business",
+                "Business Website",
+                false,
+            )],
+            1,
+            50,
+            1,
+            1,
+        ))],
+    );
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. Full-zone expressions (`true`, `(true)`, `cf.zone.name eq "<zone>"`, blank, or omitted)
+    //    pass cleanly.
+    for (case, expr) in [
+        ("true", Some("true")),
+        ("parenthesized true", Some("(true)")),
+        (
+            "matching zone name",
+            Some("cf.zone.name eq \"northwind.example\""),
+        ),
+        ("whitespace-only expression", Some("   ")),
+        ("omitted expression", None),
+    ] {
+        let fake = FakeCloudflare::start().await;
+        fake.set(
+            &zone_waf_path,
+            vec![Page::ok(owasp_ruleset_with_rule_overrides(expr, json!([])))],
+        );
+        let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+        assert_eq!(
+            collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+            Outcome::Passed,
+            "full-zone expression case '{case}' must pass"
+        );
+        verify_all_portable(&collected.receipt.inputs);
+    }
+}
+
+#[tokio::test]
+async fn enterprise_zone_with_non_enforcing_or_scoped_zone_waf_falls_back_to_account_waf() {
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+    let account_waf_path = format!(
+        "/client/v4/accounts/{ACCOUNT_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    let seed_enterprise = |fake: &FakeCloudflare| {
+        fake.set(
+            &format!("/client/v4/accounts/{ACCOUNT_ID}"),
+            vec![Page::ok(envelope(json!({
+                "id": ACCOUNT_ID,
+                "name": "Northwind Ent",
+                "type": "enterprise",
+                "settings": { "enforce_twofactor": true }
+            })))],
+        );
+        fake.set(
+            &format!("/client/v4/zones?account.id={ACCOUNT_ID}&status=active&page=1&per_page=50"),
+            vec![Page::ok(paged_envelope(
+                vec![zone_json(
+                    ZONE_PROD_ID,
+                    "northwind.example",
+                    "enterprise",
+                    "Enterprise Website",
+                    false,
+                )],
+                1,
+                50,
+                1,
+                1,
+            ))],
+        );
+    };
+
+    // 1. Enterprise zone with log-only OWASP zone rule triggers account fallback and passes when
+    //    account-level WAF enforces.
+    let fake = FakeCloudflare::start().await;
+    seed_enterprise(&fake);
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(owasp_ruleset_with_rule_overrides(
+            Some("true"),
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+        ))],
+    );
+    fake.set(
+        &account_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert!(collected.receipt.inputs.needs_account_waf_fallback());
+    assert_eq!(fake.hits(&account_waf_path), 1);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 2. Enterprise zone with narrowly scoped zone rule also triggers account fallback and passes
+    //    when account-level WAF enforces.
+    let fake = FakeCloudflare::start().await;
+    seed_enterprise(&fake);
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "http.request.uri.path starts_with \"/admin\"",
+        ))],
+    );
+    fake.set(
+        &account_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "cf.zone.plan eq \"ENT\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert!(collected.receipt.inputs.needs_account_waf_fallback());
+    assert_eq!(fake.hits(&account_waf_path), 1);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+    verify_all_portable(&collected.receipt.inputs);
+
+    // 3. Same narrowly scoped Enterprise zone rule with no account-level WAF fails cleanly.
+    fake.set(
+        &account_waf_path,
+        vec![Page::cf_error(
+            StatusCode::NOT_FOUND,
+            10003,
+            "could not find entrypoint ruleset",
+        )],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    let waf_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    assert!(
+        waf_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("subset")),
+        "Enterprise narrow zone expression failure should explain traffic subset scoping"
+    );
+    verify_all_portable(&collected.receipt.inputs);
+}
+
+#[tokio::test]
+async fn waf_v2_version_bump_preserves_v1_receipt_replay_and_v1_v2_portable_bundles() {
+    assert_eq!(
+        WAF_MANAGED_RULES_ENABLED.version,
+        "cloudflare-waf-managed-rules-enabled@2"
+    );
+    assert_eq!(
+        WAF_MANAGED_RULES_ENABLED_V1.version,
+        "cloudflare-waf-managed-rules-enabled@1"
+    );
+    assert_eq!(V1_RULES, [WAF_MANAGED_RULES_ENABLED_V1]);
+    assert_eq!(CATALOG[9].rule, WAF_MANAGED_RULES_ENABLED);
+    assert_eq!(CATALOG[9].versions.len(), 2);
+    assert_eq!(
+        CATALOG[9].versions[0].version,
+        WAF_MANAGED_RULES_ENABLED.version
+    );
+    assert_eq!(
+        CATALOG[9].versions[1].version,
+        WAF_MANAGED_RULES_ENABLED_V1.version
+    );
+    assert_eq!(RECEIPT_VERSION, "cloudflare-receipt@2");
+    assert_eq!(RECEIPT_VERSION_V1, "cloudflare-receipt@1");
+
+    let zone_waf_path = format!(
+        "/client/v4/zones/{ZONE_PROD_ID}/rulesets/phases/http_request_firewall_managed/entrypoint"
+    );
+
+    // 1. Stored historical `cloudflare-receipt@1` JSON (without `overrideRules`) with a narrow
+    //    zone expression replays as Passed under `@1`, while `@2` evaluates it as Failed.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(waf_ruleset_json_with_expression(
+            CLOUDFLARE_MANAGED_RULESET_ID,
+            true,
+            None,
+            "http.request.uri.path starts_with \"/admin\"",
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(collected.receipt.receipt_version, RECEIPT_VERSION);
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+
+    let mut v1_json = serde_json::to_value(&collected.receipt).unwrap();
+    v1_json["receiptVersion"] = json!(RECEIPT_VERSION_V1);
+    assert!(
+        v1_json["inputs"]["zones"][0]["wafRuleset"]["rules"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("overrideRules")
+            .is_some()
+    );
+    let v1_receipt: Receipt = serde_json::from_value(v1_json).unwrap();
+    let v1_replayed = v1_receipt.replay().expect("v1 receipt must replay");
+    assert_eq!(v1_replayed[WAF_MANAGED_RULES_ENABLED.id], Outcome::Passed);
+    let v2_replayed = collected.receipt.replay().expect("v2 receipt must replay");
+    assert_eq!(v2_replayed[WAF_MANAGED_RULES_ENABLED.id], Outcome::Failed);
+
+    let mut unknown = v1_receipt.clone();
+    unknown.receipt_version = "cloudflare-receipt@99".to_owned();
+    assert_eq!(unknown.replay(), None);
+
+    // 2. Historical `cloudflare-receipt@1` replay for OWASP scoring-rule log override preserves
+    //    `@1` Passed outcome, while `@2` fails; both `@1` and `@2` portable bundles replay cleanly.
+    let fake = FakeCloudflare::start().await;
+    fake.set(
+        &zone_waf_path,
+        vec![Page::ok(owasp_ruleset_with_rule_overrides(
+            Some("true"),
+            json!([{ "id": CLOUDFLARE_OWASP_SCORING_RULE_ID, "action": "log" }]),
+        ))],
+    );
+    let collected = collect_with(&fake, &configured_settings(), Some(&clean_roster())).await;
+    assert_eq!(
+        collected.receipt.outcomes[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Failed
+    );
+    let mut v1_owasp = collected.receipt.clone();
+    v1_owasp.receipt_version = RECEIPT_VERSION_V1.to_owned();
+    assert_eq!(
+        v1_owasp.replay().unwrap()[WAF_MANAGED_RULES_ENABLED.id],
+        Outcome::Passed
+    );
+
+    let replayable_rules = || RULES.into_iter().chain(V1_RULES);
+    let v1_check = rules::check_waf_managed_rules_enabled_v1(WORKSPACE, &collected.receipt.inputs);
+    let v1_bundle = portable::export(WORKSPACE, &v1_check).unwrap();
+    assert_eq!(
+        v1_bundle.record["rule"]["version"],
+        WAF_MANAGED_RULES_ENABLED_V1.version
+    );
+    let v1_bytes = serde_json::to_vec(&v1_bundle).unwrap();
+    let v1_digest = digest(&v1_bytes);
+    let v1_verified = portable::verify_judged(
+        &v1_bytes[..],
+        &v1_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
+    assert_eq!(v1_verified.outcome, Outcome::Passed.contract());
+    assert!(
+        portable::verify_judged(&v1_bytes[..], &v1_digest, RULES, &rules::JUDGES).is_err(),
+        "@1 bundle requires V1_RULES for offline replay"
+    );
+
+    let v2_check = rules::results(WORKSPACE, &collected.receipt.inputs)
+        .into_iter()
+        .find(|c| c.collection().rule.id == WAF_MANAGED_RULES_ENABLED.id)
+        .unwrap();
+    let v2_bundle = portable::export(WORKSPACE, &v2_check).unwrap();
+    assert_eq!(
+        v2_bundle.record["rule"]["version"],
+        WAF_MANAGED_RULES_ENABLED.version
+    );
+    let v2_bytes = serde_json::to_vec(&v2_bundle).unwrap();
+    let v2_digest = digest(&v2_bytes);
+    let v2_verified = portable::verify_judged(
+        &v2_bytes[..],
+        &v2_digest,
+        replayable_rules(),
+        &rules::JUDGES,
+    )
+    .unwrap();
+    assert_eq!(v2_verified.outcome, Outcome::Failed.contract());
 }

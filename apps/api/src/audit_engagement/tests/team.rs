@@ -17,13 +17,7 @@ struct Team {
 
 impl Team {
     async fn new() -> Self {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         Self::on(pool).await
     }
 
