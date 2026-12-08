@@ -93,6 +93,7 @@ const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   source_unavailable: "Google Directory could not be reached or an account could not be read.",
   out_of_licence: "The Google Workspace edition does not allow this read.",
   unconfirmed_roster: "An administrator difference is not yet accepted or excluded.",
+  setting_not_set: "A required test setting is not set.",
 };
 
 function partDetail(part: GoogleTwoStepPart): string {

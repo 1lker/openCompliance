@@ -674,7 +674,11 @@ fn insufficient_evidence_for_unset_settings_ambiguous_identities_and_conflicts_w
     assert_eq!(waiting_both.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         waiting_both.collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
+    );
+    assert_eq!(
+        waiting_both.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
     );
     assert!(waiting_both.observations().iter().any(|fact| {
         fact.key == "setting-missing"

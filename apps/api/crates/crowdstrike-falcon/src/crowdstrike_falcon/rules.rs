@@ -1057,7 +1057,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             .outcome(parameters, inputs.observed_at)
             .unwrap_or(ContractOutcome::InsufficientEvidence),
     );
-    let coverage = Coverage::complete();
+    let mut coverage = Coverage::complete();
+    if outcome == Outcome::InsufficientEvidence && !missing_parameters.is_empty() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+    }
     (
         Assessment {
             outcome,
@@ -1112,6 +1115,18 @@ fn judge_hosts(judged: &Judged<'_>) -> Option<ContractOutcome> {
         &Parameters::from_settings(&judged.settings),
         judged.finished_at,
     )
+}
+
+fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
+    missing_parameters
+        .iter()
+        .filter_map(|name| match name.as_str() {
+            MAX_DAYS_PARAMETER => Some(MAX_DAYS_SINCE_LAST_SEEN.key),
+            MAX_WITHOUT_SERIAL_PARAMETER => Some(MAX_COMPUTERS_WITHOUT_SERIAL.key),
+            EXCLUDED_SERIALS_PARAMETER => Some(EXCLUDED_SERIAL_NUMBERS.key),
+            _ => None,
+        })
+        .collect()
 }
 
 fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
@@ -1208,6 +1223,7 @@ pub fn result(
     let parameters = Parameters::from_settings(settings);
     let (_, judged_inputs) = evaluate(inputs, &parameters);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
+    let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
     let summary_detail = if let Some(error) = inputs.hosts_error {
         hosts_error_detail(error).to_owned()
@@ -1345,6 +1361,7 @@ pub fn result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
 
     let whole = keeping(listed.len());

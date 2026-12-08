@@ -250,6 +250,14 @@ impl FileVaultParameters {
         missing
     }
 
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.max_days_since_inventory_report.is_none() {
+            missing.push(MAX_DAYS_SINCE_INVENTORY_REPORT.key);
+        }
+        missing
+    }
+
     pub fn decided(&self) -> bool {
         self.max_days_since_inventory_report.is_some()
     }
@@ -300,6 +308,21 @@ impl AntimalwareParameters {
             .is_none_or(<[String]>::is_empty)
         {
             missing.push(APPROVED_APPS_PARAMETER.to_owned());
+        }
+        missing
+    }
+
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.max_days_since_inventory_report.is_none() {
+            missing.push(MAX_DAYS_SINCE_INVENTORY_REPORT.key);
+        }
+        if self
+            .approved_applications
+            .as_deref()
+            .is_none_or(<[String]>::is_empty)
+        {
+            missing.push(APPROVED_ANTIMALWARE_APPLICATIONS.key);
         }
         missing
     }
@@ -869,7 +892,7 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
 }
 
 pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let mut computers: Vec<FileVaultComputerResult> = latest_by_id(&inputs.computers)
         .into_iter()
         .map(|computer| {
@@ -920,6 +943,8 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
             "Computer counts exceeded supported bounds.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(
@@ -977,7 +1002,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
 }
 
 pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
-    let coverage = coverage(inputs);
+    let mut coverage = coverage(inputs);
     let mut computers: Vec<AntimalwareComputerResult> = latest_by_id(&inputs.computers)
         .into_iter()
         .map(|computer| {
@@ -1022,6 +1047,8 @@ pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
             "Computer counts exceeded supported bounds.".to_owned(),
         )
     } else if !missing_parameters.is_empty() {
+        let observed = coverage.state() != CoverageState::Unknown;
+        coverage = coverage.and(observed, CoverageReason::SettingNotSet);
         (
             Outcome::InsufficientEvidence,
             format!(
@@ -1591,6 +1618,7 @@ pub fn filevault_result(
     let judged = FileVaultJudged::of(inputs)
         .and_then(|value| serde_json::to_value(value).ok())
         .unwrap_or_default();
+    let blocking_settings = inputs.filevault_parameters.missing_keys();
     let mut listed: Vec<&FileVaultComputerResult> = assessment
         .computers
         .iter()
@@ -1646,6 +1674,7 @@ pub fn filevault_result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
     fit_check(workspace, listed.len(), keeping)
 }
@@ -1682,6 +1711,7 @@ pub fn antimalware_result(
     let judged = AntimalwareJudged::of(inputs)
         .and_then(|value| serde_json::to_value(value).ok())
         .unwrap_or_default();
+    let blocking_settings = inputs.antimalware_parameters.missing_keys();
     let mut listed: Vec<&AntimalwareComputerResult> = assessment
         .computers
         .iter()
@@ -1737,6 +1767,7 @@ pub fn antimalware_result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
     fit_check(workspace, listed.len(), keeping)
 }

@@ -856,18 +856,22 @@ pub fn result(
 
     let decided = outcome(&inputs, settings, finished_at).unwrap_or(Outcome::InsufficientEvidence);
 
+    let mut blocking_keys: Vec<&'static str> = Vec::new();
     let mut waiting: Vec<String> = Vec::new();
     if decided == Outcome::InsufficientEvidence
         && gaps.is_empty()
         && issues_feature != IssuesFeature::Disabled
     {
         if security_label.is_none() {
+            blocking_keys.push(SECURITY_LABEL.key);
             waiting.push(format!("{} is not set.", SECURITY_LABEL.label));
         }
         if resolution_days.is_none() {
+            blocking_keys.push(RESOLUTION_DAYS.key);
             waiting.push(format!("{} is not set.", RESOLUTION_DAYS.label));
         }
         if lookback_days.is_none() {
+            blocking_keys.push(LOOKBACK_DAYS.key);
             waiting.push(format!("{} is not set.", LOOKBACK_DAYS.label));
         }
         if waiting.is_empty()
@@ -875,6 +879,7 @@ pub fn result(
             && inputs.matching_count == 0
             && confirmed_repos.is_none()
         {
+            blocking_keys.push(CONFIRMED_TRACKING_REPOSITORIES.key);
             waiting.push(format!(
                 "{} is not set, and no matching security issue was found in the period.",
                 CONFIRMED_TRACKING_REPOSITORIES.label
@@ -936,16 +941,19 @@ pub fn result(
             format!("{} on {}.", SECURITY_ISSUES_RESOLVED.title, target.name),
         );
         if !waiting.is_empty() {
-            result = result.undecided(vec![Observation {
-                key: "setting-missing".to_owned(),
-                label: "Setting not set".to_owned(),
-                detail: format!(
-                    "The verdict depends on it: {} Set it on this test's page.",
-                    waiting.join(" ")
-                ),
-                source: "Open Compliance test settings".to_owned(),
-                observed_at: finished_at,
-            }]);
+            result = result.undecided_for(
+                blocking_keys.iter().copied(),
+                vec![Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "The verdict depends on it: {} Set it on this test's page.",
+                        waiting.join(" ")
+                    ),
+                    source: "Open Compliance test settings".to_owned(),
+                    observed_at: finished_at,
+                }],
+            );
         }
         result
             .with_judged(judged.clone())
