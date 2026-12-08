@@ -465,7 +465,8 @@ async fn load_published_revision(
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = (draft.workspace_id, draft.policy_id)
          LEFT JOIN program_policy_publications publication
-           USING (workspace_id, policy_id, revision)
+           ON (publication.workspace_id, publication.policy_id, publication.revision)
+              = (draft.workspace_id, draft.policy_id, draft.revision)
          WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
     )
     .bind(workspace_id)

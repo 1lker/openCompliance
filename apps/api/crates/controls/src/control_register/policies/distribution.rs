@@ -1307,11 +1307,13 @@ pub async fn activate_due_material_revisions_in_tx(
                 pub.published_by_member_id, pub.effective_from
          FROM program_policy_publications pub
          JOIN program_policy_revisions draft
-           USING (workspace_id, policy_id, revision)
+           ON (draft.workspace_id, draft.policy_id, draft.revision)
+              = (pub.workspace_id, pub.policy_id, pub.revision)
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = (pub.workspace_id, pub.policy_id)
          JOIN program_policy_revision_lifecycle lifecycle
-           USING (workspace_id, policy_id, revision)
+           ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+              = (pub.workspace_id, pub.policy_id, pub.revision)
          WHERE ($1::text IS NULL OR pub.workspace_id = $1)
            AND ($2::bigint IS NULL OR pub.policy_id = $2)
            AND policy.retired_at IS NULL
@@ -2300,9 +2302,11 @@ pub async fn create_round(
         "SELECT draft.revision, draft.title, draft.content
          FROM program_policy_revision_lifecycle lifecycle
          JOIN program_policy_revisions draft
-           USING (workspace_id, policy_id, revision)
+           ON (draft.workspace_id, draft.policy_id, draft.revision)
+              = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
          JOIN program_policy_publications pub
-           USING (workspace_id, policy_id, revision)
+           ON (pub.workspace_id, pub.policy_id, pub.revision)
+              = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
          WHERE lifecycle.workspace_id = $1
            AND lifecycle.policy_id = $2
            AND lifecycle.state = 'in_force'

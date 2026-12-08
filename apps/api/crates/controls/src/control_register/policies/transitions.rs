@@ -440,7 +440,8 @@ async fn put_in_force(
                     (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
              FROM program_policy_revisions draft
              JOIN program_policy_publications publication
-               USING (workspace_id, policy_id, revision)
+               ON (publication.workspace_id, publication.policy_id, publication.revision)
+                  = (draft.workspace_id, draft.policy_id, draft.revision)
              WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
         )
         .bind(&member.workspace_id)

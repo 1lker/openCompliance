@@ -65,11 +65,14 @@ const TIMELINE_SELECT: &str = concat!(
      JOIN program_policies policy
        ON (policy.workspace_id, policy.id) = (draft.workspace_id, draft.policy_id)
      JOIN program_policy_revision_lifecycle lifecycle
-       USING (workspace_id, policy_id, revision)
+       ON (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+          = (draft.workspace_id, draft.policy_id, draft.revision)
      LEFT JOIN program_policy_reviews review
-       USING (workspace_id, policy_id, revision)
+       ON (review.workspace_id, review.policy_id, review.revision)
+          = (draft.workspace_id, draft.policy_id, draft.revision)
      LEFT JOIN program_policy_publications publication
-       USING (workspace_id, policy_id, revision)
+       ON (publication.workspace_id, publication.policy_id, publication.revision)
+          = (draft.workspace_id, draft.policy_id, draft.revision)
      WHERE draft.workspace_id = $1 AND draft.policy_id = $2"
 );
 
