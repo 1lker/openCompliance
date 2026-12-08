@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-pub(super) const SCANNER_VERSION: &str = "5.53.0";
+use crate::prowler_imports::versions;
+
 pub(super) const CHECK_ID: &str = "s3_account_level_public_access_blocks";
 pub(super) const MAX_REPORT_BYTES: usize = 256 * 1024;
 
@@ -27,6 +28,7 @@ pub enum ReportedVerdict {
 
 #[derive(Debug)]
 pub(super) struct Finding {
+    pub(super) scanner_version: &'static str,
     pub(super) resource_id: String,
     pub(super) observed_at: DateTime<Utc>,
     pub(super) verdict: ReportedVerdict,
@@ -94,9 +96,11 @@ pub(super) fn parse(report: &str, expected_account: &str) -> Result<Finding, Rep
         1 => rows.pop().ok_or(ReportError::Missing)?,
         _ => return Err(ReportError::Ambiguous),
     };
+    let Some(release) = versions::find_release(&row.metadata.product.version) else {
+        return Err(ReportError::Unsupported);
+    };
     if row.class_uid != 2004
         || row.metadata.product.uid != "prowler"
-        || row.metadata.product.version != SCANNER_VERSION
         || row.metadata.event_code != CHECK_ID
         || row.cloud.provider != "aws"
     {
@@ -125,12 +129,13 @@ pub(super) fn parse(report: &str, expected_account: &str) -> Result<Finding, Rep
         "FAIL" => ReportedVerdict::Fail,
         _ => return Err(ReportError::Unsupported),
     };
-    // The pinned emitter writes epoch seconds and may also include a local display time.
+    // Verified Prowler releases emit epoch seconds and may also include a local display time.
     let observed_at = DateTime::from_timestamp(row.time, 0).ok_or(ReportError::Invalid)?;
     if !(1970..=9999).contains(&observed_at.year()) {
         return Err(ReportError::Invalid);
     }
     Ok(Finding {
+        scanner_version: release.version,
         resource_id: resource.uid.clone(),
         observed_at,
         verdict,
@@ -160,8 +165,8 @@ mod tests {
 
     const ACCOUNT: &str = "111122223333";
 
-    fn fixture() -> Value {
-        // Synthetic projection of the pinned Prowler 5.53.0 OCSF emitter.
+    fn fixture_with_version(version: &str) -> Value {
+        // Synthetic projection of a verified Prowler 5.51.0..=5.54.0 OCSF emitter.
         json!({
             "class_uid":2004,
             "status":"New",
@@ -170,11 +175,15 @@ mod tests {
             "time":1767225600,
             "time_dt":"2026-01-01T03:00:00.000004",
             "cloud":{"provider":"aws","account":{"uid":ACCOUNT}},
-            "metadata":{"event_code":CHECK_ID,"product":{"uid":"prowler","version":SCANNER_VERSION}},
+            "metadata":{"event_code":CHECK_ID,"product":{"uid":"prowler","version":version}},
             "resources":[{"uid":"arn:aws:s3:us-east-1:111122223333:account"}],
             "unmapped":{"synthetic":"discarded"},
             "message":"Synthetic external text is discarded."
         })
+    }
+
+    fn fixture() -> Value {
+        fixture_with_version("5.54.0")
     }
 
     fn report(row: Value) -> String {
@@ -185,6 +194,7 @@ mod tests {
     fn accepts_exact_account_result_and_preserves_raw_source_hash() {
         let encoded = report(fixture());
         let finding = parse(&encoded, ACCOUNT).unwrap();
+        assert_eq!(finding.scanner_version, "5.54.0");
         assert_eq!(
             finding.resource_id,
             "arn:aws:s3:us-east-1:111122223333:account"
@@ -201,6 +211,22 @@ mod tests {
             source_digest(&encoded).unwrap(),
             source_digest(&format!("{encoded}\n")).unwrap()
         );
+    }
+
+    #[test]
+    fn accepts_supported_prowler_versions_and_rejects_out_of_range() {
+        for version in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"] {
+            let finding = parse(&report(fixture_with_version(version)), ACCOUNT)
+                .unwrap_or_else(|err| panic!("version {version} should be accepted: {err:?}"));
+            assert_eq!(finding.scanner_version, version);
+        }
+        for unsupported in ["5.50.0", "5.55.0"] {
+            assert_eq!(
+                parse(&report(fixture_with_version(unsupported)), ACCOUNT).unwrap_err(),
+                ReportError::Unsupported,
+                "version {unsupported} must be rejected"
+            );
+        }
     }
 
     #[test]
@@ -231,7 +257,12 @@ mod tests {
             ("/resources", json!([]), ReportError::Missing),
             (
                 "/metadata/product/version",
-                json!("5.54.0"),
+                json!("5.50.0"),
+                ReportError::Unsupported,
+            ),
+            (
+                "/metadata/product/version",
+                json!("5.55.0"),
                 ReportError::Unsupported,
             ),
             (

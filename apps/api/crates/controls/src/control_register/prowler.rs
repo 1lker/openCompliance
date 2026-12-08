@@ -30,7 +30,7 @@ use crate::{
     validation::positive_id,
 };
 pub use report::ReportedVerdict;
-use report::{CHECK_ID, ReportError, SCANNER_VERSION};
+use report::{CHECK_ID, ReportError};
 
 // A source byte can occupy six bytes in a JSON string. Reserve space for the attachment fields.
 pub const BODY_LIMIT: usize = 6 * report::MAX_REPORT_BYTES + 2048;
@@ -336,7 +336,7 @@ pub async fn attach(
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_revision)
-    .bind(SCANNER_VERSION)
+    .bind(finding.scanner_version)
     .bind(account_id)
     .bind(CHECK_ID)
     .bind(finding.resource_id)

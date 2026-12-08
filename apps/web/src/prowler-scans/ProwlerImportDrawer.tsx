@@ -112,7 +112,7 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title="Import Prowler scan"
-      subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}.`}
+      subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}. Open Compliance holds no AWS credentials during import.`}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -149,7 +149,7 @@ export function ProwlerImportDrawer({
           {supportedVersionsText}
         </MetadataListItem>
         <MetadataListItem label="Maximum size">
-          {MAX_IMPORT_SIZE_LABEL}
+          {MAX_IMPORT_SIZE_LABEL} (unscoped full AWS scans commonly exceed this cap)
         </MetadataListItem>
       </Facts>
 
@@ -158,12 +158,18 @@ export function ProwlerImportDrawer({
         value={file}
         accept=".json,application/json"
         placeholder="Choose JSON-OCSF report"
-        description="Generate with prowler aws -M json-ocsf. Byte-identical re-imports create no duplicate records."
+        description={`Generate with prowler aws -M json-ocsf, scoped with --checks, --services, or --region (or compact whitespace with jq -c .) to stay within ${MAX_IMPORT_SIZE_LABEL}. Byte-identical re-imports create no duplicate records.`}
         isRequired
         isDisabled={isSubmitting}
         status={fieldStatus(problem, "file")}
         onChange={handleFileChange}
       />
+
+      <Text as="p" color="secondary">
+        Run Prowler under your own AWS credentials using its recommended broad read-only baseline
+        policies: SecurityAudit, ViewOnlyAccess, and optional prowler-additions-policy.json (or a
+        narrower role for targeted checks). Open Compliance makes no AWS API calls during import.
+      </Text>
     </FormDrawer>
   );
 }

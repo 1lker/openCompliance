@@ -795,6 +795,105 @@ fn digitalocean_and_heroku_v2_rules_keep_v1_catalog_history_and_replay_support()
 }
 
 #[test]
+fn render_and_mongodb_atlas_v2_rules_keep_v1_catalog_history_and_replay_support() {
+    const BUMPED_RULES: [(&str, Provider); 13] = [
+        // Render (7)
+        ("render-leavers-removed", Provider::Render),
+        ("render-admin-count", Provider::Render),
+        ("render-members-linked-to-people", Provider::Render),
+        ("render-members-allowed-domains", Provider::Render),
+        ("render-no-inactive-members", Provider::Render),
+        (
+            "render-web-services-ip-allowlist-restricted",
+            Provider::Render,
+        ),
+        ("render-postgres-storage-autoscaling", Provider::Render),
+        // MongoDB Atlas (6)
+        ("mongodb-atlas-org-mfa-required", Provider::MongodbAtlas),
+        (
+            "mongodb-atlas-database-users-auth-method",
+            Provider::MongodbAtlas,
+        ),
+        (
+            "mongodb-atlas-org-session-timeouts-and-support-access",
+            Provider::MongodbAtlas,
+        ),
+        (
+            "mongodb-atlas-cloud-backups-enabled",
+            Provider::MongodbAtlas,
+        ),
+        ("mongodb-atlas-private-connectivity", Provider::MongodbAtlas),
+        (
+            "mongodb-atlas-backup-pitr-and-retention",
+            Provider::MongodbAtlas,
+        ),
+    ];
+
+    let replayable_by_version: BTreeMap<&'static str, RuleIdentity> = super::replayable_rules()
+        .map(|rule| (rule.version, rule))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 42,
+        "Render and MongoDB Atlas @2 bumps require starter library version >= 42"
+    );
+    let library_rules: BTreeSet<&str> = library
+        .entries
+        .iter()
+        .flat_map(LibraryEntry::named_rules)
+        .collect();
+
+    for (rule_id, expected_provider) in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let catalog_rule = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(catalog_rule.rule.provider, expected_provider, "{rule_id}");
+        assert_eq!(catalog_rule.rule.version, v2, "{rule_id} active version");
+        assert_eq!(
+            catalog_rule.versions.len(),
+            2,
+            "{rule_id} must carry [v2, v1] catalog version history"
+        );
+        assert_eq!(catalog_rule.versions[0].version, v2, "{rule_id}");
+        assert_eq!(catalog_rule.versions[1].version, v1, "{rule_id}");
+
+        let replay_v2 = replayable_by_version
+            .get(v2.as_str())
+            .unwrap_or_else(|| panic!("{v2} missing from replayable_rules"));
+        assert_eq!(replay_v2.id, rule_id);
+        assert_eq!(replay_v2.provider, expected_provider);
+
+        let replay_v1 = replayable_by_version
+            .get(v1.as_str())
+            .unwrap_or_else(|| panic!("{v1} missing from replayable_rules"));
+        assert_eq!(replay_v1.id, rule_id);
+        assert_eq!(replay_v1.provider, expected_provider);
+
+        assert_eq!(
+            super::rule_of(&v2).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v2} must resolve via rule_of"
+        );
+        assert_eq!(
+            super::rule_of(&v1).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v1} must resolve via rule_of"
+        );
+
+        assert!(
+            library_rules.contains(v2.as_str()),
+            "{v2} must be named by starter library"
+        );
+        assert!(
+            !library_rules.contains(v1.as_str()),
+            "{v1} must no longer be named by starter library"
+        );
+    }
+}
+
+#[test]
 fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_to() {
     let shipped = shipped_library();
     for rule in SHIPPED {

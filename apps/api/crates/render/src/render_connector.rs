@@ -1,5 +1,8 @@
-//! Render connector: strictly non-secret read-only scoped API key integration, sealed token
+//! Render connector: read-only scoped API key integration, sealed token
 //! storage, scheduled and manual collection runs, and 29 offline-replayable compliance rules.
+//! The connector never reads or stores secrets (never calls `/v1/webhooks`, `/env-vars`,
+//! `/secret-files`, `/connection-info`, or `/exports`), though Render bundles `View webhooks`
+//! (`webhook.secret`) under the required Workspaces Read scope.
 
 pub(crate) mod client;
 pub mod routes;
@@ -534,7 +537,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Collects non-secret Render evidence using in-memory API key(s), with no database connection open.
+/// Collects Render configuration evidence (never reading secrets) using in-memory API key(s), with no database connection open.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn observe_with_tokens(
     render: &Render,
@@ -671,6 +674,9 @@ pub(crate) async fn observe_with_tokens(
     let is_personal = owner.owner_type.eq_ignore_ascii_case("user");
     inputs.owner = Some(owner);
 
+    // Keep fetching `/members` for non-personal (`tea-`) workspaces even when `plan == Plan::Hobby`:
+    // Render OpenAPI only populates `owner.twoFactorAuthEnabled` on `type == "user"`, so `tea-`
+    // Hobby workspaces still need `/members` to evaluate single-owner MFA checks.
     if !is_personal {
         let members = render.members(token, &owner_id, deadline).await;
         inputs.members = members.items;
@@ -1023,6 +1029,31 @@ fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
         && inputs.org_audit_logs_error.is_none()
         && !inputs.owner_not_found
         && inputs.owner_error.is_none()
+    {
+        return true;
+    }
+    let pg_creds_only_permission_denied = inputs
+        .postgres_credentials
+        .values()
+        .any(|read| read.error == Some(SourceError::PermissionDenied))
+        && inputs
+            .postgres_credentials
+            .values()
+            .all(|read| matches!(read.error, None | Some(SourceError::PermissionDenied)));
+    if rule_id == rules::POSTGRES_CREDENTIAL_ROTATION.id
+        && cov.reasons().contains(&CoverageReason::MissingPermission)
+        && cov.reasons().iter().all(|reason| {
+            matches!(
+                reason,
+                CoverageReason::MissingPermission
+                    | CoverageReason::UnconfirmedRoster
+                    | CoverageReason::SettingNotSet
+            )
+        })
+        && !inputs.owner_not_found
+        && inputs.owner_error.is_none()
+        && inputs.postgres_error.is_none()
+        && pg_creds_only_permission_denied
     {
         return true;
     }

@@ -270,8 +270,8 @@ function decodeCatalogCheck(value: unknown, context: string): ProwlerCatalogChec
     service: asString(row.service, `${context}.service`),
     scopeKind: scopeKind as ProwlerCheckScope,
     minProwlerVersion: asString(row.minProwlerVersion, `${context}.minProwlerVersion`),
-    catalogRuleId: asString(row.catalogRuleId, `${context}.catalogRuleId`),
-    catalogRuleVersion: asString(row.catalogRuleVersion, `${context}.catalogRuleVersion`),
+    catalogRuleId: asNullableString(row.catalogRuleId, `${context}.catalogRuleId`),
+    catalogRuleVersion: asNullableString(row.catalogRuleVersion, `${context}.catalogRuleVersion`),
     matchedControls,
   };
 }

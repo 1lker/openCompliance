@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { drawableAssets, resolveMarkForm, type MarkManifest } from "../src/ui/marks/form";
-import { connectorMarks, frameworkMarks, markAssets, vendorMarks, type ConnectorMark, type MarkAsset, type VendorMark } from "../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, markAssets, scannerMarks, vendorMarks, type ConnectorMark, type MarkAsset, type ScannerMark, type VendorMark } from "../src/ui/marks/manifest";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const shippedFrameworks = readdirSync(join(webRoot, "../api/framework-packs"))
@@ -27,7 +27,7 @@ const any = asset("mark-any.svg", "any");
 const urls = { "./assets/mark-black.svg": "/assets/mark-black.svg", "./assets/mark-white.svg": "/assets/mark-white.svg", "./assets/mark-any.svg": "/assets/mark-any.svg" };
 
 /** A manifest of one connector, GitHub, decided as a file with these assets. */
-const manifestOf = (assets: MarkAsset[]): MarkManifest => ({ frameworkMarks, connectorMarks: { github: fileDecision }, vendorMarks, markAssets: assets });
+const manifestOf = (assets: MarkAsset[]): MarkManifest => ({ frameworkMarks, connectorMarks: { github: fileDecision }, vendorMarks, scannerMarks, markAssets: assets });
 const formOf = (assets: MarkAsset[], available: Record<string, string> = urls) => resolveMarkForm("connector", "github", available, manifestOf(assets));
 
 test("every owned connector and every shipped framework is decided as a file and ships a file for each appearance, and no more", () => {
@@ -47,6 +47,11 @@ test("every owned connector and every shipped framework is decided as a file and
   expect(vendorFileIds.length).toBeGreaterThan(0);
   for (const vendor of vendorFileIds) {
     expect(drawableAssets(markAssets.filter((item) => item.kind === "vendor" && item.id === vendor)), vendor).not.toBeNull();
+  }
+  const scannerFileIds = Object.entries(scannerMarks).filter(([, mark]) => mark.decision === "file").map(([scanner]) => scanner);
+  expect(scannerFileIds.length).toBeGreaterThan(0);
+  for (const scanner of scannerFileIds) {
+    expect(drawableAssets(markAssets.filter((item) => item.kind === "scanner" && item.id === scanner)), scanner).not.toBeNull();
   }
 });
 
@@ -88,6 +93,7 @@ test("a monogram, a tile and an unknown id draw as their decisions say", () => {
     expect(resolveMarkForm("framework", id, urls, manifest), id).toEqual({ form: "fallback" });
     expect(resolveMarkForm("connector", id, urls, manifest), id).toEqual({ form: "fallback" });
     expect(resolveMarkForm("vendor", id, urls, manifest), id).toEqual({ form: "fallback" });
+    expect(resolveMarkForm("scanner", id, urls, manifest), id).toEqual({ form: "fallback" });
   }
 });
 
@@ -170,6 +176,7 @@ test("every registered vendor mark draws its file once the build ships its files
     frameworkMarks,
     connectorMarks,
     vendorMarks: { posthog: vendorDecision },
+    scannerMarks,
     markAssets: assets,
   });
   expect(resolveMarkForm("vendor", "posthog", urls, customManifest([vendorLight, vendorDark]))).toMatchObject({
@@ -178,4 +185,31 @@ test("every registered vendor mark draws its file once the build ships its files
   });
   expect(resolveMarkForm("vendor", "posthog", urls, customManifest([vendorLight]))).toEqual({ form: "fallback" });
   expect(resolveMarkForm("vendor", "posthog", { "./assets/mark-black.svg": "/assets/mark-black.svg" }, customManifest([vendorLight, vendorDark]))).toEqual({ form: "fallback" });
+});
+
+test("every registered scanner mark draws its file once the build ships its files, and falls back when a file is missing", () => {
+  const available = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
+  const scannerIds = Object.keys(scannerMarks);
+  expect(scannerIds).toEqual(expect.arrayContaining(["prowler"]));
+  for (const scanner of scannerIds) {
+    expect(scannerMarks[scanner]?.decision, scanner).toBe("file");
+    expect(resolveMarkForm("scanner", scanner, {}), scanner).toEqual({ form: "fallback" });
+    expect(resolveMarkForm("scanner", scanner, available), scanner).toMatchObject({ form: "file" });
+  }
+  const scannerDecision: ScannerMark = { ...provenance, decision: "file" };
+  const scannerLight: MarkAsset = { ...provenance, file: "mark-black.svg", kind: "scanner", id: "prowler", theme: "light", width: 432.08, height: 396.77 };
+  const scannerDark: MarkAsset = { ...provenance, file: "mark-white.svg", kind: "scanner", id: "prowler", theme: "dark", width: 432.08, height: 396.77 };
+  const customManifest = (assets: MarkAsset[]): MarkManifest => ({
+    frameworkMarks,
+    connectorMarks,
+    vendorMarks,
+    scannerMarks: { prowler: scannerDecision },
+    markAssets: assets,
+  });
+  expect(resolveMarkForm("scanner", "prowler", urls, customManifest([scannerLight, scannerDark]))).toMatchObject({
+    form: "file",
+    assets: [{ url: "/assets/mark-black.svg" }, { url: "/assets/mark-white.svg" }],
+  });
+  expect(resolveMarkForm("scanner", "prowler", urls, customManifest([scannerLight]))).toEqual({ form: "fallback" });
+  expect(resolveMarkForm("scanner", "prowler", { "./assets/mark-black.svg": "/assets/mark-black.svg" }, customManifest([scannerLight, scannerDark]))).toEqual({ form: "fallback" });
 });

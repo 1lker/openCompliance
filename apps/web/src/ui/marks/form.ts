@@ -1,6 +1,6 @@
 import {
-  connectorMarks as shippedConnectorMarks, frameworkMarks as shippedFrameworkMarks, markAssets as shippedMarkAssets, vendorMarks as shippedVendorMarks,
-  type ConnectorMark, type ConnectorTile, type FrameworkMark, type MarkAsset, type MarkKind, type VendorMark,
+  connectorMarks as shippedConnectorMarks, frameworkMarks as shippedFrameworkMarks, markAssets as shippedMarkAssets, scannerMarks as shippedScannerMarks, vendorMarks as shippedVendorMarks,
+  type ConnectorMark, type ConnectorTile, type FrameworkMark, type MarkAsset, type MarkKind, type ScannerMark, type VendorMark,
 } from "./manifest";
 
 /** What is drawn before the name. `fallback` is an id the manifest does not know, or a file it cannot draw. */
@@ -15,6 +15,7 @@ export type MarkManifest = {
   frameworkMarks: Record<string, FrameworkMark>;
   connectorMarks: Record<string, ConnectorMark>;
   vendorMarks: Record<string, VendorMark>;
+  scannerMarks: Record<string, ScannerMark>;
   markAssets: MarkAsset[];
 };
 
@@ -22,6 +23,7 @@ const shipped: MarkManifest = {
   frameworkMarks: shippedFrameworkMarks,
   connectorMarks: shippedConnectorMarks,
   vendorMarks: shippedVendorMarks,
+  scannerMarks: shippedScannerMarks,
   markAssets: shippedMarkAssets,
 };
 
@@ -44,7 +46,8 @@ export function resolveMarkForm(kind: MarkKind, id: string, urls: Readonly<Recor
   const marks: Record<string, { decision: string; text?: string; tile?: ConnectorTile }> =
     kind === "framework" ? manifest.frameworkMarks
       : kind === "connector" ? manifest.connectorMarks
-        : manifest.vendorMarks;
+        : kind === "scanner" ? manifest.scannerMarks
+          : manifest.vendorMarks;
   const mark = Object.hasOwn(marks, id) ? marks[id] : undefined;
   if (!mark) return { form: "fallback" };
   if (mark.decision === "monogram" && mark.text) return { form: "monogram", text: mark.text };

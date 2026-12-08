@@ -257,6 +257,7 @@ fn catalog_entries_match_shipped_aws_rules_with_no_duplicates() {
     assert_eq!(PROWLER_AWS_CATALOG.len(), 51);
 
     let mut seen_checks = HashSet::new();
+    let mut unmapped_checks = Vec::new();
     for entry in PROWLER_AWS_CATALOG {
         assert!(
             seen_checks.insert(entry.prowler_check_id),
@@ -279,22 +280,53 @@ fn catalog_entries_match_shipped_aws_rules_with_no_duplicates() {
             entry.min_prowler_version,
             entry.prowler_check_id
         );
+        assert_eq!(
+            entry.catalog_rule_id.is_some(),
+            entry.catalog_rule_version.is_some(),
+            "catalog_rule_id and catalog_rule_version must both be Some or None on {}",
+            entry.prowler_check_id
+        );
 
-        let shipped = test_catalog::find(test_catalog::SHIPPED, entry.catalog_rule_id)
-            .unwrap_or_else(|| {
+        if let (Some(rule_id), Some(rule_version)) =
+            (entry.catalog_rule_id, entry.catalog_rule_version)
+        {
+            let shipped = test_catalog::find(test_catalog::SHIPPED, rule_id).unwrap_or_else(|| {
                 panic!(
-                    "catalog_rule_id {} (from {}) missing from test_catalog::SHIPPED",
-                    entry.catalog_rule_id, entry.prowler_check_id
+                    "catalog_rule_id {rule_id} (from {}) missing from test_catalog::SHIPPED",
+                    entry.prowler_check_id
                 )
             });
-        assert_eq!(shipped.provider(), Provider::Aws);
-        assert!(
-            shipped.knows_version(entry.catalog_rule_version),
-            "catalog_rule_version {} missing on rule {}",
-            entry.catalog_rule_version,
-            entry.catalog_rule_id
-        );
+            assert_eq!(shipped.provider(), Provider::Aws);
+            assert!(
+                shipped.knows_version(rule_version),
+                "catalog_rule_version {rule_version} missing on rule {rule_id}"
+            );
+        } else {
+            unmapped_checks.push(entry.prowler_check_id);
+        }
         assert_eq!(catalog::find_check(entry.prowler_check_id), Some(entry));
+    }
+
+    unmapped_checks.sort_unstable();
+    assert_eq!(
+        unmapped_checks,
+        vec![
+            "backup_vaults_lock_enabled",
+            "cloudtrail_multi_region_enabled",
+            "s3_account_level_public_access_blocks",
+            "s3_bucket_object_lock",
+        ]
+    );
+    for stricter_rule in [
+        "aws-s3-account-public-access-block",
+        "aws-s3-object-lock-compliance",
+        "aws-backup-vault-lock-immutability",
+        "aws-cloudtrail-all-regions",
+    ] {
+        assert!(
+            checks_for_catalog_rule(stricter_rule).is_empty(),
+            "stricter AWS rule {stricter_rule} must not map to weaker Prowler checks"
+        );
     }
 
     let checks_551 = checks_for_version("5.51.0");
@@ -679,12 +711,21 @@ fn accepts_member_account_scan_with_management_account_org_and_trail_arns() {
 }
 
 #[test]
-fn imports_muted_findings_as_failed_with_suppression_note() {
-    let raw_codes = ["FAIL", "PASS", "MANUAL", "MUTED"];
-    let rows: Vec<Value> = raw_codes
+fn maps_muted_findings_by_raw_status_code_with_suppression_notes() {
+    let cases = [
+        ("FAIL", ReportedVerdict::Fail, Outcome::Failed),
+        ("PASS", ReportedVerdict::Pass, Outcome::Passed),
+        (
+            "MANUAL",
+            ReportedVerdict::InsufficientEvidence,
+            Outcome::InsufficientEvidence,
+        ),
+        ("MUTED", ReportedVerdict::Fail, Outcome::Failed),
+    ];
+    let rows: Vec<Value> = cases
         .iter()
         .enumerate()
-        .map(|(index, raw_code)| {
+        .map(|(index, (raw_code, _, _))| {
             let mut row = sample_finding(
                 "5.54.0",
                 "guardduty_is_enabled",
@@ -705,29 +746,59 @@ fn imports_muted_findings_as_failed_with_suppression_note() {
         .expect("muted findings must parse");
 
     assert_eq!(parsed.finding_count(), 4);
-    assert_eq!(parsed.passed_count, 0);
-    assert_eq!(parsed.failed_count, 4);
+    assert_eq!(parsed.passed_count, 1);
+    assert_eq!(parsed.failed_count, 2);
     assert_eq!(parsed.muted_count, 4);
-    assert_eq!(parsed.insufficient_evidence_count, 0);
+    assert_eq!(parsed.insufficient_evidence_count, 1);
 
-    for (finding, raw_code) in parsed.findings.iter().zip(raw_codes) {
+    for (finding, (raw_code, expected_verdict, expected_outcome)) in
+        parsed.findings.iter().zip(cases)
+    {
         assert_eq!(finding.raw_status_code, raw_code);
-        assert_eq!(finding.reported_verdict, ReportedVerdict::Fail);
+        assert_eq!(finding.reported_verdict, expected_verdict);
         assert!(finding.scanner_suppressed);
         let note = finding
             .suppression_note
             .as_deref()
             .expect("muted finding must carry suppression_note");
-        assert!(note.contains(raw_code));
+        assert!(note.contains(raw_code), "note missing {raw_code}: {note}");
 
         let check_result = build_check_result_for_parsed(&parsed, finding);
-        assert_eq!(check_result.outcome(), Outcome::Failed);
+        assert_eq!(check_result.outcome(), expected_outcome);
         let suppression_obs = check_result
             .observations()
             .iter()
             .find(|obs| obs.key == "scanner-suppression")
             .expect("muted finding must include scanner-suppression observation");
         assert_eq!(suppression_obs.detail, note);
+    }
+}
+
+#[test]
+fn rejects_suppressed_findings_with_invalid_status_code() {
+    for bad_code in [json!(""), json!(null), json!("OTHER"), json!("pass")] {
+        let mut row = sample_finding(
+            "5.54.0",
+            "guardduty_is_enabled",
+            "guardduty",
+            "us-east-1",
+            &format!("arn:aws:guardduty:us-east-1:{ACCOUNT}:detector/det-0"),
+            "FAIL",
+            SAMPLE_EPOCH,
+        );
+        row["status"] = json!("Suppressed");
+        row["status_id"] = json!(3);
+        row["status_code"] = bad_code.clone();
+
+        let bytes = encode_report(&[row]);
+        let result = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false);
+        let Err(ParseError::SchemaMismatch { detail }) = result else {
+            panic!("expected prowler_schema_mismatch for {bad_code}, got {result:?}");
+        };
+        assert!(
+            detail.contains("status_code"),
+            "expected status_code detail for {bad_code}, got {detail}"
+        );
     }
 }
 
@@ -1063,9 +1134,22 @@ fn check_identity_bounds_ids_separates_same_resource_findings_and_is_determinist
 
     // Mapped catalog check uses exact shipped rule ID and version.
     let (mapped_rule_id, mapped_rule_version) =
-        check_identity::bounded_rule_identity("s3_account_level_public_access_blocks");
-    assert_eq!(mapped_rule_id, "aws-s3-account-public-access-block");
-    assert_eq!(mapped_rule_version, "aws-s3-account-public-access-block@1");
+        check_identity::bounded_rule_identity("iam_no_root_access_key");
+    assert_eq!(mapped_rule_id, "aws-root-no-access-keys");
+    assert_eq!(mapped_rule_version, "aws-root-no-access-keys@1");
+
+    // Unmapped catalog checks (weaker Prowler semantics than native AWS catalog rules) use
+    // `prowler.<check_id>@1` rather than equating to stricter native AWS rules.
+    for unmapped_check in [
+        "s3_account_level_public_access_blocks",
+        "s3_bucket_object_lock",
+        "backup_vaults_lock_enabled",
+        "cloudtrail_multi_region_enabled",
+    ] {
+        let (rule_id, rule_version) = check_identity::bounded_rule_identity(unmapped_check);
+        assert_eq!(rule_id, format!("prowler.{unmapped_check}"));
+        assert_eq!(rule_version, format!("prowler.{unmapped_check}@1"));
+    }
 
     // Unmapped short check uses `prowler.<check_id>` and `@1`.
     let (short_rule_id, short_rule_version) =
@@ -2046,4 +2130,92 @@ fn skips_many_distinct_ignored_compliance_keys_without_storing_them() {
 
     let dup_rejected_json = "{\"BAD\\u202E\":[\"1.1\"],\"BAD\\u202E\":[\"1.2\"]}";
     assert!(serde_json::from_str::<RawCompliance>(dup_rejected_json).is_err());
+}
+
+#[test]
+fn parses_four_unmapped_prowler_checks_without_catalog_rule_and_preserves_valid_mappings() {
+    let rows = vec![
+        sample_finding(
+            "5.54.0",
+            "s3_account_level_public_access_blocks",
+            "s3",
+            "us-east-1",
+            &format!("arn:aws:s3:us-east-1:{ACCOUNT}:account"),
+            "PASS",
+            SAMPLE_EPOCH,
+        ),
+        sample_finding(
+            "5.54.0",
+            "s3_bucket_object_lock",
+            "s3",
+            "us-east-1",
+            "arn:aws:s3:::archive-bucket",
+            "PASS",
+            SAMPLE_EPOCH + 1,
+        ),
+        sample_finding(
+            "5.54.0",
+            "backup_vaults_lock_enabled",
+            "backup",
+            "us-east-1",
+            &format!("arn:aws:backup:us-east-1:{ACCOUNT}:backup-vault:prod"),
+            "PASS",
+            SAMPLE_EPOCH + 2,
+        ),
+        sample_finding(
+            "5.54.0",
+            "cloudtrail_multi_region_enabled",
+            "cloudtrail",
+            "us-east-1",
+            &format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT}:trail/main"),
+            "PASS",
+            SAMPLE_EPOCH + 3,
+        ),
+        sample_finding(
+            "5.54.0",
+            "guardduty_is_enabled",
+            "guardduty",
+            "us-east-1",
+            &format!("arn:aws:guardduty:us-east-1:{ACCOUNT}:detector/det-1"),
+            "PASS",
+            SAMPLE_EPOCH + 4,
+        ),
+    ];
+
+    let bytes = encode_report(&rows);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("report must parse");
+    assert_eq!(parsed.findings.len(), 5);
+
+    for finding in &parsed.findings[..4] {
+        assert_eq!(
+            finding.catalog_rule_id, None,
+            "{}",
+            finding.prowler_check_id
+        );
+        assert_eq!(
+            finding.catalog_rule_version, None,
+            "{}",
+            finding.prowler_check_id
+        );
+        let result = build_check_result_for_parsed(&parsed, finding);
+        assert_eq!(
+            result.collection().rule.id,
+            format!("prowler.{}", finding.prowler_check_id)
+        );
+        assert_eq!(
+            result.collection().rule.version,
+            format!("prowler.{}@1", finding.prowler_check_id)
+        );
+    }
+
+    let mapped = &parsed.findings[4];
+    assert_eq!(mapped.catalog_rule_id, Some("aws-guardduty-enabled"));
+    assert_eq!(mapped.catalog_rule_version, Some("aws-guardduty-enabled@1"));
+    let mapped_result = build_check_result_for_parsed(&parsed, mapped);
+    assert_eq!(mapped_result.collection().rule.id, "aws-guardduty-enabled");
+    assert_eq!(
+        mapped_result.collection().rule.version,
+        "aws-guardduty-enabled@1"
+    );
 }

@@ -1,8 +1,11 @@
-//! Strictly non-secret read-only HTTP client for the Render Public API v1.
+//! Read-only HTTP client for the Render Public API v1.
 //!
-//! By design this client NEVER calls `GET /v1/webhooks` (exposes webhook signing secrets),
-//! `/connection-info` (exposes database passwords), `/exports` or `/export` (exposes database
-//! dump URLs), `/env-vars`, or `/secret-files` (expose plaintext environment secrets).
+//! This client never reads or stores secrets: it NEVER calls `GET /v1/webhooks` (which exposes
+//! `webhook.secret` under Render's `Workspaces > Members, notifications, webhooks, and log and
+//! metric streams: Read` permission), `/connection-info` (database passwords), `/exports` or
+//! `/export` (database dump URLs), `/env-vars`, or `/secret-files` (plaintext environment
+//! secrets). Because Render bundles `View webhooks` into that Workspaces Read row, operators
+//! must still treat the workspace API key as carrying webhook-secret read authority.
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
@@ -1034,7 +1037,7 @@ impl Render {
         }
     }
 
-    /// Reads strictly non-secret environment group metadata from `GET /v1/env-groups` scoped
+    /// Reads environment group metadata (without variable values or secret files) from `GET /v1/env-groups` scoped
     /// strictly to `owner_id` (`ownerIdParam`), handling both unwrapped OpenAPI 200 arrays and
     /// `*WithCursor` wrapped responses.
     /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
