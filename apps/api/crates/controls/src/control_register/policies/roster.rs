@@ -617,7 +617,12 @@ pub async fn snapshot_as_of(
                 } else if r.closed_state.as_deref() == Some("not_required")
                     && r.closed_at.is_some_and(|ts| ts < cutoff)
                 {
-                    (PolicyRecipientState::NotRequired, None, None, r.closed_reason)
+                    (
+                        PolicyRecipientState::NotRequired,
+                        None,
+                        None,
+                        r.closed_reason,
+                    )
                 } else if r.person_left_at.is_some_and(|ts| ts < cutoff) {
                     (
                         PolicyRecipientState::NotRequired,
@@ -816,7 +821,12 @@ pub(crate) async fn snapshot_for_round_live(
         } else if r.closed_state.as_deref() == Some("excluded") {
             (PolicyRecipientState::Excluded, None, None, r.closed_reason)
         } else if r.closed_state.as_deref() == Some("not_required") {
-            (PolicyRecipientState::NotRequired, None, None, r.closed_reason)
+            (
+                PolicyRecipientState::NotRequired,
+                None,
+                None,
+                r.closed_reason,
+            )
         } else if r.due_on < rd.effective_day {
             (PolicyRecipientState::Overdue, None, None, None)
         } else {
@@ -889,10 +899,9 @@ pub(crate) fn export_response(
             render_json(snapshot)?,
         ),
     };
-    let disposition = HeaderValue::from_str(&format!(
-        "attachment; filename=\"{filename_stem}.{ext}\""
-    ))
-    .map_err(|_| invalid())?;
+    let disposition =
+        HeaderValue::from_str(&format!("attachment; filename=\"{filename_stem}.{ext}\""))
+            .map_err(|_| invalid())?;
     Ok((
         [
             (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),

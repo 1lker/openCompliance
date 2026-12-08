@@ -344,9 +344,10 @@ pub(super) async fn attach_version(
     let Some((from, until)) = days(engagement.window()) else {
         return Err(selection_unavailable());
     };
-    let detail = published_version_detail(connection, &engagement.workspace_id, policy_id, revision)
-        .await?
-        .ok_or_else(selection_unavailable)?;
+    let detail =
+        published_version_detail(connection, &engagement.workspace_id, policy_id, revision)
+            .await?
+            .ok_or_else(selection_unavailable)?;
     if detail
         .superseded_on
         .is_some_and(|end| end <= detail.effective_from)

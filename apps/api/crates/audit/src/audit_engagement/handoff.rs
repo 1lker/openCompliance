@@ -498,7 +498,9 @@ pub async fn export(
     // (handoff.json plus all generated policy and roster artifacts).
     let artifacts_bytes = artifacts
         .iter()
-        .try_fold(0usize, |total, artifact| total.checked_add(artifact.bytes.len()))
+        .try_fold(0usize, |total, artifact| {
+            total.checked_add(artifact.bytes.len())
+        })
         .ok_or_else(too_large)?;
     if artifacts_bytes > MAX_DOWNLOAD_BYTES {
         return Err(too_large());

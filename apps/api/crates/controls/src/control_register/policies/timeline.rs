@@ -226,14 +226,13 @@ pub async fn versions_for_policy(
     policy_id: i64,
     mode: TimelineQueryMode,
 ) -> Result<Vec<VersionTimelineEntry>, AppError> {
-    let rows = sqlx::query_as::<_, TimelineRow>(&format!(
-        "{TIMELINE_SELECT} ORDER BY draft.revision ASC"
-    ))
-    .bind(workspace_id)
-    .bind(policy_id)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let rows =
+        sqlx::query_as::<_, TimelineRow>(&format!("{TIMELINE_SELECT} ORDER BY draft.revision ASC"))
+            .bind(workspace_id)
+            .bind(policy_id)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
 
     let mut versions = Vec::with_capacity(rows.len());
     for row in rows {

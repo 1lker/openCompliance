@@ -18,9 +18,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{
-    bind_actor, distribution, record_optional_policy_event, require_policy,
-};
+use super::{bind_actor, distribution, record_optional_policy_event, require_policy};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{Member, Role},
@@ -420,7 +418,8 @@ fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError
     match raw.map(str::trim) {
         None | Some("") => Ok(None),
         Some(value) => {
-            let clean = validation::single_line_text(value, limits::EMAIL_MAX).ok_or_else(invalid)?;
+            let clean =
+                validation::single_line_text(value, limits::EMAIL_MAX).ok_or_else(invalid)?;
             let Some((local, domain)) = clean.split_once('@') else {
                 return Err(invalid());
             };
@@ -1170,9 +1169,7 @@ pub async fn sync_people(
     .map_err(errors::database_unavailable)?;
 
     for (person_id, deactivated_at) in departed_members {
-        let left_on = deactivated_at
-            .map(|ts| ts.date_naive())
-            .unwrap_or(today);
+        let left_on = deactivated_at.map(|ts| ts.date_naive()).unwrap_or(today);
         close_person_as_leaver_in_tx(
             &mut tx,
             &member.workspace_id,
@@ -1400,12 +1397,10 @@ pub async fn mark_person_left(
     let closed_recipients_count = if active {
         let left_on = match input.left_on {
             Some(day) => day,
-            None => {
-                sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-                    .fetch_one(&mut *tx)
-                    .await
-                    .map_err(errors::database_unavailable)?
-            }
+            None => sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?,
         };
         close_person_as_leaver_in_tx(
             &mut tx,

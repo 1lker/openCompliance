@@ -1216,6 +1216,8 @@ mod policies;
 
 mod policy_acknowledgements;
 
+mod policy_distribution;
+
 mod needs_attention;
 
 mod policy_governance;

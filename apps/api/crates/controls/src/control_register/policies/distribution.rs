@@ -1586,13 +1586,9 @@ pub(crate) async fn propagate_group_joiner_in_tx(
 
     let mut added = 0usize;
     for rd in open_rounds {
-        let exclusion = active_exclusion_for_person_in_tx(
-            connection,
-            workspace_id,
-            person_id,
-            rd.policy_id,
-        )
-        .await?;
+        let exclusion =
+            active_exclusion_for_person_in_tx(connection, workspace_id, person_id, rd.policy_id)
+                .await?;
 
         let (closed_state, closed_reason, closed_by): (
             Option<&str>,
@@ -1990,16 +1986,15 @@ async fn load_round_detail_in_tx(
     search: Option<&str>,
     before: Option<i64>,
 ) -> Result<PolicyDistributionRoundDetail, AppError> {
-    let summary_row = sqlx::query_as::<_, RoundSummaryRow>(&format!(
-        "{ROUND_SUMMARY_SELECT} AND rd.id = $3"
-    ))
-    .bind(&member.workspace_id)
-    .bind(policy_id)
-    .bind(round_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    let summary_row =
+        sqlx::query_as::<_, RoundSummaryRow>(&format!("{ROUND_SUMMARY_SELECT} AND rd.id = $3"))
+            .bind(&member.workspace_id)
+            .bind(policy_id)
+            .bind(round_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
 
     let policy_title: String = sqlx::query_scalar(
         "SELECT title FROM program_policy_revisions
@@ -2572,20 +2567,16 @@ pub async fn add_round_recipients(
         &input.member_ids,
     )
     .await?;
-    let targets = resolve_audience_targets_in_tx(&mut tx, &member.workspace_id, &[], &person_ids)
-        .await?;
+    let targets =
+        resolve_audience_targets_in_tx(&mut tx, &member.workspace_id, &[], &person_ids).await?;
     if targets.is_empty() {
         return Err(errors::invalid_code(ErrorCode::PolicyAudienceRequired));
     }
 
     for target in targets {
-        let exclusion = active_exclusion_for_person_in_tx(
-            &mut tx,
-            &member.workspace_id,
-            target.person_id,
-            id,
-        )
-        .await?;
+        let exclusion =
+            active_exclusion_for_person_in_tx(&mut tx, &member.workspace_id, target.person_id, id)
+                .await?;
         let (closed_state, closed_reason, closed_by): (
             Option<&str>,
             Option<String>,
@@ -2638,7 +2629,10 @@ pub async fn add_round_recipients(
                 )
                 .await?;
             }
-            let detail = format!("Added directly to round (due {})", due_on.format("%Y-%m-%d"));
+            let detail = format!(
+                "Added directly to round (due {})",
+                due_on.format("%Y-%m-%d")
+            );
             sqlx::query(
                 "INSERT INTO policy_distribution_events
                      (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
