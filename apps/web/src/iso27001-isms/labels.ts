@@ -108,11 +108,13 @@ export const REVIEWER_TARGET_KIND_LABELS: Record<IsmsReviewerTargetKind, string>
 };
 
 export const ASSURANCE_TYPE_LABELS: Record<string, string> = {
-  iso27001_stage1: "ISO 27001 Stage 1",
-  iso27001_stage2: "ISO 27001 Stage 2",
-  iso27001_surveillance: "ISO 27001 Surveillance",
-  soc2_type1: "SOC 2 Type I",
-  soc2_type2: "SOC 2 Type II",
+  unspecified: "No audit type",
+  iso27001_stage1: "ISO/IEC 27001 stage 1",
+  iso27001_stage2: "ISO/IEC 27001 stage 2",
+  iso27001_surveillance: "ISO/IEC 27001 surveillance",
+  soc2_type1: "SOC 2 Type 1",
+  soc2_type2: "SOC 2 Type 2",
+  gdpr_review: "GDPR review",
   custom: "Custom review",
 };
 

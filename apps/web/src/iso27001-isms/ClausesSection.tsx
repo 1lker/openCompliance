@@ -11,6 +11,7 @@ import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  Actions,
   DividerRows,
   InlineFact,
   InlineFacts,
@@ -18,8 +19,10 @@ import {
   ItemLines,
   Region,
   RegisterTable,
+  TightStack,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -55,10 +58,8 @@ function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
   return workspaceHref("overview");
 }
 
-function objectiveLifecycleState(status: IsmsObjective["status"]) {
-  if (status === "active") return "active" as const;
-  if (status === "met") return "approved" as const;
-  return "retired" as const;
+function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">) {
+  return status === "active" ? ("active" as const) : ("retired" as const);
 }
 
 export default function ClausesSection({
@@ -110,8 +111,12 @@ export default function ClausesSection({
       renderCell: (obj) => (
         <ItemLines
           lead={obj.title}
-          supporting={obj.measurementMethod}
-          body={obj.description}
+          body={(
+            <TightStack>
+              <Text>{obj.description}</Text>
+              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
+            </TightStack>
+          )}
         />
       ),
     },
@@ -173,7 +178,9 @@ export default function ClausesSection({
           supporting={(
             <InlineFacts>
               <InlineFact>
-                {obj.status === "met" ? "Met" : obj.status === "active" ? "Active" : "Retired"}
+                {obj.status === "met"
+                  ? <Text type="supporting" weight="semibold">Met</Text>
+                  : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
               </InlineFact>
               <InlineFact>Target <DateText value={obj.targetOn} /></InlineFact>
               <InlineFact>
@@ -181,13 +188,21 @@ export default function ClausesSection({
               </InlineFact>
             </InlineFacts>
           )}
-          body={canManageObjectives ? (
-            <Button
-              label="Edit objective"
-              variant="ghost"
-              onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
-            />
-          ) : undefined}
+          body={(
+            <TightStack>
+              <Text>{obj.description}</Text>
+              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
+              {canManageObjectives && (
+                <Actions align="start">
+                  <Button
+                    label="Edit objective"
+                    variant="ghost"
+                    onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
+                  />
+                </Actions>
+              )}
+            </TightStack>
+          )}
         />
       ),
     },
@@ -211,7 +226,7 @@ export default function ClausesSection({
               )}
               supporting={(
                 <InlineFacts>
-                  {clause.metrics.map((metric) => (
+                  {clause.metrics.slice(0, 3).map((metric) => (
                     <InlineFact key={metric.key}>
                       {metric.label}: {metric.count}
                     </InlineFact>
@@ -230,6 +245,7 @@ export default function ClausesSection({
                           hasUnderline
                           onClick={isInternalSection
                             ? (event) => {
+                                if (!isPlainLinkClick(event)) return;
                                 event.preventDefault();
                                 onNavigate({ section: link.section as Iso27001Section });
                               }
@@ -250,13 +266,6 @@ export default function ClausesSection({
       <Region
         title="Clause 6.2 information security objectives"
         description="Document measurable information security objectives, their owners, target dates, and supporting controls."
-        actions={canManageObjectives ? (
-          <Button
-            label="Add objective"
-            variant="secondary"
-            onClick={() => setDrawerMode({ kind: "create" })}
-          />
-        ) : undefined}
       >
         {objectivesQuery.isLoading && !objectivesQuery.data ? (
           <RegionSkeleton label="Loading ISMS objectives" rows={3} />
@@ -281,13 +290,6 @@ export default function ClausesSection({
                 headingLevel={3}
                 title="No ISMS objectives recorded yet"
                 description="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
-                actions={canManageObjectives ? (
-                  <Button
-                    label="Add objective"
-                    variant="secondary"
-                    onClick={() => setDrawerMode({ kind: "create" })}
-                  />
-                ) : undefined}
               />
             )}
           />

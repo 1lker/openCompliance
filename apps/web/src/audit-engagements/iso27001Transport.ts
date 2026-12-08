@@ -2,7 +2,7 @@ import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
-import { isMember, isNonEmptyString, isRecord, isTimestamp, isValidIsoDate } from "./helpers";
+import { isMember, isNonEmptyString, isRecord, isTimestamp, isValidIsoDate, sameAccess } from "./helpers";
 import {
   EngagementApiError,
   type EngagementActor,
@@ -212,6 +212,7 @@ export async function removeEngagementIso27001Soa(
 
 /** Reads the frozen approved ISO 27001 SoA version selected in this engagement (operator or assigned reviewer). */
 export async function getAuditEngagementIso27001Soa(
+  access: WorkspaceAccess,
   engagementId: string,
   signal?: AbortSignal,
 ): Promise<Iso27001SoaDetail> {
@@ -220,6 +221,7 @@ export async function getAuditEngagementIso27001Soa(
   if (!isRecord(payload) || !isMember(payload.access) || !Array.isArray(payload.entries)) {
     throw new Error("Invalid engagement ISO 27001 SoA detail");
   }
+  if (!sameAccess(payload.access, access)) throw new ControlScopeError();
   const version = decodeIso27001SoaHeader(payload.version);
   const entries = payload.entries.map(decodeSoaEntry);
   return { access: payload.access, version, entries };
@@ -262,6 +264,7 @@ export async function removeEngagementRiskSnapshot(
 
 /** Reads a frozen Risk Assessment Snapshot selected in this engagement (operator or assigned reviewer). */
 export async function getAuditEngagementRiskSnapshot(
+  access: WorkspaceAccess,
   engagementId: string,
   snapshotId: string,
   signal?: AbortSignal,
@@ -271,6 +274,7 @@ export async function getAuditEngagementRiskSnapshot(
   if (!isRecord(payload) || !isMember(payload.access)) {
     throw new Error("Invalid engagement risk assessment snapshot");
   }
+  if (!sameAccess(payload.access, access)) throw new ControlScopeError();
   const snapshot = decodeRiskSnapshot(payload.snapshot);
   if (snapshot.id !== snapshotId) {
     throw new Error("Invalid engagement risk assessment snapshot");

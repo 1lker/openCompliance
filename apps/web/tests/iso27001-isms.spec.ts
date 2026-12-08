@@ -579,19 +579,24 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 
   await page.goto("/iso-27001?section=soa");
   await expect(page.getByRole("heading", { level: 1, name: "ISO 27001 ISMS" })).toBeVisible();
+  const tablist = page.getByRole("tablist", { name: "ISO 27001 ISMS sections" });
+  await expect(tablist.getByRole("tab", { name: "SoA", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(tablist.getByRole("tab", { name: "Risks", exact: true })).toBeVisible();
+  await expect(tablist.getByRole("tab", { name: "Clauses 4–10", exact: true })).toBeVisible();
+  await expect(tablist.getByRole("tab", { name: "Traceability", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first().click();
+  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
   expect(seedPayloads).toHaveLength(1);
   expect(seedPayloads[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId });
 
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
   const soaTable = page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" });
   const a71Row = soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" });
   await expect(a71Row).toContainText("Applicable");
   await expect(a71Row).toContainText("Suggested exclusion awaiting review");
 
   // Open A.7.1: verify it stays Applicable until operator clicks "Confirm exclusion", displays flip trigger, and handles stale 409 while keeping form input.
-  await a71Row.getByRole("link", { name: /A\.7\.1/ }).click();
+  await a71Row.getByRole("button", { name: /A\.7\.1/ }).click();
   const entryDrawer = page.getByRole("dialog", { name: /A\.7\.1/ });
   await expect(entryDrawer).toBeVisible();
   await expect(entryDrawer).toContainText("Flip to applicable if the organisation leases a dedicated office or server room.");
@@ -603,6 +608,9 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(justificationInput).toHaveValue("Cloud-hosted workspace with no dedicated on-premises server room.");
 
   await entryDrawer.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(entryDrawer.getByRole("alert")).toBeVisible();
+  await expect(entryDrawer.getByRole("button", { name: "Reload draft", exact: true })).toBeVisible();
+  await expect(justificationInput).toHaveValue("Cloud-hosted workspace with no dedicated on-premises server room.");
   expect(updatePayloads).toHaveLength(1);
   expect(updatePayloads[0]).toMatchObject({
     expectedRevision: 1,
@@ -615,9 +623,6 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
       }),
     ],
   });
-  await expect(entryDrawer.getByRole("alert")).toBeVisible();
-  await expect(entryDrawer.getByRole("button", { name: "Reload draft", exact: true })).toBeVisible();
-  await expect(justificationInput).toHaveValue("Cloud-hosted workspace with no dedicated on-premises server room.");
 
   // Retry save after conflict clears
   await entryDrawer.getByRole("button", { name: "Save entry", exact: true }).click();
@@ -625,14 +630,15 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" })).toContainText("Excluded");
 
   // Approve dialog: 400 missing justification -> 403 independent_approver_required -> single-operator checkbox retry -> 200
-  await page.getByRole("button", { name: "Approve version", exact: true }).first().click();
+  await page.getByRole("button", { name: "Approve version", exact: true }).click();
   const approveDialog = page.getByRole("dialog", { name: /Approve Statement of Applicability v1/ });
   await expect(approveDialog).toBeVisible();
 
   await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
-  await expect(approveDialog).toContainText("A.8.30");
+  await expect(approveDialog.getByRole("alert")).toContainText("A.8.30");
 
   await approveDialog.getByRole("button", { name: "Approve version", exact: true }).click();
+  await expect(approveDialog.getByRole("alert")).toContainText(/independent approver|latest edit/i);
   const singleOpCheckbox = approveDialog.getByRole("checkbox", { name: /Approve without an independent approver/ });
   await expect(singleOpCheckbox).toBeVisible();
   await singleOpCheckbox.check();
@@ -656,7 +662,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(page.getByLabel("Selected SoA version summary")).toContainText("Priya Shah");
   await expect(page.getByRole("button", { name: "Export JSON", exact: true }).first()).toBeVisible();
 
-  await soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" }).getByRole("link", { name: /A\.7\.1/ }).click();
+  await soaTable.getByRole("row").filter({ hasText: "A.7.1 Physical security perimeters" }).getByRole("button", { name: /A\.7\.1/ }).click();
   const readOnlyDrawer = page.getByRole("dialog", { name: /A\.7\.1/ });
   await expect(readOnlyDrawer).toContainText("Approved (immutable)");
   await expect(readOnlyDrawer.getByRole("button", { name: "Save entry", exact: true })).toHaveCount(0);
@@ -987,6 +993,20 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
     residualImpact: "low",
   });
   expect(riskRevisePayloads[0]?.annexACodes).toEqual(expect.arrayContaining(["A.5.1", "A.8.32"]));
+
+  // Re-open frozen snapshot "10" after the UI risk reassessment and treatment edits to confirm snapshot immutability.
+  await page.goto("/iso-27001?section=risks");
+  const snapshotsTable = page.getByRole("table", { name: "Frozen risk assessment snapshots" });
+  const frozenRow = snapshotsTable.getByRole("row").filter({ hasText: "Q4 2026 ISO Risk Freeze" });
+  await expect(frozenRow).toBeVisible();
+  await frozenRow.getByRole("button", { name: "Inspect", exact: true }).click();
+
+  const reopenedSnapDrawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
+  await expect(reopenedSnapDrawer).toBeVisible();
+  await expect(reopenedSnapDrawer).toContainText("Low likelihood · Medium impact");
+  await expect(reopenedSnapDrawer).toContainText("Original frozen mitigation plan enforcing peer review.");
+  await expect(reopenedSnapDrawer).not.toContainText("Enable branch protection checks");
+  await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
 });
 
 test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and separate reviewer dispositions", async ({ page }) => {
@@ -1042,9 +1062,22 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     );
   }
 
+  type RecordedFeedbackEvent = {
+    id: string;
+    kind: "disposition";
+    selection: { kind: "iso27001_soa"; soaVersionId: string } | { kind: "risk_snapshot"; snapshotId: string };
+    disposition: "accepted" | "follow_up_requested" | "exception_noted";
+    message: string;
+    authorMemberId: string;
+    author: typeof marcoReviewerRef;
+    authorDisplayName: string;
+    authorRole: "reviewer";
+    recordedAt: string;
+  };
+
   let selectedSoa = false;
   let selectedSnapshot = false;
-  const feedbackEntries: Record<string, unknown>[] = [];
+  const feedbackEntries: RecordedFeedbackEvent[] = [];
   const selectSoaPayloads: Record<string, unknown>[] = [];
   const selectSnapshotPayloads: Record<string, unknown>[] = [];
   const feedbackPayloads: Record<string, unknown>[] = [];
@@ -1159,9 +1192,13 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
     if (route.request().method() === "GET") {
       return route.fulfill({ json: { access: activeAccess, entries: feedbackEntries, nextBefore: null } });
     }
-    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const body = route.request().postDataJSON() as {
+      selection: RecordedFeedbackEvent["selection"];
+      disposition: RecordedFeedbackEvent["disposition"];
+      rationale: string;
+    };
     feedbackPayloads.push(body);
-    const event = {
+    const event: RecordedFeedbackEvent = {
       id: String(80 + feedbackEntries.length),
       kind: "disposition",
       selection: body.selection,
@@ -1171,7 +1208,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
       author: marcoReviewerRef,
       authorDisplayName: marco.displayName,
       authorRole: "reviewer",
-      recordedAt: "2026-12-08T11:30:00Z",
+      recordedAt: `2026-12-08T11:3${feedbackEntries.length}:00Z`,
     };
     feedbackEntries.unshift(event);
     return route.fulfill({ status: 201, json: event });
@@ -1187,32 +1224,22 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
           canSeedFromAdopted: false,
           adoptedIsoControlCount: 65,
         },
-        reviewerDispositions: [
-          {
-            engagementId,
-            engagementTitle: "ISO 27001 Stage 1 Audit",
-            assuranceType: "iso27001_stage1",
-            targetKind: "iso27001_soa",
-            targetId: "1",
-            targetTitle: "ISO/IEC 27001:2022 SoA v1",
-            disposition: "accepted",
-            rationale: "All 93 Annex A entries and exclusion rationales verified.",
-            recordedAt: "2026-12-08T11:30:00Z",
-            reviewer: marco,
-          },
-          {
-            engagementId,
-            engagementTitle: "ISO 27001 Stage 1 Audit",
-            assuranceType: "iso27001_stage1",
-            targetKind: "risk_snapshot",
-            targetId: "10",
-            targetTitle: "Q4 2026 ISO Risk Freeze",
-            disposition: "follow_up_requested",
-            rationale: "Clarify residual impact scoring for change approvals.",
-            recordedAt: "2026-12-08T11:35:00Z",
-            reviewer: marco,
-          },
-        ],
+        reviewerDispositions: feedbackEntries.map((entry) => ({
+          engagementId,
+          engagementTitle: "ISO 27001 Stage 1 Audit",
+          assuranceType: "iso27001_stage1",
+          targetKind: entry.selection.kind,
+          targetId: entry.selection.kind === "iso27001_soa"
+            ? entry.selection.soaVersionId
+            : entry.selection.snapshotId,
+          targetTitle: entry.selection.kind === "iso27001_soa"
+            ? "ISO/IEC 27001:2022 SoA v1"
+            : "Q4 2026 ISO Risk Freeze",
+          disposition: entry.disposition,
+          rationale: entry.message,
+          recordedAt: entry.recordedAt,
+          reviewer: marco,
+        })),
       }),
     }));
 
@@ -1245,7 +1272,9 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(page.getByRole("button", { name: "Select snapshot", exact: true })).toHaveCount(0);
 
   // Inspect selected SoA via engagement-scoped GET
-  await page.getByRole("button", { name: "Inspect statement", exact: true }).click();
+  const soaRegion = page.getByRole("region", { name: "ISO 27001 Statement of Applicability" });
+  const snapshotsRegion = page.getByRole("region", { name: "Risk assessment snapshots" });
+  await soaRegion.getByRole("button", { name: "Inspect statement", exact: true }).click();
   const soaInspector = page.getByRole("dialog", { name: /ISO 27001 Statement of Applicability · Version 1/ });
   await expect(soaInspector).toBeVisible();
   await expect(soaInspector).toContainText("A.7.1");
@@ -1254,27 +1283,31 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(soaInspector).toHaveCount(0);
 
   // Inspect selected snapshot via engagement-scoped GET
-  await page.getByRole("button", { name: "Inspect Q4 2026 ISO Risk Freeze", exact: true }).click();
+  await snapshotsRegion.getByRole("button", { name: "Inspect Q4 2026 ISO Risk Freeze", exact: true }).click();
   const snapInspector = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(snapInspector).toBeVisible();
   await expect(snapInspector).toContainText("Original frozen mitigation plan enforcing peer review.");
   await page.keyboard.press("Escape");
   await expect(snapInspector).toHaveCount(0);
 
-  // Record reviewer disposition on ISO SoA
-  await page.getByRole("button", { name: /Record disposition for ISO 27001 Statement of Applicability Version 1/ }).click();
+  // Record reviewer disposition on ISO SoA and verify rendered DispositionText
+  await soaRegion.getByRole("button", { name: /Record disposition for ISO 27001 Statement of Applicability Version 1/ }).click();
   const soaDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
   await soaDispDrawer.getByLabel(/^Disposition rationale/).fill("All 93 Annex A entries and exclusion rationales verified.");
   await soaDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(soaDispDrawer).toHaveCount(0);
+  await expect(soaRegion).toContainText("Accepted");
+  await expect(soaRegion).toContainText("Marco Ruiz");
 
-  // Record reviewer disposition on Risk Snapshot
-  await page.getByRole("button", { name: /Record disposition for Q4 2026 ISO Risk Freeze/ }).click();
+  // Record reviewer disposition on Risk Snapshot and verify rendered DispositionText
+  await snapshotsRegion.getByRole("button", { name: /Record disposition for Q4 2026 ISO Risk Freeze/ }).click();
   const snapDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
   await snapDispDrawer.getByRole("radio", { name: "Follow-up requested", exact: true }).click();
   await snapDispDrawer.getByLabel(/^Disposition rationale/).fill("Clarify residual impact scoring for change approvals.");
   await snapDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
   await expect(snapDispDrawer).toHaveCount(0);
+  await expect(snapshotsRegion).toContainText("Follow-up requested");
+  await expect(snapshotsRegion).toContainText("Marco Ruiz");
 
   expect(feedbackPayloads).toEqual([
     expect.objectContaining({
@@ -1297,7 +1330,9 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable).toBeVisible();
   await expect(dispTable).toContainText("ISO/IEC 27001:2022 SoA v1");
+  await expect(dispTable).toContainText("Accepted");
   await expect(dispTable).toContainText("Q4 2026 ISO Risk Freeze");
+  await expect(dispTable).toContainText("Follow-up requested");
   await expect(dispTable).toContainText("Marco Ruiz");
 });
 
@@ -1453,7 +1488,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(traceTable).toContainText("Unapproved change reaches production");
   await expect(traceTable).toContainText("A.8.32 (2022)");
 
-  await traceTable.getByRole("button", { name: "Inspect chain", exact: true }).click();
+  await traceTable
+    .getByRole("button", { name: "Inspect traceability chain for Unapproved change reaches production", exact: true })
+    .click();
   const traceDrawer = page.getByRole("dialog", { name: "Unapproved change reaches production" });
   await expect(traceDrawer).toBeVisible();
   await expect(traceDrawer.getByRole("link", { name: controlChangeMgmt.title })).toHaveAttribute(
@@ -1726,6 +1763,17 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByText(/0% ready/)).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
+    "href",
+    "/controls?control=102",
+  );
+
+  // C5.3: Clicking "Controls with current evidence" (missing=controls) renders "Evidence not defined" in Readiness.tsx
+  await page.getByRole("link", { name: "Controls with current evidence: 0 of 2" }).click();
+  await expect(page).toHaveURL(/missing=controls/);
+  const missingControls = page.getByRole("region", { name: "Controls without current evidence" });
+  const unconfiguredRow = missingControls.getByRole("row").filter({ hasText: controlUnconfigured.title });
+  await expect(unconfiguredRow).toContainText("Evidence not defined");
+  await expect(unconfiguredRow.getByRole("link", { name: controlUnconfigured.title })).toHaveAttribute(
     "href",
     "/controls?control=102",
   );

@@ -56,7 +56,7 @@ export function useEngagementIso27001Soa(
 ) {
   return useQuery({
     queryKey: auditEngagementKeys.iso27001Soa(access, engagementId, soaVersionId ?? ""),
-    queryFn: ({ signal }) => getAuditEngagementIso27001Soa(engagementId, bounded(signal)),
+    queryFn: ({ signal }) => getAuditEngagementIso27001Soa(access, engagementId, bounded(signal)),
     enabled: enabled && Boolean(soaVersionId),
   });
 }
@@ -69,7 +69,7 @@ export function useEngagementRiskSnapshot(
 ) {
   return useQuery({
     queryKey: auditEngagementKeys.riskSnapshot(access, engagementId, snapshotId ?? ""),
-    queryFn: ({ signal }) => getAuditEngagementRiskSnapshot(engagementId, snapshotId!, bounded(signal)),
+    queryFn: ({ signal }) => getAuditEngagementRiskSnapshot(access, engagementId, snapshotId!, bounded(signal)),
     enabled: enabled && Boolean(snapshotId),
   });
 }

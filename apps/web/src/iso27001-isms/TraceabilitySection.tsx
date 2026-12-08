@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useState } from "react";
 import { controlHref, controlRecordHref } from "../controls/links";
@@ -11,6 +11,7 @@ import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   Facts,
@@ -89,8 +90,8 @@ export default function TraceabilitySection({
   const columns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
-      header: "Reduce (Mitigate) risk",
-      width: proportional(2.2, { minWidth: 0 }),
+      header: "Risk",
+      width: proportional(2.0, { minWidth: 140 }),
       renderCell: (row) => (
         <ItemLines
           lead={(
@@ -109,8 +110,8 @@ export default function TraceabilitySection({
     },
     {
       key: "controls",
-      header: "Linked controls & Annex A",
-      width: proportional(1.6, { minWidth: 0 }),
+      header: "Controls & Annex A",
+      width: proportional(1.4, { minWidth: 112 }),
       renderCell: (row) => {
         const codes = uniqueAnnexACodes(row);
         return (
@@ -123,8 +124,8 @@ export default function TraceabilitySection({
     },
     {
       key: "policies",
-      header: "In-force policies",
-      width: proportional(1.0, { minWidth: 0 }),
+      header: "Policies",
+      width: pixel(84),
       renderCell: (row) => {
         const count = totalInForcePolicies(row);
         return (
@@ -136,8 +137,8 @@ export default function TraceabilitySection({
     },
     {
       key: "evidence",
-      header: "Evidence & plan",
-      width: proportional(1.2, { minWidth: 0 }),
+      header: "Evidence",
+      width: proportional(1.1, { minWidth: 100 }),
       renderCell: (row) => {
         const evCount = totalEvidenceNodes(row);
         const overdueItems = row.treatmentItems.filter((item) => item.overdue).length;
@@ -154,7 +155,7 @@ export default function TraceabilitySection({
     {
       key: "gaps",
       header: "Trace breaks",
-      width: proportional(1.4, { minWidth: 0 }),
+      width: proportional(1.1, { minWidth: 100 }),
       renderCell: (row) => (
         row.traceGaps.length === 0 ? (
           <Text color="secondary">No break detected</Text>
@@ -166,10 +167,11 @@ export default function TraceabilitySection({
     {
       key: "actions",
       header: "Actions",
-      width: proportional(0.9, { minWidth: 0 }),
+      width: pixel(104),
       renderCell: (row) => (
         <Button
-          label="Inspect chain"
+          label="Inspect"
+          aria-label={`Inspect traceability chain for ${row.riskTitle}`}
           variant="ghost"
           onClick={() => setSelectedRiskId(row.riskId)}
         />
@@ -180,7 +182,7 @@ export default function TraceabilitySection({
   const narrowColumns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
-      header: "Reduce (Mitigate) risk",
+      header: "Risk",
       renderCell: (row) => (
         <ItemLines
           lead={(
@@ -197,11 +199,14 @@ export default function TraceabilitySection({
             </InlineFacts>
           )}
           body={(
-            <Button
-              label="Inspect chain"
-              variant="ghost"
-              onClick={() => setSelectedRiskId(row.riskId)}
-            />
+            <Actions align="start">
+              <Button
+                label="Inspect"
+                aria-label={`Inspect traceability chain for ${row.riskTitle}`}
+                variant="ghost"
+                onClick={() => setSelectedRiskId(row.riskId)}
+              />
+            </Actions>
           )}
         />
       ),

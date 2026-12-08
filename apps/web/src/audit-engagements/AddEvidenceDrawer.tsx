@@ -17,6 +17,7 @@ import {
 import { listPolicies } from "../policies/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { listRisks } from "../risk-register/transport";
+import { formatDate } from "../ui/format";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
@@ -243,7 +244,7 @@ function Iso27001EvidenceSelectors({
     .filter((item) => !heldRiskSnapshotIds.includes(item.id))
     .map((item) => ({
       value: item.id,
-      label: `${item.title} (${item.capturedOn}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+      label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
     }));
 
   return (

@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { workspaceHref } from "../routes/paths";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -18,6 +17,7 @@ import {
   invalidateSoaQueries,
   iso27001IsmsKeys,
   iso27001ReadinessQuery,
+  upsertSoaHeaderInCache,
 } from "./queries";
 import RisksSection from "./RisksSection";
 import {
@@ -47,7 +47,6 @@ export default function Iso27001IsmsWorkspace({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const route = useMemo(() => parseIso27001Route(search), [search]);
@@ -100,6 +99,7 @@ export default function Iso27001IsmsWorkspace({
         controller.signal,
       );
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
+      upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
       navigate({ section: "soa", version: created.version.id });
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
@@ -192,9 +192,9 @@ export default function Iso27001IsmsWorkspace({
       aria-label="ISO 27001 ISMS sections"
     >
       <Tab value="overview" label="Overview" />
-      <Tab value="soa" label={narrow ? "SoA" : "Statement of Applicability"} />
-      <Tab value="risks" label={narrow ? "Risks" : "Risk assessment"} />
-      <Tab value="clauses" label={narrow ? "Clauses" : "ISMS clauses 4–10"} />
+      <Tab value="soa" label="SoA" />
+      <Tab value="risks" label="Risks" />
+      <Tab value="clauses" label="Clauses 4–10" />
       <Tab value="traceability" label="Traceability" />
       <Tab value="gaps" label={data ? `Gaps (${data.gaps.length})` : "Gaps"} />
     </TabList>
@@ -252,9 +252,6 @@ export default function Iso27001IsmsWorkspace({
           {route.section === "overview" && (
             <OverviewSection
               data={data}
-              canManageSoa={canManageSoa}
-              seedingSoa={seedingSoa}
-              onSeedSoa={() => void handleSeedSoaFromOverview()}
               onNavigate={(next) => navigate(next)}
             />
           )}
@@ -265,7 +262,6 @@ export default function Iso27001IsmsWorkspace({
               route={route}
               soaSummary={data.soaSummary}
               canManageSoa={canManageSoa}
-              canApproveSoa={canApproveSoa}
               newDraftRequested={newDraftRequested}
               approveRequested={approveSoaRequested}
               onClearExternalRequests={clearExternalRequests}

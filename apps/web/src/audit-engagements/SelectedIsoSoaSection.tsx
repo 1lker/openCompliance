@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -184,6 +185,7 @@ function IsoSoaInspectorDrawer({
   access,
   engagementId,
   soa,
+  latestDisposition,
   isOpen,
   onClose,
   onEngagementMissing,
@@ -192,6 +194,7 @@ function IsoSoaInspectorDrawer({
   access: WorkspaceAccess;
   engagementId: string;
   soa: Iso27001SoaHeader;
+  latestDisposition?: AuditFeedbackEvent;
   isOpen: boolean;
   onClose: () => void;
   onEngagementMissing: () => void;
@@ -207,7 +210,8 @@ function IsoSoaInspectorDrawer({
   const queryError = detailQuery.error;
   useEffect(() => {
     if (!queryError) return;
-    if (isAuthError(queryError)) onAuthFailure(queryError);
+    if (queryError instanceof ControlScopeError) onAuthFailure();
+    else if (isAuthError(queryError)) onAuthFailure(queryError);
     else if (isNotFoundError(queryError)) onEngagementMissing();
   }, [queryError, onAuthFailure, onEngagementMissing]);
 
@@ -259,6 +263,27 @@ function IsoSoaInspectorDrawer({
           )}
         </Facts>
       </PeekBlock>
+
+      {latestDisposition && (
+        <PeekBlock title="Reviewer disposition">
+          <Facts placement="stack">
+            <MetadataListItem label="Conclusion">
+              <DispositionText
+                disposition={latestDisposition.disposition ?? "pending_review"}
+                reviewer={reviewerDisplayName(latestDisposition)}
+              />
+            </MetadataListItem>
+            <MetadataListItem label="Recorded">
+              <DateText value={latestDisposition.recordedAt} withTime />
+            </MetadataListItem>
+            {latestDisposition.message && (
+              <MetadataListItem label="Rationale">
+                <WrittenText>{latestDisposition.message}</WrittenText>
+              </MetadataListItem>
+            )}
+          </Facts>
+        </PeekBlock>
+      )}
 
       <PeekBlock title={`Annex A controls (${detailQuery.data?.entries.length ?? 93})`}>
         {detailQuery.isPending && !detailQuery.data ? (
@@ -427,56 +452,54 @@ export default function SelectedIsoSoaSection({
   return (
     <Region
       title="ISO 27001 Statement of Applicability"
+      mark={{ kind: "framework", id: "iso-iec-27001" }}
       headingId="selected-iso-soa-heading"
       level={2}
       actions={actions}
       menu={menu}
     >
       {soa ? (
-        <ContentStack>
-          <Facts placement="page" aria-label="Selected ISO 27001 Statement of Applicability">
-            <MetadataListItem label="Version">
-              <TightStack>
-                <Text weight="semibold">Version {soa.versionNumber} · {soa.title}</Text>
-                <LifecycleText
-                  kind="record"
-                  state="approved"
-                  detail={soa.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
-                />
-              </TightStack>
-            </MetadataListItem>
-            <MetadataListItem label="Approved">
-              <TightStack>
-                {soa.approvedAt && <DateText value={soa.approvedAt} withTime />}
-                {soa.approvedBy && <Person person={soa.approvedBy} inline />}
-              </TightStack>
-            </MetadataListItem>
-            <MetadataListItem label="Annex A controls">
-              <Text hasTabularNumbers>
-                {soa.applicableCount} applicable · {soa.excludedCount} excluded
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Implementation">
-              <Text hasTabularNumbers>
-                {soa.implementedCount} implemented · {soa.inProgressCount} in progress · {soa.notImplementedCount} not implemented
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Reviewer disposition">
-              <TightStack>
-                <DispositionText
-                  disposition={latestDisposition?.disposition ?? "pending_review"}
-                  reviewer={latestDisposition ? reviewerDisplayName(latestDisposition) : undefined}
-                />
-                {latestDisposition && (
-                  <Text type="supporting" color="secondary">
-                    <DateText value={latestDisposition.recordedAt} withTime />
-                  </Text>
-                )}
-              </TightStack>
-            </MetadataListItem>
-          </Facts>
-          {latestDisposition?.message && <WrittenText>{latestDisposition.message}</WrittenText>}
-        </ContentStack>
+        <Facts placement="page" aria-label="Selected ISO 27001 Statement of Applicability">
+          <MetadataListItem label="Version">
+            <TightStack>
+              <Text weight="semibold">Version {soa.versionNumber} · {soa.title}</Text>
+              <LifecycleText
+                kind="record"
+                state="approved"
+                detail={soa.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
+              />
+            </TightStack>
+          </MetadataListItem>
+          <MetadataListItem label="Approved">
+            <TightStack>
+              {soa.approvedAt && <DateText value={soa.approvedAt} withTime />}
+              {soa.approvedBy && <Person person={soa.approvedBy} inline />}
+            </TightStack>
+          </MetadataListItem>
+          <MetadataListItem label="Annex A controls">
+            <Text hasTabularNumbers>
+              {soa.applicableCount} applicable · {soa.excludedCount} excluded
+            </Text>
+          </MetadataListItem>
+          <MetadataListItem label="Implementation">
+            <Text hasTabularNumbers>
+              {soa.implementedCount} implemented · {soa.inProgressCount} in progress · {soa.notImplementedCount} not implemented
+            </Text>
+          </MetadataListItem>
+          <MetadataListItem label="Reviewer disposition">
+            <TightStack>
+              <DispositionText
+                disposition={latestDisposition?.disposition ?? "pending_review"}
+                reviewer={latestDisposition ? reviewerDisplayName(latestDisposition) : undefined}
+              />
+              {latestDisposition && (
+                <Text type="supporting" color="secondary">
+                  <DateText value={latestDisposition.recordedAt} withTime />
+                </Text>
+              )}
+            </TightStack>
+          </MetadataListItem>
+        </Facts>
       ) : (
         <EmptyState
           isCompact
@@ -491,6 +514,7 @@ export default function SelectedIsoSoaSection({
           access={access}
           engagementId={engagementId}
           soa={soa}
+          latestDisposition={latestDisposition}
           isOpen={inspecting}
           onClose={() => setInspecting(false)}
           onEngagementMissing={onEngagementMissing}

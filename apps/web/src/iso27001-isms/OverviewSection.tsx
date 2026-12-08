@@ -8,7 +8,6 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
-  Actions,
   Facts,
   InlineFact,
   InlineFacts,
@@ -18,6 +17,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { personName } from "../ui/personName";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DispositionText } from "../ui/status/DispositionText";
 import { assuranceTypeLabel, REVIEWER_TARGET_KIND_LABELS } from "./labels";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route } from "./route";
@@ -25,15 +25,9 @@ import type { Iso27001IsmsReadinessResponse, IsmsReviewerDisposition } from "./t
 
 export default function OverviewSection({
   data,
-  canManageSoa,
-  seedingSoa,
-  onSeedSoa,
   onNavigate,
 }: {
   data: Iso27001IsmsReadinessResponse;
-  canManageSoa: boolean;
-  seedingSoa: boolean;
-  onSeedSoa: () => void;
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
@@ -164,10 +158,7 @@ export default function OverviewSection({
             title="ISO/IEC 27001:2022 is not active yet"
             description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to all 93 Annex A controls."
             actions={(
-              <Actions>
-                <Button label="Open Frameworks" variant="secondary" href={workspaceHref("frameworks")} />
-                <Button label="Open Statement of Applicability" variant="secondary" href={iso27001Href({ section: "soa" })} />
-              </Actions>
+              <Button label="Open Statement of Applicability" variant="secondary" href={iso27001Href({ section: "soa" })} />
             )}
           />
         </Region>
@@ -176,17 +167,7 @@ export default function OverviewSection({
           title="ISMS workspace status"
           description="Readiness counts reflect the same server calculation shown on Frameworks and Home; independent auditors make formal audit conclusions."
           actions={(
-            <Actions>
-              <Button label="Open ISO 27001 pack" variant="secondary" href={isoPackLink} />
-              {canManageSoa && soaSummary.canSeedFromAdopted && !soaSummary.activeDraft && (
-                <Button
-                  label="Start first SoA from adopted ISO controls"
-                  variant="secondary"
-                  isLoading={seedingSoa}
-                  onClick={onSeedSoa}
-                />
-              )}
-            </Actions>
+            <Button label="Open ISO 27001 pack" variant="secondary" href={isoPackLink} />
           )}
         >
           {readiness && (
@@ -218,6 +199,7 @@ export default function OverviewSection({
                 href={iso27001Href({ section: "soa" })}
                 hasUnderline
                 onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
                   event.preventDefault();
                   onNavigate({ section: "soa" });
                 }}
@@ -230,6 +212,7 @@ export default function OverviewSection({
                 href={iso27001Href({ section: "risks" })}
                 hasUnderline
                 onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
                   event.preventDefault();
                   onNavigate({ section: "risks" });
                 }}
@@ -242,6 +225,7 @@ export default function OverviewSection({
                 href={iso27001Href({ section: "gaps" })}
                 hasUnderline
                 onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
                   event.preventDefault();
                   onNavigate({ section: "gaps" });
                 }}

@@ -29,6 +29,7 @@ import {
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { TEXT_MAX, TITLE_MAX, todayUtcDate } from "./labels";
@@ -40,10 +41,11 @@ import {
 } from "./queries";
 import RiskMethodDrawer from "./RiskMethodDrawer";
 import RiskSnapshotDrawer from "./RiskSnapshotDrawer";
-import type { Iso27001Route } from "./route";
+import { iso27001Href, type Iso27001Route } from "./route";
 import {
   createRiskAssessmentSnapshot,
   exportRiskAssessmentSnapshot,
+  Iso27001ApiError,
   triggerFileDownload,
   type Iso27001RiskSummary,
   type RiskAssessmentSnapshot,
@@ -94,7 +96,9 @@ function FreezeSnapshotDialog({
         onAccessChange(failure);
         return;
       }
-      requestIdRef.current = createRequestId("risk-snap");
+      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId("risk-snap");
+      }
       setError("Could not freeze the risk assessment snapshot. Try again.");
     } finally {
       setBusy(false);
@@ -232,9 +236,10 @@ export default function RisksSection({
         <ItemLines
           lead={(
             <Link
-              href={`#snapshot-${snap.id}`}
+              href={iso27001Href({ ...route, section: "risks", snapshot: snap.id })}
               aria-current={route.snapshot === snap.id ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onNavigate({ snapshot: snap.id });
               }}
@@ -301,8 +306,9 @@ export default function RisksSection({
         <ItemLines
           lead={(
             <Link
-              href={`#snapshot-${snap.id}`}
+              href={iso27001Href({ ...route, section: "risks", snapshot: snap.id })}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onNavigate({ snapshot: snap.id });
               }}
@@ -409,9 +415,6 @@ export default function RisksSection({
       <Region
         title="Frozen risk assessment snapshots"
         description="Point-in-time immutable snapshots capturing the risk assessment method, inherent and residual ratings, treatments, treatment plan items, linked controls, and acceptances."
-        actions={canManageRisk ? (
-          <Button label="Freeze snapshot" variant="secondary" onClick={() => setFreezeDialogOpen(true)} />
-        ) : undefined}
       >
         {snapshotsQuery.isLoading && !snapshotsQuery.data ? (
           <RegionSkeleton label="Loading frozen risk assessment snapshots" rows={3} />
@@ -436,9 +439,6 @@ export default function RisksSection({
                 headingLevel={3}
                 title="No frozen risk assessment snapshots yet"
                 description="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
-                actions={canManageRisk ? (
-                  <Button label="Freeze snapshot" variant="secondary" onClick={() => setFreezeDialogOpen(true)} />
-                ) : undefined}
               />
             )}
           />

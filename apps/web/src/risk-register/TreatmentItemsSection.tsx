@@ -12,7 +12,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import { ControlApiError, isControlDate, listControls } from "../controls/transport";
+import { ControlApiError, isControlDate, listControls, type Control } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { trimProgramText } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
@@ -52,6 +52,20 @@ function TreatmentItemStatusText({ status, size }: { status: RiskTreatmentItemSt
   if (status === "open") return <LifecycleText kind="remediation" state="open" size={size} />;
   if (status === "completed") return <LifecycleText kind="migration" state="completed" size={size} />;
   return <StatusMark form="progress" label="In progress" size={size} />;
+}
+
+const MAX_CONTROL_DRAIN_PAGES = 20;
+
+async function drainWorkspaceControls(access: WorkspaceAccess, signal: AbortSignal): Promise<Control[]> {
+  const all: Control[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_CONTROL_DRAIN_PAGES; page += 1) {
+    const result = await listControls(access, cursor, bounded(signal));
+    all.push(...result.controls);
+    if (!result.nextBefore || result.controls.length === 0) break;
+    cursor = result.nextBefore;
+  }
+  return all;
 }
 
 function toDateValue(value: string): ISODateString | undefined {
@@ -105,7 +119,7 @@ function TreatmentItemDrawer({
 
   const controlsQuery = useQuery({
     queryKey: riskRegisterKeys.controlChoices(access),
-    queryFn: ({ signal }) => listControls(access, null, bounded(signal)),
+    queryFn: ({ signal }) => drainWorkspaceControls(access, signal),
   });
 
   const controlOptions = useMemo(() => {
@@ -116,11 +130,11 @@ function TreatmentItemDrawer({
         label: editing.controlTitle ?? `Control ${editing.controlId}`,
       });
     }
-    for (const control of controlsQuery.data?.controls ?? []) {
+    for (const control of controlsQuery.data ?? []) {
       map.set(control.id, { value: control.id, label: control.title });
     }
     return [...map.values()];
-  }, [controlsQuery.data?.controls, editing?.controlId, editing?.controlTitle]);
+  }, [controlsQuery.data, editing?.controlId, editing?.controlTitle]);
 
   function clearProblem(field: ItemField) {
     setProblem((current) => (current?.field === field ? null : current));
@@ -395,7 +409,7 @@ export default function TreatmentItemsSection({
     setBusy(true);
     setFormError("");
     try {
-      const result = await query.refetch();
+      const result = await query.refetch({ throwOnError: true });
       const refreshed = result.data?.pages.flatMap((page) => page.items).find((entry) => entry.id === targetId);
       setConflict(false);
       if (refreshed) {
@@ -403,7 +417,11 @@ export default function TreatmentItemsSection({
       } else {
         setDrawerState({ open: false });
       }
-    } catch {
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        onAccessError(failure);
+        return;
+      }
       setFormError("Could not reload the latest treatment items. Try again.");
     } finally {
       setBusy(false);

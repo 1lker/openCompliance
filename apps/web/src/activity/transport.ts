@@ -10,7 +10,17 @@ import { decodeState, type SettingState } from "../test-catalog/settings";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
-type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
+type RecordTitle =
+  | "checkTitle"
+  | "externalFindingTitle"
+  | "controlTitle"
+  | "policyTitle"
+  | "documentTitle"
+  | "statementTitle"
+  | "iso27001SoaTitle"
+  | "riskSnapshotTitle"
+  | "riskTreatmentItemTitle"
+  | "ismsObjectiveTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityEvent = Omit<
@@ -46,6 +56,10 @@ export type ActivityEvent = Omit<
   policyTitle: string | null;
   documentTitle: string | null;
   statementTitle: string | null;
+  iso27001SoaTitle: string | null;
+  riskSnapshotTitle: string | null;
+  riskTreatmentItemTitle: string | null;
+  ismsObjectiveTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
   /** The API token the event is about, by name. A token's use is recorded under the member who created it. */
@@ -236,7 +250,18 @@ function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEn
 
 /** The titles the server adds so a record reads by name, not by ID. */
 function decodeRecordTitles(
-  { checkTitle, externalFindingTitle, controlTitle, policyTitle, documentTitle, statementTitle }: Record<string, unknown>,
+  {
+    checkTitle,
+    externalFindingTitle,
+    controlTitle,
+    policyTitle,
+    documentTitle,
+    statementTitle,
+    iso27001SoaTitle,
+    riskSnapshotTitle,
+    riskTreatmentItemTitle,
+    ismsObjectiveTitle,
+  }: Record<string, unknown>,
 ) {
   return {
     checkTitle: optionalText(checkTitle),
@@ -245,6 +270,10 @@ function decodeRecordTitles(
     policyTitle: optionalText(policyTitle),
     documentTitle: optionalText(documentTitle),
     statementTitle: optionalText(statementTitle),
+    iso27001SoaTitle: optionalText(iso27001SoaTitle),
+    riskSnapshotTitle: optionalText(riskSnapshotTitle),
+    riskTreatmentItemTitle: optionalText(riskTreatmentItemTitle),
+    ismsObjectiveTitle: optionalText(ismsObjectiveTitle),
   };
 }
 

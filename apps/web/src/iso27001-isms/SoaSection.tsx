@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,10 +25,12 @@ import {
   MachineText,
   Region,
   RegisterTable,
+  TableRowButton,
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -41,8 +43,9 @@ import {
   iso27001IsmsKeys,
   iso27001SoaDetailQuery,
   iso27001SoaListQuery,
+  upsertSoaHeaderInCache,
 } from "./queries";
-import type { AnnexADomain, Iso27001Route } from "./route";
+import { iso27001Href, type AnnexADomain, type Iso27001Route } from "./route";
 import SoaApproveDialog from "./SoaApproveDialog";
 import SoaEntryDrawer from "./SoaEntryDrawer";
 import {
@@ -132,7 +135,9 @@ function NewDraftDialog({
         setError("An active Statement of Applicability draft already exists. Edit or approve it first.");
         return;
       }
-      requestIdRef.current = createRequestId("soa-draft");
+      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId("soa-draft");
+      }
       setError("Could not create a new Statement of Applicability draft. Try again.");
     } finally {
       setBusy(false);
@@ -185,7 +190,6 @@ export default function SoaSection({
   route,
   soaSummary,
   canManageSoa,
-  canApproveSoa,
   newDraftRequested,
   approveRequested,
   onClearExternalRequests,
@@ -196,7 +200,6 @@ export default function SoaSection({
   route: Iso27001Route;
   soaSummary: Iso27001SoaSummary;
   canManageSoa: boolean;
-  canApproveSoa: boolean;
   newDraftRequested: boolean;
   approveRequested: boolean;
   onClearExternalRequests: () => void;
@@ -216,9 +219,11 @@ export default function SoaSection({
   const versionsQuery = useQuery(iso27001SoaListQuery(access, true));
   const versions = versionsQuery.data ?? [];
 
-  const activeDraft = useMemo(
-    () => versions.find((v) => v.status === "draft") ?? soaSummary.activeDraft,
-    [versions, soaSummary.activeDraft],
+  const draftFromList = useMemo(
+    () => (versionsQuery.data !== undefined
+      ? versions.find((v) => v.status === "draft") ?? null
+      : soaSummary.activeDraft),
+    [versionsQuery.data, versions, soaSummary.activeDraft],
   );
   const approvedVersions = useMemo(
     () => versions.filter((v) => v.status === "approved"),
@@ -227,13 +232,19 @@ export default function SoaSection({
 
   const resolvedVersionId = useMemo(() => {
     if (route.version && versions.some((v) => v.id === route.version)) return route.version;
-    if (activeDraft) return activeDraft.id;
+    if (draftFromList) return draftFromList.id;
     return versions[0]?.id ?? soaSummary.latestApproved?.id ?? null;
-  }, [route.version, versions, activeDraft, soaSummary.latestApproved]);
+  }, [route.version, versions, draftFromList, soaSummary.latestApproved]);
 
   const detailQuery = useQuery(iso27001SoaDetailQuery(access, resolvedVersionId));
   const detail = detailQuery.data;
-  const currentVersion = detail?.version ?? versions.find((v) => v.id === resolvedVersionId) ?? null;
+  const activeDraft = useMemo(() => {
+    if (detail?.version.status === "draft") return detail.version;
+    return draftFromList;
+  }, [detail?.version, draftFromList]);
+  const currentVersion = (detail && detail.version.id === resolvedVersionId ? detail.version : null)
+    ?? versions.find((v) => v.id === resolvedVersionId)
+    ?? null;
 
   useEffect(() => {
     if (newDraftRequested) {
@@ -306,6 +317,7 @@ export default function SoaSection({
         controller.signal,
       );
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
+      upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
       onNavigate({ section: "soa", version: created.version.id }, true);
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
@@ -349,43 +361,46 @@ export default function SoaSection({
   const entryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: "Annex A control",
-      width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (entry) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={`#soa-${entry.annexACode}`}
-              onClick={(event) => {
-                event.preventDefault();
-                setSelectedCode(entry.annexACode);
-              }}
-            >
-              <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
-            </Link>
-          )}
-          supporting={
-            entry.suggestedExclusion
-              ? "Suggested exclusion awaiting review"
-              : !entry.applicable && !entry.justification?.trim()
-                ? "Justification required before approval"
-                : undefined
-          }
-        />
-      ),
+      header: "Control",
+      width: proportional(2.4, { minWidth: 180 }),
+      renderCell: (entry) => {
+        const note = entry.suggestedExclusion
+          ? "Suggested exclusion awaiting review"
+          : !entry.applicable && !entry.justification?.trim()
+            ? "Justification required before approval"
+            : null;
+        return (
+          <TableRowButton
+            selected={selectedCode === entry.annexACode}
+            label={`${entry.annexACode} ${entry.annexATitle}`}
+            onClick={() => setSelectedCode(entry.annexACode)}
+          >
+            <TightStack as="span">
+              <Text type="label" weight="semibold" display="block">
+                <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
+              </Text>
+              {note && (
+                <Text type="supporting" color="secondary" display="block">
+                  {note}
+                </Text>
+              )}
+            </TightStack>
+          </TableRowButton>
+        );
+      },
     },
     {
       key: "applicability",
-      header: "Applicability",
-      width: proportional(1.0, { minWidth: 0 }),
+      header: "Applies",
+      width: pixel(96),
       renderCell: (entry) => (
         <Text>{entry.applicable ? "Applicable" : "Excluded"}</Text>
       ),
     },
     {
       key: "implementation",
-      header: "Implementation",
-      width: proportional(1.2, { minWidth: 0 }),
+      header: "Status",
+      width: pixel(128),
       renderCell: (entry) => (
         <Text color={entry.implementationStatus ? undefined : "secondary"}>
           {implementationStatusLabel(entry.implementationStatus)}
@@ -394,8 +409,8 @@ export default function SoaSection({
     },
     {
       key: "linkedControls",
-      header: "Linked controls",
-      width: proportional(1.2, { minWidth: 0 }),
+      header: "Linked",
+      width: pixel(96),
       renderCell: (entry) => (
         <Text hasTabularNumbers color={entry.linkedControls.length === 0 && entry.applicable ? "secondary" : undefined}>
           {entry.linkedControls.length === 0
@@ -407,7 +422,7 @@ export default function SoaSection({
     {
       key: "justification",
       header: "Justification",
-      width: proportional(2.0, { minWidth: 0 }),
+      width: proportional(1.6, { minWidth: 140 }),
       renderCell: (entry) => (
         <Text color={entry.justification ? "secondary" : undefined}>
           {entry.justification
@@ -425,19 +440,19 @@ export default function SoaSection({
   const narrowEntryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: "Annex A control",
+      header: "Control",
       renderCell: (entry) => (
         <ItemLines
           lead={(
-            <Link
-              href={`#soa-${entry.annexACode}`}
-              onClick={(event) => {
-                event.preventDefault();
-                setSelectedCode(entry.annexACode);
-              }}
+            <TableRowButton
+              selected={selectedCode === entry.annexACode}
+              label={`${entry.annexACode} ${entry.annexATitle}`}
+              onClick={() => setSelectedCode(entry.annexACode)}
             >
-              <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
-            </Link>
+              <Text type="label" weight="semibold" display="block">
+                <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
+              </Text>
+            </TableRowButton>
           )}
           supporting={(
             <InlineFacts>
@@ -463,9 +478,10 @@ export default function SoaSection({
         <ItemLines
           lead={(
             <Link
-              href={`#soa-v${ver.versionNumber}`}
+              href={iso27001Href({ ...route, section: "soa", version: ver.id })}
               aria-current={ver.id === resolvedVersionId ? "true" : undefined}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onNavigate({ version: ver.id }, true);
               }}
@@ -540,8 +556,9 @@ export default function SoaSection({
         <ItemLines
           lead={(
             <Link
-              href={`#soa-v${ver.versionNumber}`}
+              href={iso27001Href({ ...route, section: "soa", version: ver.id })}
               onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 onNavigate({ version: ver.id }, true);
               }}
@@ -583,22 +600,13 @@ export default function SoaSection({
           headingLevel={2}
           title="No ISO 27001 Statement of Applicability yet"
           description="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
-          actions={canManageSoa ? (
-            <Actions>
-              {soaSummary.canSeedFromAdopted && (
-                <Button
-                  label="Start first SoA from adopted ISO controls"
-                  variant="secondary"
-                  isLoading={seeding}
-                  onClick={() => void handleSeedFromAdopted()}
-                />
-              )}
-              <Button
-                label="New draft"
-                variant="secondary"
-                onClick={() => setNewDraftOpen(true)}
-              />
-            </Actions>
+          actions={canManageSoa && soaSummary.canSeedFromAdopted ? (
+            <Button
+              label="Start first SoA from adopted ISO controls"
+              variant="secondary"
+              isLoading={seeding}
+              onClick={() => void handleSeedFromAdopted()}
+            />
           ) : undefined}
         />
       ) : (
@@ -606,32 +614,28 @@ export default function SoaSection({
           <Region
             title="Active version"
             description="Every version records all 93 ISO/IEC 27001:2022 Annex A controls. Approved versions stay immutable and readable alongside any new draft."
-            actions={(
-              <Actions>
-                {canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted && (
-                  <Button
-                    label="Start first SoA from adopted ISO controls"
-                    variant="secondary"
-                    isLoading={seeding}
-                    onClick={() => void handleSeedFromAdopted()}
-                  />
-                )}
-                {canManageSoa && !activeDraft && (
-                  <Button label="New draft" variant="secondary" onClick={() => setNewDraftOpen(true)} />
-                )}
-                {currentVersion?.status === "draft" && canApproveSoa && (
-                  <Button label="Approve version" variant="secondary" onClick={() => setApproveOpen(true)} />
-                )}
-                {currentVersion?.status === "approved" && (
-                  <Button
-                    label="Export JSON"
-                    variant="secondary"
-                    isLoading={exportingId === currentVersion.id}
-                    onClick={() => void handleExport(currentVersion)}
-                  />
-                )}
-              </Actions>
-            )}
+            actions={
+              (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || currentVersion?.status === "approved" ? (
+                <Actions>
+                  {canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted && (
+                    <Button
+                      label="Start first SoA from adopted ISO controls"
+                      variant="secondary"
+                      isLoading={seeding}
+                      onClick={() => void handleSeedFromAdopted()}
+                    />
+                  )}
+                  {currentVersion?.status === "approved" && (
+                    <Button
+                      label="Export JSON"
+                      variant="secondary"
+                      isLoading={exportingId === currentVersion.id}
+                      onClick={() => void handleExport(currentVersion)}
+                    />
+                  )}
+                </Actions>
+              ) : undefined
+            }
           >
             <FilterBar label="Select Statement of Applicability version">
               <Selector
@@ -808,6 +812,7 @@ export default function SoaSection({
           onCreated={(created) => {
             setNewDraftOpen(false);
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
+            upsertSoaHeaderInCache(queryClient, access, created.version);
             invalidateSoaQueries(queryClient, access, created.version.id);
             onNavigate({ version: created.version.id }, true);
             toast.done(`Draft v${created.version.versionNumber} created.`);
@@ -825,6 +830,7 @@ export default function SoaSection({
           onApproved={(approved) => {
             setApproveOpen(false);
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, approved.version.id), approved);
+            upsertSoaHeaderInCache(queryClient, access, approved.version);
             invalidateSoaQueries(queryClient, access, approved.version.id);
             toast.done(`Statement of Applicability v${approved.version.versionNumber} approved.`);
           }}
@@ -847,6 +853,7 @@ export default function SoaSection({
           onSaved={(updated, message) => {
             setSelectedCode(null);
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);
+            upsertSoaHeaderInCache(queryClient, access, updated.version);
             invalidateSoaQueries(queryClient, access, updated.version.id);
             toast.done(message);
           }}

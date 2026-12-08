@@ -15,6 +15,7 @@ import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { DateField } from "../ui/DateField";
+import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
@@ -152,7 +153,7 @@ function CreateEngagementIso27001Choices({
   }));
   const snapshotOptions = (snapshots.page?.items ?? []).map((item) => ({
     value: item.id,
-    label: `${item.title} (${item.capturedOn}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+    label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
   }));
 
   const soaLoading = soaVersions.status === "loading" && !soaVersions.page;

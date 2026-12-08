@@ -114,7 +114,7 @@ export default function SoaApproveDialog({
   return (
     <FormDialog
       title={`Approve Statement of Applicability v${version.versionNumber}`}
-      subtitle={`Freezes revision ${version.revision} as an immutable dated version.`}
+      subtitle={`Freezes revision ${version.revision} and all 93 Annex A entries as an immutable version.`}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -156,32 +156,25 @@ export default function SoaApproveDialog({
 
       <Facts placement="stack">
         <MetadataListItem label="Title">{version.title}</MetadataListItem>
-        <MetadataListItem label="Applicable controls">
-          <Text hasTabularNumbers>{version.applicableCount}</Text>
-        </MetadataListItem>
-        <MetadataListItem label="Excluded controls">
-          <Text hasTabularNumbers>{version.excludedCount}</Text>
+        <MetadataListItem label="Controls">
+          <Text hasTabularNumbers>
+            {version.applicableCount} applicable · {version.excludedCount} excluded
+          </Text>
         </MetadataListItem>
         <MetadataListItem label="Missing justifications">
           <Text hasTabularNumbers>{version.missingJustificationCount}</Text>
         </MetadataListItem>
       </Facts>
 
-      <Text color="secondary">
-        Approving freezes all 93 Annex A entries, their justifications, implementation statuses, and current control
-        revisions. Earlier approved versions remain readable with their approval date and approver.
-      </Text>
-
       <TextArea
         label="Approval note"
-        description="Optional context recorded on this approved version."
         value={approvalNote}
         onChange={(value) => {
           setApprovalNote(value);
           resetRequestId();
           setError("");
         }}
-        rows={3}
+        rows={2}
         maxLength={TEXT_MAX}
         isOptional
         isDisabled={busy}

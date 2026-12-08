@@ -12,6 +12,7 @@ import {
   readRiskAssessmentMethod,
   readRiskAssessmentSnapshot,
   type IsmsObjective,
+  type Iso27001IsmsReadinessResponse,
   type Iso27001SoaHeader,
   type RiskAssessmentSnapshotHeader,
 } from "./transport";
@@ -153,6 +154,46 @@ export function workspaceControlsCatalogQuery(access: WorkspaceAccess, enabled =
     queryFn: ({ signal }) => drainWorkspaceControls(access, signal),
     enabled,
   });
+}
+
+export function upsertSoaHeaderInCache(
+  queryClient: QueryClient,
+  access: WorkspaceAccess,
+  header: Iso27001SoaHeader,
+) {
+  queryClient.setQueryData<Iso27001SoaHeader[]>(iso27001IsmsKeys.soaList(access), (existing) => {
+    if (!existing) return [header];
+    return existing.some((item) => item.id === header.id)
+      ? existing.map((item) => (item.id === header.id ? header : item))
+      : [header, ...existing];
+  });
+  queryClient.setQueriesData<Iso27001IsmsReadinessResponse>(
+    { queryKey: iso27001IsmsKeys.readinessRoot(access) },
+    (existing) => {
+      if (!existing) return existing;
+      if (header.status === "draft") {
+        return {
+          ...existing,
+          soaSummary: {
+            ...existing.soaSummary,
+            activeDraft: header,
+            canSeedFromAdopted: false,
+          },
+        };
+      }
+      const wasActiveDraft = existing.soaSummary.activeDraft?.id === header.id;
+      const alreadyLatest = existing.soaSummary.latestApproved?.id === header.id;
+      return {
+        ...existing,
+        soaSummary: {
+          ...existing.soaSummary,
+          activeDraft: wasActiveDraft ? null : existing.soaSummary.activeDraft,
+          latestApproved: header,
+          approvedCount: alreadyLatest ? existing.soaSummary.approvedCount : existing.soaSummary.approvedCount + 1,
+        },
+      };
+    },
+  );
 }
 
 export function invalidateSoaQueries(queryClient: QueryClient, access: WorkspaceAccess, versionId?: string) {

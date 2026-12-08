@@ -5,16 +5,18 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { riskAcceptanceStateLabels } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { treatmentItemStatuses, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, MachineText, Region, RowWithAction, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -110,7 +112,7 @@ function SelectRiskSnapshotDrawer({
       .filter((item) => !heldSnapshotIds.includes(item.id))
       .map((item) => ({
         value: item.id,
-        label: `${item.title} (${item.capturedOn}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+        label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
       })),
     [snapshots.page?.items, heldSnapshotIds],
   );
@@ -220,7 +222,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
           <MetadataListItem label="Owner sign-off">
             <InlineFacts
               items={[
-                <Person key="owner" person={entry.ownerAcceptance.acceptedBy} inline />,
+                <Person key="owner" person={entry.ownerAcceptance.acceptedBy} inline size="supporting" />,
                 <DateText key="date" value={entry.ownerAcceptance.acceptedAt} withTime />,
               ]}
             />
@@ -236,7 +238,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
                 <Text weight="semibold">{item.title}</Text>
                 <InlineFacts
                   items={[
-                    <Person key="owner" person={item.owner} inline />,
+                    <Person key="owner" person={item.owner} inline size="supporting" />,
                     treatmentItemStatuses[item.status],
                     <DueText
                       key="due"
@@ -264,6 +266,7 @@ function RiskSnapshotInspectorDrawer({
   access,
   engagementId,
   header,
+  latestDisposition,
   isOpen,
   onClose,
   onEngagementMissing,
@@ -272,6 +275,7 @@ function RiskSnapshotInspectorDrawer({
   access: WorkspaceAccess;
   engagementId: string;
   header: RiskAssessmentSnapshotHeader | undefined;
+  latestDisposition?: AuditFeedbackEvent;
   isOpen: boolean;
   onClose: () => void;
   onEngagementMissing: () => void;
@@ -282,7 +286,8 @@ function RiskSnapshotInspectorDrawer({
   const queryError = snapshotQuery.error;
   useEffect(() => {
     if (!queryError) return;
-    if (isAuthError(queryError)) onAuthFailure(queryError);
+    if (queryError instanceof ControlScopeError) onAuthFailure();
+    else if (isAuthError(queryError)) onAuthFailure(queryError);
     else if (isNotFoundError(queryError)) onEngagementMissing();
   }, [queryError, onAuthFailure, onEngagementMissing]);
 
@@ -328,6 +333,27 @@ function RiskSnapshotInspectorDrawer({
               )}
             </Facts>
           </PeekBlock>
+
+          {latestDisposition && (
+            <PeekBlock title="Reviewer disposition">
+              <Facts placement="stack">
+                <MetadataListItem label="Conclusion">
+                  <DispositionText
+                    disposition={latestDisposition.disposition ?? "pending_review"}
+                    reviewer={reviewerDisplayName(latestDisposition)}
+                  />
+                </MetadataListItem>
+                <MetadataListItem label="Recorded">
+                  <DateText value={latestDisposition.recordedAt} withTime />
+                </MetadataListItem>
+                {latestDisposition.message && (
+                  <MetadataListItem label="Rationale">
+                    <WrittenText>{latestDisposition.message}</WrittenText>
+                  </MetadataListItem>
+                )}
+              </Facts>
+            </PeekBlock>
+          )}
 
           <PeekBlock title="Risk assessment method">
             {snapshot.method ? (
@@ -469,68 +495,62 @@ export default function SelectedRiskSnapshotsSection({
           {snapshots.map((snapshot) => {
             const latestDisposition = dispositionsBySnapshotId.get(snapshot.id)?.[0];
             return (
-              <ContentStack key={snapshot.id}>
-                <TightStack>
-                  <Text weight="semibold">{snapshot.title}</Text>
-                  <InlineFacts
-                    items={[
-                      <Text key="captured" as="span" type="supporting" color="secondary">
-                        Captured <DateText value={snapshot.capturedOn} />
-                      </Text>,
-                      <Person key="by" person={snapshot.capturedBy} inline />,
-                      `${snapshot.riskCount} ${snapshot.riskCount === 1 ? "risk" : "risks"}`,
-                      snapshot.hasMethod ? "Method captured" : "No method captured",
-                    ]}
+              <RowWithAction
+                key={snapshot.id}
+                summary={(
+                  <ItemLines
+                    lead={snapshot.title}
+                    supporting={(
+                      <InlineFacts
+                        items={[
+                          <Fragment key="captured">Captured <DateText value={snapshot.capturedOn} /></Fragment>,
+                          <Person key="by" person={snapshot.capturedBy} inline size="supporting" />,
+                          `${snapshot.riskCount} ${snapshot.riskCount === 1 ? "risk" : "risks"}`,
+                        ]}
+                      />
+                    )}
+                    body={latestDisposition ? (
+                      <DispositionText
+                        disposition={latestDisposition.disposition ?? "pending_review"}
+                        reviewer={reviewerDisplayName(latestDisposition)}
+                      />
+                    ) : undefined}
                   />
-                </TightStack>
-                <InlineFacts
-                  tone="body"
-                  items={[
-                    <Text key="label" color="secondary">Reviewer disposition</Text>,
-                    <DispositionText
-                      key="disposition"
-                      disposition={latestDisposition?.disposition ?? "pending_review"}
-                      reviewer={latestDisposition ? reviewerDisplayName(latestDisposition) : undefined}
-                    />,
-                    latestDisposition && (
-                      <Text key="recorded" type="supporting" color="secondary">
-                        <DateText value={latestDisposition.recordedAt} withTime />
-                      </Text>
-                    ),
-                  ]}
-                />
-                {latestDisposition?.message && <WrittenText>{latestDisposition.message}</WrittenText>}
-                <Actions stretchBelow="narrow">
-                  <Button
-                    label="Inspect snapshot"
-                    aria-label={`Inspect ${snapshot.title}`}
-                    variant="secondary"
-                    onClick={() => setInspectingId(snapshot.id)}
-                  />
-                  {canReview && (
-                    <ReviewerFeedbackActions
-                      access={access}
-                      engagementId={engagementId}
-                      selection={{ kind: "risk_snapshot", snapshotId: snapshot.id }}
-                      subjectLabel={snapshot.title}
-                      onCommitted={onFeedbackCommitted}
-                      onEngagementMissing={onEngagementMissing}
-                      onAuthFailure={onAuthFailure}
+                )}
+                action={(
+                  <>
+                    <Button
+                      label="Inspect"
+                      aria-label={`Inspect ${snapshot.title}`}
+                      variant="ghost"
+                      onClick={() => setInspectingId(snapshot.id)}
                     />
-                  )}
-                  {canManage && access.role === "operator" && (
-                    <MoreMenu
-                      label={`More actions for ${snapshot.title}`}
-                      alignment="end"
-                      items={[{
-                        label: "Remove from engagement",
-                        variant: "destructive",
-                        onClick: () => { setRemoveError(""); setRemoving(snapshot); },
-                      }]}
-                    />
-                  )}
-                </Actions>
-              </ContentStack>
+                    {canReview && (
+                      <ReviewerFeedbackActions
+                        access={access}
+                        engagementId={engagementId}
+                        selection={{ kind: "risk_snapshot", snapshotId: snapshot.id }}
+                        subjectLabel={snapshot.title}
+                        buttonVariant="ghost"
+                        onCommitted={onFeedbackCommitted}
+                        onEngagementMissing={onEngagementMissing}
+                        onAuthFailure={onAuthFailure}
+                      />
+                    )}
+                    {canManage && access.role === "operator" && (
+                      <MoreMenu
+                        label={`More actions for ${snapshot.title}`}
+                        alignment="end"
+                        items={[{
+                          label: "Remove from engagement",
+                          variant: "destructive",
+                          onClick: () => { setRemoveError(""); setRemoving(snapshot); },
+                        }]}
+                      />
+                    )}
+                  </>
+                )}
+              />
             );
           })}
         </DividerRows>
@@ -547,6 +567,7 @@ export default function SelectedRiskSnapshotsSection({
         access={access}
         engagementId={engagementId}
         header={inspectingHeader}
+        latestDisposition={inspectingHeader ? dispositionsBySnapshotId.get(inspectingHeader.id)?.[0] : undefined}
         isOpen={Boolean(inspectingId && inspectingHeader)}
         onClose={() => setInspectingId(null)}
         onEngagementMissing={onEngagementMissing}

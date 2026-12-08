@@ -289,6 +289,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
   }
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
+  if (event.iso27001SoaTitle !== null) named.push({ label: "ISO 27001 SoA", value: event.iso27001SoaTitle });
+  if (event.riskSnapshotTitle !== null) named.push({ label: "Risk snapshot", value: event.riskSnapshotTitle });
+  if (event.riskTreatmentItemTitle !== null) {
+    named.push({ label: "Treatment plan item", value: event.riskTreatmentItemTitle });
+  }
+  if (event.ismsObjectiveTitle !== null) named.push({ label: "ISMS objective", value: event.ismsObjectiveTitle });
   if (event.customRuleTitle !== null) named.push({ label: "Custom rule", value: event.customRuleTitle });
   if (event.apiTokenName !== null) {
     named.push({ label: "API token", value: event.apiTokenName, supporting: named.length > 0 });
@@ -312,6 +318,14 @@ export function idTargets(event: ActivityEvent) {
   if (event.policyTitle !== null) { named.add("policyId"); named.add("policyRevision"); }
   if (event.documentTitle !== null) { named.add("documentId"); named.add("documentVersion"); }
   if (event.statementTitle !== null) named.add("applicabilityStatementId");
+  if (
+    event.iso27001SoaTitle !== null
+    || event.riskSnapshotTitle !== null
+    || event.riskTreatmentItemTitle !== null
+    || event.ismsObjectiveTitle !== null
+  ) {
+    named.add("auditItemId");
+  }
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
     if (value === null || named.has(field)) return [];

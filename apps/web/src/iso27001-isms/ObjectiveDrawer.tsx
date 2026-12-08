@@ -113,6 +113,10 @@ export default function ObjectiveDrawer({
     return null;
   })();
 
+  function resetCreateRequestId() {
+    if (!existing) requestIdRef.current = createRequestId("isms-obj");
+  }
+
   async function handleSubmit() {
     setSubmitted(true);
     if (missingReason || busy) return;
@@ -163,7 +167,9 @@ export default function ObjectiveDrawer({
         setError("This ISMS objective changed since you opened it. Reload before saving again.");
         return;
       }
-      requestIdRef.current = createRequestId("isms-obj");
+      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId("isms-obj");
+      }
       setError("Could not save the ISMS objective. Try again.");
     } finally {
       setBusy(false);
@@ -208,7 +214,7 @@ export default function ObjectiveDrawer({
       <TextInput
         label="Objective title"
         value={title}
-        onChange={(value) => { setTitle(value); setError(""); }}
+        onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
         status={
           submitted && !title.trim()
@@ -223,7 +229,7 @@ export default function ObjectiveDrawer({
         label="Description"
         description="What the information security objective seeks to achieve and how it aligns with security policy."
         value={description}
-        onChange={(value) => { setDescription(value); setError(""); }}
+        onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
         rows={3}
         maxLength={TEXT_MAX}
         isDisabled={busy}
@@ -240,7 +246,7 @@ export default function ObjectiveDrawer({
         label="Measurement method"
         description="How progress and attainment will be monitored and measured."
         value={measurementMethod}
-        onChange={(value) => { setMeasurementMethod(value); setError(""); }}
+        onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
         rows={3}
         maxLength={TEXT_MAX}
         isDisabled={busy}
@@ -256,7 +262,7 @@ export default function ObjectiveDrawer({
       <DateField
         label="Target date (UTC)"
         value={toDateValue(targetOn)}
-        onChange={(value) => { setTargetOn(value ?? ""); setError(""); }}
+        onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
         isDisabled={busy}
         status={submitted && !isIsoDateString(targetOn) ? { type: "error", message: "Choose a target date." } : undefined}
       />
@@ -266,7 +272,7 @@ export default function ObjectiveDrawer({
         role="operator"
         label="Owner"
         value={ownerMemberId}
-        onChange={(memberId) => { setOwnerMemberId(memberId); setError(""); }}
+        onChange={(memberId) => { setOwnerMemberId(memberId); resetCreateRequestId(); setError(""); }}
         knownPeople={knownPeople}
         onAuthFailure={onAccessChange}
         isRequired
@@ -280,6 +286,7 @@ export default function ObjectiveDrawer({
         value={status}
         onChange={(value) => {
           if (value === "active" || value === "met" || value === "retired") setStatus(value);
+          resetCreateRequestId();
           setError("");
         }}
         isDisabled={busy}
@@ -290,7 +297,7 @@ export default function ObjectiveDrawer({
         placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}
         options={controlOptions}
         value={linkedControlIds}
-        onChange={(next) => { setLinkedControlIds(next); setError(""); }}
+        onChange={(next) => { setLinkedControlIds(next); resetCreateRequestId(); setError(""); }}
         isOptional
         isLoading={controlsQuery.isLoading}
         isDisabled={busy}
