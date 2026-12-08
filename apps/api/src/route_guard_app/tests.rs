@@ -466,10 +466,7 @@ fn turned_away(route: &Declared, answer: &Answer) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_route_answers_every_role_by_its_declared_requirement() {
-    crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await;
+    let pool = capture_pool().await;
     let state = state(pool.clone());
     let routes = declared(&state);
     let app = crate::app(state, Path::new("unused"));
@@ -572,7 +569,7 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
 }
 
 async fn capture_pool() -> PgPool {
-    let pool = crate::test_support::connect_and_migrate_env(
+    crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
     .await

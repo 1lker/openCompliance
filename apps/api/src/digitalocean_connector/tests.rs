@@ -24,7 +24,7 @@ use super::{
     },
 };
 use crate::{
-    access::{self, Role},
+    access::Role,
     installation_identity::{self, ConfirmableInstallationMode},
     test_catalog::tests::{app, database, get, sign_in},
 };

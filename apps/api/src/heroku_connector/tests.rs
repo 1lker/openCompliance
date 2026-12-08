@@ -27,7 +27,7 @@ use super::{
     },
 };
 use crate::{
-    access::{self, Role},
+    access::Role,
     connector_contract::portable,
     test_catalog::tests::{app, database, get, sign_in},
 };
