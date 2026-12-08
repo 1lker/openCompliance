@@ -63,7 +63,7 @@ async fn send_raw(
     };
     let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
         .await
         .unwrap()
         .to_vec();
