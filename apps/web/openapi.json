@@ -608,6 +608,136 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/evidence-candidates": {
+      "get": {
+        "tags": [
+          "audit_engagement::candidates"
+        ],
+        "operationId": "listAuditEngagementEvidenceCandidates",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size from 1 to 100. Defaults to 25.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text matched case-insensitively across candidate titles, references and identifiers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nprowler, policy, risk, internal_audit, management_review, nonconformity,\napplicability_statement. Absent keeps every kind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence,\nnot_applicable. Restricts results to check-backed kinds while active.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterSortAt",
+            "in": "query",
+            "description": "Copy sortAt verbatim from nextCursor. Requires afterKind and afterKey.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterKind",
+            "in": "query",
+            "description": "Copy kind from nextCursor. Requires afterSortAt and afterKey.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EvidenceCandidateItemKind"
+            }
+          },
+          {
+            "name": "afterKey",
+            "in": "query",
+            "description": "Copy key from nextCursor. Requires afterSortAt and afterKind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Searchable, filterable page of evidence candidates across all engagement evidence kinds, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceCandidatePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page size, search, kind, result or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence candidates could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/github-windows": {
       "get": {
         "tags": [
@@ -17805,6 +17935,107 @@
           },
           "500": {
             "description": "Control definition could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/controls/reassign-owner": {
+      "post": {
+        "tags": [
+          "control_register::revisions"
+        ],
+        "operationId": "reassignControlOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignControlOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkControlOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each control with a different owner moved to the new owner as a new revision recorded in Activity; controls already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkControlOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or control list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A control or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a control reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -41105,6 +41336,24 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring matched against entry name or description (trimmed; empty ignored).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated scope kinds to keep: system, entity, environment. Absent keeps every kind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41119,7 +41368,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, status filter or period",
+            "description": "Invalid page cursor, status filter, period, search or kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -44137,7 +44386,7 @@
             }
           },
           "409": {
-            "description": "The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note",
+            "description": "The connector is still connected (connector_connected), a fix document is already recorded awaiting verification (remediation_fix_recorded), the source closes only by fix evidence (remediation_not_eligible), or the task was already verified or closed by proof or another note (remediation_conflict)",
             "content": {
               "application/json": {
                 "schema": {
@@ -49806,7 +50055,85 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Comma-separated actor member IDs (matches the actor who performed the event).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Specific record ID when a single `recordType` is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive UTC start date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive UTC end date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reads",
+            "in": "query",
+            "description": "Read/\"viewed\" event filter: `exclude` (default), `include`, or `only`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Whether read/\"viewed\" events are excluded (default), included, or shown exclusively.",
+              "enum": [
+                "exclude",
+                "include",
+                "only"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search across record titles, IDs, details, and actor names.",
             "required": false,
             "schema": {
               "type": "string"
@@ -49815,7 +50142,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 recorded workspace events, newest IDs first",
+            "description": "Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested.",
             "content": {
               "application/json": {
                 "schema": {
@@ -49825,7 +50152,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid filter or page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -49845,7 +50172,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -49866,6 +50193,186 @@
           },
           "500": {
             "description": "Activity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/activity/export": {
+      "get": {
+        "tags": [
+          "workspace_activity"
+        ],
+        "operationId": "exportWorkspaceActivity",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Export format: `csv` or `json`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Output format for `/api/workspace/activity/export`.",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Comma-separated actor member IDs.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "Comma-separated record types.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Specific record ID when a single `recordType` is selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated event kinds.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive UTC start date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive UTC end date (`YYYY-MM-DD`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reads",
+            "in": "query",
+            "description": "Read/\"viewed\" event filter: `exclude` (default), `include`, or `only`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Whether read/\"viewed\" events are excluded (default), included, or shown exclusively.",
+              "enum": [
+                "exclude",
+                "include",
+                "only"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive text search.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Filtered workspace activity attachment in CSV or JSON format, newest IDs first",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid format or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Export exceeds the maximum object size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Activity export could not be generated",
             "content": {
               "application/json": {
                 "schema": {
@@ -51150,6 +51657,13 @@
             ],
             "description": "Title of the control the event is about, in the revision the event names."
           },
+          "customRuleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the custom rule the event is about."
+          },
           "customRuleTitle": {
             "type": [
               "string",
@@ -51168,7 +51682,7 @@
               "string",
               "null"
             ],
-            "description": "Title of the evidence document the event is about."
+            "description": "Title of the evidence document or Trust Center publication the event is about."
           },
           "documentVersion": {
             "type": [
@@ -51176,6 +51690,13 @@
               "null"
             ],
             "format": "int32"
+          },
+          "dsrRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Requester reference of a data subject request event."
           },
           "dueChangeReason": {
             "type": [
@@ -51254,8 +51775,34 @@
           "id": {
             "type": "string"
           },
+          "incidentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Incident ID and title when the event concerns an incident."
+          },
+          "incidentTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internalAuditTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of an internal audit, management review, or nonconformity event."
+          },
           "kind": {
             "type": "string"
+          },
+          "managementReviewTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "member": {
             "$ref": "#/components/schemas/PersonRef",
@@ -51264,6 +51811,12 @@
           "memberId": {
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
+          },
+          "nonconformityTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "policyId": {
             "type": [
@@ -51389,6 +51942,17 @@
               }
             ]
           },
+          "signInThrottle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActivitySignInThrottle",
+                "description": "Summarized sign-in throttling details for `sign_in_throttled` (never contains codes)."
+              }
+            ]
+          },
           "statementTitle": {
             "type": [
               "string",
@@ -51450,6 +52014,19 @@
               "null"
             ],
             "description": "Name of the vendor an audit reviewer's vendor read is about."
+          },
+          "vulnerabilityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vulnerability ID and title when the event concerns a vulnerability."
+          },
+          "vulnerabilityTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -51557,6 +52134,33 @@
           "singleOperator": {
             "type": "boolean",
             "description": "An approval by the proposer or the risk owner without an independent approver; false on a\nproposal and a rejection."
+          }
+        }
+      },
+      "ActivitySignInThrottle": {
+        "type": "object",
+        "required": [
+          "scope",
+          "attempts",
+          "windowSeconds"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windowSeconds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -57043,6 +57647,31 @@
           "high_risk"
         ]
       },
+      "BulkControlOwnerOutcome": {
+        "type": "object",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedControlOwner"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedControl"
+            }
+          }
+        }
+      },
       "BulkDueDate": {
         "type": "object",
         "required": [
@@ -57135,6 +57764,39 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkReassignControlOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "controlIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to 30 distinct control IDs."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "Active member admitted to own controls."
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -61324,6 +61986,13 @@
             "type": "string"
           }
         }
+      },
+      "ControlOwnerSkipReason": {
+        "type": "string",
+        "description": "Why a bulk control owner reassignment left a control as it was.",
+        "enum": [
+          "unchanged"
+        ]
       },
       "ControlPage": {
         "type": "object",
@@ -72485,6 +73154,676 @@
           "policy",
           "one_time_design"
         ]
+      },
+      "EvidenceCandidate": {
+        "type": "object",
+        "required": [
+          "key",
+          "sortAt",
+          "title",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/EvidenceCandidateDetail",
+            "description": "Discriminated metadata and identifiers required to pin the record and run period preview."
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable unique key within (workspace, kind); matches cursor `key`."
+          },
+          "sortAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Ordering timestamp used by server pagination (newest first)."
+          },
+          "title": {
+            "type": "string",
+            "description": "Primary display title for the row."
+          }
+        }
+      },
+      "EvidenceCandidateCursor": {
+        "type": "object",
+        "required": [
+          "sortAt",
+          "kind",
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceCandidateItemKind"
+          },
+          "sortAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EvidenceCandidateDetail": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "repository",
+              "checkedAt",
+              "status",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "checkedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              },
+              "provider": {
+                "$ref": "#/components/schemas/ConnectorProvider"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "selfReported": {
+                "$ref": "#/components/schemas/SelfReportedSource"
+              },
+              "status": {
+                "$ref": "#/components/schemas/CheckStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "findingTitle",
+              "revisionNumber",
+              "assessedOn",
+              "outcome",
+              "kind"
+            ],
+            "properties": {
+              "assessedOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "findingId": {
+                "type": "string"
+              },
+              "findingTitle": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "outcome": {
+                "$ref": "#/components/schemas/ReportOutcome"
+              },
+              "reportId": {
+                "type": "string"
+              },
+              "revisionNumber": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "controlTitle",
+              "controlRevision",
+              "manualEvidenceId",
+              "evidenceOn",
+              "documentReference",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlTitle": {
+                "type": "string"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "manual_evidence"
+                ]
+              },
+              "manualEvidenceId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "controlTitle",
+              "controlRevision",
+              "pinId",
+              "documentId",
+              "version",
+              "fileName",
+              "evidenceOn",
+              "newerVersionExists",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlTitle": {
+                "type": "string"
+              },
+              "documentId": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_version"
+                ]
+              },
+              "newerVersionExists": {
+                "type": "boolean"
+              },
+              "pinId": {
+                "type": "string"
+              },
+              "uploadedThrough": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "scanId",
+              "findingId",
+              "prowlerCheckId",
+              "region",
+              "service",
+              "resourceId",
+              "status",
+              "reportedVerdict",
+              "exceptionActive",
+              "effectiveVerdict",
+              "rawStatusCode",
+              "scannerSuppressed",
+              "observedAt",
+              "superseded",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "effectiveVerdict": {
+                "$ref": "#/components/schemas/ProwlerEffectiveVerdict"
+              },
+              "exceptionActive": {
+                "type": "boolean"
+              },
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler_finding"
+                ]
+              },
+              "observedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "prowlerCheckId": {
+                "type": "string"
+              },
+              "rawStatusCode": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "reportedVerdict": {
+                "$ref": "#/components/schemas/ProwlerReportedVerdict"
+              },
+              "resourceId": {
+                "type": "string"
+              },
+              "scanId": {
+                "type": "string"
+              },
+              "scannerSuppressed": {
+                "type": "boolean"
+              },
+              "service": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/CheckStatus"
+              },
+              "superseded": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "controlTitle",
+              "controlRevision",
+              "prowlerEvidenceId",
+              "prowlerCheckId",
+              "resourceId",
+              "reportedVerdict",
+              "reportedCoverage",
+              "freshnessAtImport",
+              "observedAt",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "controlTitle": {
+                "type": "string"
+              },
+              "freshnessAtImport": {
+                "$ref": "#/components/schemas/FreshnessAtImport"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler_evidence"
+                ]
+              },
+              "observedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "prowlerCheckId": {
+                "type": "string"
+              },
+              "prowlerEvidenceId": {
+                "type": "string"
+              },
+              "reportedCoverage": {
+                "$ref": "#/components/schemas/ReportedCoverage"
+              },
+              "reportedVerdict": {
+                "$ref": "#/components/schemas/ReportedVerdict"
+              },
+              "resourceId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "policyId",
+              "latestPublishedRevision",
+              "effectiveFrom",
+              "lastPublishedAt",
+              "retiredAt",
+              "kind"
+            ],
+            "properties": {
+              "effectiveFrom": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy"
+                ]
+              },
+              "lastPublishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "latestPublishedRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "policyId": {
+                "type": "string"
+              },
+              "retiredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "riskId",
+              "revision",
+              "likelihood",
+              "impact",
+              "treatmentStrategy",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "impact": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RiskLevel"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk"
+                ]
+              },
+              "likelihood": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RiskLevel"
+                  }
+                ]
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "riskId": {
+                "type": "string"
+              },
+              "treatmentStrategy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RiskTreatmentStrategy"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "auditId",
+              "revision",
+              "status",
+              "plannedDate",
+              "auditDate",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "auditDate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "auditId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "internal_audit"
+                ]
+              },
+              "plannedDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "status": {
+                "$ref": "#/components/schemas/InternalAuditStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reviewId",
+              "revision",
+              "status",
+              "reviewDate",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "management_review"
+                ]
+              },
+              "reviewDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "reviewId": {
+                "type": "string"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "status": {
+                "$ref": "#/components/schemas/ManagementReviewStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "nonconformityId",
+              "revision",
+              "status",
+              "severity",
+              "discoveredOn",
+              "dueOn",
+              "revisedAt",
+              "kind"
+            ],
+            "properties": {
+              "discoveredOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "dueOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "nonconformity"
+                ]
+              },
+              "nonconformityId": {
+                "type": "string"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "severity": {
+                "$ref": "#/components/schemas/Severity"
+              },
+              "status": {
+                "$ref": "#/components/schemas/NonconformityStatus"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "statementId",
+              "entryCount",
+              "createdAt",
+              "kind"
+            ],
+            "properties": {
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "entryCount": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "applicability_statement"
+                ]
+              },
+              "statementId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "EvidenceCandidateItemKind": {
+        "type": "string",
+        "description": "Concrete item kind discriminator returned on each candidate and cursor.",
+        "enum": [
+          "check",
+          "report",
+          "manual_evidence",
+          "document_version",
+          "prowler_finding",
+          "prowler_evidence",
+          "policy",
+          "risk",
+          "internal_audit",
+          "management_review",
+          "nonconformity",
+          "applicability_statement"
+        ]
+      },
+      "EvidenceCandidatePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCandidate"
+            }
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCandidateCursor"
+              }
+            ]
+          }
+        }
       },
       "EvidenceDates": {
         "type": "object",
@@ -98040,6 +99379,22 @@
         },
         "additionalProperties": false
       },
+      "ReassignedControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Receipt": {
         "type": "object",
         "required": [
@@ -107368,6 +108723,21 @@
           "unchanged"
         ]
       },
+      "SkippedControlOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ControlOwnerSkipReason"
+          }
+        }
+      },
       "SkippedRequest": {
         "type": "object",
         "required": [
@@ -113954,7 +115324,11 @@
           "review_risk_acceptance",
           "open_management_review",
           "open_internal_audit",
-          "open_corrective_action"
+          "open_corrective_action",
+          "respond",
+          "collect_evidence",
+          "publish_policy",
+          "complete_setup"
         ]
       },
       "WorkGroup": {
@@ -114147,7 +115521,11 @@
           "risk_acceptance_review",
           "management_review",
           "internal_audit",
-          "corrective_action"
+          "corrective_action",
+          "review_follow_up",
+          "setup_evidence",
+          "setup_policy",
+          "setup_step"
         ]
       },
       "WorkState": {
