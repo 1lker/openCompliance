@@ -9,11 +9,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{
-    AppError, ErrorCode,
-    access::Member,
-    errors,
-    people::PersonRef,
-    validation::parse_positive_id,
+    AppError, ErrorCode, access::Member, errors, people::PersonRef, validation::parse_positive_id,
 };
 
 /// Minimum retention period an operator may configure (reuses `data_subject_requests::types`).
@@ -138,7 +134,9 @@ impl TryFrom<String> for DeletionTrigger {
 }
 
 /// Record types that an audit engagement can restrict to redacted derivatives only.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum RestrictedExportClass {
     DocumentVersions,

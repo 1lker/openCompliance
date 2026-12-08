@@ -24,11 +24,10 @@ use super::{
     rules::RunRow,
     types::{
         DEFAULT_PREVIEW_LIMIT, DeletionTrigger, EvidenceRetentionClass, MAX_PREVIEW_LIMIT,
-        PAGE_SIZE, PeopleRecordRef, RetentionHeldItem, RetentionPreviewItem,
-        RetentionPreviewQuery, RetentionPreviewResponse, RetentionRunResponse, RetentionRunSummary,
-        RetentionTombstone, RetentionTombstonePage, RunRetentionRequest, TombstoneQuery,
-        bind_actor, canonical_sha256_prefixed, parse_document_version_record_id,
-        parse_people_record_id,
+        PAGE_SIZE, PeopleRecordRef, RetentionHeldItem, RetentionPreviewItem, RetentionPreviewQuery,
+        RetentionPreviewResponse, RetentionRunResponse, RetentionRunSummary, RetentionTombstone,
+        RetentionTombstonePage, RunRetentionRequest, TombstoneQuery, bind_actor,
+        canonical_sha256_prefixed, parse_document_version_record_id, parse_people_record_id,
     },
 };
 use crate::{
@@ -639,15 +638,10 @@ pub async fn delete_record_to_tombstone(
                 return Err(not_found());
             };
 
-            let tombstone = insert_tombstone(
-                tx,
-                &params,
-                &original_digest,
-                recorded_at,
-                retention_due_at,
-            )
-            .await
-            .map_err(database_unavailable)?;
+            let tombstone =
+                insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                    .await
+                    .map_err(database_unavailable)?;
 
             sqlx::query("DELETE FROM observations WHERE workspace_id = $1 AND check_id = $2")
                 .bind(params.workspace_id)
@@ -887,15 +881,10 @@ pub async fn delete_record_to_tombstone(
                     return Err(not_found());
                 };
 
-                let tombstone = insert_tombstone(
-                    tx,
-                    &params,
-                    &original_digest,
-                    recorded_at,
-                    retention_due_at,
-                )
-                .await
-                .map_err(database_unavailable)?;
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
 
                 sqlx::query(
                     "UPDATE workspace_member_profiles
@@ -943,15 +932,10 @@ pub async fn delete_record_to_tombstone(
                     return Err(not_found());
                 };
 
-                let tombstone = insert_tombstone(
-                    tx,
-                    &params,
-                    &original_digest,
-                    recorded_at,
-                    retention_due_at,
-                )
-                .await
-                .map_err(database_unavailable)?;
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
 
                 sqlx::query(
                     "DELETE FROM google_admin_accounts WHERE workspace_id = $1 AND user_id = $2",
@@ -995,15 +979,10 @@ pub async fn delete_record_to_tombstone(
                     return Err(not_found());
                 };
 
-                let tombstone = insert_tombstone(
-                    tx,
-                    &params,
-                    &original_digest,
-                    recorded_at,
-                    retention_due_at,
-                )
-                .await
-                .map_err(database_unavailable)?;
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
 
                 sqlx::query("DELETE FROM hr_rosters WHERE workspace_id = $1 AND provider = $2")
                     .bind(params.workspace_id)
@@ -1049,15 +1028,10 @@ pub async fn delete_record_to_tombstone(
                 return Err(not_found());
             };
 
-            let tombstone = insert_tombstone(
-                tx,
-                &params,
-                &original_digest,
-                recorded_at,
-                retention_due_at,
-            )
-            .await
-            .map_err(database_unavailable)?;
+            let tombstone =
+                insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                    .await
+                    .map_err(database_unavailable)?;
 
             let lifecycle_event_id: Option<i64> = sqlx::query_scalar(
                 "DELETE FROM access_events
@@ -1110,11 +1084,13 @@ pub async fn cleanup_unreferenced_blobs(
             tracing::error!("Evidence object references could not be checked after retention");
             continue;
         };
-        if sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
-            .bind(digest)
-            .execute(&mut *tx)
-            .await
-            .is_err()
+        if sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))",
+        )
+        .bind(digest)
+        .execute(&mut *tx)
+        .await
+        .is_err()
         {
             tracing::error!("Evidence object advisory lock could not be acquired after retention");
             continue;
@@ -1515,11 +1491,7 @@ pub async fn list_tombstones(
 ) -> Result<Json<RetentionTombstonePage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let before = query
-        .before
-        .as_deref()
-        .map(positive_id)
-        .transpose()?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
 
     let mut rows: Vec<TombstoneRow> = sqlx::query_as(concat!(
         "SELECT t.id::text AS id, t.evidence_class, t.record_id, t.original_digest,

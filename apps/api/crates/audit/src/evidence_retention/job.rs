@@ -22,7 +22,11 @@ pub const MIN_POLL_SECS: u64 = 5;
 
 /// Parses `OPEN_COMPLIANCE_RETENTION_POLL_SECS`, clamping values below [`MIN_POLL_SECS`].
 pub fn poll_interval() -> Duration {
-    poll_interval_from(std::env::var("OPEN_COMPLIANCE_RETENTION_POLL_SECS").ok().as_deref())
+    poll_interval_from(
+        std::env::var("OPEN_COMPLIANCE_RETENTION_POLL_SECS")
+            .ok()
+            .as_deref(),
+    )
 }
 
 fn poll_interval_from(raw: Option<&str>) -> Duration {
@@ -103,13 +107,22 @@ mod tests {
 
     #[test]
     fn poll_interval_uses_default_and_clamps_minimum() {
-        assert_eq!(poll_interval_from(None), Duration::from_secs(DEFAULT_POLL_SECS));
+        assert_eq!(
+            poll_interval_from(None),
+            Duration::from_secs(DEFAULT_POLL_SECS)
+        );
         assert_eq!(
             poll_interval_from(Some("not-a-number")),
             Duration::from_secs(DEFAULT_POLL_SECS)
         );
-        assert_eq!(poll_interval_from(Some("0")), Duration::from_secs(MIN_POLL_SECS));
-        assert_eq!(poll_interval_from(Some("2")), Duration::from_secs(MIN_POLL_SECS));
+        assert_eq!(
+            poll_interval_from(Some("0")),
+            Duration::from_secs(MIN_POLL_SECS)
+        );
+        assert_eq!(
+            poll_interval_from(Some("2")),
+            Duration::from_secs(MIN_POLL_SECS)
+        );
         assert_eq!(poll_interval_from(Some("120")), Duration::from_secs(120));
     }
 }

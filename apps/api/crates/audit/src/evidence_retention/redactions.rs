@@ -564,7 +564,8 @@ pub async fn create_document_file_redaction(
     let declared_hex = parse_sha256_prefixed(&input.sha256)?;
     let redacted_fields = parse_redacted_fields_csv(&input.redacted_fields)?;
     let reason = text(&input.reason, TEXT_MAX)?;
-    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    let version_meta =
+        load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
     if version_meta.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
@@ -592,7 +593,8 @@ pub async fn create_document_file_redaction(
     // Phase 2: Re-check session + version state inside write transaction and store immutably.
     let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    let version_meta =
+        load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
     if version_meta.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
@@ -604,9 +606,13 @@ pub async fn create_document_file_redaction(
     let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
     let size_bytes = i64::try_from(bytes.len()).map_err(|_| invalid())?;
 
-    if let Some(existing) =
-        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
-            .await?
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
     {
         let same = existing.target_kind == RedactionTargetKind::DocumentVersion
             && existing.document_id.as_deref() == Some(&document_id.to_string())
@@ -667,8 +673,12 @@ pub async fn create_document_file_redaction(
         Err(error) => {
             let _ = tx.rollback().await;
             if wrote_object {
-                evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
-                    .await;
+                evidence_documents::discard_unreferenced_object(
+                    &state.pool,
+                    store,
+                    &verified.digest,
+                )
+                .await;
             }
             return Err(error);
         }
@@ -733,7 +743,8 @@ pub async fn create_document_text_redaction(
     let redact_terms = normalize_redact_terms(&input.redact_terms)?;
     let reason = text(&input.reason, TEXT_MAX)?;
 
-    let version_meta = load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
+    let version_meta =
+        load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
     if version_meta.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
@@ -770,9 +781,13 @@ pub async fn create_document_text_redaction(
     let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
     let size_bytes = i64::try_from(redacted_bytes.len()).map_err(|_| invalid())?;
 
-    if let Some(existing) =
-        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
-            .await?
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
     {
         let same = existing.target_kind == RedactionTargetKind::DocumentVersion
             && existing.document_id.as_deref() == Some(&document_id.to_string())
@@ -831,8 +846,12 @@ pub async fn create_document_text_redaction(
         Err(error) => {
             let _ = tx.rollback().await;
             if wrote_object {
-                evidence_documents::discard_unreferenced_object(&state.pool, store, &verified.digest)
-                    .await;
+                evidence_documents::discard_unreferenced_object(
+                    &state.pool,
+                    store,
+                    &verified.digest,
+                )
+                .await;
             }
             return Err(error);
         }
@@ -1067,9 +1086,13 @@ pub async fn create_check_redaction(
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
 
-    if let Some(existing) =
-        load_redaction_by_request(&mut tx, &member.workspace_id, &member.member_id, &input.request_id)
-            .await?
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
     {
         let same = existing.target_kind == RedactionTargetKind::CheckReceipt
             && existing.check_id.as_deref() == Some(id.as_str())
@@ -1416,8 +1439,9 @@ fn redact_by_path(node: &mut Value, segments: &[&str], depth: usize) -> bool {
                     return false;
                 }
                 if let Some(slot) = map.get_mut(first) {
-                    let already_masked =
-                        slot.as_str().is_some_and(|text| text == REDACTED_PLACEHOLDER);
+                    let already_masked = slot
+                        .as_str()
+                        .is_some_and(|text| text == REDACTED_PLACEHOLDER);
                     *slot = Value::String(REDACTED_PLACEHOLDER.to_owned());
                     return !already_masked;
                 }
@@ -1477,7 +1501,12 @@ fn redact_by_key_recursive(node: &mut Value, key: &str, depth: usize) -> bool {
 /// longest term first, preserving original casing on untouched text.
 pub fn replace_case_insensitive_terms(input: &str, terms: &[String]) -> (String, bool) {
     let mut ordered: Vec<&str> = terms.iter().map(String::as_str).collect();
-    ordered.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then_with(|| a.cmp(b)));
+    ordered.sort_by(|a, b| {
+        b.chars()
+            .count()
+            .cmp(&a.chars().count())
+            .then_with(|| a.cmp(b))
+    });
 
     let mut current = input.to_owned();
     for term in ordered {
@@ -1606,7 +1635,11 @@ mod tests {
         let input = "User Alice@Example.com (Alice) accessed payroll for café user.\n";
         let (out, changed) = replace_case_insensitive_terms(
             input,
-            &["alice".to_owned(), "alice@example.com".to_owned(), "CAFÉ".to_owned()],
+            &[
+                "alice".to_owned(),
+                "alice@example.com".to_owned(),
+                "CAFÉ".to_owned(),
+            ],
         );
         assert!(changed);
         assert_eq!(

@@ -359,8 +359,16 @@ pub async fn download(
             if selected.tombstoned_at.is_some() {
                 return Err(conflict(ErrorCode::EvidenceTombstoned));
             }
-            return serve_original(&state, tx, member, &engagement.id, document, version, selected)
-                .await;
+            return serve_original(
+                &state,
+                tx,
+                member,
+                &engagement.id,
+                document,
+                version,
+                selected,
+            )
+            .await;
         }
 
         if let Some(resolved) = redactions::resolve_document_redaction(
@@ -451,7 +459,16 @@ pub async fn download(
     if selected.tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
-    serve_original(&state, tx, member, &engagement.id, document, version, selected).await
+    serve_original(
+        &state,
+        tx,
+        member,
+        &engagement.id,
+        document,
+        version,
+        selected,
+    )
+    .await
 }
 
 async fn serve_original(

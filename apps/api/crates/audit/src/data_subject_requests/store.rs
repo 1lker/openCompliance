@@ -2727,7 +2727,10 @@ pub async fn execute_erasure(
             .map(|items| {
                 items
                     .iter()
-                    .filter_map(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+                    .filter_map(|v| {
+                        v.as_i64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -2738,7 +2741,10 @@ pub async fn execute_erasure(
             .map(|items| {
                 items
                     .iter()
-                    .filter_map(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+                    .filter_map(|v| {
+                        v.as_i64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                    })
                     .collect()
             })
             .unwrap_or_default();

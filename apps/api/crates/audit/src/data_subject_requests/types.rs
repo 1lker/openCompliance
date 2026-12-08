@@ -1119,13 +1119,16 @@ impl NamesPeople for DsrErasureResultResponse {
     }
 }
 
-pub fn normalize_erasure_targets(targets: &[ErasureTarget]) -> Result<Vec<ErasureTarget>, AppError> {
+pub fn normalize_erasure_targets(
+    targets: &[ErasureTarget],
+) -> Result<Vec<ErasureTarget>, AppError> {
     if targets.is_empty() || targets.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut unique = BTreeSet::new();
     for target in targets {
-        let record_id = single_line_text(&target.record_id, MAX_RECORD_ID_LEN).ok_or_else(invalid)?;
+        let record_id =
+            single_line_text(&target.record_id, MAX_RECORD_ID_LEN).ok_or_else(invalid)?;
         unique.insert(ErasureTarget {
             evidence_class: target.evidence_class,
             record_id,
@@ -1153,11 +1156,13 @@ pub fn normalize_retained_legal_bases(
     }
     Ok(map
         .into_iter()
-        .map(|((evidence_class, record_id), legal_basis)| RetainedLegalBasisInput {
-            evidence_class,
-            record_id,
-            legal_basis,
-        })
+        .map(
+            |((evidence_class, record_id), legal_basis)| RetainedLegalBasisInput {
+                evidence_class,
+                record_id,
+                legal_basis,
+            },
+        )
         .collect())
 }
 
@@ -1166,7 +1171,8 @@ pub fn erasure_request_digest(
     targets: &[ErasureTarget],
     retained_legal_bases: &[RetainedLegalBasisInput],
 ) -> Result<[u8; 32], AppError> {
-    let bytes = serde_json::to_vec(&(dsr_id, targets, retained_legal_bases)).map_err(|_| invalid())?;
+    let bytes =
+        serde_json::to_vec(&(dsr_id, targets, retained_legal_bases)).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(b"execute_dsr_erasure\0");
     hasher.update(bytes);

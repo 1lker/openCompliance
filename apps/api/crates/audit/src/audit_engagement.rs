@@ -214,7 +214,10 @@ pub(crate) enum PinnedSelection {
         /// Set when retention or DSR erasure deleted the original receipt to a digest tombstone.
         #[serde(rename = "tombstonedAt", skip_serializing_if = "Option::is_none")]
         tombstoned_at: Option<DateTime<Utc>>,
-        #[serde(rename = "withdrawnByMemberId", skip_serializing_if = "Option::is_none")]
+        #[serde(
+            rename = "withdrawnByMemberId",
+            skip_serializing_if = "Option::is_none"
+        )]
         withdrawn_by_member_id: Option<String>,
         #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
         withdrawn_by_name: Option<String>,
@@ -232,7 +235,10 @@ pub(crate) enum PinnedSelection {
         title: String,
         #[serde(rename = "revisionNumber")]
         revision_number: i32,
-        #[serde(rename = "withdrawnByMemberId", skip_serializing_if = "Option::is_none")]
+        #[serde(
+            rename = "withdrawnByMemberId",
+            skip_serializing_if = "Option::is_none"
+        )]
         withdrawn_by_member_id: Option<String>,
         #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
         withdrawn_by_name: Option<String>,
@@ -865,12 +871,7 @@ pub async fn read(
 ) -> Result<Json<AuditEngagementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selections = named_selections(
-        &mut tx,
-        &engagement,
-        (MAX_SELECTIONS + 1) as i64,
-    )
-    .await?;
+    let selections = named_selections(&mut tx, &engagement, (MAX_SELECTIONS + 1) as i64).await?;
     let manual_evidence_selections = manual_evidence::pinned(&mut tx, &engagement).await?;
     let mut prowler_evidence = prowler::named(&mut tx, &engagement).await?;
     let mut applicability_statement =
@@ -1050,8 +1051,10 @@ async fn named_selections(
             )
             .await?
             {
-                if let Some(redacted_title) =
-                    resolved.payload.get("title").and_then(serde_json::Value::as_str)
+                if let Some(redacted_title) = resolved
+                    .payload
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
                 {
                     title = redacted_title.to_owned();
                 }

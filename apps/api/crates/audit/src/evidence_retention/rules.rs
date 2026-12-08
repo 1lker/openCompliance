@@ -14,7 +14,9 @@ use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    activity::{EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event},
+    activity::{
+        EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event,
+    },
     types::{
         DeletionTrigger, EvidenceRetentionClass, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS,
         RetentionOverviewResponse, RetentionRuleResponse, RetentionRuleSummary,

@@ -92,11 +92,7 @@ pub async fn list_holds(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let status = query.status.unwrap_or_default();
-    let before = query
-        .before
-        .as_deref()
-        .map(positive_id)
-        .transpose()?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
 
     let status_clause = match status {
         LegalHoldStatusFilter::Active => "AND h.released_at IS NULL",

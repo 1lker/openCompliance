@@ -395,8 +395,13 @@ pub async fn export(
                         };
                         (Some(receipt), true, Some(resolved.summary))
                     } else {
-                        match reviews::receipt(&mut tx, &member, &check_id, &evidence_revision_digest)
-                            .await
+                        match reviews::receipt(
+                            &mut tx,
+                            &member,
+                            &check_id,
+                            &evidence_revision_digest,
+                        )
+                        .await
                         {
                             Err(reviews::Error::Tombstoned) => (None, false, None),
                             Ok(_) => {

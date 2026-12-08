@@ -126,11 +126,17 @@ pub async fn enforce_reviewer_check_access(
         return Ok(tx);
     }
 
-    if selections.iter().any(|row| !row.withdrawn && !row.restricted) {
+    if selections
+        .iter()
+        .any(|row| !row.withdrawn && !row.restricted)
+    {
         return Ok(tx);
     }
 
-    if let Some(restricted) = selections.iter().find(|row| !row.withdrawn && row.restricted) {
+    if let Some(restricted) = selections
+        .iter()
+        .find(|row| !row.withdrawn && row.restricted)
+    {
         return Err(deny_audit_record_access(
             tx,
             member,

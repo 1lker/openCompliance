@@ -472,15 +472,15 @@ fn check_redactions(
             .get("redactedDigest")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let redacted_fields = item
-            .get("redactedFields")
-            .and_then(Value::as_array)
-            .filter(|fields| {
-                !fields.is_empty()
-                    && fields
-                        .iter()
-                        .all(|field| field.as_str().is_some_and(|text| !text.trim().is_empty()))
-            });
+        let redacted_fields =
+            item.get("redactedFields")
+                .and_then(Value::as_array)
+                .filter(|fields| {
+                    !fields.is_empty()
+                        && fields
+                            .iter()
+                            .all(|field| field.as_str().is_some_and(|text| !text.trim().is_empty()))
+                });
 
         if record_id.trim().is_empty()
             || !valid_sha256_prefixed(original_digest)
@@ -516,9 +516,9 @@ fn check_redactions(
                     }
                 }
                 if !doc_versions.is_empty() {
-                    let matched_doc = doc_versions.iter().find(|doc| {
-                        doc.get("file").and_then(Value::as_str) == Some(path)
-                    });
+                    let matched_doc = doc_versions
+                        .iter()
+                        .find(|doc| doc.get("file").and_then(Value::as_str) == Some(path));
                     let valid_doc = matched_doc.is_some_and(|doc| {
                         doc.get("redacted").and_then(Value::as_bool) == Some(true)
                             && doc.get("digest").and_then(Value::as_str) == Some(redacted_digest)
@@ -547,8 +547,7 @@ fn check_redactions(
                 };
                 let metadata_ok = check.get("originalDigest").and_then(Value::as_str)
                     == Some(original_digest)
-                    && check.get("redactedDigest").and_then(Value::as_str)
-                        == Some(redacted_digest);
+                    && check.get("redactedDigest").and_then(Value::as_str) == Some(redacted_digest);
                 if !metadata_ok {
                     report.problem(format!(
                         "redaction: check_receipt {record_id} digest link in checks does not match redactions ledger"

@@ -54,8 +54,8 @@ impl TryFrom<Vec<String>> for RestrictedExportClassList {
     fn try_from(values: Vec<String>) -> Result<Self, Self::Error> {
         let mut parsed = BTreeSet::new();
         for raw in values {
-            let class = RestrictedExportClass::parse(&raw)
-                .ok_or("unknown restricted export class")?;
+            let class =
+                RestrictedExportClass::parse(&raw).ok_or("unknown restricted export class")?;
             parsed.insert(class);
         }
         Ok(Self(parsed.into_iter().collect()))
