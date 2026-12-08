@@ -103,7 +103,7 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
             with the vendor.
           </Text>
         </TightStack>
-        {factItems.length > 0 && <Facts placement="page" items={factItems} />}
+        {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
         {vendor.legalEntities.length > 1 && (
           <Section title="Legal entities">
             <Text color="secondary">The form takes the first; change it to the one you contract with.</Text>

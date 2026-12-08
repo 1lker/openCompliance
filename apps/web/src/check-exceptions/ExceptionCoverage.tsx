@@ -30,7 +30,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>

@@ -231,7 +231,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   return (
     <Region title="Linked policies" level={3} headingId="framework-policies-heading">
       {policies.length === 0 ? (
-        <Text type="supporting" color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
+        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} type="inherit" hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <DividerRows aria-label="Linked policies">
           {policies.map((policy) => (
@@ -592,12 +592,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
           </Text>
         )}
         {selected.readiness && <ReadinessText state={selected.readiness} />}
-        {judgedTodayText && <Text type="supporting" color="secondary">{judgedTodayText}</Text>}
+        {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
         {selected.description && <Text as="p">{selected.description}</Text>}
         <RequirementLevels requirement={selected} />
       </TightStack>
       {selected.state === "section"
-        ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
+        ? <Text color="secondary">A section groups requirements. Map controls to the requirements inside it.</Text>
         : (
           <>
             <MappedControls requirement={selected}

@@ -38,7 +38,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const expiry = expiryLabel(proposal.state);
   return (
     <ContentStack>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
         <MetadataListItem label="Proposed by">
           <TightStack>
@@ -72,7 +72,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
       {decision && (
         <>
           <Divider />
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
             <MetadataListItem label="Decided by">
               <TightStack>
@@ -180,7 +180,7 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <Heading level={3} accessibilityLevel={4} id={headingId}>Verified retest</Heading>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
         <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
         <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
@@ -188,7 +188,7 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
       </Facts>
-      <Facts placement="page">
+      <Facts placement="stack">
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <TightStack>

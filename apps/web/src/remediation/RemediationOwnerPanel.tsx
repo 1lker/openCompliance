@@ -101,7 +101,7 @@ export function RemediationOwnerPanel({
 
       {task && (
         <ContentStack>
-          <Facts placement="page">
+          <Facts placement="stack">
             <MetadataListItem label="Owner">
               <RemediationPerson person={task.owner ?? null} viewer={access} />
             </MetadataListItem>

@@ -97,7 +97,7 @@ function Summary({ tests }: { tests: SettingsTest[] }) {
 function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
   const name = (target: TestTarget) => <Text><Code size="inherit">{target.name}</Code></Text>;
   const open = (target: TestTarget) => (
-    <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost" size="sm"
+    <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost"
       isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
   );
   const latest = (target: TestTarget) => {
