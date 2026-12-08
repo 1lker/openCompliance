@@ -14,7 +14,8 @@ use crate::{
     errors, github_routes,
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig, sources,
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
+        PlatformConfigs, RipplingConfig, sources,
     },
     test_catalog_view::Sources,
 };
@@ -41,6 +42,8 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -56,6 +59,8 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
+            jumpcloud,
+            platforms,
         },
     )
     .await?;
@@ -72,6 +77,8 @@ pub(crate) struct Configs {
     pub(crate) google_workspace: GoogleWorkspaceConfig,
     pub(crate) entra: EntraConfig,
     pub(crate) rippling: RipplingConfig,
+    pub(crate) jumpcloud: JumpcloudConfig,
+    pub(crate) platforms: PlatformConfigs,
 }
 
 /// What every connector read takes from the deployment and the workspace: the test catalog's
@@ -88,6 +95,8 @@ async fn inputs(
         google_workspace,
         entra,
         rippling,
+        jumpcloud,
+        platforms,
     }: Configs,
 ) -> Result<(Sources, Configured), AppError> {
     let sources = sources(
@@ -98,6 +107,8 @@ async fn inputs(
         entra.clone(),
         &okta,
         &rippling,
+        &jumpcloud,
+        &platforms,
         tx,
         &member.workspace_id,
     )
@@ -116,6 +127,8 @@ async fn inputs(
         &google_workspace,
         &entra,
         &rippling,
+        &jumpcloud,
+        &platforms,
     )
     .await
     .map_err(errors::database_unavailable)?;

@@ -211,7 +211,7 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
     });
   }
 
-  for (const connector of ["slack", "aws", "okta", "google-cloud"]) {
+  for (const connector of ["slack", "aws", "okta", "google-cloud", "jumpcloud"]) {
     test(`a refused ${connector} read shows the one refusal and nothing to retry`, async ({ page }) => {
       await routeWorkspace(page, operator);
       let reads = 0;

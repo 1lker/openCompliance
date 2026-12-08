@@ -165,6 +165,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "rippling_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "jumpcloud_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -299,6 +303,11 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -361,6 +370,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let directory = tempfile::tempdir().unwrap();
     let entra_secret = "setup-check-entra-secret-sentinel";
     let rippling_token = "setup-check-rippling-token-sentinel";
+    let jumpcloud_api_key = "setup-check-jumpcloud-api-key-sentinel";
     let okta_key = Command::new("openssl")
         .args([
             "genpkey",
@@ -376,9 +386,23 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
+    let jumpcloud_file = directory.path().join("jumpcloud-api-key");
     std::fs::write(&entra_file, entra_secret).unwrap();
     std::fs::write(&okta_file, &okta_key_pem).unwrap();
     std::fs::write(&rippling_file, rippling_token).unwrap();
+    std::fs::write(&jumpcloud_file, jumpcloud_api_key).unwrap();
+    let supabase_token = "sbp_setup_check_supabase_secret";
+    let supabase_file = directory.path().join("supabase-token");
+    std::fs::write(&supabase_file, supabase_token).unwrap();
+    let vercel_token = "vcp_setup_check_vercel_secret";
+    let vercel_file = directory.path().join("vercel-token");
+    std::fs::write(&vercel_file, vercel_token).unwrap();
+    let cloudflare_token = "cf_setup_check_cloudflare_secret";
+    let cloudflare_file = directory.path().join("cloudflare-token");
+    std::fs::write(&cloudflare_file, cloudflare_token).unwrap();
+    let netlify_token = "nfp_setup_check_netlify_secret";
+    let netlify_file = directory.path().join("netlify-token");
+    std::fs::write(&netlify_file, netlify_token).unwrap();
 
     let configured_target = |owner: &str| {
         let entra_entries = [
@@ -416,6 +440,48 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 rippling_file.to_str().unwrap(),
             ),
         ];
+        let jumpcloud_entries = [
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                jumpcloud_file.to_str().unwrap(),
+            ),
+        ];
+        let supabase_entries = [
+            ("OPEN_COMPLIANCE_SUPABASE_WORKSPACE", owner),
+            ("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "northwind-org"),
+            (
+                "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+                supabase_file.to_str().unwrap(),
+            ),
+        ];
+        let vercel_entries = [
+            ("OPEN_COMPLIANCE_VERCEL_WORKSPACE", owner),
+            ("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "team_northwind"),
+            (
+                "OPEN_COMPLIANCE_VERCEL_TOKEN_FILE",
+                vercel_file.to_str().unwrap(),
+            ),
+        ];
+        let cloudflare_entries = [
+            ("OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+                "0123456789abcdef0123456789abcdef",
+            ),
+            (
+                "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
+                cloudflare_file.to_str().unwrap(),
+            ),
+        ];
+        let netlify_entries = [
+            ("OPEN_COMPLIANCE_NETLIFY_WORKSPACE", owner),
+            ("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "northwind-team"),
+            (
+                "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+                netlify_file.to_str().unwrap(),
+            ),
+        ];
         let find = |entries: &[(&str, &str)]| {
             let owned: Vec<(String, String)> = entries
                 .iter()
@@ -440,6 +506,15 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), || {
+                Ok(Some(
+                    open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
+                ))
+            }),
+            supabase: live::supabase::load_with(&policy, true, find(&supabase_entries)),
+            vercel: live::vercel::load_with(&policy, true, find(&vercel_entries)),
+            cloudflare: live::cloudflare::load_with(&policy, true, find(&cloudflare_entries)),
+            netlify: live::netlify::load_with(&policy, true, find(&netlify_entries)),
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -457,6 +532,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -479,6 +559,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::EntraConnection,
         ProbeId::OktaConnection,
         ProbeId::RipplingConnection,
+        ProbeId::JumpcloudConnection,
+        ProbeId::SupabaseConnection,
+        ProbeId::VercelConnection,
+        ProbeId::CloudflareConnection,
+        ProbeId::NetlifyConnection,
     ] {
         let find = |report: &SetupCheck| {
             serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
@@ -488,7 +573,14 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     }
     assert!(!with_other.probes.iter().any(|probe| matches!(
         probe.id,
-        ProbeId::EntraWorkspace | ProbeId::OktaWorkspace | ProbeId::RipplingWorkspace
+        ProbeId::EntraWorkspace
+            | ProbeId::OktaWorkspace
+            | ProbeId::RipplingWorkspace
+            | ProbeId::JumpcloudWorkspace
+            | ProbeId::SupabaseWorkspace
+            | ProbeId::VercelWorkspace
+            | ProbeId::CloudflareWorkspace
+            | ProbeId::NetlifyWorkspace
     )));
 
     let own_target = configured_target(&workspace);
@@ -520,9 +612,31 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&own_json, "rippling_workspace"),
         ("ok", "workspace_exists")
     );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_workspace"),
+        ("ok", "workspace_exists")
+    );
+    for (conn_id, ws_id) in [
+        ("supabase_connection", "supabase_workspace"),
+        ("vercel_connection", "vercel_workspace"),
+        ("cloudflare_connection", "cloudflare_workspace"),
+        ("netlify_connection", "netlify_workspace"),
+    ] {
+        assert_eq!(status_of(&own_json, conn_id), ("ok", "configured"));
+        assert_eq!(status_of(&own_json, ws_id), ("ok", "workspace_exists"));
+    }
     let serialized = own_json.to_string();
     assert!(!serialized.contains(entra_secret));
     assert!(!serialized.contains(rippling_token));
+    assert!(!serialized.contains(jumpcloud_api_key));
+    assert!(!serialized.contains(supabase_token));
+    assert!(!serialized.contains(vercel_token));
+    assert!(!serialized.contains(cloudflare_token));
+    assert!(!serialized.contains(netlify_token));
     for line in okta_key_pem
         .lines()
         .filter(|line| !line.starts_with("-----") && !line.is_empty())

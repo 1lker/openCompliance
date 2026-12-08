@@ -44,6 +44,11 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "microsoft-entra-id": "entra",
   okta: "okta",
   rippling: "rippling",
+  jumpcloud: "jumpcloud",
+  supabase: "supabase",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  netlify: "netlify",
 };
 
 /**

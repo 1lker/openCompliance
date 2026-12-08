@@ -104,7 +104,11 @@ export default function ConnectorInventory({ access, onAccessChange }: {
       if (outcome.message) setError(outcome.message);
       return;
     }
-    toast.done(`${providerDisplay[connector.provider].label} is connected again.`);
+    toast.done(
+      connector.provider === "jumpcloud"
+        ? "JumpCloud reconnected. Connect it again on the JumpCloud page to seal the API key and resume runs."
+        : `${providerDisplay[connector.provider].label} is connected again.`,
+    );
   }
 
   async function save(apply: () => Promise<Connector | Validation | Failure>, done: string) {
@@ -172,7 +176,9 @@ export default function ConnectorInventory({ access, onAccessChange }: {
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
             task.connector.provider === "google_workspace"
               ? "Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again."
-              : "",
+              : task.connector.provider === "jumpcloud"
+                ? "Open Compliance also deletes the sealed JumpCloud API key, saved connection and schedule; after reconnecting, connect JumpCloud again on the JumpCloud page."
+                : "",
           ].filter(Boolean).join(" ")}
           actionLabel="Disconnect"
           isBusy={vm.busy}

@@ -1537,6 +1537,11 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     "microsoft-entra-id": "entra",
     okta: "okta",
     rippling: "rippling",
+    jumpcloud: "jumpcloud",
+    supabase: "supabase",
+    vercel: "vercel",
+    cloudflare: "cloudflare",
+    netlify: "netlify",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

@@ -6948,6 +6948,8 @@ mod routes {
             None,
             None,
             None,
+            None,
+            crate::test_catalog_routes::PlatformConfigs::default(),
             operator.clone(),
         );
         let Json(coverage) = crate::route_guard_app::serving(
