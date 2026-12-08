@@ -11,6 +11,7 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 harness="$repo_root/scripts/test-first-engagement.sh"
+python3_bin=$(command -v python3)
 
 tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/oc-fe-harness-test.XXXXXX")
 cleanup_test() {
@@ -61,7 +62,7 @@ write_stubs() {
     psql_fail_create=${5:-0}
 
     cat > "$case_dir/fake-api" <<PY
-#!/usr/bin/env python3
+#!$python3_bin
 import http.server
 import os
 import signal
@@ -477,5 +478,29 @@ pw_args=$(cat "$c/pw.args")
 assert_contains "$pw_args" "--output=$caller_dir/artifacts/e2e" \
     "relative PW_OUTPUT_DIR must resolve against caller working directory"
 echo "ok: relative PW_OUTPUT_DIR resolved against caller cwd"
+
+# 10. Node fallback for URI parsing and ephemeral port allocation when python3 is absent (339-1)
+if command -v node >/dev/null 2>&1; then
+    c=$(make_case_dir node_fallback)
+    write_stubs "$c"
+    no_py_bin="$c/no_py_bin"
+    mkdir -p "$no_py_bin"
+    for tool in sh dirname head od tr node curl mktemp mkdir base64 chmod env sleep tail rm cp ps cat sed wc; do
+        if tool_path=$(command -v "$tool" 2>/dev/null); then
+            ln -sf "$tool_path" "$no_py_bin/$tool"
+        fi
+    done
+    PATH="$no_py_bin" run_harness "$c" "postgres://u:secret@127.0.0.1:5432/postgres?application_name=ci/node&sslmode=disable"
+    db_node=$(sed -n '1p' "$c/psql.log" | sed -n 's/^CREATE DATABASE "\([a-z_][a-z0-9_]*\)"$/\1/p')
+    actual_node_url=$(sed -n 's/^DATABASE_URL=//p' "$c/api.env")
+    assert_eq "$actual_node_url" "postgres://u:secret@127.0.0.1:5432/$db_node?application_name=ci/node&sslmode=disable" \
+        "node fallback must replace only database path and preserve query params"
+    set +e
+    PATH="$no_py_bin" run_harness "$c" "postgres:///postgres" >/dev/null 2>&1
+    rc=$?
+    set -e
+    assert_eq "$rc" "64" "node fallback must reject URL with no host"
+    echo "ok: node fallback URI parsing and port allocation"
+fi
 
 echo "ALL_HARNESS_TESTS_OK"
