@@ -305,6 +305,7 @@ export function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
     if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
+    if (field === "auditItemId" && event.kind === "audit_policy_roster_read" && event.policyTitle !== null) return [];
     if (field === "auditItemId" && event.kind === rosterDecisionKind) return [];
     if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && riskAcceptanceEventLabels.has(event.kind)) return [];

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -178,7 +179,7 @@ export default function PolicyLibrary({
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         completed = true;
-        if (isScopeFailure(failure)) {
+        if (!isNotFoundError(failure) && isScopeFailure(failure)) {
           vmRef.current.rejectScope(failure);
           return;
         }

@@ -110,12 +110,10 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(detail.getByRole("heading", { name: "Assigned policy revision" })).toBeFocused();
   expect(await detail.locator("p").filter({ hasText: "<custody-text>" }).textContent()).toBe(first.content);
   await expect(page.locator("custody-text")).toHaveCount(0);
-  const trigger = detail.getByRole("button", { name: "Acknowledge revision", exact: true });
-  await trigger.press("Enter");
-  const confirm = detail.getByRole("region", { name: "Confirm acknowledgement", exact: true });
-  await expect(confirm.getByRole("heading", { name: "Confirm acknowledgement" })).toBeFocused();
+  await expect(detail.getByLabel("Assigned policy metadata")).toContainText("17 Dec 2026");
+  await expect(detail).toContainText("I have read and understood this policy.");
+  const submit = detail.getByRole("button", { name: "Acknowledge revision", exact: true });
   expect(writes).toEqual([]);
-  const submit = confirm.getByRole("button", { name: "Confirm acknowledgement", exact: true });
   await submit.press("Enter");
   await expect(detail.getByRole("alert").filter({ hasText: "Could not acknowledge the revision." })).toBeVisible();
   await submit.press("Enter");
@@ -176,7 +174,7 @@ test("discards a revoked same-identity grant and ignores an older retained respo
   await expect(page.getByRole("button", { name: "Acknowledge revision", exact: true })).toHaveCount(0);
 });
 
-test("routine grant checks preserve confirmation focus and do not interrupt a pending acknowledgement", async ({ page }) => {
+test("deep-linked assignment preserves focus across routine grant checks and does not interrupt a pending acknowledgement", async ({ page }) => {
   const now = new Date(assignment.assignedAt);
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now);
@@ -193,13 +191,15 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
     await route.fulfill({ status: 201, json: { access: participant, assignment: acknowledged } });
   });
 
-  await page.goto(assignedView);
-  const detail = await openAssigned(page);
+  await page.goto(`${assignedView}?assignment=37`);
+  const detail = page.getByRole("region", { name: "Assigned policy revision", exact: true });
+  await expect(detail).toBeVisible();
   await expect(page).toHaveTitle(/^Production custody policy · /);
-  await detail.getByRole("button", { name: "Acknowledge revision", exact: true }).press("Enter");
-  const confirmation = detail.getByRole("region", { name: "Confirm acknowledgement", exact: true });
-  const heading = confirmation.getByRole("heading", { name: "Confirm acknowledgement", exact: true });
-  await expect(heading).toBeFocused();
+  await expect(detail.getByLabel("Assigned policy metadata")).toContainText("17 Dec 2026");
+  await expect(detail).toContainText("I have read and understood this policy.");
+  const submit = detail.getByRole("button", { name: "Acknowledge revision", exact: true });
+  await submit.focus();
+  await expect(submit).toBeFocused();
   expect(detailReads).toBe(1);
   const sessionCheck = page.waitForResponse("**/api/session");
   const background = page.waitForResponse(detailPath);
@@ -207,22 +207,22 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
   expect((await sessionCheck).status()).toBe(200);
   expect((await background).status()).toBe(200);
   expect(detailReads).toBe(2);
-  await expect(heading).toBeFocused();
-  await expect(confirmation).toBeVisible();
+  await expect(submit).toBeFocused();
+  await expect(submit).toBeVisible();
 
   // Start the write just before the next interval, within its normal request deadline.
   await page.clock.runFor(14_000);
   expect(detailReads).toBe(2);
   const started = page.waitForRequest(ackPath);
   try {
-    await confirmation.getByRole("button", { name: "Confirm acknowledgement", exact: true }).press("Enter");
+    await submit.press("Enter");
     await started;
     const before = detailReads;
     const probe = page.waitForResponse("**/api/session");
     await page.clock.runFor(2_000);
     expect((await probe).status()).toBe(200);
     expect(detailReads).toBe(before);
-    await expect(confirmation).toBeVisible();
+    await expect(submit).toBeVisible();
   } finally {
     write.release();
   }

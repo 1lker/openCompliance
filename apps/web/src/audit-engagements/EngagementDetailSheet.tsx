@@ -7,7 +7,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { setupChecklistKeys } from "../home/setupChecklist";
@@ -209,11 +209,39 @@ export function EngagementDetailSheet({
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
   const [inlineFeedbackCloseSignal, setInlineFeedbackCloseSignal] = useState(0);
+  const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
+  const policyInspectOpenerRef = useRef<HTMLElement | null>(null);
+  const pendingInspectFocusRestoreRef = useRef(false);
+  const policyPeekActiveRef = useRef(false);
+  policyPeekActiveRef.current = Boolean(inspectedPolicy || inspectedPolicyRosterId || policyFeedback);
   useEffect(() => {
+    const onClickCapture = (event: MouseEvent) => {
+      lastClickedButtonRef.current =
+        event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
+    };
+    document.addEventListener("click", onClickCapture, true);
+    return () => document.removeEventListener("click", onClickCapture, true);
+  }, []);
+  useEffect(() => {
+    pendingInspectFocusRestoreRef.current = false;
+    policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
     setPolicyFeedback(null);
   }, [access.memberId, access.role, access.workspaceId, engagementId]);
+  useLayoutEffect(() => {
+    if (inspectedPolicy || inspectedPolicyRosterId || !pendingInspectFocusRestoreRef.current) return;
+    pendingInspectFocusRestoreRef.current = false;
+    const saved = policyInspectOpenerRef.current;
+    policyInspectOpenerRef.current = null;
+    const fallback = saved && saved.isConnected ? saved : headingRef.current;
+    if (!fallback || !fallback.isConnected) return;
+    fallback.focus();
+    window.requestAnimationFrame(() => {
+      if (policyPeekActiveRef.current) return;
+      if (fallback.isConnected) fallback.focus();
+    });
+  }, [headingRef, inspectedPolicy, inspectedPolicyRosterId]);
   useEffect(() => {
     if (exporting) clearToasts();
   }, [exporting]);
@@ -225,7 +253,20 @@ export function EngagementDetailSheet({
   }, [onRevoked, refreshDetail]);
   const team = useEngagementTeam({ access, engagementId, onChanged: handleTeamChanged, onAuthFailure });
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
+  function captureInspectOpener(): HTMLElement | null {
+    const clicked = lastClickedButtonRef.current;
+    lastClickedButtonRef.current = null;
+    if (clicked && clicked.isConnected) {
+      // WebKit does not focus a clicked button, and InfoDrawer returns focus to what had it.
+      clicked.focus();
+      return clicked;
+    }
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  }
   function clearPageDrawers() {
+    pendingInspectFocusRestoreRef.current = false;
+    policyInspectOpenerRef.current = null;
     setInspectedPolicy(null);
     setInspectedPolicyRosterId(null);
     setPolicyFeedback(null);
@@ -239,11 +280,15 @@ export function EngagementDetailSheet({
     setInlineFeedbackCloseSignal((count) => count + 1);
   }
   function openPolicyInspect(policy: { policyId: string; revision: number }) {
+    const trigger = captureInspectOpener();
     clearActiveDrawers();
+    policyInspectOpenerRef.current = trigger;
     setInspectedPolicy(policy);
   }
   function openPolicyRosterInspect(rosterId: string) {
+    const trigger = captureInspectOpener();
     clearActiveDrawers();
+    policyInspectOpenerRef.current = trigger;
     setInspectedPolicyRosterId(rosterId);
   }
   function inspectFeedbackTarget(target: FeedbackSelection) {
@@ -753,7 +798,10 @@ export function EngagementDetailSheet({
           canRespond={operator && !locked}
           disposition={dispositionsByTarget.get(policyVersionSelectionKey(inspectedPolicy))}
           followUps={inspectedPolicyFollowUps}
-          onClose={() => setInspectedPolicy(null)}
+          onClose={() => {
+            pendingInspectFocusRestoreRef.current = true;
+            setInspectedPolicy(null);
+          }}
           onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
           onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
           onViewFollowUpThread={(followUpId) => {
@@ -779,7 +827,10 @@ export function EngagementDetailSheet({
           canRespond={operator && !locked}
           disposition={dispositionsByTarget.get(policyRosterTargetKey(inspectedPolicyRosterId))}
           followUps={inspectedRosterFollowUps}
-          onClose={() => setInspectedPolicyRosterId(null)}
+          onClose={() => {
+            pendingInspectFocusRestoreRef.current = true;
+            setInspectedPolicyRosterId(null);
+          }}
           onRecordDisposition={(target, label) => setPolicyFeedback({ target, label, mode: "disposition" })}
           onOpenFollowUpDrawer={(target, label) => setPolicyFeedback({ target, label, mode: "follow_up" })}
           onViewFollowUpThread={(followUpId) => {

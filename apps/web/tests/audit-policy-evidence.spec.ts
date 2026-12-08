@@ -325,10 +325,9 @@ async function routeTimelineAndRoster(page: Page, timelineQueries: string[], exp
   );
 }
 
-test(
-  "operator queries policy timeline on a date and during a period and inspects and exports a dated roster",
-  { tag: "@matrix" },
-  async ({ page }) => {
+test("operator queries policy timeline on a date and during a period and inspects and exports a dated roster", async ({
+  page,
+}) => {
     const timelineQueries: string[] = [];
     const exportFormats: string[] = [];
 
@@ -380,7 +379,8 @@ test(
     await expect(timelineTable).toContainText("Revision 2");
     await expect(timelineTable).not.toContainText("Revision 3");
 
-    await timelineTable.getByRole("button", { name: "View roster", exact: true }).first().click();
+    const viewRosterButton = timelineTable.getByRole("button", { name: "View roster", exact: true }).first();
+    await viewRosterButton.click();
     const drawer = page.getByRole("dialog", { name: "Acknowledgement roster · Revision 1" });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByLabel("Point-in-time roster summary")).toContainText("1 of 2");
@@ -391,8 +391,11 @@ test(
     await expect.poll(() => exportFormats).toEqual(["csv"]);
     await drawer.getByRole("button", { name: "Export JSON", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
-  },
-);
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(viewRosterButton).toBeFocused();
+});
 
 test("operator selects frozen policy versions and dated rosters in engagement creation and Add Evidence, excluding draft policies", async ({
   page,
@@ -549,10 +552,9 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   });
 });
 
-test(
-  "reviewer inspects pinned policy version and dated roster, exports roster, and records feedback in non-stacked sibling drawers",
-  { tag: "@matrix" },
-  async ({ page }) => {
+test("reviewer inspects pinned policy version and dated roster, exports roster, and records feedback in non-stacked sibling drawers", async ({
+  page,
+}) => {
     const engagement = makeEngagement("eng-review-1", "H1 2026 Audit");
     const feedbackPosts: Schemas["WriteAuditFeedback"][] = [];
     const feedbackEvents: Schemas["AuditFeedbackEvent"][] = [];
@@ -795,8 +797,7 @@ test(
       selection: { kind: "policy_roster", policyRosterId: ROSTER_ID },
       prompt: "Explain Elena Rostova's overdue reminder status.",
     });
-  },
-);
+});
 
 test("reviewer receives clean 403 refusal without content leakage or sign-out for unselected policy version or roster", async ({
   page,
@@ -967,3 +968,157 @@ test("legacy member-prefixed roster row renders cleanly in PolicyRosterDrawer wi
   await expect(drawer).toContainText("Legacy Employee");
   await expect(page.getByRole("heading", { name: /Sign in/i })).toHaveCount(0);
 });
+
+test(
+  "policy and roster peeks restore keyboard focus to their Inspect triggers across sibling feedback handoffs",
+  { tag: "@matrix" },
+  async ({ page }) => {
+    const engagement = makeEngagement("eng-focus-1", "H1 2026 Focus Audit");
+
+    await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await routeContinuity(page, reviewer);
+    await page.route("**/api/audit-engagements", (route) =>
+      route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
+    );
+    await page.route(`**/api/audit-engagements/${engagement.id}`, (route) =>
+      route.fulfill({
+        json: {
+          access: reviewer,
+          engagement,
+          selections: [],
+          reviewers: [],
+          policies: [
+            {
+              policyId: POLICY_ID,
+              revision: 1,
+              title: POLICY_TITLE,
+              effectiveFrom: "2026-01-01",
+              supersededOn: "2026-06-01",
+              revisionDigest: digestV1,
+              approval: approvalV1,
+              frozen: true,
+            },
+          ],
+          policyRosters: [
+            {
+              id: ROSTER_ID,
+              policyId: POLICY_ID,
+              policyTitle: POLICY_TITLE,
+              revision: 1,
+              roundNumber: 1,
+              asOfOn: "2026-03-15",
+              revisionDigest: digestV1,
+              rosterDigest: rosterDigestV1,
+              counts: {
+                total: 2,
+                requiredTotal: 2,
+                acknowledged: 1,
+                pending: 0,
+                overdue: 1,
+                excluded: 0,
+                notRequired: 0,
+              },
+              selectedAt: "2026-07-05T09:00:00Z",
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) =>
+      route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }),
+    );
+    await page.route(
+      `**/api/audit-engagements/${engagement.id}/policies/${POLICY_ID}/revisions/1`,
+      (route) =>
+        route.fulfill({
+          json: {
+            access: reviewer,
+            policy: {
+              policyId: POLICY_ID,
+              revision: 1,
+              title: POLICY_TITLE,
+              content: "All production changes must have documented peer review before deployment.",
+              effectiveFrom: "2026-01-01",
+              supersededOn: "2026-06-01",
+              revisionDigest: digestV1,
+              approval: approvalV1,
+              frozen: true,
+            },
+          },
+        }),
+    );
+    await page.route(
+      `**/api/audit-engagements/${engagement.id}/policy-rosters/${ROSTER_ID}`,
+      (route) =>
+        route.fulfill({
+          json: {
+            access: reviewer,
+            roster: {
+              id: ROSTER_ID,
+              policyId: POLICY_ID,
+              policyTitle: POLICY_TITLE,
+              revision: 1,
+              roundId: "801",
+              roundNumber: 1,
+              asOfOn: "2026-03-15",
+              revisionDigest: digestV1,
+              rosterDigest: rosterDigestV1,
+              counts: {
+                total: 2,
+                requiredTotal: 2,
+                acknowledged: 1,
+                pending: 0,
+                overdue: 1,
+                excluded: 0,
+                notRequired: 0,
+              },
+              selectedAt: "2026-07-05T09:00:00Z",
+              rows: rosterRows,
+            },
+          },
+        }),
+    );
+
+    await page.goto(`/?view=engagements&engagement=${engagement.id}`);
+
+    const inspectPolicy = page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true });
+    await inspectPolicy.click();
+    const policyDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
+    await expect(policyDrawer).toBeVisible();
+    await expect(policyDrawer.getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(inspectPolicy).toBeFocused();
+
+    // Policy peek focus survives the sibling feedback drawer handoff.
+    await inspectPolicy.click();
+    await expect(policyDrawer).toBeVisible();
+    await policyDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+    const dispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+    await expect(dispDrawer).toBeVisible();
+    await dispDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dispDrawer).toHaveCount(0);
+    await expect(policyDrawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(inspectPolicy).toBeFocused();
+
+    // Roster peek focus survives the sibling follow-up drawer handoff.
+    const inspectRoster = page.getByRole("button", {
+      name: new RegExp(`^Inspect ${POLICY_TITLE}, version 1 roster as of`),
+    });
+    await inspectRoster.click();
+    const rosterDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
+    await expect(rosterDrawer).toBeVisible();
+    await rosterDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
+    const followUpDrawer = page.getByRole("dialog", { name: "Open follow-up question" });
+    await expect(followUpDrawer).toBeVisible();
+    await followUpDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(followUpDrawer).toHaveCount(0);
+    await expect(rosterDrawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(inspectRoster).toBeFocused();
+  },
+);

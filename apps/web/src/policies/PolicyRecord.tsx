@@ -83,6 +83,24 @@ export default function PolicyRecord({
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const prior = useRef<PolicyAction | undefined>(undefined);
+  const overlayOpener = useRef<HTMLElement | null>(null);
+  const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionRef = useRef(action);
+  actionRef.current = action;
+
+  const anyOverlayOpen = assignOpen || settingsOpen || directoryOpen || rosterTarget !== null;
+  const anyOverlayOpenRef = useRef(anyOverlayOpen);
+  anyOverlayOpenRef.current = anyOverlayOpen;
+  const wasOverlayOpen = useRef(false);
+
+  useEffect(() => {
+    const onClickCapture = (event: MouseEvent) => {
+      lastClickedButtonRef.current =
+        event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
+    };
+    document.addEventListener("click", onClickCapture, true);
+    return () => document.removeEventListener("click", onClickCapture, true);
+  }, []);
 
   useEffect(() => {
     setTab(initialTab);
@@ -98,14 +116,52 @@ export default function PolicyRecord({
 
   useLayoutEffect(() => {
     // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
-    if (!action && prior.current) (opener.current?.isConnected ? opener.current : heading.current)?.focus();
+    if (!action && prior.current) {
+      const target = opener.current?.isConnected ? opener.current : heading.current;
+      target?.focus();
+    }
     prior.current = action;
   }, [action]);
+
+  useLayoutEffect(() => {
+    if (wasOverlayOpen.current && !anyOverlayOpen && !action) {
+      const saved = overlayOpener.current;
+      overlayOpener.current = null;
+      const fallback = saved && saved.isConnected ? saved : heading.current;
+      if (fallback && fallback.isConnected) {
+        fallback.focus();
+        window.requestAnimationFrame(() => {
+          if (anyOverlayOpenRef.current || actionRef.current) return;
+          if (fallback.isConnected) fallback.focus();
+        });
+      }
+    }
+    wasOverlayOpen.current = anyOverlayOpen;
+  }, [action, anyOverlayOpen]);
 
   const approved = currentRevision.review?.decision === "approved";
   const main = mainAction(detail);
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
+
+  function headerMenuButton(): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
+  }
+
+  function captureOverlayTrigger(explicit?: HTMLElement | null): HTMLElement | null {
+    const clicked = lastClickedButtonRef.current;
+    lastClickedButtonRef.current = null;
+    const trigger =
+      explicit && explicit.isConnected
+        ? explicit
+        : clicked && clicked.isConnected
+          ? clicked
+          : document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+            ? document.activeElement
+            : null;
+    if (trigger && trigger.isConnected) trigger.focus();
+    return trigger;
+  }
 
   function clearOverlays() {
     setRosterTarget(null);
@@ -115,7 +171,10 @@ export default function PolicyRecord({
   }
 
   useEffect(() => {
-    if (action) clearOverlays();
+    if (action) {
+      overlayOpener.current = null;
+      clearOverlays();
+    }
   }, [action]);
 
   function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
@@ -126,8 +185,11 @@ export default function PolicyRecord({
   }
 
   function run(next: Main["action"], event?: { currentTarget: HTMLElement }) {
+    overlayOpener.current = null;
     clearOverlays();
-    opener.current = event?.currentTarget ?? opener.current;
+    const trigger = event?.currentTarget ?? headerMenuButton();
+    if (trigger && trigger.isConnected) trigger.focus();
+    opener.current = trigger ?? opener.current;
     if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
     else vm.start(next === "revise" ? "revise" : next);
   }
@@ -148,6 +210,7 @@ export default function PolicyRecord({
       isDisabled: disabled || retired,
       onClick: () => {
         clearOverlays();
+        overlayOpener.current = captureOverlayTrigger(headerMenuButton());
         setSettingsOpen(true);
       },
     },
@@ -156,6 +219,7 @@ export default function PolicyRecord({
       isDisabled: disabled,
       onClick: () => {
         clearOverlays();
+        overlayOpener.current = captureOverlayTrigger(headerMenuButton());
         setDirectoryOpen(true);
       },
     },
@@ -256,8 +320,11 @@ export default function PolicyRecord({
           label="Assign"
           variant="secondary"
           isDisabled={disabled}
-          onClick={() => {
+          onClick={(event) => {
+            // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+            event.currentTarget.focus();
             clearOverlays();
+            overlayOpener.current = event.currentTarget;
             setAssignOpen(true);
           }}
         />
@@ -269,7 +336,7 @@ export default function PolicyRecord({
   const overlays = (
     <>
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
-      {inForceRevision && assignOpen && (
+      {inForceRevision && !retired && (
         <PolicyAssignDrawer
           access={access}
           policy={policy}
@@ -285,28 +352,24 @@ export default function PolicyRecord({
           onScopeError={vm.rejectScope}
         />
       )}
-      {settingsOpen && (
-        <PolicyDistributionSettingsDialog
-          access={access}
-          policyId={policy.id}
-          policyTitle={policy.title}
-          isOpen={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          onSaved={() => setDistributionVersion((version) => version + 1)}
-          onScopeError={vm.rejectScope}
-        />
-      )}
-      {directoryOpen && (
-        <AudienceDirectoryDrawer
-          access={access}
-          policyId={policy.id}
-          policyTitle={policy.title}
-          isOpen={directoryOpen}
-          onClose={() => setDirectoryOpen(false)}
-          onChanged={() => setDistributionVersion((version) => version + 1)}
-          onScopeError={vm.rejectScope}
-        />
-      )}
+      <PolicyDistributionSettingsDialog
+        access={access}
+        policyId={policy.id}
+        policyTitle={policy.title}
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => setDistributionVersion((version) => version + 1)}
+        onScopeError={vm.rejectScope}
+      />
+      <AudienceDirectoryDrawer
+        access={access}
+        policyId={policy.id}
+        policyTitle={policy.title}
+        isOpen={directoryOpen}
+        onClose={() => setDirectoryOpen(false)}
+        onChanged={() => setDistributionVersion((version) => version + 1)}
+        onScopeError={vm.rejectScope}
+      />
       {rosterTarget && (
         <PolicyRosterDrawer
           access={access}
@@ -368,12 +431,14 @@ export default function PolicyRecord({
             setStatusFilter(nextStatus);
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
-          onOpenSettings={() => {
+          onOpenSettings={(trigger) => {
             clearOverlays();
+            overlayOpener.current = captureOverlayTrigger(trigger);
             setSettingsOpen(true);
           }}
-          onOpenDirectory={() => {
+          onOpenDirectory={(trigger) => {
             clearOverlays();
+            overlayOpener.current = captureOverlayTrigger(trigger);
             setDirectoryOpen(true);
           }}
           refreshKey={distributionVersion}
@@ -387,7 +452,9 @@ export default function PolicyRecord({
           access={access}
           policy={policy}
           onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
+            const trigger = captureOverlayTrigger();
             clearOverlays();
+            overlayOpener.current = trigger;
             setRosterTarget({ revision, effectiveFrom, initialAsOf });
           }}
           onScopeError={vm.rejectScope}

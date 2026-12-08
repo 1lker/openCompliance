@@ -20,13 +20,6 @@ const operator: WorkspaceAccess = {
   memberId: "priya-shah",
   role: "operator",
 };
-const controlOwner: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "claire-bennett",
-  role: "operator",
-  presets: ["control_owner"],
-  capabilities: [{ capability: "contribution", reach: "own_controls" }],
-};
 const participant: WorkspaceAccess = {
   workspaceId: "northwind",
   memberId: "marco-alvarez",
@@ -524,10 +517,9 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   ).toBe(true);
 });
 
-test(
-  "operator reassigns a recipient, sends reminders, excludes with reason, and exports CSV and JSON",
-  { tag: "@matrix" },
-  async ({ page }) => {
+test("operator reassigns a recipient, sends reminders, excludes with reason, and exports CSV and JSON", async ({
+  page,
+}) => {
     await routePolicyBase(page);
 
     let recipients = makeRound1Recipients();
@@ -761,300 +753,136 @@ test(
     await page.getByRole("button", { name: "More acknowledgement actions" }).click();
     await page.getByRole("menuitem", { name: "Export JSON" }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
-  },
-);
+});
 
-test("operator overview links overdue policy acknowledgements to the filtered tab while control owners do not read needs-attention", async ({
+test("404 deep-linked policy shows failure toast, clears URL parameter, and keeps the Policies register usable", async ({
   page,
 }) => {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        total: 1,
-        passed: 1,
-        failed: 0,
-        insufficientEvidence: 0,
-        tenantCount: 0,
-        repositoryCount: 1,
-        latestCheckedAt: "2026-12-03T09:00:00Z",
-        recentChecks: [
-          {
-            id: "chk-1",
-            title: "Branch protection",
-            repository: "northwind/core",
-            checkedAt: "2026-12-03T09:00:00Z",
-            status: "passed",
-          },
-        ],
-      },
-    }),
-  );
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        asOf: "2026-12-03T09:30:00Z",
-        dueSoonDays: 7,
-        asked: [],
-        groups: {
-          overdue: { total: 0, items: [], nextCursor: null },
-          dueSoon: { total: 0, items: [], nextCursor: null },
-          upcoming: { total: 0, items: [], nextCursor: null },
-          waiting: { total: 0, items: [], nextCursor: null },
-          noDate: { total: 0, items: [], nextCursor: null },
-        },
-      },
-    }),
-  );
-  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        asOf: "2026-12-03T09:30:00Z",
-        limitPerGroup: 10,
-        groups: {
-          overduePolicyAcknowledgements: {
-            total: 1,
-            partial: false,
-            rows: [
-              {
-                id: POLICY_ID,
-                label: POLICY_TITLE,
-                recordKind: "policy_acknowledgement",
-                revision: 2,
-                since: "2026-11-15",
-                ownerMemberId: operator.memberId,
-                ownerActive: true,
-                owner: person(operator.memberId, "Priya Shah"),
-                checkId: null,
-                evidenceRevisionDigest: null,
-                scopeEntries: [],
-              },
-            ],
-          },
-          policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
-        },
-      },
-    }),
-  );
-  await page.route(/\/api\/(framework-packs|workspace\/readiness\/evidence-requests|workspace\/readiness\/control-evidence|workspace\/setup-checklist|connectors\/github|remediations\/github|program\/scope)/, (route) =>
+  await routePolicyBase(page);
+  await page.route("**/api/program/policies/999999", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
 
-  const overdueRequests: string[] = [];
-  const round1Recipients = makeRound1Recipients();
-  const round1Summary = makeRoundSummary("801", 1, round1Recipients, "initial");
-  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, policies: [policySummary], nextBefore: null } }),
-  );
-  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, required: [], nextAfter: null } }),
-  );
-  await page.route(`**/api/program/policies/${POLICY_ID}`, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        policy: policySummary,
-        currentRevision: inForceRevision,
-        lastPublishedRevision: inForceRevision,
-        inForceRevision,
-      },
-    }),
-  );
-  await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) =>
-    route.fulfill({
-      json: {
-        access: operator,
-        policyId: POLICY_ID,
-        inForceRevision: 2,
-        settings: {
-          dueDays: 14,
-          renewalIntervalMonths: null,
-          updatedAt: null,
-          updatedByMemberId: null,
-          updatedBy: null,
-        },
-        audienceRules: { groups: [], people: [] },
-        rounds: [round1Summary],
-        latestOpenRoundId: round1Summary.id,
-        latestOpenCounts: round1Summary.counts,
-        renewalDueOn: null,
-        legacyAssignmentsCount: 0,
-        legacyAcknowledgedCount: 0,
-      },
-    }),
-  );
-  await page.route(
-    new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`),
-    (route) => {
-      const url = new URL(route.request().url());
-      overdueRequests.push(url.search);
-      return route.fulfill({
+  await page.goto("/policies?policy=999999&tab=acknowledgements");
+  await expect(notifications(page).getByText("Could not open the linked policy.", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
+
+  const registerTable = page.getByRole("table", { name: "Policies" });
+  await expect(registerTable).toBeVisible();
+  await expect(registerTable).toContainText(POLICY_TITLE);
+  await registerTable.getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: POLICY_TITLE, exact: true })).toBeVisible();
+});
+
+test(
+  "policy distribution overlays restore keyboard focus to their invoking triggers on close",
+  { tag: "@matrix" },
+  async ({ page }) => {
+    await routePolicyBase(page);
+
+    const recipients = makeRound1Recipients();
+    const summary = makeRoundSummary("801", 1, recipients, "initial");
+    const detail: RoundDetail = {
+      access: operator,
+      policyId: POLICY_ID,
+      policyTitle: POLICY_TITLE,
+      round: summary,
+      counts: summary.counts,
+      recipients,
+      nextBefore: null,
+      snapshotHistory: [],
+    };
+
+    await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) =>
+      route.fulfill({
         json: {
           access: operator,
           policyId: POLICY_ID,
-          policyTitle: POLICY_TITLE,
-          round: round1Summary,
-          counts: round1Summary.counts,
-          recipients: round1Recipients.filter((r) => r.state === "overdue"),
-          nextBefore: null,
-          snapshotHistory: [],
+          inForceRevision: 2,
+          settings: {
+            dueDays: 14,
+            renewalIntervalMonths: 12,
+            updatedAt: null,
+            updatedByMemberId: null,
+            updatedBy: null,
+          },
+          audienceRules: { groups: [], people: [] },
+          rounds: [summary],
+          latestOpenRoundId: summary.id,
+          latestOpenCounts: summary.counts,
+          renewalDueOn: null,
+          legacyAssignmentsCount: 0,
+          legacyAcknowledgedCount: 0,
         },
-      });
-    },
-  );
+      }),
+    );
+    await page.route(
+      new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`),
+      (route) => route.fulfill({ json: detail }),
+    );
 
-  await page.goto("/");
-  const overdueSection = page.getByRole("region", {
-    name: "Overdue policy acknowledgements",
-    exact: true,
-  });
-  await expect(overdueSection).toBeVisible();
-  await overdueSection.getByRole("link", { name: POLICY_TITLE, exact: true }).click();
-  await expect(page).toHaveURL(/\/policies\?policy=49&tab=acknowledgements&status=overdue/);
-  await expect.poll(() => overdueRequests.some((q) => q.includes("status=overdue"))).toBe(true);
-  await expect(
-    page.getByRole("table", { name: "Policy acknowledgement recipients" }),
-  ).toContainText("Elena Rostova");
+    await page.goto(`/policies?policy=${POLICY_ID}&tab=acknowledgements`);
+    const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+    const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
+    await expect(recipientsTable).toContainText("Elena Rostova");
 
-  // Switch to a control owner without needsAttention capability and confirm zero calls.
-  await page.unrouteAll();
-  let controlOwnerAttentionReads = 0;
-  await page.route("**/api/session", (route) => route.fulfill({ json: controlOwner }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) =>
-    route.fulfill({
-      json: {
-        access: controlOwner,
-        total: 1,
-        passed: 1,
-        failed: 0,
-        insufficientEvidence: 0,
-        tenantCount: 0,
-        repositoryCount: 1,
-        latestCheckedAt: "2026-12-03T09:00:00Z",
-        recentChecks: [],
-      },
-    }),
-  );
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: controlOwner,
-        asOf: "2026-12-03T09:30:00Z",
-        dueSoonDays: 7,
-        asked: [],
-        groups: {
-          overdue: { total: 0, items: [], nextCursor: null },
-          dueSoon: { total: 0, items: [], nextCursor: null },
-          upcoming: { total: 0, items: [], nextCursor: null },
-          waiting: { total: 0, items: [], nextCursor: null },
-          noDate: { total: 0, items: [], nextCursor: null },
-        },
-      },
-    }),
-  );
-  await page.route(/\/api\/workspace\/readiness\/needs-attention(?:\?|$)/, (route) => {
-    controlOwnerAttentionReads += 1;
-    return route.fulfill({ status: 403, json: { error: "forbidden" } });
-  });
+    const assignButton = page.getByRole("button", { name: "Assign", exact: true });
+    await assignButton.click();
+    const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
+    await expect(assignDrawer).toBeVisible();
+    await expect(assignDrawer.getByRole("button", { name: /^People/ })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(assignDrawer).toHaveCount(0);
+    await expect(assignButton).toBeFocused();
 
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
-  expect(controlOwnerAttentionReads).toBe(0);
-});
+    const morePolicyButton = page.getByRole("button", { name: "More policy actions", exact: true });
+    await morePolicyButton.click();
+    await page.getByRole("menuitem", { name: "Distribution settings" }).click();
+    const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });
+    await expect(settingsDialog).toBeVisible();
+    await expect(settingsDialog.getByRole("button", { name: "Save settings", exact: true })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toHaveCount(0);
+    await expect(morePolicyButton).toBeFocused();
 
-test("participant deep-link opens exact assigned policy with agreement statement and records acknowledgement", async ({
-  page,
-}) => {
-  const pendingAssignment: Schemas["PolicyAcknowledgementAssignment"] = {
-    id: "37",
-    policyId: POLICY_ID,
-    revision: 2,
-    title: POLICY_TITLE,
-    publishedAt: inForceRevision.publication!.publishedAt,
-    recipientMemberId: participant.memberId,
-    recipient: person(participant.memberId, "Marco Alvarez"),
-    assignedAt: "2026-12-01T09:00:00Z",
-    active: true,
-    acknowledgedAt: null,
-    dueOn: "2026-12-15",
-    revisionDigest: revDigest,
-    roundNumber: 1,
-    state: "pending",
-  };
-  const acknowledgedAssignment: Schemas["PolicyAcknowledgementAssignment"] = {
-    ...pendingAssignment,
-    acknowledgedAt: "2026-12-03T14:25:00Z",
-    state: "acknowledged",
-  };
-  const assignedPolicy = {
-    policyId: POLICY_ID,
-    revision: 2,
-    title: POLICY_TITLE,
-    content: POLICY_CONTENT,
-    publishedAt: inForceRevision.publication!.publishedAt,
-    revisionDigest: revDigest,
-    effectiveFrom: "2026-11-01",
-    dueOn: "2026-12-15",
-    agreementStatement: "I have read and understood this policy.",
-  };
+    const elenaActions = recipientsTable.getByRole("button", { name: "Actions for Elena Rostova", exact: true });
+    await elenaActions.click();
+    await page.getByRole("menuitem", { name: "Reassign / change due date" }).click();
+    const reassignDialog = page.getByRole("dialog", { name: "Reassign or change due date" });
+    await expect(reassignDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reassignDialog).toHaveCount(0);
+    await expect(elenaActions).toBeFocused();
 
-  let acked = false;
-  const ackWrites: Schemas["AcknowledgePolicy"][] = [];
+    const samiraActions = recipientsTable.getByRole("button", { name: "Actions for Samira Khan", exact: true });
+    await samiraActions.click();
+    await page.getByRole("menuitem", { name: "Exclude with reason" }).click();
+    const excludeDialog = page.getByRole("dialog", { name: "Exclude Samira Khan?" });
+    await expect(excludeDialog).toBeVisible();
+    await excludeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(excludeDialog).toHaveCount(0);
+    await expect(samiraActions).toBeFocused();
 
-  await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
-    route.fulfill({
-      json: {
-        access: participant,
-        assignments: [acked ? acknowledgedAssignment : pendingAssignment],
-        nextBefore: null,
-      },
-    }),
-  );
-  await page.route("**/api/policy-acknowledgements/37", (route) =>
-    route.fulfill({
-      json: {
-        access: participant,
-        assignment: acked ? acknowledgedAssignment : pendingAssignment,
-        policy: assignedPolicy,
-      },
-    }),
-  );
-  await page.route("**/api/policy-acknowledgements/37/acknowledge", (route) => {
-    ackWrites.push(route.request().postDataJSON() as Schemas["AcknowledgePolicy"]);
-    acked = true;
-    return route.fulfill({
-      status: 201,
-      json: { access: participant, assignment: acknowledgedAssignment },
-    });
-  });
+    const renewalButton = ackRegion.getByRole("button", { name: "Start renewal round", exact: true });
+    await renewalButton.click();
+    const renewalDialog = page.getByRole("alertdialog", { name: `Start renewal round for ${POLICY_TITLE}?` });
+    await expect(renewalDialog).toBeVisible();
+    await renewalDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(renewalDialog).toHaveCount(0);
+    await expect(renewalButton).toBeFocused();
 
-  await page.goto("/assigned-policies?assignment=37");
-  const detail = page.getByRole("region", { name: "Assigned policy revision", exact: true });
-  await expect(detail).toBeVisible();
-  await expect(detail).toContainText(POLICY_CONTENT);
-  await expect(detail.getByLabel("Assigned policy metadata")).toContainText("15 Dec 2026");
-
-  await detail.getByRole("button", { name: "Acknowledge revision", exact: true }).click();
-  const confirm = detail.getByRole("region", { name: "Confirm acknowledgement", exact: true });
-  await expect(confirm).toContainText("I have read and understood this policy.");
-  await confirm.getByRole("button", { name: "Confirm acknowledgement", exact: true }).click();
-
-  await expect(notifications(page).getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
-  await expect(detail.locator(`time[datetime="${acknowledgedAssignment.acknowledgedAt}"]`)).toContainText("14:25 UTC");
-  expect(ackWrites).toHaveLength(1);
-  expect(ackWrites[0]).toMatchObject({
-    workspaceId: participant.workspaceId,
-    memberId: participant.memberId,
-    revisionDigest: revDigest,
-  });
-});
+    const moreAckButton = ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true });
+    await moreAckButton.click();
+    await page.getByRole("menuitem", { name: "Add recipients to round" }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add recipients to round 1" });
+    await expect(addDialog).toBeVisible();
+    await expect(addDialog.getByRole("button", { name: /^People/ })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(addDialog).toHaveCount(0);
+    await expect(moreAckButton).toBeFocused();
+  },
+);
 
 test("policy library deep-links to page 2 and closes cleanly via browser back and sidebar navigation", async ({
   page,

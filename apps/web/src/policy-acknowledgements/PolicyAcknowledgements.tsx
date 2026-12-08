@@ -9,7 +9,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -68,6 +68,25 @@ import {
 } from "./transport";
 
 type StatusFilter = "all" | PolicyRecipientState;
+
+type RoundQueryKey = {
+  roundId: string;
+  statusFilter: StatusFilter;
+  searchQuery: string;
+};
+
+type LoadedRoundDetail = {
+  key: RoundQueryKey;
+  detail: PolicyDistributionRoundDetail;
+};
+
+function sameRoundQueryKey(left: RoundQueryKey, right: RoundQueryKey): boolean {
+  return (
+    left.roundId === right.roundId &&
+    left.statusFilter === right.statusFilter &&
+    left.searchQuery === right.searchQuery
+  );
+}
 
 const TRIGGER_LABELS: Record<PolicyDistributionTrigger, string> = {
   initial: "Initial distribution",
@@ -202,8 +221,8 @@ export default function PolicyAcknowledgements({
   lastPublishedRevision: PolicyRevision | null;
   initialStatus?: PolicyRecipientState;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
-  onOpenSettings: () => void;
-  onOpenDirectory: () => void;
+  onOpenSettings: (opener?: HTMLElement | null) => void;
+  onOpenDirectory: (opener?: HTMLElement | null) => void;
   refreshKey?: number;
   preferredRoundId?: string;
   onPreferredRoundApplied?: () => void;
@@ -217,8 +236,9 @@ export default function PolicyAcknowledgements({
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus ?? "all");
   const [searchQuery, setSearchQuery] = useState("");
+  const trimmedSearch = searchQuery.trim();
 
-  const [roundDetail, setRoundDetail] = useState<PolicyDistributionRoundDetail | null>(null);
+  const [loadedRound, setLoadedRound] = useState<LoadedRoundDetail | null>(null);
   const [roundStatus, setRoundStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pagingMore, setPagingMore] = useState(false);
 
@@ -252,11 +272,35 @@ export default function PolicyAcknowledgements({
   const overviewAbort = useRef<AbortController | null>(null);
   const roundAbort = useRef<AbortController | null>(null);
   const addPeopleAbort = useRef<AbortController | null>(null);
+  const remindAbort = useRef<AbortController | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
+  const renewalAbort = useRef<AbortController | null>(null);
+  const excludeAbort = useRef<AbortController | null>(null);
+  const addAbort = useRef<AbortController | null>(null);
+
+  const remindRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const renewalRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const excludeRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const addRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+
+  const sectionMenuRef = useRef<HTMLButtonElement>(null);
+  const renewalButtonRef = useRef<HTMLButtonElement>(null);
+  const rowMenuRefs = useRef(new Map<string, HTMLButtonElement>());
+  const dialogOpenerRef = useRef<HTMLElement | null>(null);
+
   const appliedPreferredRoundRef = useRef<string | undefined>(undefined);
   const onPreferredRoundAppliedRef = useRef(onPreferredRoundApplied);
   onPreferredRoundAppliedRef.current = onPreferredRoundApplied;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+
+  const bindRowMenuRef = useCallback(
+    (recipientId: string) => (button: HTMLButtonElement | null) => {
+      if (button) rowMenuRefs.current.set(recipientId, button);
+      else rowMenuRefs.current.delete(recipientId);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!preferredRoundId) {
@@ -264,7 +308,21 @@ export default function PolicyAcknowledgements({
     }
   }, [preferredRoundId]);
 
-  useEffect(() => () => addPeopleAbort.current?.abort(), []);
+  useEffect(
+    () => () => {
+      addPeopleAbort.current?.abort();
+      remindAbort.current?.abort();
+      exportAbort.current?.abort();
+      renewalAbort.current?.abort();
+      excludeAbort.current?.abort();
+      addAbort.current?.abort();
+      remindRequestRef.current = undefined;
+      renewalRequestRef.current = undefined;
+      excludeRequestRef.current = undefined;
+      addRequestRef.current = undefined;
+    },
+    [policy.id],
+  );
 
   useEffect(() => {
     setStatusFilter(initialStatus ?? "all");
@@ -317,11 +375,19 @@ export default function PolicyAcknowledgements({
 
   const loadRound = useCallback(
     (roundId: string, before: string | null = null) => {
+      const queryKey: RoundQueryKey = {
+        roundId,
+        statusFilter,
+        searchQuery: trimmedSearch,
+      };
       roundAbort.current?.abort();
       const controller = new AbortController();
       roundAbort.current = controller;
       if (before) setPagingMore(true);
-      else setRoundStatus("loading");
+      else {
+        setPagingMore(false);
+        setRoundStatus("loading");
+      }
 
       void getPolicyDistributionRound(
         access,
@@ -329,20 +395,23 @@ export default function PolicyAcknowledgements({
         roundId,
         {
           status: statusFilter === "all" ? undefined : statusFilter,
-          q: searchQuery.trim() || undefined,
+          q: trimmedSearch || undefined,
           before,
         },
         withRequestTimeout(controller.signal),
       ).then(
         (detail) => {
           if (controller.signal.aborted) return;
-          setRoundDetail((previous) =>
-            before && previous && previous.round.id === detail.round.id
+          setLoadedRound((previous) =>
+            before && previous && sameRoundQueryKey(previous.key, queryKey)
               ? {
-                  ...detail,
-                  recipients: [...previous.recipients, ...detail.recipients],
+                  key: queryKey,
+                  detail: {
+                    ...detail,
+                    recipients: [...previous.detail.recipients, ...detail.recipients],
+                  },
                 }
-              : detail,
+              : { key: queryKey, detail },
           );
           setRoundStatus("ready");
           setPagingMore(false);
@@ -359,7 +428,7 @@ export default function PolicyAcknowledgements({
         },
       );
     },
-    [access, policy.id, searchQuery, statusFilter, toast],
+    [access, policy.id, statusFilter, toast, trimmedSearch],
   );
 
   const loadLegacy = useCallback(
@@ -408,11 +477,66 @@ export default function PolicyAcknowledgements({
     () => (overview && selectedRoundId ? overview.rounds.find((round) => round.id === selectedRoundId) ?? null : null),
     [overview, selectedRoundId],
   );
+  const activeQueryKey: RoundQueryKey | null = selectedRoundId
+    ? { roundId: selectedRoundId, statusFilter, searchQuery: trimmedSearch }
+    : null;
   const matchingRoundDetail =
-    roundDetail && selectedRoundId && roundDetail.round.id === selectedRoundId ? roundDetail : null;
+    loadedRound && selectedRoundId && loadedRound.detail.round.id === selectedRoundId
+      ? loadedRound.detail
+      : null;
+  const canLoadMoreRecipients = Boolean(
+    matchingRoundDetail?.nextBefore &&
+      activeQueryKey &&
+      loadedRound &&
+      sameRoundQueryKey(loadedRound.key, activeQueryKey) &&
+      roundStatus !== "loading" &&
+      !pagingMore,
+  );
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
   const isRoundClosed = Boolean(activeRound?.closedAt);
+
+  const anyDialogOpen = Boolean(
+    (reassignTarget && activeRound) ||
+      excludeTarget ||
+      confirmRenewal ||
+      (addRecipientsOpen && activeRound),
+  );
+  const anyDialogOpenRef = useRef(anyDialogOpen);
+  anyDialogOpenRef.current = anyDialogOpen;
+  const wasDialogOpen = useRef(false);
+
+  useLayoutEffect(() => {
+    if (wasDialogOpen.current && !anyDialogOpen) {
+      const saved = dialogOpenerRef.current;
+      dialogOpenerRef.current = null;
+      const target =
+        saved && saved.isConnected
+          ? saved
+          : sectionMenuRef.current?.isConnected
+            ? sectionMenuRef.current
+            : renewalButtonRef.current;
+      if (target && target.isConnected) {
+        target.focus();
+        window.requestAnimationFrame(() => {
+          if (anyDialogOpenRef.current) return;
+          if (target.isConnected) target.focus();
+        });
+      }
+    }
+    wasDialogOpen.current = anyDialogOpen;
+  }, [anyDialogOpen]);
+
+  function applyRoundMutationDetail(updated: PolicyDistributionRoundDetail) {
+    if (statusFilter === "all" && trimmedSearch === "") {
+      setLoadedRound({
+        key: { roundId: updated.round.id, statusFilter: "all", searchQuery: "" },
+        detail: updated,
+      });
+    } else {
+      loadRound(updated.round.id, null);
+    }
+  }
 
   const roundSelectorOptions = useMemo(() => {
     const items = (overview?.rounds ?? []).map((round) => ({
@@ -439,17 +563,28 @@ export default function PolicyAcknowledgements({
 
   async function handleRemind(recipientIds?: string[]) {
     if (!activeRound || reminding || isRoundClosed) return;
-    setReminding(true);
+    const normalizedIds = recipientIds ? [...recipientIds].sort() : null;
+    const key = JSON.stringify([policy.id, activeRound.id, normalizedIds]);
+    if (remindRequestRef.current?.key !== key) {
+      remindRequestRef.current = { key, id: createRequestId() };
+    }
+    const { id: requestId } = remindRequestRef.current;
+
+    remindAbort.current?.abort();
     const controller = new AbortController();
+    remindAbort.current = controller;
+    setReminding(true);
     try {
       const response = await remindPolicyRound(
         access,
         policy.id,
         activeRound.id,
         recipientIds,
-        createRequestId(),
+        requestId,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
+      remindRequestRef.current = undefined;
       toast.done(
         reminderSummaryMessage(
           response.remindedCount,
@@ -460,20 +595,30 @@ export default function PolicyAcknowledgements({
       );
       loadRound(activeRound.id, null);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
+        onScopeErrorRef.current(failure);
         return;
       }
-      toast.failed("Could not send reminders. Try again.");
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        remindRequestRef.current = undefined;
+        toast.failed("This reminder request conflicted with a previous attempt. Try again.");
+      } else {
+        toast.failed("Could not send reminders. Try again.");
+      }
     } finally {
-      setReminding(false);
+      if (remindAbort.current === controller) remindAbort.current = null;
+      if (!controller.signal.aborted) setReminding(false);
     }
   }
 
   async function handleExport(format: "csv" | "json") {
     if (!activeRound || exporting) return;
-    setExporting(true);
+    exportAbort.current?.abort();
     const controller = new AbortController();
+    exportAbort.current = controller;
+    setExporting(true);
     try {
       const exported = await exportPolicyDistributionRound(
         access,
@@ -482,46 +627,64 @@ export default function PolicyAcknowledgements({
         format,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
       triggerBlobDownload(exported.blob, exported.filename);
       toast.done(`Exported round ${activeRound.roundNumber} as ${format.toUpperCase()}.`);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
+        onScopeErrorRef.current(failure);
         return;
       }
       toast.failed(`Could not export round ${activeRound.roundNumber} as ${format.toUpperCase()}.`);
     } finally {
-      setExporting(false);
+      if (exportAbort.current === controller) exportAbort.current = null;
+      if (!controller.signal.aborted) setExporting(false);
     }
   }
 
   async function handleStartRenewal() {
     if (!canStartRenewal || renewalBusy) return;
+    const input = {
+      trigger: "renewal" as const,
+      dueDays: overview?.settings.dueDays ?? activeRound?.dueDays ?? null,
+      renewalIntervalMonths: overview?.settings.renewalIntervalMonths ?? null,
+    };
+    const key = JSON.stringify([policy.id, input]);
+    if (renewalRequestRef.current?.key !== key) {
+      renewalRequestRef.current = { key, id: createRequestId() };
+    }
+    const { id: requestId } = renewalRequestRef.current;
+
+    renewalAbort.current?.abort();
+    const controller = new AbortController();
+    renewalAbort.current = controller;
     setRenewalBusy(true);
     setRenewalError("");
-    const controller = new AbortController();
     try {
       const created = await createPolicyDistributionRound(
         access,
         policy.id,
-        {
-          trigger: "renewal",
-          dueDays: overview?.settings.dueDays ?? activeRound?.dueDays ?? null,
-          renewalIntervalMonths: overview?.settings.renewalIntervalMonths ?? null,
-        },
-        createRequestId(),
+        input,
+        requestId,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
+      renewalRequestRef.current = undefined;
       setRenewalBusy(false);
       setConfirmRenewal(false);
       toast.done(`Started renewal round ${created.round.roundNumber} for revision ${created.round.revision}.`);
       setSelectedRoundId(created.round.id);
-      setRoundDetail(created);
+      setLoadedRound({
+        key: { roundId: created.round.id, statusFilter: "all", searchQuery: "" },
+        detail: created,
+      });
       loadOverview();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setRenewalBusy(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
+        onScopeErrorRef.current(failure);
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -529,9 +692,14 @@ export default function PolicyAcknowledgements({
         setRenewalError("Set a due window in Distribution settings before starting a renewal round.");
       } else if (code === "policy_audience_required") {
         setRenewalError("No active audience rules are configured. Use Assign in the header to choose recipients.");
+      } else if (code === "request_id_reused") {
+        renewalRequestRef.current = undefined;
+        setRenewalError("This request conflicted with a prior renewal attempt. Try again.");
       } else {
         setRenewalError("Could not start a renewal round. Try again.");
       }
+    } finally {
+      if (renewalAbort.current === controller) renewalAbort.current = null;
     }
   }
 
@@ -542,21 +710,32 @@ export default function PolicyAcknowledgements({
       setExcludeFieldError("Enter a reason for excluding this person.");
       return;
     }
+    const input = {
+      personId: excludeTarget.personId,
+      policyId: policy.id,
+      reason: trimmed,
+    };
+    const key = JSON.stringify(input);
+    if (excludeRequestRef.current?.key !== key) {
+      excludeRequestRef.current = { key, id: createRequestId() };
+    }
+    const { id: requestId } = excludeRequestRef.current;
+
+    excludeAbort.current?.abort();
+    const controller = new AbortController();
+    excludeAbort.current = controller;
     setExcludeBusy(true);
     setExcludeFieldError("");
     setExcludeSubmitError("");
-    const controller = new AbortController();
     try {
       await createDirectoryExclusion(
         access,
-        {
-          personId: excludeTarget.personId,
-          policyId: policy.id,
-          reason: trimmed,
-        },
-        createRequestId(),
+        input,
+        requestId,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
+      excludeRequestRef.current = undefined;
       setExcludeBusy(false);
       const name = excludeTarget.displayName;
       setExcludeTarget(null);
@@ -565,6 +744,7 @@ export default function PolicyAcknowledgements({
       loadOverview();
       if (activeRound) loadRound(activeRound.id, null);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setExcludeBusy(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
@@ -573,13 +753,20 @@ export default function PolicyAcknowledgements({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_exclusion_already_active") {
         setExcludeSubmitError("An active exclusion already exists for this person on this policy.");
+      } else if (code === "request_id_reused") {
+        excludeRequestRef.current = undefined;
+        setExcludeSubmitError("This request conflicted with a prior exclusion. Review the reason and try again.");
       } else {
         setExcludeSubmitError("Could not record the exclusion. Try again.");
       }
+    } finally {
+      if (excludeAbort.current === controller) excludeAbort.current = null;
     }
   }
 
   function openAddRecipientsDialog() {
+    sectionMenuRef.current?.focus();
+    dialogOpenerRef.current = sectionMenuRef.current;
     addPeopleAbort.current?.abort();
     const controller = new AbortController();
     addPeopleAbort.current = controller;
@@ -610,35 +797,55 @@ export default function PolicyAcknowledgements({
 
   async function handleAddRecipientsSubmit() {
     if (!activeRound || addBusy || addPersonIds.length === 0 || addDueDateRejected) return;
+    const input = {
+      personIds: addPersonIds,
+      dueOn: addDueOn ?? null,
+    };
+    const key = JSON.stringify([policy.id, activeRound.id, [...addPersonIds].sort(), input.dueOn]);
+    if (addRequestRef.current?.key !== key) {
+      addRequestRef.current = { key, id: createRequestId() };
+    }
+    const { id: requestId } = addRequestRef.current;
+
+    addAbort.current?.abort();
+    const controller = new AbortController();
+    addAbort.current = controller;
     setAddBusy(true);
     setAddError("");
-    const controller = new AbortController();
     try {
       const updated = await addPolicyRoundRecipients(
         access,
         policy.id,
         activeRound.id,
-        {
-          personIds: addPersonIds,
-          dueOn: addDueOn ?? null,
-        },
-        createRequestId(),
+        input,
+        requestId,
         withRequestTimeout(controller.signal),
       );
+      if (controller.signal.aborted) return;
+      addRequestRef.current = undefined;
       setAddBusy(false);
       addPeopleAbort.current?.abort();
       setAddRecipientsOpen(false);
-      setRoundDetail(updated);
+      applyRoundMutationDetail(updated);
       toast.done(`Added ${addPersonIds.length} ${addPersonIds.length === 1 ? "person" : "people"} to round ${activeRound.roundNumber}.`);
       loadOverview();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setAddBusy(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
         setAddRecipientsOpen(false);
         return;
       }
-      setAddError("Could not add recipients to this round. Try again.");
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        addRequestRef.current = undefined;
+        setAddError("This request conflicted with a prior submission. Review your selections and try again.");
+      } else {
+        setAddError("Could not add recipients to this round. Try again.");
+      }
+    } finally {
+      if (addAbort.current === controller) addAbort.current = null;
     }
   }
 
@@ -653,8 +860,20 @@ export default function PolicyAcknowledgements({
     }
   }
   menuItems.push(
-    { label: "Distribution settings", onClick: onOpenSettings },
-    { label: "Audience directory & exclusions", onClick: onOpenDirectory },
+    {
+      label: "Distribution settings",
+      onClick: () => {
+        sectionMenuRef.current?.focus();
+        onOpenSettings(sectionMenuRef.current);
+      },
+    },
+    {
+      label: "Audience directory & exclusions",
+      onClick: () => {
+        sectionMenuRef.current?.focus();
+        onOpenDirectory(sectionMenuRef.current);
+      },
+    },
   );
 
   const regionActions = (
@@ -669,9 +888,12 @@ export default function PolicyAcknowledgements({
       )}
       {canStartRenewal && (
         <Button
+          ref={renewalButtonRef}
           label="Start renewal round"
           variant="secondary"
-          onClick={() => {
+          onClick={(event) => {
+            event.currentTarget.focus();
+            dialogOpenerRef.current = event.currentTarget;
             setRenewalError("");
             setConfirmRenewal(true);
           }}
@@ -694,12 +916,18 @@ export default function PolicyAcknowledgements({
     }
     return (
       <MoreMenu
+        ref={bindRowMenuRef(recipient.id)}
         label={`Actions for ${recipient.displayName}`}
         alignment="end"
         items={[
           {
             label: "Reassign / change due date",
-            onClick: () => setReassignTarget(recipient),
+            onClick: () => {
+              const trigger = rowMenuRefs.current.get(recipient.id) ?? null;
+              trigger?.focus();
+              dialogOpenerRef.current = trigger;
+              setReassignTarget(recipient);
+            },
           },
           {
             label: "Send reminder",
@@ -709,6 +937,9 @@ export default function PolicyAcknowledgements({
           {
             label: "Exclude with reason",
             onClick: () => {
+              const trigger = rowMenuRefs.current.get(recipient.id) ?? null;
+              trigger?.focus();
+              dialogOpenerRef.current = trigger;
               setExcludeReason("");
               setExcludeFieldError("");
               setExcludeSubmitError("");
@@ -975,7 +1206,7 @@ export default function PolicyAcknowledgements({
         headingId="policy-acknowledgements-heading"
         description="Audience snapshots, per-person acknowledgement states, due tracking, and deterministic round exports."
         actions={regionActions}
-        menu={<MoreMenu label="More acknowledgement actions" alignment="end" items={menuItems} />}
+        menu={<MoreMenu ref={sectionMenuRef} label="More acknowledgement actions" alignment="end" items={menuItems} />}
       >
         {overviewStatus === "loading" && !overview && (
           <RegionSkeleton label="Loading policy acknowledgements" rows={4} />
@@ -1004,7 +1235,9 @@ export default function PolicyAcknowledgements({
               <Button
                 label="Start renewal round"
                 variant="secondary"
-                onClick={() => {
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  dialogOpenerRef.current = event.currentTarget;
                   setRenewalError("");
                   setConfirmRenewal(true);
                 }}
@@ -1215,7 +1448,11 @@ export default function PolicyAcknowledgements({
                       label="Load more recipients"
                       variant="secondary"
                       isLoading={pagingMore}
-                      onClick={() => loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore)}
+                      isDisabled={!canLoadMoreRecipients}
+                      onClick={() => {
+                        if (!canLoadMoreRecipients || !matchingRoundDetail.nextBefore) return;
+                        loadRound(matchingRoundDetail.round.id, matchingRoundDetail.nextBefore);
+                      }}
                     />
                   </Actions>
                 )}
@@ -1287,108 +1524,107 @@ export default function PolicyAcknowledgements({
           isOpen
           onClose={() => setReassignTarget(null)}
           onSaved={(updated) => {
-            setRoundDetail(updated);
+            applyRoundMutationDetail(updated);
             loadOverview();
           }}
           onScopeError={onScopeError}
         />
       )}
 
-      {excludeTarget && (
-        <ReasonDialog
-          title={`Exclude ${excludeTarget.displayName}?`}
-          subtitle={policy.title}
-          consequence="Marks this person's open entry on this policy as excluded with the recorded reason and omits them from overdue counts. Recorded acknowledgements are never altered."
-          reasonLabel="Exclusion reason"
-          reasonPlaceholder="For example Contractor outside policy scope"
-          reasonValue={excludeReason}
-          onReasonChange={(value) => {
-            setExcludeReason(value);
-            setExcludeFieldError("");
-            setExcludeSubmitError("");
-          }}
-          reasonError={excludeFieldError || undefined}
-          actionLabel="Exclude person"
-          actionVariant="primary"
-          isOpen
-          isSubmitting={excludeBusy}
-          isSubmitDisabled={!excludeReason.trim()}
-          error={excludeSubmitError || undefined}
-          onClose={() => {
-            if (!excludeBusy) setExcludeTarget(null);
-          }}
-          onSubmit={() => void handleExcludeSubmit()}
-        />
-      )}
-
-      {confirmRenewal && (
-        <ConfirmDialog
-          isOpen
-          title={`Start renewal round for ${policy.title}?`}
-          description="Opens a fresh pending acknowledgement round on the in-force revision for the current audience. Previously recorded acknowledgements stay intact."
-          actionLabel="Start renewal round"
-          actionVariant="primary"
-          isBusy={renewalBusy}
-          error={renewalError || undefined}
-          onClose={() => {
-            if (!renewalBusy) {
-              setConfirmRenewal(false);
-              setRenewalError("");
-            }
-          }}
-          onConfirm={() => void handleStartRenewal()}
-        />
-      )}
-
-      {addRecipientsOpen && activeRound && (
-        <FormDialog
-          title={`Add recipients to round ${activeRound.roundNumber}`}
-          subtitle={policy.title}
-          isOpen
-          onClose={() => {
-            if (!addBusy) {
-              addPeopleAbort.current?.abort();
-              setAddRecipientsOpen(false);
-            }
-          }}
-          onSubmit={() => void handleAddRecipientsSubmit()}
-          submitLabel="Add recipients"
-          isSubmitting={addBusy}
-          isSubmitDisabled={addPeopleLoading}
-          disabledReason={
-            addPersonIds.length === 0
-              ? "Select at least one person to add."
-              : addDueDateRejected
-                ? "Enter a valid UTC due date, or leave it empty."
-                : undefined
+      <ReasonDialog
+        title={excludeTarget ? `Exclude ${excludeTarget.displayName}?` : "Exclude person?"}
+        subtitle={policy.title}
+        consequence="Marks this person's open entry on this policy as excluded with the recorded reason and omits them from overdue counts. Recorded acknowledgements are never altered."
+        reasonLabel="Exclusion reason"
+        reasonPlaceholder="For example Contractor outside policy scope"
+        reasonValue={excludeReason}
+        onReasonChange={(value) => {
+          setExcludeReason(value);
+          setExcludeFieldError("");
+          setExcludeSubmitError("");
+        }}
+        reasonError={excludeFieldError || undefined}
+        actionLabel="Exclude person"
+        actionVariant="primary"
+        isOpen={excludeTarget !== null}
+        isSubmitting={excludeBusy}
+        isSubmitDisabled={!excludeReason.trim()}
+        error={excludeSubmitError || undefined}
+        onClose={() => {
+          if (!excludeBusy) {
+            excludeAbort.current?.abort();
+            setExcludeTarget(null);
           }
-          error={addError || undefined}
-        >
-          <MultiSelector
-            label="People"
-            placeholder={addPeopleLoading ? "Loading people" : "Select people"}
-            options={addCandidateOptions}
-            value={addPersonIds}
-            onChange={setAddPersonIds}
-            hasSearch
-            searchPlaceholder="Search active people"
-            hasClear
-            emptyText="All active people are already in this round"
-            isLoading={addPeopleLoading}
-            isDisabled={addBusy}
-          />
-          <DateField
-            label="Due date (UTC)"
-            isOptional
-            description="Leave empty to use the round's due window from today."
-            presentation="popover"
-            value={addDueOn}
-            isDisabled={addBusy}
-            onChange={setAddDueOn}
-            onEntryErrorChange={(entry) => setAddDueDateRejected(entry !== null)}
-          />
-        </FormDialog>
-      )}
+        }}
+        onSubmit={() => void handleExcludeSubmit()}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmRenewal}
+        title={`Start renewal round for ${policy.title}?`}
+        description="Opens a fresh pending acknowledgement round on the in-force revision for the current audience. Previously recorded acknowledgements stay intact."
+        actionLabel="Start renewal round"
+        actionVariant="primary"
+        isBusy={renewalBusy}
+        error={renewalError || undefined}
+        onClose={() => {
+          if (!renewalBusy) {
+            renewalAbort.current?.abort();
+            setConfirmRenewal(false);
+            setRenewalError("");
+          }
+        }}
+        onConfirm={() => void handleStartRenewal()}
+      />
+
+      <FormDialog
+        title={activeRound ? `Add recipients to round ${activeRound.roundNumber}` : "Add recipients"}
+        subtitle={policy.title}
+        isOpen={addRecipientsOpen && Boolean(activeRound)}
+        onClose={() => {
+          if (!addBusy) {
+            addPeopleAbort.current?.abort();
+            addAbort.current?.abort();
+            setAddRecipientsOpen(false);
+          }
+        }}
+        onSubmit={() => void handleAddRecipientsSubmit()}
+        submitLabel="Add recipients"
+        isSubmitting={addBusy}
+        isSubmitDisabled={addPeopleLoading}
+        disabledReason={
+          addPersonIds.length === 0
+            ? "Select at least one person to add."
+            : addDueDateRejected
+              ? "Enter a valid UTC due date, or leave it empty."
+              : undefined
+        }
+        error={addError || undefined}
+      >
+        <MultiSelector
+          label="People"
+          placeholder={addPeopleLoading ? "Loading people" : "Select people"}
+          options={addCandidateOptions}
+          value={addPersonIds}
+          onChange={setAddPersonIds}
+          hasSearch
+          searchPlaceholder="Search active people"
+          hasClear
+          emptyText="All active people are already in this round"
+          isLoading={addPeopleLoading}
+          isDisabled={addBusy}
+        />
+        <DateField
+          label="Due date (UTC)"
+          isOptional
+          description="Leave empty to use the round's due window from today."
+          presentation="popover"
+          value={addDueOn}
+          isDisabled={addBusy}
+          onChange={setAddDueOn}
+          onEntryErrorChange={(entry) => setAddDueDateRejected(entry !== null)}
+        />
+      </FormDialog>
     </>
   );
 }
