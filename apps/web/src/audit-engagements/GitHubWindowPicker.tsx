@@ -6,15 +6,18 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
-import { isAuthError, isRecord, sameAccess } from "./helpers";
 import { loadOperatorCheckReview } from "./transport";
 
 type PickerProps = {
@@ -56,7 +59,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
     setResolving(undefined);
     setLoading(true);
     setError("");
-    void loadWindowCandidates(access, window, bounded(signal)).then(
+    void loadWindowCandidates(access, window, withRequestTimeout(signal)).then(
       (items) => { if (!signal.aborted) setCandidates(items); },
       (failure: unknown) => {
         if (signal.aborted) return;
@@ -82,9 +85,9 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
       let digest = existing?.evidenceRevisionDigest;
       let resolvedTitle: string | undefined;
       if (!digest && !existingChecks) {
-        const review = await loadOperatorCheckReview(candidate.checkId, bounded(signal));
+        const review = await loadOperatorCheckReview(candidate.checkId, withRequestTimeout(signal));
         if (signal.aborted) return;
-        if (!sameAccess(access, review)) {
+        if (!sameMemberScope(access, review)) {
           onAuthFailure();
           return;
         }

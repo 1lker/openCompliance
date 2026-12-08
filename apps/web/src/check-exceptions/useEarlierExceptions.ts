@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { loadEarlierExceptions, type CheckException } from "./transport";
-import { bounded } from "./useCheckException";
 
 /** Loads the exceptions older than the page the check came with, one page at a time. */
 export function useEarlierExceptions(
@@ -21,7 +21,7 @@ export function useEarlierExceptions(
     reading.current = controller;
     setLoading(true);
     setFailed(false);
-    loadEarlierExceptions(checkId, cursor, bounded(controller.signal)).then((page) => {
+    loadEarlierExceptions(checkId, cursor, withRequestTimeout(controller.signal)).then((page) => {
       if (controller.signal.aborted) return;
       setOlder((current) => [...current, ...page.earlier]);
       setCursor(page.nextBefore);

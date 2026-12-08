@@ -1,8 +1,22 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { paths } from "../generated/schema";
 import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
+import {
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+  isTrimmedText,
+  isValidText,
+  trimProgramText,
+} from "../shared/decoders";
+import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX } from "../shared/limits";
+
+export { trimProgramText } from "../shared/decoders";
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
@@ -44,35 +58,23 @@ function isKind(value: unknown): value is ScopeRegisterEntry["kind"] {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 export function isProgramRecordId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function validText(value: string, max: number) {
-  return value.length > 0 && !value.includes("\0") && [...value].length <= max;
-}
-
-export function trimProgramText(value: string) {
-  return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-}
-
 export function normalizeScopeDefinition(kind: unknown, name: string, description: string): ScopeDefinition | undefined {
   const title = trimProgramText(name);
   const detail = trimProgramText(description);
-  if (isKind(kind) && validText(title, 120) && validText(detail, 1000)) return { kind, name: title, description: detail };
+  if (isKind(kind) && isValidText(title, SCOPE_NAME_MAX) && isValidText(detail, SCOPE_DESCRIPTION_MAX)) return { kind, name: title, description: detail };
 }
 
 export function decodeScopeEntrySummary(value: unknown): Pick<ScopeEntry, "id" | "kind" | "name"> {
   const { id, kind, name } = record(value);
-  if (!isProgramRecordId(id) || !isKind(kind) || typeof name !== "string" || name !== trimProgramText(name) || !validText(name, 120)) {
+  if (!isProgramRecordId(id) || !isKind(kind) || !isTrimmedText(name, SCOPE_NAME_MAX)) {
     throw new ControlScopeError();
   }
   return { id, kind, name };
@@ -81,7 +83,7 @@ export function decodeScopeEntrySummary(value: unknown): Pick<ScopeEntry, "id" |
 function decodeEntry(value: unknown): BaseScopeEntry {
   const summary = decodeScopeEntrySummary(value);
   const { description, createdAt, createdByMemberId } = record(value);
-  if (typeof description !== "string" || description !== trimProgramText(description) || !validText(description, 1000)
+  if (!isTrimmedText(description, SCOPE_DESCRIPTION_MAX)
     || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)) throw new ControlScopeError();
   return { ...summary, description, createdAt, createdByMemberId };
 }
@@ -93,19 +95,15 @@ export function isScopeDay(value: unknown): value is string {
   return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function decodeRegisterEntry(value: unknown): ScopeRegisterEntry {
   const base = decodeEntry(value);
   const {
     revision, revisedAt, revisedByMemberId, status, latestPeriodId, inScopeFrom, retiredOn, linkedControls, linkedRisks,
   } = record(value);
-  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || !isTimestamp(revisedAt)
+  if (!isPositiveSafeInteger(revision) || !isTimestamp(revisedAt)
     || !isValidMemberId(revisedByMemberId) || !statuses.has(status) || !isProgramRecordId(latestPeriodId)
     || !isScopeDay(inScopeFrom) || (retiredOn !== null && !isScopeDay(retiredOn))
-    || !isCount(linkedControls) || !isCount(linkedRisks)) throw new ControlScopeError();
+    || !isNonNegativeSafeInteger(linkedControls) || !isNonNegativeSafeInteger(linkedRisks)) throw new ControlScopeError();
   const people = peopleOf(record(value), { createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
   if (!people) throw new ControlScopeError();
   return {
@@ -114,18 +112,14 @@ function decodeRegisterEntry(value: unknown): ScopeRegisterEntry {
   };
 }
 
-function optionalText(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 function decodePeriod(value: unknown): ScopePeriod {
   const {
     id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason,
   } = record(value);
   if (!isProgramRecordId(id) || !isScopeDay(inScopeFrom) || !isTimestamp(enteredAt) || !isValidMemberId(enteredByMemberId)
-    || !optionalText(entryReason) || (retiredOn !== null && !isScopeDay(retiredOn))
+    || !isNullableString(entryReason) || (retiredOn !== null && !isScopeDay(retiredOn))
     || (retiredAt !== null && !isTimestamp(retiredAt))
-    || (retiredByMemberId !== null && !isValidMemberId(retiredByMemberId)) || !optionalText(retirementReason)) {
+    || (retiredByMemberId !== null && !isValidMemberId(retiredByMemberId)) || !isNullableString(retirementReason)) {
     throw new ControlScopeError();
   }
   const people = peopleOf(record(value), { enteredBy: "enteredByMemberId", retiredBy: "retiredByMemberId" });
@@ -137,7 +131,7 @@ function decodePeriod(value: unknown): ScopePeriod {
 
 function decodeRevision(value: unknown): ScopeRevision & { id: string } {
   const { revision, name, description, revisedAt, revisedByMemberId } = record(value);
-  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || typeof name !== "string"
+  if (!isPositiveSafeInteger(revision) || typeof name !== "string"
     || typeof description !== "string" || !isTimestamp(revisedAt) || !isValidMemberId(revisedByMemberId)) {
     throw new ControlScopeError();
   }
@@ -155,8 +149,7 @@ function decodeOpenRequest(value: unknown): OpenEvidenceRequest {
 
 function decodeAssignment(value: unknown): ScopeAssignment {
   const { id, controlRevision, scopeEntry, linkedAt, linkedByMemberId, linkedBy } = record(value);
-  if (!isProgramRecordId(id) || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
-    || controlRevision < 1 || controlRevision > 2147483647 || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)
+  if (!isProgramRecordId(id) || !isRevisionNumber(controlRevision) || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)
     || !isPersonOf(linkedBy, linkedByMemberId)) {
     throw new ControlScopeError();
   }
@@ -175,7 +168,7 @@ export async function listProgramRecords<T extends { id: string }>(
   const { payload, status } = await request(path + query, access, { signal });
   const raw = payload[collection];
   const nextBefore = payload.nextBefore;
-  if (status !== 200 || !Array.isArray(raw) || raw.length > 30) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(raw) || raw.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
   const items = raw.map(decode);
   let bound = before === null ? null : BigInt(before);
   for (const item of items) {
@@ -215,7 +208,7 @@ function entryPath(id: string, suffix = "") {
 export async function readScopeEntry(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ScopeDetail> {
   const { payload, status } = await requestControlResponse(entryPath(id), access, { signal });
   const { periods } = payload;
-  if (status !== 200 || !Array.isArray(periods) || periods.length > 30) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(periods) || periods.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
   const entry = decodeRegisterEntry(payload.entry);
   if (entry.id !== id) throw new ControlScopeError();
   return { entry, periods: periods.map(decodePeriod) };
@@ -228,7 +221,7 @@ export function listScopeRevisions(access: WorkspaceAccess, id: string, before: 
 export async function readScopeOpenWork(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ScopeOpenWork> {
   const { payload, status } = await requestControlResponse(entryPath(id, "/open-work"), access, { signal });
   const { evidenceRequests, openEvidenceRequests } = payload;
-  if (status !== 200 || !Array.isArray(evidenceRequests) || evidenceRequests.length > 30 || !isCount(openEvidenceRequests)
+  if (status !== 200 || !Array.isArray(evidenceRequests) || evidenceRequests.length > REGISTER_PAGE_SIZE || !isNonNegativeSafeInteger(openEvidenceRequests)
     || openEvidenceRequests < evidenceRequests.length) throw new ControlScopeError();
   return { requests: evidenceRequests.map(decodeOpenRequest), total: openEvidenceRequests };
 }

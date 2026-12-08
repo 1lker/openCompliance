@@ -8,12 +8,12 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
@@ -349,14 +349,14 @@ export default function SupabaseConnection({ access }: {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
         // An ended session or a refusal goes to sign-in or refusal through the query client's session scope.
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && error.code === "supabase_run_in_progress") {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && error.code === "supabase_run_in_progress") {
           toast.failed("A run is already in progress");
           refresh();
-        } else if (error instanceof ControlApiError && error.code === "connector_disconnected") {
+        } else if (error instanceof ApiError && error.code === "connector_disconnected") {
           toast.failed("Supabase is disconnected");
           refresh();
-        } else if (error instanceof ControlApiError && error.code === "collection_paused") {
+        } else if (error instanceof ApiError && error.code === "collection_paused") {
           toast.failed(COLLECTION_PAUSED_MESSAGE);
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
@@ -384,10 +384,10 @@ export default function SupabaseConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        const message = error instanceof ControlApiError && error.code === "connector_disconnected"
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "connector_disconnected"
           ? "Supabase is disconnected"
-          : error instanceof ControlApiError && error.code === "collection_paused"
+          : error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
             : error instanceof ApiError && error.status === 404
               ? "No Supabase organization is connected to this workspace."
@@ -407,8 +407,8 @@ export default function SupabaseConnection({ access }: {
         toast.done("Supabase is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        const message = error instanceof ControlApiError && error.code === "collection_paused"
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "collection_paused"
           ? COLLECTION_PAUSED_MESSAGE
           : "Supabase could not be disconnected. Try again.";
         setDisconnectError(message);
@@ -421,8 +421,8 @@ export default function SupabaseConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("Supabase is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        const message = error instanceof ControlApiError && error.code === "collection_paused"
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "collection_paused"
           ? COLLECTION_PAUSED_MESSAGE
           : "Supabase could not be reconnected. Try again.";
         toast.failed(message);

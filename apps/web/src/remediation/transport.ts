@@ -1,6 +1,11 @@
-import { ApiError, loadSession, type WorkspaceAccess } from "../api";
+import { loadSession, type WorkspaceAccess } from "../api";
+import { ApiError, readApiError } from "../shared/apiError";
 import {
-  isRecord,
+  REMEDIATION_LOOKUP_TIMEOUT_MS,
+  REQUEST_TIMEOUT_MS,
+  SESSION_TIMEOUT_MS,
+} from "../shared/timeouts";
+import {
   isScheduleSummary,
   normalizeRemediationTask,
   parseRemediationPage,
@@ -19,19 +24,12 @@ import type {
 const remediationPath = "/api/remediations/github";
 const schedulePath = "/api/connectors/github/schedule";
 export const remediationScanBatchPages = 5;
-export const defaultLookupTimeoutMs = 8_000;
-export const defaultMutationTimeoutMs = 10_000;
-export const defaultSessionTimeoutMs = 5_000;
-
-export class RemediationApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly code?: string,
-  ) {
-    super(status);
-    this.name = "RemediationApiError";
-  }
-}
+export {
+  REMEDIATION_LOOKUP_TIMEOUT_MS as defaultLookupTimeoutMs,
+  REQUEST_TIMEOUT_MS as defaultMutationTimeoutMs,
+  SESSION_TIMEOUT_MS as defaultSessionTimeoutMs,
+} from "../shared/timeouts";
+export { ApiError as RemediationApiError, readErrorCode } from "../shared/apiError";
 
 export class RemediationTimeoutError extends Error {
   constructor(message = "GitHub remediation request timed out.") {
@@ -96,24 +94,10 @@ export async function revalidateRemediationSession(
 ): Promise<WorkspaceAccess> {
   return withRequestTimeout(
     signal,
-    defaultSessionTimeoutMs,
+    SESSION_TIMEOUT_MS,
     options?.timeoutMs,
     (fetchSignal) => loadSession(fetchSignal),
   );
-}
-
-export async function readErrorCode(response: Response): Promise<string | undefined> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) return undefined;
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string" && body.error.length > 0) {
-      return body.error;
-    }
-  } catch {
-    // Ignore malformed JSON error bodies.
-  }
-  return undefined;
 }
 
 export async function loadRemediationPage(
@@ -126,13 +110,13 @@ export async function loadRemediationPage(
     : remediationPath;
   return withRequestTimeout(
     signal,
-    defaultLookupTimeoutMs,
+    REMEDIATION_LOOKUP_TIMEOUT_MS,
     options?.timeoutMs,
     async (fetchSignal) => {
       const response = await fetch(path, { signal: fetchSignal, cache: "no-store" });
       if (response.status === 404) return null;
       if (!response.ok) {
-        throw new RemediationApiError(response.status, await readErrorCode(response));
+        throw await readApiError(response);
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) return null;
@@ -198,7 +182,7 @@ export async function loadScheduleRuns(
       { kind: "unavailable" } | { kind: "summary"; summary: ScheduleSummary }
     >(
       signal,
-      defaultLookupTimeoutMs,
+      REMEDIATION_LOOKUP_TIMEOUT_MS,
       options?.timeoutMs,
       async (fetchSignal) => {
         const response = await fetch(path, { signal: fetchSignal, cache: "no-store" });
@@ -206,7 +190,7 @@ export async function loadScheduleRuns(
           return { kind: "unavailable" };
         }
         if (!response.ok) {
-          throw new RemediationApiError(response.status, await readErrorCode(response));
+          throw await readApiError(response);
         }
         const contentType = response.headers.get("content-type") ?? "";
         if (!contentType.includes("application/json")) {
@@ -254,7 +238,7 @@ export async function assignRemediation(
 ): Promise<RemediationTask> {
   return withRequestTimeout(
     signal,
-    defaultMutationTimeoutMs,
+    REQUEST_TIMEOUT_MS,
     options?.timeoutMs,
     async (fetchSignal) => {
       const response = await fetch(remediationPath, {
@@ -265,11 +249,11 @@ export async function assignRemediation(
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new RemediationApiError(response.status, await readErrorCode(response));
+        throw await readApiError(response);
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) {
-        throw new RemediationApiError(404, "not_found");
+        throw new ApiError(404, "not_found");
       }
       const payload: unknown = await response.json();
       const parsed = normalizeRemediationTask(payload);
@@ -289,7 +273,7 @@ export async function verifyRemediation(
 ): Promise<RemediationTask> {
   return withRequestTimeout(
     signal,
-    defaultMutationTimeoutMs,
+    REQUEST_TIMEOUT_MS,
     options?.timeoutMs,
     async (fetchSignal) => {
       const response = await fetch(`${remediationPath}/${encodeURIComponent(taskId)}/verify`, {
@@ -300,11 +284,11 @@ export async function verifyRemediation(
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new RemediationApiError(response.status, await readErrorCode(response));
+        throw await readApiError(response);
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("application/json")) {
-        throw new RemediationApiError(404, "not_found");
+        throw new ApiError(404, "not_found");
       }
       const payload: unknown = await response.json();
       const parsed = normalizeRemediationTask(payload);

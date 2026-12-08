@@ -1,7 +1,19 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError, requestControlPayload } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { CUSTOM_RULE_ID_MAX } from "../shared/limits";
 
 export type CustomRuleDefinition = components["schemas"]["CustomRuleDefinition"];
 export type CustomCatalogEntry = components["schemas"]["CustomCatalogEntry"];
@@ -13,16 +25,12 @@ export type CustomResultCoverage = components["schemas"]["CustomResultCoverage"]
 type CreateCustomRuleBody = components["schemas"]["CreateCustomRule"];
 export type NewCustomRule = Omit<CreateCustomRuleBody, "requestId">;
 
-/** The bounds the API puts on a rule: its identifier, its title and each text. */
-export const RULE_ID_MAX_CHARS = 128;
-export const TITLE_MAX_CHARS = 160;
-export const TEXT_MAX_CHARS = 2000;
 /** The largest cadence the API stores: the column is a 32-bit integer. */
 export const CADENCE_MAX_HOURS = 2147483647;
 const RULE_ID = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
 
 export function isRuleId(value: string) {
-  return value.length <= RULE_ID_MAX_CHARS && RULE_ID.test(value);
+  return value.length <= CUSTOM_RULE_ID_MAX && RULE_ID.test(value);
 }
 
 const rulesPath = "/api/custom-rules";
@@ -31,23 +39,11 @@ const catalogPath = "/api/test-catalog/custom-rules";
 const CHECK_STATUSES: ReadonlySet<unknown> = new Set(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const COVERAGES: ReadonlySet<unknown> = new Set(["complete", "incomplete", "not_stated"]);
 
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
 function isDefinition(value: unknown): value is CustomRuleDefinition {
   return isRecord(value) && typeof value.id === "string" && isRuleId(value.id)
-    && isText(value.title) && typeof value.description === "string"
+    && isNonEmptyString(value.title) && typeof value.description === "string"
     && typeof value.passesWhen === "string" && typeof value.failsWhen === "string"
-    && typeof value.cadenceHours === "number" && Number.isSafeInteger(value.cadenceHours) && value.cadenceHours > 0
+    && isPositiveSafeInteger(value.cadenceHours)
     && value.cadenceHours <= CADENCE_MAX_HOURS
     && isRecord(value.createdBy) && typeof value.createdBy.id === "string" && isPersonOf(value.createdBy, value.createdBy.id)
     && isTimestamp(value.createdAt);
@@ -56,31 +52,32 @@ function isDefinition(value: unknown): value is CustomRuleDefinition {
 function isCounts(value: unknown): value is CustomResultCounts {
   if (!isRecord(value)) return false;
   const { subjects, passed, failed, insufficientEvidence, notApplicable } = value;
-  return isCount(subjects) && isCount(passed) && isCount(failed) && isCount(insufficientEvidence) && isCount(notApplicable)
+  return isNonNegativeSafeInteger(subjects) && isNonNegativeSafeInteger(passed) && isNonNegativeSafeInteger(failed)
+    && isNonNegativeSafeInteger(insufficientEvidence) && isNonNegativeSafeInteger(notApplicable)
     && passed + failed + insufficientEvidence + notApplicable === subjects;
 }
 
 function isCustomEntry(value: unknown): value is CustomCatalogEntry {
   return isRecord(value) && isDefinition(value.rule)
     && (value.state === "reported" || value.state === "not_reported")
-    && (value.latestReportedAt === null || isTimestamp(value.latestReportedAt))
+    && isNullableTimestamp(value.latestReportedAt)
     && isCounts(value.results);
 }
 
 function isResult(value: unknown): value is CustomRuleResult {
-  return isRecord(value) && isText(value.checkId) && isTimestamp(value.checkedAt)
-    && COVERAGES.has(value.coverage) && (value.coverageReason === null || typeof value.coverageReason === "string")
+  return isRecord(value) && isNonEmptyString(value.checkId) && isTimestamp(value.checkedAt)
+    && COVERAGES.has(value.coverage) && isNullableString(value.coverageReason)
     && CHECK_STATUSES.has(value.reportedOutcome) && CHECK_STATUSES.has(value.result)
-    && isText(value.subject) && isText(value.tokenName);
+    && isNonEmptyString(value.subject) && isNonEmptyString(value.tokenName);
 }
 
 function isPinnedControl(value: unknown): value is CustomRuleDetail["controls"][number] {
-  return isRecord(value) && isText(value.controlId) && isText(value.title) && isText(value.checkId)
-    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+  return isRecord(value) && isNonEmptyString(value.controlId) && isNonEmptyString(value.title) && isNonEmptyString(value.checkId)
+    && isPositiveSafeInteger(value.controlRevision);
 }
 
 function isCursor(value: unknown): value is string | null {
-  return value === null || isText(value);
+  return value === null || isNonEmptyString(value);
 }
 
 /** A read a reviewer may make too: the answer must name the signed-in session, or the session changed under it. */
@@ -89,10 +86,10 @@ async function readAsViewer(path: string, access: WorkspaceAccess, signal: Abort
   const response = await fetch(path, { signal, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
-  if (!isRecord(payload) || !isRecord(payload.access) || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId || payload.access.role !== access.role) {
+  if (!isRecord(payload) || !isRecord(payload.access)
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
     throw new ControlScopeError();
   }
   return payload;
@@ -131,7 +128,7 @@ export async function readCustomCatalog(access: WorkspaceAccess, after: string |
   const query = params.toString();
   const payload = await readAsViewer(query ? `${catalogPath}?${query}` : catalogPath, access, signal);
   if (!Array.isArray(payload.rules) || !payload.rules.every(isCustomEntry) || !isCursor(payload.nextAfter)
-    || !isCount(payload.total) || payload.total < payload.rules.length) throw new ApiError(500);
+    || !isNonNegativeSafeInteger(payload.total) || payload.total < payload.rules.length) throw new ApiError(500);
   return payload as CustomCatalogPage;
 }
 

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { withRequestTimeout } from "../requestTimeout";
+import { withRequestTimeout } from "../shared/timeouts";
 import { myWorkKeys, myWorkQuery } from "./queries";
 import {
   appendPage,

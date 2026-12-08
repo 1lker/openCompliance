@@ -1,12 +1,13 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useRef, useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { SEND_BACK_REASON_MAX } from "./remediationTransport";
 
 function validateReason(value: string): string {
   const trimmed = value.trim();
   if (!trimmed || trimmed.includes("\0")) return "Enter a reason for sending the fix back.";
-  if ([...trimmed].length > SEND_BACK_REASON_MAX) return "Use 2,000 characters or fewer.";
+  if (codePointLength(trimmed) > TEXT_MAX) return "Use 2,000 characters or fewer.";
   return "";
 }
 
@@ -76,7 +77,7 @@ export function SendBackFixDialog({
         value={reason}
         onChange={setReason}
         onBlur={() => setTouched(true)}
-        maxLength={SEND_BACK_REASON_MAX}
+        maxLength={TEXT_MAX}
         rows={4}
         hasAutoFocus
         isDisabled={busy}

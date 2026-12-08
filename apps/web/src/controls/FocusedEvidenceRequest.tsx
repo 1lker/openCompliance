@@ -7,13 +7,16 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -41,7 +44,7 @@ import { controlHref } from "./links";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
-import { ControlApiError, ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 
 type Loaded = { control: Control; request: EvidenceRequest };
 type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "review"; source: EvidenceRequest };
@@ -50,7 +53,7 @@ function validateControlRevisions(revisions: Control[], nextBefore: string | nul
   const latest = revisions[0];
   if (
     !latest
-    || revisions.length > 30
+    || revisions.length > REGISTER_PAGE_SIZE
     || revisions.some((revision, index) => index > 0 && revision.revision >= revisions[index - 1]!.revision)
     || (nextBefore !== null && nextBefore !== String(revisions.at(-1)?.revision))
   ) {
@@ -174,10 +177,10 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     setError("");
 
     void (async () => {
-      const { revisions, nextBefore } = await listControlRevisions(access, controlId, null, bounded(signal));
+      const { revisions, nextBefore } = await listControlRevisions(access, controlId, null, withRequestTimeout(signal));
       if (signal.aborted) return;
       const latest = validateControlRevisions(revisions, nextBefore);
-      const request = await readEvidenceRequest(access, latest.id, requestId, bounded(signal));
+      const request = await readEvidenceRequest(access, latest.id, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       if (
         request.controlRevision > latest.revision
@@ -240,7 +243,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     setBusy(true);
     setError("");
     try {
-      await operation(bounded(controller.signal));
+      await operation(withRequestTimeout(controller.signal));
     } catch (failure) {
       if (!controller.signal.aborted) onFailure(failure);
     } finally {
@@ -284,7 +287,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       setAction(undefined);
       toast.done("Evidence submitted.");
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
         refreshRequest(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
           : "Only the assigned operator can submit evidence.");
@@ -304,7 +307,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   function saveReassignment(request: EvidenceRequest, input: { assigneeMemberId: string; reason: string }) {
     if (!ready || mutation.current || action?.kind !== "reassign") return;
     const key = JSON.stringify({ reassign: request.id, input });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     void run(async (signal) => {
       let saved: EvidenceRequest;
@@ -338,7 +341,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       setAction(undefined);
       toast.done("Evidence request reassigned.");
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_request_not_open") refreshRequest("Evidence is already submitted.");
       else if (rejectScope(failure)) return;
       else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
@@ -377,7 +380,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     const request = reviewSubject;
     if (!ready || mutation.current || action?.kind !== "review" || !request?.submission || request.review) return;
     const key = JSON.stringify({ review: draft, id: request.id, attempt: request.submission.attempt });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     void run(async (signal) => {
       let saved: EvidenceRequest;
@@ -385,7 +388,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         saved = await reviewEvidenceRequest(access, request, draft, id, signal);
       } catch (failure) {
         if (signal.aborted) return;
-        const code = failure instanceof ControlApiError ? failure.code : undefined;
+        const code = apiErrorCode(failure);
         const stale = code === "evidence_request_already_reviewed" || code === "evidence_request_not_submitted"
           || code === "evidence_submission_changed";
         const missing = failure instanceof ApiError && failure.status === 404;
@@ -426,7 +429,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         rejected: "Evidence rejected.",
       }[draft.kind]);
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "evidence_review_not_independent") {
         setError("You submitted this evidence. Another active operator must review it.");
         return;

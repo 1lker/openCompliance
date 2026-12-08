@@ -1,13 +1,21 @@
 import {
   isConnectorHealth,
   isCoverageReasons,
-  isNonNegativeSafeInteger,
-  isRecord,
   type WorkspaceAccess,
 } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isInterval } from "../github-schedule/ScheduleDrawer";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 type Schemas = components["schemas"];
 
@@ -38,19 +46,14 @@ export type IntunePlatform = Schemas["IntunePlatform"];
 
 export const INTUNE_PATH = "/api/connectors/intune";
 
-function oneOf<T extends string>(values: readonly T[]) {
-  const allowed: ReadonlySet<string> = new Set(values);
-  return (value: unknown): value is T => typeof value === "string" && allowed.has(value);
-}
-
-const isOutcome = oneOf<IntuneOutcome>(["passed", "failed", "insufficient_evidence"]);
-const isCoverage = oneOf<IntuneDiskEncryptionAssessment["coverage"]>(["complete", "partial", "unknown"]);
-const isCredentialSource = oneOf<IntuneCredentialSource>(["client_secret", "client_certificate"]);
-const isRunFailure = oneOf<IntuneRunFailure>(["unreadable", "not_rsa_key", "refused", "unavailable"]);
-const isRunTrigger = oneOf<IntuneRunTrigger>(["scheduled", "manual"]);
-const isOwnerType = oneOf<IntuneOwnerType>(["company", "personal", "unknown"]);
-const isPlatform = oneOf<IntunePlatform>(["windows", "macos", "ios", "ipados", "android", "linux"]);
-const isDiskEncryptionStanding = oneOf<IntuneDiskEncryptionStanding>([
+const OUTCOMES: ReadonlySet<IntuneOutcome> = new Set(["passed", "failed", "insufficient_evidence"]);
+const COVERAGES: ReadonlySet<IntuneDiskEncryptionAssessment["coverage"]> = new Set(["complete", "partial", "unknown"]);
+const CREDENTIAL_SOURCES: ReadonlySet<IntuneCredentialSource> = new Set(["client_secret", "client_certificate"]);
+const RUN_FAILURES: ReadonlySet<IntuneRunFailure> = new Set(["unreadable", "not_rsa_key", "refused", "unavailable"]);
+const RUN_TRIGGERS: ReadonlySet<IntuneRunTrigger> = new Set(["scheduled", "manual"]);
+const OWNER_TYPES: ReadonlySet<IntuneOwnerType> = new Set(["company", "personal", "unknown"]);
+const PLATFORMS: ReadonlySet<IntunePlatform> = new Set(["windows", "macos", "ios", "ipados", "android", "linux"]);
+const DISK_ENCRYPTION_STANDINGS: ReadonlySet<IntuneDiskEncryptionStanding> = new Set([
   "encrypted",
   "not_encrypted",
   "encryption_unknown",
@@ -60,7 +63,7 @@ const isDiskEncryptionStanding = oneOf<IntuneDiskEncryptionStanding>([
   "not_decided",
   "out_of_scope",
 ]);
-const isAntimalwareStanding = oneOf<IntuneAntimalwareStanding>([
+const ANTIMALWARE_STANDINGS: ReadonlySet<IntuneAntimalwareStanding> = new Set([
   "compliant",
   "non_compliant",
   "not_assigned",
@@ -71,7 +74,7 @@ const isAntimalwareStanding = oneOf<IntuneAntimalwareStanding>([
   "not_decided",
   "out_of_scope",
 ]);
-const isDefenderStanding = oneOf<IntuneDefenderStanding>([
+const DEFENDER_STANDINGS: ReadonlySet<IntuneDefenderStanding> = new Set([
   "protected",
   "protection_off",
   "protection_state_missing",
@@ -83,28 +86,8 @@ const isDefenderStanding = oneOf<IntuneDefenderStanding>([
   "out_of_scope",
 ]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isNullableBoolean(value: unknown): value is boolean | null {
-  return value === null || typeof value === "boolean";
-}
-
 function isNullableOutcome(value: unknown): value is IntuneOutcome | null {
-  return value === null || isOutcome(value);
+  return value === null || isOneOf(OUTCOMES, value);
 }
 
 function isNullableDays(value: unknown): value is number | null {
@@ -112,15 +95,15 @@ function isNullableDays(value: unknown): value is number | null {
 }
 
 function isNullableOwnerTypes(value: unknown): value is IntuneOwnerType[] | null {
-  return value === null || (Array.isArray(value) && value.every(isOwnerType));
+  return value === null || (Array.isArray(value) && value.every((item) => isOneOf(OWNER_TYPES, item)));
 }
 
 function isNullablePlatforms(value: unknown): value is IntunePlatform[] | null {
-  return value === null || (Array.isArray(value) && value.every(isPlatform));
+  return value === null || (Array.isArray(value) && value.every((item) => isOneOf(PLATFORMS, item)));
 }
 
 function isNullableStrings(value: unknown): value is string[] | null {
-  return value === null || isStrings(value);
+  return value === null || isStringArray(value);
 }
 
 function isSchedule(value: unknown): value is IntuneSchedule | null {
@@ -135,7 +118,7 @@ function isTestView(value: unknown): value is IntuneTestView {
   return isRecord(value)
     && typeof value.ruleId === "string"
     && typeof value.title === "string"
-    && isStrings(value.permissions);
+    && isStringArray(value.permissions);
 }
 
 function isPermissionStatus(value: unknown): value is IntunePermissionStatus {
@@ -150,17 +133,17 @@ function isAllParameters(value: unknown): value is IntuneAllParameters {
   if (!isRecord(value)) return false;
   const { diskEncryption, antimalwarePolicy, defenderProtectionState } = value;
   const diskOk = isRecord(diskEncryption)
-    && isStrings(diskEncryption.excludedDeviceIds)
+    && isStringArray(diskEncryption.excludedDeviceIds)
     && isNullableOwnerTypes(diskEncryption.includedOwnerTypes)
     && isNullablePlatforms(diskEncryption.includedPlatforms)
     && isNullableDays(diskEncryption.maxDaysSinceLastSync);
   const antimalwareOk = isRecord(antimalwarePolicy)
-    && isStrings(antimalwarePolicy.excludedDeviceIds)
+    && isStringArray(antimalwarePolicy.excludedDeviceIds)
     && isNullableOwnerTypes(antimalwarePolicy.includedOwnerTypes)
     && isNullableDays(antimalwarePolicy.maxDaysSinceLastSync)
     && isNullableStrings(antimalwarePolicy.selectedCompliancePolicyIds);
   const defenderOk = isRecord(defenderProtectionState)
-    && isStrings(defenderProtectionState.excludedDeviceIds)
+    && isStringArray(defenderProtectionState.excludedDeviceIds)
     && isNullableOwnerTypes(defenderProtectionState.includedOwnerTypes)
     && isNullableDays(defenderProtectionState.maxDaysSinceLastSync);
   return diskOk && antimalwareOk && defenderOk;
@@ -175,9 +158,9 @@ function isDiskEncryptionDevice(value: unknown): value is IntuneDiskEncryptionDe
     && isNullableString(value.osVersion)
     && isNullableBoolean(value.isEncrypted)
     && isNullableString(value.userPrincipalName)
-    && isNullableTime(value.lastSyncDateTime)
+    && isNullableTimestamp(value.lastSyncDateTime)
     && isNullableString(value.managedDeviceOwnerType)
-    && isDiskEncryptionStanding(value.standing)
+    && isOneOf(DISK_ENCRYPTION_STANDINGS, value.standing)
     && isNullableOutcome(value.outcome)
     && typeof value.reason === "string";
 }
@@ -190,10 +173,10 @@ function isAntimalwareDevice(value: unknown): value is IntuneAntimalwareDeviceRe
     && isNullableString(value.operatingSystem)
     && isNullableString(value.osVersion)
     && isNullableString(value.userPrincipalName)
-    && isNullableTime(value.lastSyncDateTime)
-    && isNullableTime(value.lastReportedDateTime)
+    && isNullableTimestamp(value.lastSyncDateTime)
+    && isNullableTimestamp(value.lastReportedDateTime)
     && isNullableString(value.policyStatus)
-    && isAntimalwareStanding(value.standing)
+    && isOneOf(ANTIMALWARE_STANDINGS, value.standing)
     && isNullableOutcome(value.outcome)
     && typeof value.reason === "string";
 }
@@ -213,19 +196,19 @@ function isDefenderDevice(value: unknown): value is IntuneDefenderDeviceResult {
     && isNullableBoolean(value.quickScanOverdue)
     && isNullableString(value.productStatus)
     && isNullableString(value.signatureVersion)
-    && isNullableTime(value.lastReportedDateTime)
-    && isDefenderStanding(value.standing)
+    && isNullableTimestamp(value.lastReportedDateTime)
+    && isOneOf(DEFENDER_STANDINGS, value.standing)
     && isNullableOutcome(value.outcome)
     && typeof value.reason === "string";
 }
 
 function isDiskEncryptionAssessment(value: unknown): value is IntuneDiskEncryptionAssessment {
   return isRecord(value)
-    && isOutcome(value.outcome)
+    && isOneOf(OUTCOMES, value.outcome)
     && typeof value.reason === "string"
-    && isCoverage(value.coverage)
+    && isOneOf(COVERAGES, value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
+    && isStringArray(value.missingParameters)
     && isNonNegativeSafeInteger(value.inScope)
     && isNonNegativeSafeInteger(value.encrypted)
     && isNonNegativeSafeInteger(value.notEncrypted)
@@ -235,12 +218,12 @@ function isDiskEncryptionAssessment(value: unknown): value is IntuneDiskEncrypti
 
 function isAntimalwareAssessment(value: unknown): value is IntuneAntimalwarePolicyAssessment {
   return isRecord(value)
-    && isOutcome(value.outcome)
+    && isOneOf(OUTCOMES, value.outcome)
     && typeof value.reason === "string"
-    && isCoverage(value.coverage)
+    && isOneOf(COVERAGES, value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
-    && isStrings(value.missingPolicyIds)
+    && isStringArray(value.missingParameters)
+    && isStringArray(value.missingPolicyIds)
     && isNonNegativeSafeInteger(value.inScope)
     && isNonNegativeSafeInteger(value.compliant)
     && isNonNegativeSafeInteger(value.nonCompliant)
@@ -250,11 +233,11 @@ function isAntimalwareAssessment(value: unknown): value is IntuneAntimalwarePoli
 
 function isDefenderAssessment(value: unknown): value is IntuneDefenderProtectionAssessment {
   return isRecord(value)
-    && isOutcome(value.outcome)
+    && isOneOf(OUTCOMES, value.outcome)
     && typeof value.reason === "string"
-    && isCoverage(value.coverage)
+    && isOneOf(COVERAGES, value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
+    && isStringArray(value.missingParameters)
     && isNonNegativeSafeInteger(value.inScope)
     && isNonNegativeSafeInteger(value.protected)
     && isNonNegativeSafeInteger(value.unprotected)
@@ -264,12 +247,12 @@ function isDefenderAssessment(value: unknown): value is IntuneDefenderProtection
 
 function isRun(value: unknown): value is IntuneRun {
   return isRecord(value)
-    && isRunTrigger(value.trigger)
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
-    && isOutcome(value.outcome)
+    && isOneOf(RUN_TRIGGERS, value.trigger)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
+    && isOneOf(OUTCOMES, value.outcome)
     && typeof value.complete === "boolean"
-    && (value.failure === null || isRunFailure(value.failure))
+    && (value.failure === null || isOneOf(RUN_FAILURES, value.failure))
     && typeof value.checkId === "string"
     && isDiskEncryptionAssessment(value.diskEncryption)
     && isAntimalwareAssessment(value.antimalwarePolicy)
@@ -282,11 +265,11 @@ function decodeConnection(payload: unknown): IntuneConnection {
     || typeof payload.configured !== "boolean"
     || !isNullableString(payload.tenantId)
     || !isNullableString(payload.clientId)
-    || !(payload.credentialSource === null || isCredentialSource(payload.credentialSource))
+    || !(payload.credentialSource === null || isOneOf(CREDENTIAL_SOURCES, payload.credentialSource))
     || !isConnectorHealth(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.tests) || !payload.tests.every(isTestView)
     || !Array.isArray(payload.permissions) || !payload.permissions.every(isPermissionStatus)

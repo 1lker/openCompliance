@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { refusedPlaceholders } from "./templatesTransport";
 import { knownPublication, listPolicies, readPolicy, stateOfRevision, writePolicy, type KnownPublication, type Policy,
   type PolicyDetail, type PolicyRevision, type PolicyWrite } from "./transport";
@@ -50,7 +52,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     setAction(undefined);
     setError("");
     setRefusal(undefined);
-    onAccessChange(failure instanceof ApiError && (failure.status === 401 || failure.status === 403) ? failure : undefined);
+    onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
   const records = useScopeRecords(read, onScopeError);
@@ -80,7 +82,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   }
 
   async function confirm(address: Address, signal: AbortSignal) {
-    const detail = await readPolicy(access, address.id, bounded(signal), address.receipt?.revision, address.publication);
+    const detail = await readPolicy(access, address.id, withRequestTimeout(signal), address.receipt?.revision, address.publication);
     if (signal.aborted) return;
     if (detail.policy.currentRevision < address.minimum) throw new Error("The current policy revision could not be confirmed");
     records.remember(detail.policy);
@@ -102,10 +104,10 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     if (write.kind === "create" ? panel.kind !== "new"
       : (write.kind !== "submit" && action !== write.kind) || current !== write.base) return;
     const key = pin(write);
-    if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
+    if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: createRequestId() };
     const { id: requestId } = pendingRequest.current;
     launch(async (signal) => {
-      const revision = await writePolicy(access, write, requestId, bounded(signal));
+      const revision = await writePolicy(access, write, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       pendingRequest.current = undefined;
       const receipt = { revision, message: confirmations[write.kind](revision.revision) };
@@ -118,7 +120,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
         if (!signal.aborted && !records.rejectScope(failure)) setPanel({ ...address, kind: "error" });
       }
     }, (failure) => {
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       const placeholders = refusedPlaceholders(failure);
       if (placeholders) {
         setRefusal(placeholders);

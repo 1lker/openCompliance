@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { ApiError } from "../api";
 import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import {
   buildFindingsRouteSearch,
@@ -22,7 +23,6 @@ import {
 } from "./helpers";
 import {
   createExternalFinding,
-  ExternalFindingApiError,
   recordExternalFindingReport,
   uploadReportFile,
   type CreateFinding,
@@ -178,7 +178,7 @@ export function useFindingMutations({
     try {
       const created = await createExternalFinding(
         body,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (epoch !== scopeEpochRef.current) return;
       if (created.workspaceId !== workspaceId) {
@@ -207,11 +207,11 @@ export function useFindingMutations({
       refreshList();
     } catch (failure: unknown) {
       if (epoch !== scopeEpochRef.current) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         await revalidateSession(failure, controller.signal);
         return;
       }
-      if (failure instanceof ExternalFindingApiError && failure.status === 409 && failure.reason === "request_id_reused") {
+      if (failure instanceof ApiError && failure.status === 409 && failure.reason === "request_id_reused") {
         createRequestRef.current = null;
       }
       setCreateError(createErrorMessage(failure));
@@ -288,7 +288,7 @@ export function useFindingMutations({
       const savedReport = await recordExternalFindingReport(
         findingId,
         body,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (epoch !== scopeEpochRef.current) return;
 
@@ -320,7 +320,7 @@ export function useFindingMutations({
       refreshList();
     } catch (failure: unknown) {
       if (epoch !== scopeEpochRef.current) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         await revalidateSession(failure, controller.signal);
         return;
       }
@@ -333,7 +333,7 @@ export function useFindingMutations({
         }
         return;
       }
-      if (failure instanceof ExternalFindingApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         if (failure.reason === "request_id_reused") {
           if (uploading) uploadRequestRef.current = null;
           else reportRequestRef.current = null;
@@ -348,15 +348,15 @@ export function useFindingMutations({
         }
         return;
       }
-      const uploadFailure = failure instanceof ExternalFindingApiError && failure.reason
+      const uploadFailure = failure instanceof ApiError && failure.reason
         ? uploadFailureMessages[failure.reason]
         : undefined;
       if (uploadFailure) {
-        if (failure instanceof ExternalFindingApiError && failure.reason === "document_storage_unavailable") refreshDetail();
+        if (failure instanceof ApiError && failure.reason === "document_storage_unavailable") refreshDetail();
         setReportError(uploadFailure);
         return;
       }
-      if (failure instanceof ExternalFindingApiError && failure.reason === "report_file_unavailable") {
+      if (failure instanceof ApiError && failure.reason === "report_file_unavailable") {
         // The stored file can no longer back this report: the next attempt uploads it again.
         uploadedFileRef.current = null;
         uploadRequestRef.current = null;

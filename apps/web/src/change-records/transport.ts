@@ -1,4 +1,7 @@
-import { ApiError, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import {
   CHANGE_CATEGORIES,
@@ -86,10 +89,6 @@ export class ChangeScopeError extends Error {
     super("Change register response did not match the signed-in workspace scope");
     this.name = "ChangeScopeError";
   }
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
 function optionalString(value: unknown): string | null {
@@ -352,9 +351,17 @@ function requireScope(payload: unknown, access: WorkspaceAccess): asserts payloa
   if (
     !isRecord(payload)
     || !isRecord(payload.access)
-    || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== access.role
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || typeof payload.access.role !== "string"
+    || !sameMemberScope(
+      {
+        workspaceId: payload.access.workspaceId,
+        memberId: payload.access.memberId,
+        role: payload.access.role as WorkspaceAccess["role"],
+      },
+      access,
+    )
   ) {
     throw new ChangeScopeError();
   }
@@ -374,7 +381,7 @@ async function requestChangeJson(
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
+    const code = errorCodeFromPayload(payload);
     const message = isRecord(payload) && typeof payload.message === "string" ? payload.message : undefined;
     // Domain-level 403s (self-approval / self-rejection) must NOT trigger session role refusal in useQuerySessionScope.
     // Transient gateway errors (502/503/504) surface as ApiError so QueryClient's isTransientFailure retries once.
@@ -672,8 +679,4 @@ export async function commitChangeCsvImport(
     duplicateCount: payload.duplicateCount,
     createdChangeIds: payload.createdChangeIds as string[],
   };
-}
-
-export function newChangeRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

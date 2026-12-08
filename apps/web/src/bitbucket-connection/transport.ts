@@ -1,5 +1,15 @@
-import { ApiError, isConnectorHealth, isRecord, type ConnectorHealth, type WorkspaceAccess } from "../api";
+import { isConnectorHealth, type ConnectorHealth, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { EMAIL_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 
 type Schemas = components["schemas"];
@@ -33,10 +43,6 @@ export const EMERGENCY_SETTING_KEYS = [
   EMERGENCY_TITLE_MARKER_KEY,
   RETROSPECTIVE_WINDOW_DAYS_KEY,
 ] as const;
-
-export const MAX_REASON_CHARS = 1000;
-export const MANUAL_TITLE_MAX = 160;
-export const MANUAL_CUSTODIAN_REF_MAX = 160;
 
 export const MANUAL_RULES = [
   {
@@ -104,17 +110,6 @@ export class BitbucketScopeError extends Error {
   }
 }
 
-export class BitbucketApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly code?: string,
-    readonly payload?: unknown,
-  ) {
-    super(status);
-    this.name = "BitbucketApiError";
-  }
-}
-
 export function isWorkspaceConflictPayload(value: unknown): value is BitbucketWorkspaceConflict {
   return (
     isRecord(value)
@@ -169,7 +164,7 @@ export function isValidWorkspaceSlug(value: string): boolean {
 
 export function isValidEmail(value: string): boolean {
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 254) return false;
+  if (trimmed.length === 0 || trimmed.length > EMAIL_MAX) return false;
   const at = trimmed.indexOf("@");
   if (at <= 0 || at !== trimmed.lastIndexOf("@")) return false;
   const domain = trimmed.slice(at + 1);
@@ -184,18 +179,6 @@ export function isValidBranchName(value: string): boolean {
 
 export function isValidSha256Digest(value: string): boolean {
   return SHA256_DIGEST.test(value.trim());
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
 }
 
 function isPerson(value: unknown): value is PersonRecord {
@@ -223,11 +206,11 @@ function isConnectionDetails(value: unknown): value is BitbucketConnectionDetail
     && typeof value.apiBaseUrl === "string"
     && (value.intervalHours === null || (typeof value.intervalHours === "number" && Number.isInteger(value.intervalHours)))
     && typeof value.scheduleEnabled === "boolean"
-    && isNullableTime(value.nextDueAt)
+    && isNullableTimestamp(value.nextDueAt)
     && typeof value.connected === "boolean"
-    && isTime(value.connectedAt)
+    && isTimestamp(value.connectedAt)
     && isPerson(value.connectedBy)
-    && isNullableTime(value.disconnectedAt)
+    && isNullableTimestamp(value.disconnectedAt)
     && isNullablePerson(value.disconnectedBy)
   );
 }
@@ -240,14 +223,14 @@ function isRepositoryView(value: unknown): value is BitbucketRepositoryView {
     && typeof value.fullName === "string"
     && isNullableString(value.mainBranch)
     && isNullableString(value.productionBranch)
-    && (value.isPrivate === null || typeof value.isPrivate === "boolean")
+    && isNullableBoolean(value.isPrivate)
     && typeof value.accessible === "boolean"
     && (value.decision === null || (typeof value.decision === "string" && DECISION_SET.has(value.decision)))
     && isNullableString(value.decidedName)
     && isNullableString(value.outOfScopeReason)
     && isNullablePerson(value.decidedBy)
-    && isNullableTime(value.decidedAt)
-    && isTime(value.lastSeenAt)
+    && isNullableTimestamp(value.decidedAt)
+    && isTimestamp(value.lastSeenAt)
   );
 }
 
@@ -271,7 +254,7 @@ function isRetrospectiveApproval(value: unknown): value is BitbucketRetrospectiv
     && Number.isSafeInteger(value.pullRequestId)
     && typeof value.approverMemberId === "string"
     && isNullableString(value.approverBitbucketUuid)
-    && isTime(value.approvedAt)
+    && isTimestamp(value.approvedAt)
     && typeof value.reason === "string"
   );
 }
@@ -296,7 +279,7 @@ function isManualEvidence(value: unknown): value is BitbucketManualEvidenceRecor
     && MANUAL_OUTCOME_SET.has(value.outcome)
     && isNullableString(value.notes)
     && typeof value.recordedByMemberId === "string"
-    && isTime(value.recordedAt)
+    && isTimestamp(value.recordedAt)
   );
 }
 
@@ -319,8 +302,8 @@ function isRunSummary(value: unknown): value is BitbucketRunSummary {
     && Number.isSafeInteger(value.id)
     && typeof value.bbWorkspace === "string"
     && typeof value.trigger === "string"
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && typeof value.complete === "boolean"
     && (value.failure === null || (typeof value.failure === "string" && RUN_FAILURE_SET.has(value.failure)))
     && Array.isArray(value.checks)
@@ -332,9 +315,17 @@ function requireMatchingScope(payload: Record<string, unknown>, access: Workspac
   if (
     access.role !== "operator"
     || !isRecord(payload.access)
-    || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== "operator"
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || typeof payload.access.role !== "string"
+    || !sameMemberScope(
+      {
+        workspaceId: payload.access.workspaceId,
+        memberId: payload.access.memberId,
+        role: payload.access.role as WorkspaceAccess["role"],
+      },
+      access,
+    )
   ) {
     throw new BitbucketScopeError();
   }
@@ -380,8 +371,7 @@ async function requestJson(path: string, access: WorkspaceAccess, options: Reque
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-    throw new BitbucketApiError(response.status, code, payload);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   return payload;
 }
@@ -493,7 +483,7 @@ export const RUN_FAILURES: Record<BitbucketRunFailure, { title: string; descript
 };
 
 export function connectErrorMessage(error: unknown): string {
-  if (!(error instanceof BitbucketApiError)) {
+  if (!(error instanceof ApiError)) {
     return "Could not connect to Bitbucket Cloud. Try again.";
   }
   if (error.status === 409) {
@@ -531,7 +521,7 @@ export function connectErrorMessage(error: unknown): string {
 }
 
 export function runErrorMessage(error: unknown): string {
-  if (!(error instanceof BitbucketApiError)) return "The Bitbucket Cloud run could not start.";
+  if (!(error instanceof ApiError)) return "The Bitbucket Cloud run could not start.";
   if (error.status === 404) return "Bitbucket Cloud is not connected.";
   if (error.status === 409) {
     switch (error.code) {
@@ -549,28 +539,28 @@ export function runErrorMessage(error: unknown): string {
 }
 
 export function scheduleErrorMessage(error: unknown): string {
-  if (!(error instanceof BitbucketApiError)) return "The schedule could not be saved. Try again.";
+  if (!(error instanceof ApiError)) return "The schedule could not be saved. Try again.";
   if (error.status === 404) return "Bitbucket Cloud is not connected.";
   if (error.status === 400) return "Enter a whole number of hours from 1 to 168.";
   return "The schedule could not be saved. Try again.";
 }
 
 export function disconnectErrorMessage(error: unknown): string {
-  if (error instanceof BitbucketApiError && error.status === 404) {
+  if (error instanceof ApiError && error.status === 404) {
     return "Bitbucket Cloud is already disconnected.";
   }
   return "Bitbucket Cloud could not be disconnected. Try again.";
 }
 
 export function repositoryDecisionErrorMessage(error: unknown): string {
-  if (!(error instanceof BitbucketApiError)) return "The repository decision could not be saved. Try again.";
+  if (!(error instanceof ApiError)) return "The repository decision could not be saved. Try again.";
   if (error.status === 404) return "That repository or connection is no longer available.";
   if (error.status === 400) return "Check the production branch name or out-of-scope reason and try again.";
   return "The repository decision could not be saved. Try again.";
 }
 
 export function retrospectiveApprovalError(error: unknown): { field?: "approver"; message: string } {
-  if (!(error instanceof BitbucketApiError)) {
+  if (!(error instanceof ApiError)) {
     return { message: "The retrospective approval could not be recorded. Try again." };
   }
   if (error.status === 404) {
@@ -595,7 +585,7 @@ export function retrospectiveApprovalError(error: unknown): { field?: "approver"
 }
 
 export function manualEvidenceErrorMessage(error: unknown): string {
-  if (!(error instanceof BitbucketApiError)) {
+  if (!(error instanceof ApiError)) {
     return "The manual evidence could not be recorded. Try again.";
   }
   if (error.status === 404) {

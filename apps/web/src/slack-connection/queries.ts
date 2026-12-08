@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 import { readSlackConnection } from "./transport";
 
 /** Query keys of the Slack connection, scoped to the signed-in session. */

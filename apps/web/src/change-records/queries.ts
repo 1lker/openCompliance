@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { withRequestTimeout } from "../requestTimeout";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   ChangeApiError,
   ChangeScopeError,
@@ -27,8 +28,7 @@ export const changeKeys = {
 };
 
 function isChangeScopeFailure(error: unknown): boolean {
-  return error instanceof ChangeScopeError
-    || (error instanceof ApiError && (error.status === 401 || error.status === 403));
+  return error instanceof ChangeScopeError || isAuthError(error);
 }
 
 export function serializeChangeFilters(filters: ChangeListFilters): string {
@@ -72,7 +72,7 @@ export function useChangeRegisterQuery(
 
   const onAccessError = useCallback((failure: unknown) => {
     keptRef.current = null;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+    if (isAuthError(failure)) {
       onAccessChange(failure);
     } else if (failure instanceof ChangeScopeError) {
       onAccessChange();

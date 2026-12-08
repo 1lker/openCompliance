@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { providerDisplay } from "./providerDisplay";
 import {
   changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
@@ -33,8 +34,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   const lifetime = useRef<AbortController | null>(null);
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!(failure instanceof ControlScopeError)
-      && !(failure instanceof ApiError && [401, 403].includes(failure.status))) return false;
+    if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
     lifetime.current?.abort();
     setConnectors(undefined);
     setStatus("unavailable");
@@ -53,7 +53,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     }
     setStatus("loading");
     try {
-      const items = await loadInventory(access, bounded(signal));
+      const items = await loadInventory(access, withRequestTimeout(signal));
       if (signal.aborted) return;
       setConnectors(items);
       setStatus("ready");
@@ -84,7 +84,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
       return result;
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "unsupported_for_provider" && onUnsupported) {
         return { failed: true, message: onUnsupported };
       }

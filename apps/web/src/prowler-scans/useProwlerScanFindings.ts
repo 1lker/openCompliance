@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { ApiError, isAuthError } from "../shared/apiError";
 import {
   canReadProwlerImports,
   getProwlerFindingVerification,
@@ -140,7 +141,7 @@ export function useProwlerScanFindings(
 
   useEffect(() => {
     const error = query.error;
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+    if (isAuthError(error)) {
       onAccessChange(error);
     }
   }, [query.error, onAccessChange]);
@@ -215,7 +216,7 @@ export function useProwlerFindingVerification(
 
   useEffect(() => {
     const error = query.error;
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+    if (isAuthError(error)) {
       onAccessChange(error);
     }
   }, [query.error, onAccessChange]);
