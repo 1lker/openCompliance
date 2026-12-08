@@ -25,9 +25,10 @@ use super::{
         HeaderRule, HeadersRead, Inputs, KeyValueInstance, Owner, OwnerLogStream,
         OwnerLogStreamConfig, Parameters, Plan, PostgresCredential, PostgresCredentialsRead,
         PostgresInstance, PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt,
-        ResourceLogStream, RuleOutcome, SCOPE_AUDIT_LOGS_READ, SCOPE_ENV_GROUPS_READ,
-        SCOPE_ORG_AUDIT_KEY, SCOPE_POSTGRES_READ, SCOPE_SERVICES_READ, SCOPE_WORKSPACES_READ,
-        Service, SourceError, TeamMember, evaluate_all,
+        ResourceLogStream, RuleAssessment, RuleOutcome, SCOPE_AUDIT_LOGS_READ,
+        SCOPE_ENV_GROUPS_READ, SCOPE_ORG_AUDIT_KEY, SCOPE_POSTGRES_READ, SCOPE_SERVICES_READ,
+        SCOPE_WORKSPACES_READ, Service, SourceError, TeamMember, V1_RULES, evaluate_all,
+        evaluate_all_v1_for_test,
     },
     test_support::{
         DISK_PROD_ID, ENV_PROD_ID, ENV_STAGING_ID, EVG_PROD_ID, FakeRender, KV_QUEUE_ID,
@@ -409,15 +410,39 @@ fn assert_replays_all(inputs: &Inputs) {
 
 #[test]
 fn catalog_and_rule_identities_ship_all_29_non_secret_rules() {
+    const V2_IDS: [&str; 7] = [
+        "render-leavers-removed",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+        "render-no-inactive-members",
+        "render-web-services-ip-allowlist-restricted",
+        "render-postgres-storage-autoscaling",
+    ];
     assert_eq!(RULES.len(), 29);
     assert_eq!(CATALOG.len(), 29);
+    assert_eq!(V1_RULES.len(), V2_IDS.len());
+    let v2_set: BTreeSet<&str> = V2_IDS.into_iter().collect();
+    let v1_ids: BTreeSet<&str> = V1_RULES.iter().map(|rule| rule.id).collect();
+    assert_eq!(v1_ids, v2_set);
+    for v1 in V1_RULES {
+        assert_eq!(v1.version, format!("{}@1", v1.id));
+        assert_eq!(v1.provider, Provider::Render);
+        assert!(v1.record_addressed);
+    }
+
     let mut ids = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
     for (rule, catalog_entry) in RULES.iter().zip(CATALOG.iter()) {
         assert_eq!(*rule, catalog_entry.rule);
         assert_eq!(rule.provider, Provider::Render);
         assert!(rule.record_addressed);
-        assert_eq!(rule.version, format!("{}@1", rule.id));
+        let expected_version = if v2_set.contains(rule.id) {
+            format!("{}@2", rule.id)
+        } else {
+            format!("{}@1", rule.id)
+        };
+        assert_eq!(rule.version, expected_version);
         assert!(!rule.permissions.is_empty());
         assert!(ids.insert(rule.id), "duplicate rule id {}", rule.id);
         assert!(
@@ -427,8 +452,14 @@ fn catalog_and_rule_identities_ship_all_29_non_secret_rules() {
         );
         assert!(!catalog_entry.resource_scope.is_empty());
         assert!(!catalog_entry.how_to_fix.is_empty());
-        assert_eq!(catalog_entry.versions.len(), 1);
-        assert_eq!(catalog_entry.versions[0].version, rule.version);
+        if v2_set.contains(rule.id) {
+            assert_eq!(catalog_entry.versions.len(), 2);
+            assert_eq!(catalog_entry.versions[0].version, format!("{}@2", rule.id));
+            assert_eq!(catalog_entry.versions[1].version, format!("{}@1", rule.id));
+        } else {
+            assert_eq!(catalog_entry.versions.len(), 1);
+            assert_eq!(catalog_entry.versions[0].version, rule.version);
+        }
     }
     assert!(!ids.contains("render-env-vars-secret-hygiene-opt-in"));
 }
@@ -3868,4 +3899,369 @@ fn unset_scope_parameters_record_setting_not_set_and_distinct_from_unconfirmed_r
         ["Production environment IDs", "Production service IDs"]
     );
     assert_replayable(&unset_prod);
+}
+
+#[test]
+fn pre_pr_v1_render_receipts_and_bundles_replay_identically_and_reject_tampering() {
+    // Helper: construct a pre-PR (commit 70baf547) stored Receipt JSON where every rule was
+    // recorded at `@1`, pinning the exact pre-PR outcomes, coverage reasons, and summaries
+    // for every rule whose semantics changed in `@2`.
+    let make_pinned_v1_receipt = |inputs: &Inputs,
+                                  pinned: &[(&str, RuleOutcome, CoverageState, &[CoverageReason], &str)]|
+     -> Receipt {
+        let mut receipt = Receipt::new(inputs.clone());
+        for assessment in &mut receipt.assessments {
+            assessment.rule_version = format!("{}@1", assessment.rule_id);
+            if let Some((_, outcome, coverage, reasons, summary)) =
+                pinned.iter().find(|(id, ..)| *id == assessment.rule_id)
+            {
+                assessment.outcome = *outcome;
+                assessment.coverage = *coverage;
+                assessment.coverage_reasons = reasons.to_vec();
+                assessment.summary = (*summary).to_owned();
+            }
+        }
+        // Round-trip through JSON just like a stored `render_runs.receipt` row.
+        let json_str = serde_json::to_string(&receipt).expect("serialize pinned v1 receipt");
+        serde_json::from_str(&json_str).expect("deserialize pinned v1 receipt")
+    };
+
+    let assessment_of = |receipt: &Receipt, rule_id: &str| -> RuleAssessment {
+        receipt
+            .assessments
+            .iter()
+            .find(|a| a.rule_id == rule_id)
+            .unwrap_or_else(|| panic!("missing assessment for {rule_id}"))
+            .clone()
+    };
+
+    // 1) Pre-PR `tea-` Hobby workspace: at 70baf547 (`@1`), `tea-` Hobby was NOT gated to
+    //    OutOfLicence on the 5 roster rules; `@2` gates all 5 to OutOfLicence.
+    let mut hobby_team = compliant_inputs();
+    hobby_team.plan = Plan::Hobby;
+    hobby_team.owner.as_mut().unwrap().owner_type = "team".to_owned();
+    hobby_team.parameters.min_admins = Some(2);
+    hobby_team.parameters.max_admins = Some(5);
+    hobby_team.parameters.allowed_member_domains = Some(vec!["approved.example".to_owned()]);
+    hobby_team.members = vec![
+        TeamMember {
+            user_id: "usr-cleo".to_owned(),
+            name: "Cleo Solo".to_owned(),
+            email: "cleo@northwind.example".to_owned(),
+            workspace_role: "ADMIN".to_owned(),
+            status: Some("active".to_owned()),
+            mfa_enabled: Some(true),
+        },
+        TeamMember {
+            user_id: "usr-stale".to_owned(),
+            name: "Stale Member".to_owned(),
+            email: "stale@northwind.example".to_owned(),
+            workspace_role: "MEMBER".to_owned(),
+            status: Some("inactive".to_owned()),
+            mfa_enabled: Some(true),
+        },
+    ];
+    let pinned_hobby_v1 = make_pinned_v1_receipt(
+        &hobby_team,
+        &[
+            (
+                "render-leavers-removed",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked 1 HR leavers against Render workspace Northwind Production (0 active past grace, 0 undecided).",
+            ),
+            (
+                "render-admin-count",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "1 active ADMIN members in Render workspace Northwind Production (min: Some(2), max: Some(5)).",
+            ),
+            (
+                "render-members-linked-to-people",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Checked 1 active Render members in Northwind Production against HR roster (1 unmatched).",
+            ),
+            (
+                "render-members-allowed-domains",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Checked email domains for 1 active Render members in Northwind Production (1 outside allowed domains).",
+            ),
+            (
+                "render-no-inactive-members",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Checked 2 Render workspace members in Northwind Production (1 inactive).",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 1 active Render Postgres instances (0 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_hobby_v1.replay(),
+        pinned_hobby_v1,
+        "pinned 70baf547 tea- Hobby @1 receipt must replay identically"
+    );
+    let hobby_v2 = Receipt::new(hobby_team.clone());
+    for rule_id in [
+        "render-leavers-removed",
+        "render-admin-count",
+        "render-members-linked-to-people",
+        "render-members-allowed-domains",
+        "render-no-inactive-members",
+    ] {
+        let a = assessment_of(&hobby_v2, rule_id);
+        assert_eq!(a.rule_version, format!("{rule_id}@2"));
+        assert_eq!(a.outcome, RuleOutcome::InsufficientEvidence);
+        assert_eq!(a.coverage_reasons, vec![CoverageReason::OutOfLicence]);
+    }
+
+    // 2) Pre-PR personal workspace (`owner_type: "user"`): `@1` summary wording stayed
+    //    `"Workspace ... is a single-user Hobby workspace."` while `@2` appends `(plan: ...)`.
+    let mut personal = compliant_inputs();
+    personal.plan = Plan::Hobby;
+    personal.owner.as_mut().unwrap().owner_type = "user".to_owned();
+    let pinned_personal_v1 = make_pinned_v1_receipt(
+        &personal,
+        &[
+            (
+                "render-leavers-removed",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Workspace Northwind Production is a single-user Hobby workspace.",
+            ),
+            (
+                "render-admin-count",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Workspace Northwind Production is a single-user Hobby workspace.",
+            ),
+            (
+                "render-members-linked-to-people",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Workspace Northwind Production is a single-user Hobby workspace.",
+            ),
+            (
+                "render-members-allowed-domains",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Workspace Northwind Production is a single-user Hobby workspace.",
+            ),
+            (
+                "render-no-inactive-members",
+                RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Workspace Northwind Production is a single-user Hobby workspace.",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 1 active Render Postgres instances (0 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_personal_v1.replay(),
+        pinned_personal_v1,
+        "pinned 70baf547 personal workspace @1 receipt must keep exact @1 summary"
+    );
+
+    // 3) Pre-PR Scale receipt covering:
+    //    - F-40: owner 0.0.0.0/0 with omitted env/service ipAllowList (`@1` Failed vs `@2` SourceUnavailable)
+    //    - F-44: read replica with diskAutoscalingEnabled=false (`@1` Failed 2 active vs `@2` Passed 1 primary)
+    //    - `@1` CIDR behavior: Postgres & Key Value ipAllowList with `::/0` and no prefix minimum stay Passed on `@1`!
+    let mut scale_legacy = compliant_inputs();
+    scale_legacy.plan = Plan::Scale;
+    scale_legacy.owner.as_mut().unwrap().ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "0.0.0.0/0".to_owned(),
+        description: None,
+    }]);
+    scale_legacy.environments[0].ip_allow_list = None;
+    scale_legacy.services[0].ip_allow_list = None;
+    let mut replica = scale_legacy.postgres[0].clone();
+    replica.id = "dpg-prod-replica-1".to_owned();
+    replica.name = "northwind-db-replica".to_owned();
+    replica.instance_role = Some("replica".to_owned());
+    replica.disk_autoscaling_enabled = Some(false);
+    scale_legacy.postgres.push(replica);
+    scale_legacy.parameters.min_allowed_prefix_length = None;
+    scale_legacy.parameters.approved_external_cidrs = None;
+    scale_legacy.postgres[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "::/0".to_owned(),
+        description: None,
+    }]);
+    scale_legacy.key_value[0].ip_allow_list = Some(vec![CidrEntry {
+        cidr_block: "::/0".to_owned(),
+        description: None,
+    }]);
+
+    let pinned_scale_v1 = make_pinned_v1_receipt(
+        &scale_legacy,
+        &[
+            (
+                "render-web-services-ip-allowlist-restricted",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "1 of 1 designated restricted Render web/static services effectively permit 0.0.0.0/0.",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 2 active Render Postgres instances (1 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_scale_v1.replay(),
+        pinned_scale_v1,
+        "pinned 70baf547 Scale @1 receipt must replay identically including @1 CIDR on Postgres/KV"
+    );
+    assert_eq!(
+        assessment_of(&pinned_scale_v1, "render-postgres-ip-allowlist-restricted").outcome,
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        assessment_of(&pinned_scale_v1, "render-key-value-ip-allowlist-restricted").outcome,
+        RuleOutcome::Passed
+    );
+    let scale_v2 = Receipt::new(scale_legacy.clone());
+    assert_eq!(
+        assessment_of(&scale_v2, "render-web-services-ip-allowlist-restricted").outcome,
+        RuleOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assessment_of(&scale_v2, "render-web-services-ip-allowlist-restricted").coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        assessment_of(&scale_v2, "render-postgres-storage-autoscaling").outcome,
+        RuleOutcome::Passed
+    );
+    assert_eq!(
+        assessment_of(&scale_v2, "render-postgres-storage-autoscaling").summary,
+        "Checked storage autoscaling on 1 active primary Render Postgres instances (0 disabled, 0 plan-gated)."
+    );
+
+    // 4) Pre-PR `Plan::Unknown` with `ipAllowList: []`: `@1` Passed vs `@2` OutOfLicence.
+    let mut unknown_empty = compliant_inputs();
+    unknown_empty.plan = Plan::Unknown;
+    unknown_empty.owner.as_mut().unwrap().ip_allow_list = Some(vec![]);
+    for env in &mut unknown_empty.environments {
+        env.ip_allow_list = Some(vec![]);
+    }
+    for svc in &mut unknown_empty.services {
+        svc.ip_allow_list = Some(vec![]);
+    }
+    let pinned_unknown_v1 = make_pinned_v1_receipt(
+        &unknown_empty,
+        &[
+            (
+                "render-web-services-ip-allowlist-restricted",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "All 1 designated restricted Render web/static services enforce inbound IP allow lists.",
+            ),
+            (
+                "render-postgres-storage-autoscaling",
+                RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Checked storage autoscaling on 1 active Render Postgres instances (0 disabled, 0 plan-gated).",
+            ),
+        ],
+    );
+    assert_eq!(pinned_unknown_v1.replay(), pinned_unknown_v1);
+    let unknown_v2 = Receipt::new(unknown_empty);
+    assert_eq!(
+        assessment_of(&unknown_v2, "render-web-services-ip-allowlist-restricted").outcome,
+        RuleOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assessment_of(&unknown_v2, "render-web-services-ip-allowlist-restricted").coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+
+    // 5) Tampering a verdict on the stored @1 receipt must be detected by Receipt::replay().
+    let mut tampered_receipt = pinned_scale_v1.clone();
+    tampered_receipt
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == "render-postgres-storage-autoscaling")
+        .unwrap()
+        .outcome = RuleOutcome::Passed;
+    assert_ne!(tampered_receipt.replay(), tampered_receipt);
+
+    // 6) Portable @1 bundles for all 7 bumped rules require V1_RULES and reject tampered verdict
+    //    and tampered check_id.
+    let all_replayable: Vec<_> = RULES.iter().chain(V1_RULES.iter()).copied().collect();
+    let v1_results =
+        evaluate_all_v1_for_test(&scale_legacy, scale_legacy.observed_at, scale_legacy.observed_at);
+    for v1_rule in V1_RULES {
+        let result = v1_results
+            .iter()
+            .find(|r| r.collection().rule.id == v1_rule.id)
+            .unwrap();
+        assert_eq!(result.collection().rule.version, v1_rule.version);
+        let bundle = portable::export(WORKSPACE, result).expect("export v1 bundle");
+        assert!(
+            bundle.replay(RULES.iter().copied()).is_err(),
+            "{} must not replay without V1_RULES",
+            v1_rule.version
+        );
+        let verified = bundle
+            .replay(all_replayable.iter().copied())
+            .unwrap_or_else(|err| panic!("{} must replay with V1_RULES: {err}", v1_rule.version));
+        assert_eq!(verified.outcome, result.outcome());
+
+        let mut tampered_verdict = portable::export(WORKSPACE, result).unwrap();
+        tampered_verdict.record["outcome"] = if result.outcome() == Outcome::Passed {
+            json!("failed")
+        } else {
+            json!("passed")
+        };
+        assert!(
+            tampered_verdict
+                .replay(all_replayable.iter().copied())
+                .is_err(),
+            "tampered verdict on {} bundle must fail",
+            v1_rule.version
+        );
+
+        let mut tampered_id = portable::export(WORKSPACE, result).unwrap();
+        let flipped = if tampered_id.check_id.ends_with('0') {
+            '1'
+        } else {
+            '0'
+        };
+        tampered_id.check_id.pop();
+        tampered_id.check_id.push(flipped);
+        assert!(
+            tampered_id.replay(all_replayable.iter().copied()).is_err(),
+            "tampered check_id on {} bundle must fail",
+            v1_rule.version
+        );
+    }
 }
