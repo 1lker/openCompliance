@@ -1206,7 +1206,7 @@ export default function PolicyAcknowledgements({
     {
       key: "person",
       header: "Person",
-      width: proportional(2.9, { minWidth: 236 }),
+      width: proportional(2.5, { minWidth: 224 }),
       renderCell: (recipient) => (
         <Person
           person={{ id: recipient.memberId ?? recipient.personId, displayName: recipient.displayName }}
@@ -1217,7 +1217,7 @@ export default function PolicyAcknowledgements({
     {
       key: "source",
       header: "Source",
-      width: proportional(1.1, { minWidth: 104 }),
+      width: proportional(1.0, { minWidth: 100 }),
       renderCell: (recipient) => (
         <Text>
           {recipient.sourceKind === "group" && recipient.sourceGroupName
@@ -1229,19 +1229,19 @@ export default function PolicyAcknowledgements({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.3, { minWidth: 116 }),
+      width: proportional(1.45, { minWidth: 136 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
       key: "detail",
       header: "Due / Recorded",
-      width: proportional(1.6, { minWidth: 148 }),
+      width: proportional(1.55, { minWidth: 144 }),
       renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
     {
       key: "actions",
       header: "Actions",
-      width: pixel(88),
+      width: pixel(108),
       renderCell: recipientRowMenu,
     },
   ];

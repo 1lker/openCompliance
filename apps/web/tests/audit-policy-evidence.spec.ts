@@ -749,7 +749,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
       .click();
     const rosterDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
     await expect(rosterDrawer).toBeVisible();
-    await expect(rosterDrawer).toContainText("Acknowledged 1 of 2");
+    await expect(rosterDrawer.getByLabel("Acknowledgement roster details")).toContainText("1 of 2");
     await expect(rosterDrawer).toContainText("Marco Alvarez");
     await expect(rosterDrawer).toContainText("Elena Rostova");
 

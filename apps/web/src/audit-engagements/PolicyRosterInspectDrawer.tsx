@@ -449,7 +449,7 @@ export default function PolicyRosterInspectDrawer({
               </MetadataListItem>
               <MetadataListItem label="Acknowledged">
                 <Text hasTabularNumbers>
-                  Acknowledged {roster.counts.acknowledged} of {roster.counts.requiredTotal}
+                  {roster.counts.acknowledged} of {roster.counts.requiredTotal}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Overdue">

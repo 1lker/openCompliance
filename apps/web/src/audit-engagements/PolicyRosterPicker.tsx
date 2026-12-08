@@ -15,7 +15,6 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
-import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { truncateMiddle } from "../ui/truncate";
 import { dayBefore, useAsOfDate } from "./assurance";
@@ -632,12 +631,9 @@ export default function PolicyRosterPicker({
                                   ? <> – <DateText value={version.supersededOn} /></>
                                   : " · Current"}
                               </>,
-                              version.approval ? (
-                                <>
-                                  Approved by{" "}
-                                  <Person person={version.approval.reviewedBy} size="supporting" inline />
-                                </>
-                              ) : undefined,
+                              version.approval
+                                ? `Approved by ${version.approval.reviewedBy.displayName}`
+                                : undefined,
                             ]}
                           />
                           <MachineText type="supporting" color="secondary" title={version.revisionDigest}>

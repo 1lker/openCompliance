@@ -197,7 +197,7 @@ export default function PolicyTimeline({
     {
       key: "version",
       header: "Version",
-      width: proportional(1.3, { minWidth: 104 }),
+      width: proportional(1.1, { minWidth: 90 }),
       renderCell: (version) => (
         <ItemLines
           lead={`Revision ${version.revision}`}
@@ -214,25 +214,25 @@ export default function PolicyTimeline({
     {
       key: "state",
       header: "State",
-      width: proportional(1.1, { minWidth: 92 }),
+      width: proportional(1.25, { minWidth: 112 }),
       renderCell: (version) => <PolicyStatus state={version.state} />,
     },
     {
       key: "effective",
       header: "Effective / Superseded",
-      width: proportional(1.6, { minWidth: 132 }),
+      width: proportional(1.3, { minWidth: 110 }),
       renderCell: renderEffective,
     },
     {
       key: "approval",
       header: "Approval",
-      width: proportional(1.7, { minWidth: 132 }),
+      width: proportional(1.35, { minWidth: 116 }),
       renderCell: renderApproval,
     },
     {
       key: "digest",
       header: "Revision fingerprint",
-      width: proportional(2, { minWidth: 164 }),
+      width: proportional(1.5, { minWidth: 136 }),
       renderCell: (version) => (
         <MachineText type="supporting" color="secondary" title={version.revisionDigest}>
           {truncateMiddle(version.revisionDigest)}
@@ -242,7 +242,7 @@ export default function PolicyTimeline({
     {
       key: "actions",
       header: "Roster",
-      width: pixel(124),
+      width: pixel(156),
       renderCell: renderRosterAction,
     },
   ];
