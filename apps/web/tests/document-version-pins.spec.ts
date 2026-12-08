@@ -1043,7 +1043,7 @@ test("Add evidence uses the unified record picker with type filter, held-item pr
   await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   const refusalBanner = drawer.getByRole("alert").filter({ hasText: "1 selected record cannot be included." });
   await expect(refusalBanner).toBeVisible();
-  await refusalBanner.getByRole("button", { name: "Go to first refused row", exact: true }).click();
+  await drawer.getByRole("button", { name: "Go to first refused row", exact: true }).click();
   await expect(drawer.locator("[data-refused-row]").first()).toBeFocused();
   await expect(drawer.locator("[data-refused-row]").first()).toContainText("Refused");
 

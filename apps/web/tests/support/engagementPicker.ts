@@ -33,17 +33,18 @@ export async function chooseEvidenceTypes(page: Page, labels: readonly string[],
   await trigger.click();
   const options = page.getByRole("option");
   await expect(options.first()).toBeVisible();
-  const count = await options.count();
-  for (let index = 0; index < count; index += 1) {
-    const option = options.nth(index);
-    const name = (await option.textContent())?.trim() ?? "";
-    const selected = (await option.getAttribute("aria-selected")) === "true";
-    const shouldBeSelected = wanted.has(name);
-    if (selected !== shouldBeSelected) {
-      await option.click();
-    }
+  const current = await options.evaluateAll((nodes) => nodes.map((node) => ({
+    name: (node.textContent ?? "").trim(),
+    selected: node.getAttribute("aria-selected") === "true",
+  })));
+  const toDeselect = current.filter(({ name, selected }) => selected && !wanted.has(name)).map(({ name }) => name);
+  const toSelect = current.filter(({ name, selected }) => !selected && wanted.has(name)).map(({ name }) => name);
+  for (const name of [...toDeselect, ...toSelect]) {
+    await page.getByRole("option", { name, exact: true }).click();
   }
-  await page.keyboard.press("Escape");
+  if (await options.first().isVisible().catch(() => false)) {
+    await page.keyboard.press("Escape");
+  }
 }
 
 /**
