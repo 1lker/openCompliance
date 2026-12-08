@@ -94,7 +94,7 @@ export class ChangeScopeError extends Error {
 function optionalString(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw new Error("Expected string or null");
-  return value;
+  return value.trim().length > 0 ? value : null;
 }
 
 function optionalTimestamp(value: unknown): string | null {
