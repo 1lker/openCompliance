@@ -7,7 +7,10 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_controls::prowler_imports::{store as prowler_store, types::EffectiveVerdict};
+use open_compliance_controls::prowler_imports::{
+    parser::ReportedVerdict as ProwlerReportedVerdict, store as prowler_store,
+    types::EffectiveVerdict,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
@@ -17,8 +20,19 @@ use crate::{
     access::{self, Member},
     checks::{self, SelfReportedSource},
     connector_contract::Provider,
-    control_register::program_risks::{RiskLevel, RiskTreatmentStrategy},
+    control_register::{
+        program_risks::{RiskLevel, RiskTreatmentStrategy},
+        prowler::{
+            FreshnessAtImport, ReportedCoverage, ReportedVerdict as LegacyProwlerReportedVerdict,
+        },
+    },
     errors::{self, invalid},
+    external_findings::ReportOutcome,
+    governance::{
+        internal_audits::InternalAuditStatus, management_reviews::ManagementReviewStatus,
+        nonconformities::NonconformityStatus,
+    },
+    remediation_tasks::Severity,
 };
 
 /// Maximum entries allowed in a complete applicability statement (`applicability_statements::MAX_ENTRIES`).
@@ -97,24 +111,6 @@ impl EvidenceCandidateItemKind {
             Self::ApplicabilityStatement => "applicability_statement",
         }
     }
-
-    fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "check" => Some(Self::Check),
-            "report" => Some(Self::Report),
-            "manual_evidence" => Some(Self::ManualEvidence),
-            "document_version" => Some(Self::DocumentVersion),
-            "prowler_finding" => Some(Self::ProwlerFinding),
-            "prowler_evidence" => Some(Self::ProwlerEvidence),
-            "policy" => Some(Self::Policy),
-            "risk" => Some(Self::Risk),
-            "internal_audit" => Some(Self::InternalAudit),
-            "management_review" => Some(Self::ManagementReview),
-            "nonconformity" => Some(Self::Nonconformity),
-            "applicability_statement" => Some(Self::ApplicabilityStatement),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -122,6 +118,7 @@ impl EvidenceCandidateItemKind {
 #[into_params(parameter_in = Query)]
 pub struct EvidenceCandidatesQuery {
     /// Page size from 1 to 100. Defaults to 25.
+    #[param(minimum = 1, maximum = 100)]
     limit: Option<u16>,
     /// Text matched case-insensitively across candidate titles, references and identifiers.
     search: Option<String>,
@@ -135,7 +132,7 @@ pub struct EvidenceCandidatesQuery {
     /// Copy sortAt verbatim from nextCursor. Requires afterKind and afterKey.
     after_sort_at: Option<DateTime<Utc>>,
     /// Copy kind from nextCursor. Requires afterSortAt and afterKey.
-    after_kind: Option<String>,
+    after_kind: Option<EvidenceCandidateItemKind>,
     /// Copy key from nextCursor. Requires afterSortAt and afterKind.
     after_key: Option<String>,
 }
@@ -182,12 +179,14 @@ pub enum EvidenceCandidateDetail {
         checked_at: DateTime<Utc>,
         status: checks::CheckStatus,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(nullable = false)]
         provider: Option<Provider>,
         #[serde(
             default,
             rename = "selfReported",
             skip_serializing_if = "Option::is_none"
         )]
+        #[schema(nullable = false)]
         self_reported: Option<SelfReportedSource>,
     },
     Report {
@@ -201,7 +200,7 @@ pub enum EvidenceCandidateDetail {
         revision_number: i32,
         #[serde(rename = "assessedOn")]
         assessed_on: NaiveDate,
-        outcome: String,
+        outcome: ReportOutcome,
         #[serde(
             default,
             rename = "documentReference",
@@ -268,7 +267,7 @@ pub enum EvidenceCandidateDetail {
         resource_id: String,
         status: checks::CheckStatus,
         #[serde(rename = "reportedVerdict")]
-        reported_verdict: String,
+        reported_verdict: ProwlerReportedVerdict,
         #[serde(rename = "exceptionActive")]
         exception_active: bool,
         #[serde(rename = "effectiveVerdict")]
@@ -295,11 +294,11 @@ pub enum EvidenceCandidateDetail {
         #[serde(rename = "resourceId")]
         resource_id: String,
         #[serde(rename = "reportedVerdict")]
-        reported_verdict: String,
+        reported_verdict: LegacyProwlerReportedVerdict,
         #[serde(rename = "reportedCoverage")]
-        reported_coverage: String,
+        reported_coverage: ReportedCoverage,
         #[serde(rename = "freshnessAtImport")]
-        freshness_at_import: String,
+        freshness_at_import: FreshnessAtImport,
         #[serde(rename = "observedAt")]
         observed_at: DateTime<Utc>,
     },
@@ -335,7 +334,7 @@ pub enum EvidenceCandidateDetail {
         #[serde(rename = "auditId")]
         audit_id: String,
         revision: i32,
-        status: String,
+        status: InternalAuditStatus,
         #[serde(rename = "plannedDate")]
         planned_date: NaiveDate,
         #[serde(rename = "auditDate")]
@@ -348,7 +347,7 @@ pub enum EvidenceCandidateDetail {
         #[serde(rename = "reviewId")]
         review_id: String,
         revision: i32,
-        status: String,
+        status: ManagementReviewStatus,
         #[serde(rename = "reviewDate")]
         review_date: NaiveDate,
         #[serde(rename = "revisedAt")]
@@ -358,8 +357,8 @@ pub enum EvidenceCandidateDetail {
         #[serde(rename = "nonconformityId")]
         nonconformity_id: String,
         revision: i32,
-        status: String,
-        severity: String,
+        status: NonconformityStatus,
+        severity: Severity,
         #[serde(rename = "discoveredOn")]
         discovered_on: NaiveDate,
         #[serde(rename = "dueOn")]
@@ -423,16 +422,15 @@ fn parse_result_filter(raw: &str) -> Result<Vec<checks::CheckStatus>, AppError> 
 
 fn parse_cursor(
     after_sort_at: Option<DateTime<Utc>>,
-    after_kind: Option<String>,
+    after_kind: Option<EvidenceCandidateItemKind>,
     after_key: Option<String>,
 ) -> Result<Option<EvidenceCandidateCursor>, AppError> {
     match (after_sort_at, after_kind, after_key) {
         (None, None, None) => Ok(None),
-        (Some(sort_at), Some(raw_kind), Some(key)) => {
+        (Some(sort_at), Some(kind), Some(key)) => {
             if !sort_at.timestamp_subsec_nanos().is_multiple_of(1_000) {
                 return Err(invalid());
             }
-            let kind = EvidenceCandidateItemKind::parse(&raw_kind).ok_or_else(invalid)?;
             if key.is_empty() || key.len() > MAX_CURSOR_KEY_LEN || key.contains('\0') {
                 return Err(invalid());
             }
@@ -490,515 +488,860 @@ fn active_branches(
     branches
 }
 
-fn cursor_predicate(sort_expr: &str, kind: &str, key_expr: &str) -> String {
+#[derive(Clone, Copy, Debug, Default)]
+struct QueryBindLayout {
+    search: Option<usize>,
+    cursor: Option<(usize, usize, usize)>,
+    results: Option<usize>,
+    prowler: Option<(usize, usize, usize, usize)>,
+}
+
+fn cursor_predicate(
+    cursor_params: Option<(usize, usize, usize)>,
+    sort_expr: &str,
+    kind: &str,
+    key_expr: &str,
+) -> String {
+    let Some((p_sort, p_kind, p_key)) = cursor_params else {
+        return String::new();
+    };
     format!(
-        "($4::timestamptz IS NULL
-          OR {sort_expr} < $4
-          OR ({sort_expr} = $4 AND ('{kind}' > $5::text OR ('{kind}' = $5::text AND {key_expr} > $6::text))))"
+        "AND {sort_expr} <= ${p_sort}
+         AND ({sort_expr} < ${p_sort}
+              OR ('{kind}' > ${p_kind}::text
+                  OR ('{kind}' = ${p_kind}::text AND {key_expr} > ${p_key}::text)))"
     )
 }
 
-fn branch_sql(kind: EvidenceCandidateItemKind, results_param: Option<usize>) -> String {
+fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> String {
     let kind_str = kind.as_str();
     match kind {
         EvidenceCandidateItemKind::Check => {
-            let self_reported = checks::self_reported_json("c.workspace_id", "c.id");
-            let cursor = cursor_predicate("c.checked_at", kind_str, "c.id");
-            let result_filter = results_param
+            let self_reported = checks::self_reported_json("$1", "c.id");
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(c.title), lower(${p})) > 0
+                              OR strpos(lower(c.repository), lower(${p})) > 0
+                              OR strpos(lower(c.id), lower(${p})) > 0)"
+                    )
+                })
+                .unwrap_or_default();
+            let result_filter = layout
+                .results
                 .map(|p| format!("AND c.status = ANY(${p}::check_status[])"))
                 .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "c.checked_at", kind_str, "c.id");
             format!(
-                "SELECT c.id AS item_key,
-                        c.checked_at AS sort_at,
-                        c.title AS title,
-                        'check'::text AS item_kind,
-                        (
-                            jsonb_build_object(
-                                'kind', 'check',
-                                'checkId', c.id,
-                                'repository', c.repository,
-                                'checkedAt', c.checked_at,
-                                'status', c.status::text
-                            )
-                            || CASE WHEN rec.provider IS NULL THEN '{{}}'::jsonb
-                                    ELSE jsonb_build_object('provider', rec.provider::text) END
-                            || CASE WHEN sr.self_reported IS NULL THEN '{{}}'::jsonb
-                                    ELSE jsonb_build_object('selfReported', sr.self_reported) END
-                        ) AS detail
-                 FROM checks c
-                 LEFT JOIN connector_check_records rec
-                   ON (rec.workspace_id, rec.check_id) = (c.workspace_id, c.id)
-                 CROSS JOIN LATERAL (SELECT {self_reported} AS self_reported) sr
-                 WHERE c.workspace_id = $1
-                   AND NOT EXISTS (
-                       SELECT 1 FROM prowler_scan_findings pf
-                       WHERE pf.workspace_id = c.workspace_id AND pf.check_id = c.id
-                   )
-                   AND ($3::text IS NULL
-                        OR strpos(lower(c.title), lower($3)) > 0
-                        OR strpos(lower(c.repository), lower($3)) > 0
-                        OR strpos(lower(c.id), lower($3)) > 0)
-                   {result_filter}
-                   AND {cursor}"
+                "(SELECT c.id AS item_key,
+                         c.checked_at AS sort_at,
+                         c.title AS title,
+                         'check'::text AS item_kind,
+                         (
+                             jsonb_build_object(
+                                 'kind', 'check',
+                                 'checkId', c.id,
+                                 'repository', c.repository,
+                                 'checkedAt', c.checked_at,
+                                 'status', c.status::text
+                             )
+                             || CASE WHEN rec.provider IS NULL THEN '{{}}'::jsonb
+                                     ELSE jsonb_build_object('provider', rec.provider::text) END
+                             || CASE WHEN sr.self_reported IS NULL THEN '{{}}'::jsonb
+                                     ELSE jsonb_build_object('selfReported', sr.self_reported) END
+                         ) AS detail
+                  FROM (
+                      SELECT c.id, c.title, c.repository, c.checked_at, c.status
+                      FROM checks c
+                      WHERE c.workspace_id = $1
+                        AND NOT EXISTS (
+                            SELECT 1 FROM prowler_scan_findings pf
+                            WHERE pf.workspace_id = $1 AND pf.check_id = c.id
+                        )
+                        {search_filter}
+                        {result_filter}
+                        {cursor}
+                      ORDER BY c.checked_at DESC, c.id ASC
+                      LIMIT $2
+                  ) c
+                  LEFT JOIN connector_check_records rec
+                    ON rec.workspace_id = $1 AND rec.check_id = c.id
+                  CROSS JOIN LATERAL (SELECT {self_reported} AS self_reported) sr)"
             )
         }
         EvidenceCandidateItemKind::ProwlerFinding => {
+            let (p_latest, p_checks, p_check_regions, p_services) = layout
+                .prowler
+                .expect("prowler scope bind parameters must be allocated for ProwlerFinding");
             let active_exception = prowler_store::ACTIVE_EXCEPTION_SQL;
-            let cursor = cursor_predicate("f.observed_at", kind_str, "f.check_id");
-            let result_filter = results_param
-                .map(|p| format!("AND c.status = ANY(${p}::check_status[])"))
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(f.check_title), lower(${p})) > 0
+                              OR strpos(lower(f.prowler_check_id), lower(${p})) > 0
+                              OR strpos(lower(f.region), lower(${p})) > 0
+                              OR strpos(lower(f.service), lower(${p})) > 0
+                              OR strpos(lower(f.resource_id), lower(${p})) > 0
+                              OR strpos(lower(f.check_id), lower(${p})) > 0)"
+                    )
+                })
                 .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "f.observed_at", kind_str, "f.check_id");
+            let (inner_select_status, inner_join_checks, inner_result_filter, outer_join_checks, status_expr) =
+                if let Some(p_res) = layout.results {
+                    (
+                        ", c.status",
+                        "JOIN checks c ON (c.workspace_id, c.id) = (f.workspace_id, f.check_id)",
+                        format!("AND c.status = ANY(${p_res}::check_status[])"),
+                        "",
+                        "f.status::text",
+                    )
+                } else {
+                    (
+                        "",
+                        "",
+                        String::new(),
+                        "JOIN checks c ON c.workspace_id = $1 AND c.id = f.check_id",
+                        "c.status::text",
+                    )
+                };
             format!(
-                "SELECT f.check_id AS item_key,
-                        f.observed_at AS sort_at,
-                        f.check_title AS title,
-                        'prowler_finding'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'prowler_finding',
-                            'checkId', f.check_id,
-                            'scanId', f.scan_id::text,
-                            'findingId', f.id::text,
-                            'prowlerCheckId', f.prowler_check_id,
-                            'region', f.region,
-                            'service', f.service,
-                            'resourceId', f.resource_id,
-                            'status', c.status::text,
-                            'reportedVerdict', f.reported_verdict,
-                            'exceptionActive', exc.exception_active,
-                            'effectiveVerdict', CASE
-                                WHEN f.reported_verdict = 'pass' THEN 'passed'
-                                WHEN f.reported_verdict = 'insufficient_evidence' THEN 'insufficient_evidence'
-                                WHEN f.reported_verdict = 'fail' AND exc.exception_active THEN 'excepted'
-                                ELSE 'failed'
-                            END,
-                            'rawStatusCode', f.raw_status_code,
-                            'scannerSuppressed', f.scanner_suppressed,
-                            'observedAt', f.observed_at,
-                            'superseded', COALESCE(f.scan_id <> f.latest_scan_id OR f.superseded_by_scope, false)
-                        ) AS detail
-                 FROM prowler_effective f
-                 JOIN checks c
-                   ON (c.workspace_id, c.id) = (f.workspace_id, f.check_id)
-                 CROSS JOIN LATERAL (SELECT {active_exception} AS exception_active) exc
-                 WHERE f.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(f.check_title), lower($3)) > 0
-                        OR strpos(lower(f.prowler_check_id), lower($3)) > 0
-                        OR strpos(lower(f.region), lower($3)) > 0
-                        OR strpos(lower(f.service), lower($3)) > 0
-                        OR strpos(lower(f.resource_id), lower($3)) > 0
-                        OR strpos(lower(f.check_id), lower($3)) > 0)
-                   {result_filter}
-                   AND {cursor}"
+                "(SELECT f.check_id AS item_key,
+                         f.observed_at AS sort_at,
+                         f.check_title AS title,
+                         'prowler_finding'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'prowler_finding',
+                             'checkId', f.check_id,
+                             'scanId', f.scan_id::text,
+                             'findingId', f.id::text,
+                             'prowlerCheckId', f.prowler_check_id,
+                             'region', f.region,
+                             'service', f.service,
+                             'resourceId', f.resource_id,
+                             'status', {status_expr},
+                             'reportedVerdict', f.reported_verdict,
+                             'exceptionActive', exc.exception_active,
+                             'effectiveVerdict', CASE
+                                 WHEN f.reported_verdict = 'pass' THEN 'passed'
+                                 WHEN f.reported_verdict = 'insufficient_evidence' THEN 'insufficient_evidence'
+                                 WHEN f.reported_verdict = 'fail' AND exc.exception_active THEN 'excepted'
+                                 ELSE 'failed'
+                             END,
+                             'rawStatusCode', f.raw_status_code,
+                             'scannerSuppressed', f.scanner_suppressed,
+                             'observedAt', f.observed_at,
+                             'superseded', COALESCE(
+                                 f.scan_id <> latest.latest_scan_id
+                                 OR (
+                                     ${p_latest}::bigint IS NOT NULL
+                                     AND f.scan_id <> ${p_latest}
+                                     AND (
+                                         f.prowler_check_id = ANY(${p_checks}::text[])
+                                         OR (f.prowler_check_id || '@' || f.region) = ANY(${p_check_regions}::text[])
+                                         OR f.service = ANY(${p_services}::text[])
+                                     )
+                                 ),
+                                 false
+                             )
+                         ) AS detail
+                  FROM (
+                      SELECT f.workspace_id, f.id, f.scan_id, f.check_id, f.check_title,
+                             f.prowler_check_id, f.region, f.service, f.resource_id,
+                             f.reported_verdict, f.raw_status_code, f.scanner_suppressed,
+                             f.observed_at{inner_select_status}
+                      FROM prowler_scan_findings f
+                      {inner_join_checks}
+                      WHERE f.workspace_id = $1
+                        {search_filter}
+                        {inner_result_filter}
+                        {cursor}
+                      ORDER BY f.observed_at DESC, f.check_id ASC
+                      LIMIT $2
+                  ) f
+                  {outer_join_checks}
+                  CROSS JOIN LATERAL (SELECT {active_exception} AS exception_active) exc
+                  CROSS JOIN LATERAL (
+                      SELECT l.scan_id AS latest_scan_id
+                      FROM prowler_scan_findings l
+                      WHERE l.workspace_id = $1
+                        AND l.prowler_check_id = f.prowler_check_id
+                        AND l.region = f.region
+                        AND l.resource_id = f.resource_id
+                      ORDER BY l.observed_at DESC, l.scan_id DESC, l.id DESC
+                      LIMIT 1
+                  ) latest)"
             )
         }
         EvidenceCandidateItemKind::ProwlerEvidence => {
             let key_expr =
                 "(p.control_id::text || ':' || p.control_revision::text || ':' || p.id::text)";
-            let cursor = cursor_predicate("p.observed_at", kind_str, key_expr);
-            let result_filter = results_param
+            let cursor = cursor_predicate(layout.cursor, "p.observed_at", kind_str, key_expr);
+            let result_filter = layout
+                .results
                 .map(|p| {
                     format!(
                         "AND (CASE p.reported_verdict WHEN 'pass' THEN 'passed' ELSE 'failed' END)::check_status = ANY(${p}::check_status[])"
                     )
                 })
                 .unwrap_or_default();
-            format!(
-                "SELECT {key_expr} AS item_key,
-                        p.observed_at AS sort_at,
-                        ('Prowler result ' || p.id::text) AS title,
-                        'prowler_evidence'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'prowler_evidence',
-                            'controlId', p.control_id::text,
-                            'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
-                            'controlRevision', p.control_revision,
-                            'prowlerEvidenceId', p.id::text,
-                            'prowlerCheckId', p.check_id,
-                            'resourceId', p.resource_id,
-                            'reportedVerdict', p.reported_verdict,
-                            'reportedCoverage', p.reported_coverage,
-                            'freshnessAtImport', CASE
-                                WHEN p.recorded_at - p.observed_at > interval '24 hours' THEN 'stale'
-                                ELSE 'recent'
-                            END,
-                            'observedAt', p.observed_at
-                        ) AS detail
-                 FROM control_prowler_evidence p
-                 JOIN program_controls ctrl
-                   ON (ctrl.workspace_id, ctrl.id) = (p.workspace_id, p.control_id)
-                 LEFT JOIN program_control_revisions rev
-                   ON (rev.workspace_id, rev.control_id, rev.revision)
-                    = (p.workspace_id, p.control_id, p.control_revision)
-                 WHERE p.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(p.check_id), lower($3)) > 0
-                        OR strpos(lower(p.resource_id), lower($3)) > 0
-                        OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower($3)) > 0
-                        OR strpos(lower(p.id::text), lower($3)) > 0)
-                   {result_filter}
-                   AND {cursor}"
-            )
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             p.observed_at AS sort_at,
+                             ('Prowler result ' || p.id::text) AS title,
+                             'prowler_evidence'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'prowler_evidence',
+                                 'controlId', p.control_id::text,
+                                 'controlTitle', p.control_title,
+                                 'controlRevision', p.control_revision,
+                                 'prowlerEvidenceId', p.id::text,
+                                 'prowlerCheckId', p.check_id,
+                                 'resourceId', p.resource_id,
+                                 'reportedVerdict', p.reported_verdict,
+                                 'reportedCoverage', p.reported_coverage,
+                                 'freshnessAtImport', CASE
+                                     WHEN p.recorded_at - p.observed_at > interval '24 hours' THEN 'stale'
+                                     ELSE 'recent'
+                                 END,
+                                 'observedAt', p.observed_at
+                             ) AS detail
+                      FROM (
+                          SELECT p.control_id, p.control_revision, p.id, p.check_id, p.resource_id,
+                                 p.reported_verdict, p.reported_coverage, p.recorded_at, p.observed_at,
+                                 COALESCE(rev.definition->>'title', ctrl.title) AS control_title
+                          FROM control_prowler_evidence p
+                          JOIN program_controls ctrl
+                            ON (ctrl.workspace_id, ctrl.id) = (p.workspace_id, p.control_id)
+                          LEFT JOIN program_control_revisions rev
+                            ON (rev.workspace_id, rev.control_id, rev.revision)
+                             = (p.workspace_id, p.control_id, p.control_revision)
+                          WHERE p.workspace_id = $1
+                            AND (strpos(lower(p.check_id), lower(${p_search})) > 0
+                                 OR strpos(lower(p.resource_id), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower(${p_search})) > 0
+                                 OR strpos(lower(p.id::text), lower(${p_search})) > 0
+                                 OR strpos(lower('Prowler result ' || p.id::text), lower(${p_search})) > 0)
+                            {result_filter}
+                            {cursor}
+                          ORDER BY p.observed_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) p)"
+                )
+            } else {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             p.observed_at AS sort_at,
+                             ('Prowler result ' || p.id::text) AS title,
+                             'prowler_evidence'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'prowler_evidence',
+                                 'controlId', p.control_id::text,
+                                 'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
+                                 'controlRevision', p.control_revision,
+                                 'prowlerEvidenceId', p.id::text,
+                                 'prowlerCheckId', p.check_id,
+                                 'resourceId', p.resource_id,
+                                 'reportedVerdict', p.reported_verdict,
+                                 'reportedCoverage', p.reported_coverage,
+                                 'freshnessAtImport', CASE
+                                     WHEN p.recorded_at - p.observed_at > interval '24 hours' THEN 'stale'
+                                     ELSE 'recent'
+                                 END,
+                                 'observedAt', p.observed_at
+                             ) AS detail
+                      FROM (
+                          SELECT p.control_id, p.control_revision, p.id, p.check_id,
+                                 p.resource_id, p.reported_verdict, p.reported_coverage,
+                                 p.recorded_at, p.observed_at
+                          FROM control_prowler_evidence p
+                          WHERE p.workspace_id = $1
+                            {result_filter}
+                            {cursor}
+                          ORDER BY p.observed_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) p
+                      JOIN program_controls ctrl
+                        ON ctrl.workspace_id = $1 AND ctrl.id = p.control_id
+                      LEFT JOIN program_control_revisions rev
+                        ON rev.workspace_id = $1
+                       AND rev.control_id = p.control_id
+                       AND rev.revision = p.control_revision)"
+                )
+            }
         }
         EvidenceCandidateItemKind::Report => {
             let key_expr = "(r.finding_id || ':' || r.id)";
-            let cursor = cursor_predicate("r.recorded_at", kind_str, key_expr);
-            format!(
-                "SELECT {key_expr} AS item_key,
-                        r.recorded_at AS sort_at,
-                        f.title AS title,
-                        'report'::text AS item_kind,
-                        (
-                            jsonb_build_object(
-                                'kind', 'report',
-                                'findingId', r.finding_id,
-                                'reportId', r.id,
-                                'findingTitle', f.title,
-                                'revisionNumber', r.revision_number,
-                                'assessedOn', r.assessed_on,
-                                'outcome', r.outcome::text
-                            )
-                            || CASE WHEN r.document_reference IS NULL THEN '{{}}'::jsonb
-                                    ELSE jsonb_build_object('documentReference', r.document_reference) END
-                            || CASE WHEN rf.file_name IS NULL THEN '{{}}'::jsonb
-                                    ELSE jsonb_build_object('fileName', rf.file_name) END
-                        ) AS detail
-                 FROM external_finding_reports r
-                 JOIN external_findings f
-                   ON (f.workspace_id, f.id) = (r.workspace_id, r.finding_id)
-                 LEFT JOIN external_finding_report_files rf
-                   ON (rf.workspace_id, rf.finding_id, rf.id) = (r.workspace_id, r.finding_id, r.file_id)
-                 WHERE r.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(f.title), lower($3)) > 0
-                        OR strpos(lower(COALESCE(r.document_reference, '')), lower($3)) > 0
-                        OR strpos(lower(COALESCE(rf.file_name, '')), lower($3)) > 0
-                        OR strpos(lower(r.summary), lower($3)) > 0
-                        OR strpos(lower(r.finding_id), lower($3)) > 0
-                        OR strpos(lower(r.id), lower($3)) > 0)
-                   AND {cursor}"
-            )
+            let cursor = cursor_predicate(layout.cursor, "r.recorded_at", kind_str, key_expr);
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             r.recorded_at AS sort_at,
+                             r.finding_title AS title,
+                             'report'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'report',
+                                     'findingId', r.finding_id,
+                                     'reportId', r.id,
+                                     'findingTitle', r.finding_title,
+                                     'revisionNumber', r.revision_number,
+                                     'assessedOn', r.assessed_on,
+                                     'outcome', r.outcome::text
+                                 )
+                                 || CASE WHEN r.document_reference IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('documentReference', r.document_reference) END
+                                 || CASE WHEN r.file_name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('fileName', r.file_name) END
+                             ) AS detail
+                      FROM (
+                          SELECT r.finding_id, r.id, r.revision_number, r.assessed_on, r.recorded_at,
+                                 r.outcome, r.document_reference, f.title AS finding_title, rf.file_name
+                          FROM external_finding_reports r
+                          JOIN external_findings f
+                            ON (f.workspace_id, f.id) = (r.workspace_id, r.finding_id)
+                          LEFT JOIN external_finding_report_files rf
+                            ON (rf.workspace_id, rf.finding_id, rf.id) = (r.workspace_id, r.finding_id, r.file_id)
+                          WHERE r.workspace_id = $1
+                            AND (strpos(lower(f.title), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(r.document_reference, '')), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(rf.file_name, '')), lower(${p_search})) > 0
+                                 OR strpos(lower(r.summary), lower(${p_search})) > 0
+                                 OR strpos(lower(r.finding_id), lower(${p_search})) > 0
+                                 OR strpos(lower(r.id), lower(${p_search})) > 0)
+                            {cursor}
+                          ORDER BY r.recorded_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) r)"
+                )
+            } else {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             r.recorded_at AS sort_at,
+                             f.title AS title,
+                             'report'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'report',
+                                     'findingId', r.finding_id,
+                                     'reportId', r.id,
+                                     'findingTitle', f.title,
+                                     'revisionNumber', r.revision_number,
+                                     'assessedOn', r.assessed_on,
+                                     'outcome', r.outcome::text
+                                 )
+                                 || CASE WHEN r.document_reference IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('documentReference', r.document_reference) END
+                                 || CASE WHEN rf.file_name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('fileName', rf.file_name) END
+                             ) AS detail
+                      FROM (
+                          SELECT r.finding_id, r.id, r.revision_number, r.assessed_on,
+                                 r.recorded_at, r.outcome, r.document_reference, r.file_id
+                          FROM external_finding_reports r
+                          WHERE r.workspace_id = $1
+                            {cursor}
+                          ORDER BY r.recorded_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) r
+                      JOIN external_findings f
+                        ON f.workspace_id = $1 AND f.id = r.finding_id
+                      LEFT JOIN external_finding_report_files rf
+                        ON rf.workspace_id = $1
+                       AND rf.finding_id = r.finding_id
+                       AND rf.id = r.file_id)"
+                )
+            }
         }
         EvidenceCandidateItemKind::ManualEvidence => {
             let key_expr = "(e.control_id::text || ':' || e.id::text)";
-            let cursor = cursor_predicate("e.recorded_at", kind_str, key_expr);
-            format!(
-                "SELECT {key_expr} AS item_key,
-                        e.recorded_at AS sort_at,
-                        e.title AS title,
-                        'manual_evidence'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'manual_evidence',
-                            'controlId', e.control_id::text,
-                            'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
-                            'controlRevision', e.control_revision,
-                            'manualEvidenceId', e.id::text,
-                            'evidenceOn', e.evidence_on,
-                            'documentReference', e.document_reference
-                        ) AS detail
-                 FROM control_manual_evidence e
-                 JOIN program_controls ctrl
-                   ON (ctrl.workspace_id, ctrl.id) = (e.workspace_id, e.control_id)
-                 LEFT JOIN program_control_revisions rev
-                   ON (rev.workspace_id, rev.control_id, rev.revision)
-                    = (e.workspace_id, e.control_id, e.control_revision)
-                 WHERE e.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(e.title), lower($3)) > 0
-                        OR strpos(lower(e.document_reference), lower($3)) > 0
-                        OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower($3)) > 0)
-                   AND {cursor}"
-            )
+            let cursor = cursor_predicate(layout.cursor, "e.recorded_at", kind_str, key_expr);
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             e.recorded_at AS sort_at,
+                             e.title AS title,
+                             'manual_evidence'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'manual_evidence',
+                                 'controlId', e.control_id::text,
+                                 'controlTitle', e.control_title,
+                                 'controlRevision', e.control_revision,
+                                 'manualEvidenceId', e.id::text,
+                                 'evidenceOn', e.evidence_on,
+                                 'documentReference', e.document_reference
+                             ) AS detail
+                      FROM (
+                          SELECT e.control_id, e.id, e.title, e.control_revision, e.evidence_on,
+                                 e.document_reference, e.recorded_at,
+                                 COALESCE(rev.definition->>'title', ctrl.title) AS control_title
+                          FROM control_manual_evidence e
+                          JOIN program_controls ctrl
+                            ON (ctrl.workspace_id, ctrl.id) = (e.workspace_id, e.control_id)
+                          LEFT JOIN program_control_revisions rev
+                            ON (rev.workspace_id, rev.control_id, rev.revision)
+                             = (e.workspace_id, e.control_id, e.control_revision)
+                          WHERE e.workspace_id = $1
+                            AND (strpos(lower(e.title), lower(${p_search})) > 0
+                                 OR strpos(lower(e.document_reference), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower(${p_search})) > 0)
+                            {cursor}
+                          ORDER BY e.recorded_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) e)"
+                )
+            } else {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             e.recorded_at AS sort_at,
+                             e.title AS title,
+                             'manual_evidence'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'manual_evidence',
+                                 'controlId', e.control_id::text,
+                                 'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
+                                 'controlRevision', e.control_revision,
+                                 'manualEvidenceId', e.id::text,
+                                 'evidenceOn', e.evidence_on,
+                                 'documentReference', e.document_reference
+                             ) AS detail
+                      FROM (
+                          SELECT e.control_id, e.id, e.title, e.control_revision,
+                                 e.evidence_on, e.document_reference, e.recorded_at
+                          FROM control_manual_evidence e
+                          WHERE e.workspace_id = $1
+                            {cursor}
+                          ORDER BY e.recorded_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) e
+                      JOIN program_controls ctrl
+                        ON ctrl.workspace_id = $1 AND ctrl.id = e.control_id
+                      LEFT JOIN program_control_revisions rev
+                        ON rev.workspace_id = $1
+                       AND rev.control_id = e.control_id
+                       AND rev.revision = e.control_revision)"
+                )
+            }
         }
         EvidenceCandidateItemKind::DocumentVersion => {
             let key_expr = "(p.control_id::text || ':' || p.id::text)";
-            let cursor = cursor_predicate("p.pinned_at", kind_str, key_expr);
-            format!(
-                "SELECT {key_expr} AS item_key,
-                        p.pinned_at AS sort_at,
-                        d.title AS title,
-                        'document_version'::text AS item_kind,
-                        (
-                            jsonb_build_object(
-                                'kind', 'document_version',
-                                'controlId', p.control_id::text,
-                                'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
-                                'controlRevision', p.control_revision,
-                                'pinId', p.id::text,
-                                'documentId', p.document_id::text,
-                                'version', p.document_version,
-                                'fileName', v.file_name,
-                                'evidenceOn', p.evidence_on,
-                                'newerVersionExists', latest.version > p.document_version
-                            )
-                            || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
-                                    ELSE jsonb_build_object('uploadedThrough', token.name) END
-                        ) AS detail
-                 FROM control_document_pins p
-                 JOIN evidence_documents d
-                   ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
-                 JOIN evidence_document_versions v
-                   ON (v.workspace_id, v.document_id, v.version)
-                    = (p.workspace_id, p.document_id, p.document_version)
-                 JOIN program_controls ctrl
-                   ON (ctrl.workspace_id, ctrl.id) = (p.workspace_id, p.control_id)
-                 LEFT JOIN program_control_revisions rev
-                   ON (rev.workspace_id, rev.control_id, rev.revision)
-                    = (p.workspace_id, p.control_id, p.control_revision)
-                 CROSS JOIN LATERAL (
-                     SELECT max(l.version) AS version
-                     FROM evidence_document_versions l
-                     WHERE (l.workspace_id, l.document_id) = (p.workspace_id, p.document_id)
-                 ) latest
-                 LEFT JOIN api_tokens token
-                   ON (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)
-                 WHERE p.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(d.title), lower($3)) > 0
-                        OR strpos(lower(v.file_name), lower($3)) > 0
-                        OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower($3)) > 0)
-                   AND {cursor}"
-            )
+            let cursor = cursor_predicate(layout.cursor, "p.pinned_at", kind_str, key_expr);
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             p.pinned_at AS sort_at,
+                             p.doc_title AS title,
+                             'document_version'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'document_version',
+                                     'controlId', p.control_id::text,
+                                     'controlTitle', p.control_title,
+                                     'controlRevision', p.control_revision,
+                                     'pinId', p.id::text,
+                                     'documentId', p.document_id::text,
+                                     'version', p.document_version,
+                                     'fileName', p.file_name,
+                                     'evidenceOn', p.evidence_on,
+                                     'newerVersionExists', latest.version > p.document_version
+                                 )
+                                 || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('uploadedThrough', token.name) END
+                             ) AS detail
+                      FROM (
+                          SELECT p.control_id, p.control_revision, p.id, p.document_id,
+                                 p.document_version, p.evidence_on, p.pinned_at,
+                                 d.title AS doc_title, v.file_name, v.api_token_id,
+                                 COALESCE(rev.definition->>'title', ctrl.title) AS control_title
+                          FROM control_document_pins p
+                          JOIN evidence_documents d
+                            ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
+                          JOIN evidence_document_versions v
+                            ON (v.workspace_id, v.document_id, v.version)
+                             = (p.workspace_id, p.document_id, p.document_version)
+                          JOIN program_controls ctrl
+                            ON (ctrl.workspace_id, ctrl.id) = (p.workspace_id, p.control_id)
+                          LEFT JOIN program_control_revisions rev
+                            ON (rev.workspace_id, rev.control_id, rev.revision)
+                             = (p.workspace_id, p.control_id, p.control_revision)
+                          WHERE p.workspace_id = $1
+                            AND (strpos(lower(d.title), lower(${p_search})) > 0
+                                 OR strpos(lower(v.file_name), lower(${p_search})) > 0
+                                 OR strpos(lower(COALESCE(rev.definition->>'title', ctrl.title)), lower(${p_search})) > 0)
+                            {cursor}
+                          ORDER BY p.pinned_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) p
+                      CROSS JOIN LATERAL (
+                          SELECT max(l.version) AS version
+                          FROM evidence_document_versions l
+                          WHERE l.workspace_id = $1 AND l.document_id = p.document_id
+                      ) latest
+                      LEFT JOIN api_tokens token
+                        ON token.workspace_id = $1 AND token.id = p.api_token_id)"
+                )
+            } else {
+                format!(
+                    "(SELECT {key_expr} AS item_key,
+                             p.pinned_at AS sort_at,
+                             d.title AS title,
+                             'document_version'::text AS item_kind,
+                             (
+                                 jsonb_build_object(
+                                     'kind', 'document_version',
+                                     'controlId', p.control_id::text,
+                                     'controlTitle', COALESCE(rev.definition->>'title', ctrl.title),
+                                     'controlRevision', p.control_revision,
+                                     'pinId', p.id::text,
+                                     'documentId', p.document_id::text,
+                                     'version', p.document_version,
+                                     'fileName', v.file_name,
+                                     'evidenceOn', p.evidence_on,
+                                     'newerVersionExists', latest.version > p.document_version
+                                 )
+                                 || CASE WHEN token.name IS NULL THEN '{{}}'::jsonb
+                                         ELSE jsonb_build_object('uploadedThrough', token.name) END
+                             ) AS detail
+                      FROM (
+                          SELECT p.control_id, p.control_revision, p.id,
+                                 p.document_id, p.document_version, p.evidence_on, p.pinned_at
+                          FROM control_document_pins p
+                          WHERE p.workspace_id = $1
+                            {cursor}
+                          ORDER BY p.pinned_at DESC, {key_expr} ASC
+                          LIMIT $2
+                      ) p
+                      JOIN evidence_documents d
+                        ON d.workspace_id = $1 AND d.id = p.document_id
+                      JOIN evidence_document_versions v
+                        ON v.workspace_id = $1
+                       AND v.document_id = p.document_id
+                       AND v.version = p.document_version
+                      JOIN program_controls ctrl
+                        ON ctrl.workspace_id = $1 AND ctrl.id = p.control_id
+                      LEFT JOIN program_control_revisions rev
+                        ON rev.workspace_id = $1
+                       AND rev.control_id = p.control_id
+                       AND rev.revision = p.control_revision
+                      CROSS JOIN LATERAL (
+                          SELECT max(l.version) AS version
+                          FROM evidence_document_versions l
+                          WHERE l.workspace_id = $1 AND l.document_id = p.document_id
+                      ) latest
+                      LEFT JOIN api_tokens token
+                        ON token.workspace_id = $1 AND token.id = v.api_token_id)"
+                )
+            }
         }
         EvidenceCandidateItemKind::Policy => {
-            let cursor = cursor_predicate("pub.published_at", kind_str, "pol.id::text");
-            format!(
-                "SELECT pol.id::text AS item_key,
-                        pub.published_at AS sort_at,
-                        head.title AS title,
-                        'policy'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'policy',
-                            'policyId', pol.id::text,
-                            'latestPublishedRevision', pub.revision,
-                            'effectiveFrom', sched.effective_from,
-                            'lastPublishedAt', pub.published_at,
-                            'retiredAt', pol.retired_at
-                        ) AS detail
-                 FROM program_policies pol
-                 JOIN LATERAL (
-                     SELECT revision, title
-                     FROM program_policy_revisions
-                     WHERE (workspace_id, policy_id) = (pol.workspace_id, pol.id)
-                     ORDER BY revision DESC
-                     LIMIT 1
-                 ) head ON TRUE
-                 JOIN LATERAL (
-                     SELECT revision, published_at
-                     FROM program_policy_publications
-                     WHERE (workspace_id, policy_id) = (pol.workspace_id, pol.id)
-                     ORDER BY revision DESC
-                     LIMIT 1
-                 ) pub ON TRUE
-                 LEFT JOIN program_policy_review_schedule sched
-                   ON (sched.workspace_id, sched.policy_id) = (pol.workspace_id, pol.id)
-                 WHERE pol.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(head.title), lower($3)) > 0)
-                   AND {cursor}"
-            )
+            let cursor = cursor_predicate(layout.cursor, "pub.published_at", kind_str, "pol.id::text");
+            if let Some(p_search) = layout.search {
+                format!(
+                    "(SELECT pol.id::text AS item_key,
+                             pol.published_at AS sort_at,
+                             pol.title AS title,
+                             'policy'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'policy',
+                                 'policyId', pol.id::text,
+                                 'latestPublishedRevision', pol.latest_published_revision,
+                                 'effectiveFrom', sched.effective_from,
+                                 'lastPublishedAt', pol.published_at,
+                                 'retiredAt', pol.retired_at
+                             ) AS detail
+                      FROM (
+                          SELECT pol.id, pol.retired_at, head.title,
+                                 pub.revision AS latest_published_revision, pub.published_at
+                          FROM program_policies pol
+                          JOIN LATERAL (
+                              SELECT revision, title
+                              FROM program_policy_revisions
+                              WHERE (workspace_id, policy_id) = (pol.workspace_id, pol.id)
+                              ORDER BY revision DESC
+                              LIMIT 1
+                          ) head ON TRUE
+                          JOIN LATERAL (
+                              SELECT revision, published_at
+                              FROM program_policy_publications
+                              WHERE (workspace_id, policy_id) = (pol.workspace_id, pol.id)
+                              ORDER BY revision DESC
+                              LIMIT 1
+                          ) pub ON TRUE
+                          WHERE pol.workspace_id = $1
+                            AND strpos(lower(head.title), lower(${p_search})) > 0
+                            {cursor}
+                          ORDER BY pub.published_at DESC, pol.id::text ASC
+                          LIMIT $2
+                      ) pol
+                      LEFT JOIN program_policy_review_schedule sched
+                        ON sched.workspace_id = $1 AND sched.policy_id = pol.id)"
+                )
+            } else {
+                format!(
+                    "(SELECT pol.id::text AS item_key,
+                             pol.published_at AS sort_at,
+                             head.title AS title,
+                             'policy'::text AS item_kind,
+                             jsonb_build_object(
+                                 'kind', 'policy',
+                                 'policyId', pol.id::text,
+                                 'latestPublishedRevision', pol.latest_published_revision,
+                                 'effectiveFrom', sched.effective_from,
+                                 'lastPublishedAt', pol.published_at,
+                                 'retiredAt', pol.retired_at
+                             ) AS detail
+                      FROM (
+                          SELECT pol.id, pol.retired_at,
+                                 pub.revision AS latest_published_revision, pub.published_at
+                          FROM program_policies pol
+                          JOIN LATERAL (
+                              SELECT revision, published_at
+                              FROM program_policy_publications
+                              WHERE (workspace_id, policy_id) = (pol.workspace_id, pol.id)
+                              ORDER BY revision DESC
+                              LIMIT 1
+                          ) pub ON TRUE
+                          WHERE pol.workspace_id = $1
+                            {cursor}
+                          ORDER BY pub.published_at DESC, pol.id::text ASC
+                          LIMIT $2
+                      ) pol
+                      JOIN LATERAL (
+                          SELECT title
+                          FROM program_policy_revisions
+                          WHERE workspace_id = $1 AND policy_id = pol.id
+                          ORDER BY revision DESC
+                          LIMIT 1
+                      ) head ON TRUE
+                      LEFT JOIN program_policy_review_schedule sched
+                        ON sched.workspace_id = $1 AND sched.policy_id = pol.id)"
+                )
+            }
         }
         EvidenceCandidateItemKind::Risk => {
-            let cursor = cursor_predicate("snap.revised_at", kind_str, "r.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(snap.title), lower(${p})) > 0
+                              OR strpos(lower(snap.risk_statement), lower(${p})) > 0)"
+                    )
+                })
+                .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "snap.revised_at", kind_str, "r.id::text");
             format!(
-                "SELECT r.id::text AS item_key,
-                        snap.revised_at AS sort_at,
-                        snap.title AS title,
-                        'risk'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'risk',
-                            'riskId', r.id::text,
-                            'revision', snap.revision,
-                            'likelihood', snap.likelihood::text,
-                            'impact', snap.impact::text,
-                            'treatmentStrategy', snap.treatment_strategy::text,
-                            'revisedAt', snap.revised_at
-                        ) AS detail
-                 FROM program_risks r
-                 JOIN LATERAL (
-                     SELECT revision, title, risk_statement, likelihood, impact, treatment_strategy, revised_at
-                     FROM program_risk_snapshots s
-                     WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
-                     ORDER BY s.revision DESC
-                     LIMIT 1
-                 ) snap ON TRUE
-                 WHERE r.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(snap.title), lower($3)) > 0
-                        OR strpos(lower(snap.risk_statement), lower($3)) > 0)
-                   AND {cursor}"
+                "(SELECT r.id::text AS item_key,
+                         r.revised_at AS sort_at,
+                         r.title AS title,
+                         'risk'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'risk',
+                             'riskId', r.id::text,
+                             'revision', r.revision,
+                             'likelihood', r.likelihood::text,
+                             'impact', r.impact::text,
+                             'treatmentStrategy', r.treatment_strategy::text,
+                             'revisedAt', r.revised_at
+                         ) AS detail
+                  FROM (
+                      SELECT r.id, snap.revision, snap.title, snap.likelihood, snap.impact,
+                             snap.treatment_strategy, snap.revised_at
+                      FROM program_risks r
+                      JOIN LATERAL (
+                          SELECT revision, title, risk_statement, likelihood, impact,
+                                 treatment_strategy, revised_at
+                          FROM program_risk_snapshots s
+                          WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
+                          ORDER BY s.revision DESC
+                          LIMIT 1
+                      ) snap ON TRUE
+                      WHERE r.workspace_id = $1
+                        {search_filter}
+                        {cursor}
+                      ORDER BY snap.revised_at DESC, r.id::text ASC
+                      LIMIT $2
+                  ) r)"
             )
         }
         EvidenceCandidateItemKind::InternalAudit => {
-            let cursor = cursor_predicate("rev.revised_at", kind_str, "a.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(rev.title), lower(${p})) > 0
+                              OR strpos(lower(rev.scope), lower(${p})) > 0)"
+                    )
+                })
+                .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "rev.revised_at", kind_str, "a.id::text");
             format!(
-                "SELECT a.id::text AS item_key,
-                        rev.revised_at AS sort_at,
-                        rev.title AS title,
-                        'internal_audit'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'internal_audit',
-                            'auditId', a.id::text,
-                            'revision', rev.revision,
-                            'status', rev.status,
-                            'plannedDate', rev.planned_date,
-                            'auditDate', rev.audit_date,
-                            'revisedAt', rev.revised_at
-                        ) AS detail
-                 FROM internal_audits a
-                 JOIN LATERAL (
-                     SELECT revision, title, scope, status, planned_date, audit_date, revised_at
-                     FROM internal_audit_revisions rev
-                     WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.id)
-                     ORDER BY rev.revision DESC
-                     LIMIT 1
-                 ) rev ON TRUE
-                 WHERE a.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(rev.title), lower($3)) > 0
-                        OR strpos(lower(rev.scope), lower($3)) > 0)
-                   AND {cursor}"
+                "(SELECT a.id::text AS item_key,
+                         a.revised_at AS sort_at,
+                         a.title AS title,
+                         'internal_audit'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'internal_audit',
+                             'auditId', a.id::text,
+                             'revision', a.revision,
+                             'status', a.status,
+                             'plannedDate', a.planned_date,
+                             'auditDate', a.audit_date,
+                             'revisedAt', a.revised_at
+                         ) AS detail
+                  FROM (
+                      SELECT a.id, rev.revision, rev.title, rev.status, rev.planned_date,
+                             rev.audit_date, rev.revised_at
+                      FROM internal_audits a
+                      JOIN LATERAL (
+                          SELECT revision, title, scope, status, planned_date, audit_date, revised_at
+                          FROM internal_audit_revisions rev
+                          WHERE (rev.workspace_id, rev.audit_id) = (a.workspace_id, a.id)
+                          ORDER BY rev.revision DESC
+                          LIMIT 1
+                      ) rev ON TRUE
+                      WHERE a.workspace_id = $1
+                        {search_filter}
+                        {cursor}
+                      ORDER BY rev.revised_at DESC, a.id::text ASC
+                      LIMIT $2
+                  ) a)"
             )
         }
         EvidenceCandidateItemKind::ManagementReview => {
-            let cursor = cursor_predicate("rev.revised_at", kind_str, "m.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| format!("AND strpos(lower(rev.title), lower(${p})) > 0"))
+                .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "rev.revised_at", kind_str, "m.id::text");
             format!(
-                "SELECT m.id::text AS item_key,
-                        rev.revised_at AS sort_at,
-                        rev.title AS title,
-                        'management_review'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'management_review',
-                            'reviewId', m.id::text,
-                            'revision', rev.revision,
-                            'status', rev.status,
-                            'reviewDate', rev.review_date,
-                            'revisedAt', rev.revised_at
-                        ) AS detail
-                 FROM management_reviews m
-                 JOIN LATERAL (
-                     SELECT revision, title, status, review_date, revised_at
-                     FROM management_review_revisions rev
-                     WHERE (rev.workspace_id, rev.review_id) = (m.workspace_id, m.id)
-                     ORDER BY rev.revision DESC
-                     LIMIT 1
-                 ) rev ON TRUE
-                 WHERE m.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(rev.title), lower($3)) > 0)
-                   AND {cursor}"
+                "(SELECT m.id::text AS item_key,
+                         m.revised_at AS sort_at,
+                         m.title AS title,
+                         'management_review'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'management_review',
+                             'reviewId', m.id::text,
+                             'revision', m.revision,
+                             'status', m.status,
+                             'reviewDate', m.review_date,
+                             'revisedAt', m.revised_at
+                         ) AS detail
+                  FROM (
+                      SELECT m.id, rev.revision, rev.title, rev.status, rev.review_date, rev.revised_at
+                      FROM management_reviews m
+                      JOIN LATERAL (
+                          SELECT revision, title, status, review_date, revised_at
+                          FROM management_review_revisions rev
+                          WHERE (rev.workspace_id, rev.review_id) = (m.workspace_id, m.id)
+                          ORDER BY rev.revision DESC
+                          LIMIT 1
+                      ) rev ON TRUE
+                      WHERE m.workspace_id = $1
+                        {search_filter}
+                        {cursor}
+                      ORDER BY rev.revised_at DESC, m.id::text ASC
+                      LIMIT $2
+                  ) m)"
             )
         }
         EvidenceCandidateItemKind::Nonconformity => {
-            let cursor = cursor_predicate("rev.revised_at", kind_str, "nc.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| {
+                    format!(
+                        "AND (strpos(lower(rev.title), lower(${p})) > 0
+                              OR strpos(lower(rev.description), lower(${p})) > 0)"
+                    )
+                })
+                .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "rev.revised_at", kind_str, "nc.id::text");
             format!(
-                "SELECT nc.id::text AS item_key,
-                        rev.revised_at AS sort_at,
-                        rev.title AS title,
-                        'nonconformity'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'nonconformity',
-                            'nonconformityId', nc.id::text,
-                            'revision', rev.revision,
-                            'status', rev.status,
-                            'severity', rev.severity,
-                            'discoveredOn', nc.discovered_on,
-                            'dueOn', rev.due_on,
-                            'revisedAt', rev.revised_at
-                        ) AS detail
-                 FROM nonconformities nc
-                 JOIN LATERAL (
-                     SELECT revision, title, description, status, severity, due_on, revised_at
-                     FROM nonconformity_revisions rev
-                     WHERE (rev.workspace_id, rev.nonconformity_id) = (nc.workspace_id, nc.id)
-                     ORDER BY rev.revision DESC
-                     LIMIT 1
-                 ) rev ON TRUE
-                 WHERE nc.workspace_id = $1
-                   AND ($3::text IS NULL
-                        OR strpos(lower(rev.title), lower($3)) > 0
-                        OR strpos(lower(rev.description), lower($3)) > 0)
-                   AND {cursor}"
+                "(SELECT nc.id::text AS item_key,
+                         nc.revised_at AS sort_at,
+                         nc.title AS title,
+                         'nonconformity'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'nonconformity',
+                             'nonconformityId', nc.id::text,
+                             'revision', nc.revision,
+                             'status', nc.status,
+                             'severity', nc.severity,
+                             'discoveredOn', nc.discovered_on,
+                             'dueOn', nc.due_on,
+                             'revisedAt', nc.revised_at
+                         ) AS detail
+                  FROM (
+                      SELECT nc.id, nc.discovered_on, rev.revision, rev.title, rev.status,
+                             rev.severity, rev.due_on, rev.revised_at
+                      FROM nonconformities nc
+                      JOIN LATERAL (
+                          SELECT revision, title, description, status, severity, due_on, revised_at
+                          FROM nonconformity_revisions rev
+                          WHERE (rev.workspace_id, rev.nonconformity_id) = (nc.workspace_id, nc.id)
+                          ORDER BY rev.revision DESC
+                          LIMIT 1
+                      ) rev ON TRUE
+                      WHERE nc.workspace_id = $1
+                        {search_filter}
+                        {cursor}
+                      ORDER BY rev.revised_at DESC, nc.id::text ASC
+                      LIMIT $2
+                  ) nc)"
             )
         }
         EvidenceCandidateItemKind::ApplicabilityStatement => {
-            let cursor = cursor_predicate("s.created_at", kind_str, "s.id::text");
+            let search_filter = layout
+                .search
+                .map(|p| format!("AND strpos(lower(s.title), lower(${p})) > 0"))
+                .unwrap_or_default();
+            let cursor = cursor_predicate(layout.cursor, "s.created_at", kind_str, "s.id::text");
             format!(
-                "SELECT s.id::text AS item_key,
-                        s.created_at AS sort_at,
-                        s.title AS title,
-                        'applicability_statement'::text AS item_kind,
-                        jsonb_build_object(
-                            'kind', 'applicability_statement',
-                            'statementId', s.id::text,
-                            'entryCount', counts.entry_count,
-                            'createdAt', s.created_at
-                        ) AS detail
-                 FROM program_applicability_statements s
-                 CROSS JOIN LATERAL (
-                     SELECT count(*)::integer AS entry_count
-                     FROM applicability_statement_entries e
-                     WHERE (e.workspace_id, e.statement_id) = (s.workspace_id, s.id)
-                 ) counts
-                 WHERE s.workspace_id = $1
-                   AND counts.entry_count BETWEEN 1 AND {MAX_APPLICABILITY_STATEMENT_ENTRIES}
-                   AND ($3::text IS NULL
-                        OR strpos(lower(s.title), lower($3)) > 0)
-                   AND {cursor}"
+                "(SELECT s.id::text AS item_key,
+                         s.created_at AS sort_at,
+                         s.title AS title,
+                         'applicability_statement'::text AS item_kind,
+                         jsonb_build_object(
+                             'kind', 'applicability_statement',
+                             'statementId', s.id::text,
+                             'entryCount', s.entry_count,
+                             'createdAt', s.created_at
+                         ) AS detail
+                  FROM (
+                      SELECT s.id, s.title, s.created_at, counts.entry_count
+                      FROM program_applicability_statements s
+                      CROSS JOIN LATERAL (
+                          SELECT count(*)::integer AS entry_count
+                          FROM applicability_statement_entries e
+                          WHERE (e.workspace_id, e.statement_id) = (s.workspace_id, s.id)
+                      ) counts
+                      WHERE s.workspace_id = $1
+                        AND counts.entry_count BETWEEN 1 AND {MAX_APPLICABILITY_STATEMENT_ENTRIES}
+                        {search_filter}
+                        {cursor}
+                      ORDER BY s.created_at DESC, s.id::text ASC
+                      LIMIT $2
+                  ) s)"
             )
         }
     }
 }
 
-fn build_query_sql(
-    branches: &[EvidenceCandidateItemKind],
-    results_param: Option<usize>,
-    prowler_params: Option<(usize, usize, usize, usize)>,
-) -> String {
-    let mut ctes = Vec::new();
-    if let Some((p_latest, p_checks, p_check_regions, p_services)) = prowler_params {
-        ctes.push(
-            "prowler_ranked AS (
-                 SELECT f.*,
-                        FIRST_VALUE(f.scan_id) OVER (
-                            PARTITION BY f.workspace_id, f.prowler_check_id, f.region, f.resource_id
-                            ORDER BY f.observed_at DESC, f.scan_id DESC, f.id DESC
-                        ) AS latest_scan_id
-                 FROM prowler_scan_findings f
-                 WHERE f.workspace_id = $1
-             )"
-            .to_owned(),
-        );
-        ctes.push(format!(
-            "prowler_effective AS (
-                 SELECT f.*,
-                        (
-                            ${p_latest}::bigint IS NOT NULL
-                            AND f.scan_id <> ${p_latest}
-                            AND (
-                                f.prowler_check_id = ANY(${p_checks}::text[])
-                                OR (f.prowler_check_id || '@' || f.region) = ANY(${p_check_regions}::text[])
-                                OR f.service = ANY(${p_services}::text[])
-                            )
-                        ) AS superseded_by_scope
-                 FROM prowler_ranked f
-             )"
-        ));
-    }
+fn build_query_sql(branches: &[EvidenceCandidateItemKind], layout: QueryBindLayout) -> String {
     let union_body = branches
         .iter()
-        .map(|branch| branch_sql(*branch, results_param))
+        .map(|branch| branch_sql(*branch, layout))
         .collect::<Vec<_>>()
         .join("\nUNION ALL\n");
-    ctes.push(format!("candidates AS (\n{union_body}\n)"));
 
     format!(
-        "WITH {}
+        "WITH candidates AS (\n{union_body}\n)
          SELECT item_key AS key, sort_at, title, detail
          FROM candidates
          ORDER BY sort_at DESC, item_kind ASC, item_key ASC
-         LIMIT $2",
-        ctes.join(",\n")
+         LIMIT $2"
     )
 }
 
@@ -1055,7 +1398,6 @@ pub async fn list(
         }));
     }
 
-    let results_param = results.is_some().then_some(7);
     let has_prowler_finding = branches.contains(&EvidenceCandidateItemKind::ProwlerFinding);
     let latest_scope = if has_prowler_finding {
         Some(
@@ -1065,21 +1407,48 @@ pub async fn list(
     } else {
         None
     };
-    let prowler_params = if has_prowler_finding {
-        let base = if results.is_some() { 8 } else { 7 };
-        Some((base, base + 1, base + 2, base + 3))
-    } else {
-        None
+
+    let mut next_param = 3usize;
+    let search_param = search.map(|_| {
+        let p = next_param;
+        next_param += 1;
+        p
+    });
+    let cursor_params = cursor.as_ref().map(|_| {
+        let base = next_param;
+        next_param += 3;
+        (base, base + 1, base + 2)
+    });
+    let results_param = results.as_ref().map(|_| {
+        let p = next_param;
+        next_param += 1;
+        p
+    });
+    let prowler_params = has_prowler_finding.then(|| {
+        let base = next_param;
+        next_param += 4;
+        (base, base + 1, base + 2, base + 3)
+    });
+    let layout = QueryBindLayout {
+        search: search_param,
+        cursor: cursor_params,
+        results: results_param,
+        prowler: prowler_params,
     };
 
-    let sql = build_query_sql(&branches, results_param, prowler_params);
+    let sql = build_query_sql(&branches, layout);
     let mut sql_query = sqlx::query_as::<_, EvidenceCandidate>(&sql)
         .bind(&member.workspace_id)
-        .bind(i64::from(limit) + 1)
-        .bind(search)
-        .bind(cursor.as_ref().map(|c| c.sort_at))
-        .bind(cursor.as_ref().map(|c| c.kind.as_str()))
-        .bind(cursor.as_ref().map(|c| c.key.as_str()));
+        .bind(i64::from(limit) + 1);
+    if let Some(search) = search {
+        sql_query = sql_query.bind(search);
+    }
+    if let Some(cursor) = cursor.as_ref() {
+        sql_query = sql_query
+            .bind(cursor.sort_at)
+            .bind(cursor.kind.as_str())
+            .bind(cursor.key.as_str());
+    }
     if let Some(statuses) = results {
         sql_query = sql_query.bind(statuses);
     }
@@ -1170,7 +1539,7 @@ mod tests {
         assert_eq!(
             parse_cursor(
                 Some(valid_time),
-                Some("prowler_finding".to_owned()),
+                Some(EvidenceCandidateItemKind::ProwlerFinding),
                 Some("chk-1".to_owned()),
             )
             .unwrap(),
@@ -1183,40 +1552,42 @@ mod tests {
 
         // Partial tuples rejected.
         assert!(parse_cursor(Some(valid_time), None, None).is_err());
-        assert!(parse_cursor(Some(valid_time), Some("check".to_owned()), None).is_err());
-        assert!(parse_cursor(None, Some("check".to_owned()), Some("k".to_owned())).is_err());
+        assert!(
+            parse_cursor(Some(valid_time), Some(EvidenceCandidateItemKind::Check), None).is_err()
+        );
+        assert!(
+            parse_cursor(
+                None,
+                Some(EvidenceCandidateItemKind::Check),
+                Some("k".to_owned()),
+            )
+            .is_err()
+        );
 
         // Non-microsecond timestamp rejected.
         assert!(
             parse_cursor(
                 Some(sub_micro_time),
-                Some("check".to_owned()),
+                Some(EvidenceCandidateItemKind::Check),
                 Some("k".to_owned()),
             )
             .is_err()
         );
 
-        // Invalid kind or key rejected.
+        // Invalid kind deserialization and invalid keys rejected.
+        assert!(serde_json::from_str::<EvidenceCandidateItemKind>("\"prowler\"").is_err());
         assert!(
             parse_cursor(
                 Some(valid_time),
-                Some("prowler".to_owned()),
-                Some("k".to_owned()),
+                Some(EvidenceCandidateItemKind::Check),
+                Some(String::new()),
             )
             .is_err()
         );
         assert!(
             parse_cursor(
                 Some(valid_time),
-                Some("check".to_owned()),
-                Some(String::new())
-            )
-            .is_err()
-        );
-        assert!(
-            parse_cursor(
-                Some(valid_time),
-                Some("check".to_owned()),
+                Some(EvidenceCandidateItemKind::Check),
                 Some("a".repeat(MAX_CURSOR_KEY_LEN + 1)),
             )
             .is_err()
@@ -1224,11 +1595,45 @@ mod tests {
         assert!(
             parse_cursor(
                 Some(valid_time),
-                Some("check".to_owned()),
+                Some(EvidenceCandidateItemKind::Check),
                 Some("bad\0key".to_owned()),
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn query_sql_bounds_branches_and_omits_unused_predicates() {
+        let all = active_branches("ws", None, false);
+
+        let page1_sql = build_query_sql(
+            &all,
+            QueryBindLayout {
+                search: None,
+                cursor: None,
+                results: None,
+                prowler: Some((3, 4, 5, 6)),
+            },
+        );
+        assert!(!page1_sql.contains("strpos("));
+        assert!(!page1_sql.contains("prowler_ranked"));
+        assert!(!page1_sql.contains("prowler_effective"));
+        assert!(!page1_sql.contains("<="));
+        // 12 inner branch LIMIT $2 + 1 outer LIMIT $2.
+        assert_eq!(page1_sql.matches("LIMIT $2").count(), 13);
+
+        let page2_sql = build_query_sql(
+            &all,
+            QueryBindLayout {
+                search: Some(3),
+                cursor: Some((4, 5, 6)),
+                results: None,
+                prowler: Some((7, 8, 9, 10)),
+            },
+        );
+        assert!(page2_sql.contains("AND c.checked_at <= $4"));
+        assert!(page2_sql.contains("AND f.observed_at <= $4"));
+        assert!(page2_sql.contains("strpos(lower('Prowler result ' || p.id::text), lower($3)) > 0"));
     }
 
     #[test]

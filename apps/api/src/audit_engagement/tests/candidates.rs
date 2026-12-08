@@ -3,9 +3,11 @@ use std::collections::BTreeSet;
 use super::*;
 
 const CANDIDATES: &str = "/api/audit-engagements/evidence-candidates";
-const TIE_AT: &str = "2026-01-15T12:00:00Z";
-const EARLIER: &str = "2026-01-10T08:00:00Z";
-const LATER: &str = "2026-01-20T15:30:00Z";
+const TIE_AT: &str = "2026-01-15T12:00:00.123456Z";
+const ONE_US_BEFORE_TIE: &str = "2026-01-15T12:00:00.123455Z";
+const PROWLER_SCAN1_AT: &str = "2026-01-12T01:00:00.987654Z";
+const EARLIER: &str = "2026-01-10T08:00:00.654321Z";
+const LATER: &str = "2026-01-20T15:30:00.246810Z";
 
 fn hex_prefix_16(input: &str) -> String {
     let digest = Sha256::digest(input.as_bytes());
@@ -166,12 +168,8 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
 
     // 2. #330 Prowler scan findings across two scans (supersession by newer finding + by not_assessed scope + active exception).
     for (id, title, observed_at) in [
-        (
-            "prw-s1-f1",
-            "S3 public access scan1",
-            "2026-01-12T01:00:00Z",
-        ),
-        ("prw-s1-f2", "IAM root MFA scan1", "2026-01-12T01:00:00Z"),
+        ("prw-s1-f1", "S3 public access scan1", PROWLER_SCAN1_AT),
+        ("prw-s1-f2", "IAM root MFA scan1", PROWLER_SCAN1_AT),
         ("prw-s2-f1", "S3 public access scan2", TIE_AT),
     ] {
         sqlx::query(
@@ -194,11 +192,12 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
               finding_count, passed_count, failed_count, muted_count, insufficient_evidence_count,
               imported_by_member_id, imported_at)
          VALUES ($1, repeat('1', 64), 1024, 'scan1.json', '5.53.0', '1.5.0', '111122223333',
-                 'prowler_settings', '2026-01-12T00:00:00Z'::timestamptz, '2026-01-12T01:00:00Z'::timestamptz,
+                 'prowler_settings', '2026-01-12T00:00:00Z'::timestamptz, $2::text::timestamptz,
                  2, 0, 2, 0, 0, 'operator', '2026-01-12T02:00:00Z'::timestamptz)
          RETURNING id",
     )
     .bind(&ws)
+    .bind(PROWLER_SCAN1_AT)
     .fetch_one(&pool)
     .await
     .unwrap();
@@ -228,7 +227,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
             "s3",
             "arn:aws:s3:::bucket-a",
             "S3 public access scan1",
-            "2026-01-12T01:00:00Z",
+            PROWLER_SCAN1_AT,
             "prw-s1-f1",
         ),
         (
@@ -239,7 +238,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
             "iam",
             "arn:aws:iam::111122223333:root",
             "IAM root MFA scan1",
-            "2026-01-12T01:00:00Z",
+            PROWLER_SCAN1_AT,
             "prw-s1-f2",
         ),
         (
@@ -627,10 +626,11 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
               owner_member_id, due_on, status, revised_by_member_id, revised_at, request_id, request_digest)
          VALUES ($1, $2, 1, 'Missing access log retention', 'Retention dropped below 90 days',
                  'high', 'operator', DATE '2026-02-15', 'open', 'operator',
-                 '2026-01-14T16:00:00Z'::timestamptz, 'nc-rev-1', decode(repeat('32', 32), 'hex'))",
+                 $3::text::timestamptz, 'nc-rev-1', decode(repeat('32', 32), 'hex'))",
     )
     .bind(&ws)
     .bind(nc_id)
+    .bind(ONE_US_BEFORE_TIE)
     .execute(&pool)
     .await
     .unwrap();
@@ -955,6 +955,74 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         BTreeSet::from(["manual_evidence", "document_version", "prowler_evidence"])
     );
 
+    // Legacy prowler_evidence matches its returned title (`Prowler result <id>`) case-insensitively.
+    let (status, by_prowler_title) = call(
+        &app,
+        &format!(
+            "{CANDIDATES}?search={}",
+            encode_query_component(&format!("Prowler result {prowler_ev_id}"))
+        ),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_prowler_title}");
+    let by_prowler_items = by_prowler_title["items"].as_array().unwrap();
+    assert_eq!(by_prowler_items.len(), 1, "{by_prowler_title}");
+    assert_eq!(by_prowler_items[0]["detail"]["kind"], "prowler_evidence");
+    assert_eq!(
+        by_prowler_items[0]["detail"]["prowlerEvidenceId"],
+        prowler_ev_id.to_string()
+    );
+
+    let (status, by_prowler_prefix) = call(
+        &app,
+        &format!("{CANDIDATES}?search=prowler%20result"),
+        &op,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_prowler_prefix}");
+    assert!(
+        by_prowler_prefix["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| {
+                item["detail"]["kind"] == "prowler_evidence"
+                    && item["detail"]["prowlerEvidenceId"] == prowler_ev_id.to_string()
+            }),
+        "expected legacy prowler_evidence in {by_prowler_prefix}"
+    );
+
+    // Every seeded candidate's own returned title matches when searched.
+    for expected in all_items {
+        let expected_title = expected["title"].as_str().unwrap();
+        let expected_kind = expected["detail"]["kind"].as_str().unwrap();
+        let expected_key = expected["key"].as_str().unwrap();
+        let (status, by_title) = call(
+            &app,
+            &format!(
+                "{CANDIDATES}?limit=100&search={}",
+                encode_query_component(expected_title)
+            ),
+            &op,
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "title search {expected_title:?}: {by_title}"
+        );
+        assert!(
+            by_title["items"].as_array().unwrap().iter().any(|item| {
+                item["detail"]["kind"] == expected_kind && item["key"] == expected_key
+            }),
+            "searching returned title {expected_title:?} missed ({expected_kind}, {expected_key}): {by_title}"
+        );
+    }
+
     // D. Result filter keeps only failed check-backed kinds and excludes non-check kinds.
     let (status, failed_only) = call(&app, &format!("{CANDIDATES}?result=failed"), &op, None).await;
     assert_eq!(status, StatusCode::OK, "{failed_only}");
@@ -1047,6 +1115,78 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
         .collect();
     assert_eq!(pages, 9);
     assert_eq!(paged, expected_order);
+
+    // Keyset pagination with limit=1 crosses every consecutive boundary: 1 us timestamp steps,
+    // same-timestamp same-kind ties, and same-timestamp cross-kind ties, with zero skips/duplicates.
+    let mut paged_by_1: Vec<(String, String)> = Vec::new();
+    let mut seen_by_1: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut cursor_1: Option<(String, String, String)> = None;
+    let mut prev_item: Option<(chrono::DateTime<chrono::FixedOffset>, String)> = None;
+    let mut crossed_one_microsecond = false;
+    let mut crossed_same_kind_tie = false;
+    let mut crossed_cross_kind_tie = false;
+    let mut pages_1 = 0usize;
+    loop {
+        let uri = match &cursor_1 {
+            Some((sort_at, kind, key)) => format!(
+                "{CANDIDATES}?limit=1&afterSortAt={}&afterKind={}&afterKey={}",
+                encode_query_component(sort_at),
+                encode_query_component(kind),
+                encode_query_component(key),
+            ),
+            None => format!("{CANDIDATES}?limit=1"),
+        };
+        let (status, page) = call(&app, &uri, &op, None).await;
+        assert_eq!(status, StatusCode::OK, "limit=1 page {pages_1}: {page}");
+        pages_1 += 1;
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "limit=1 page {pages_1}: {page}");
+        let item = &items[0];
+        let curr_at =
+            chrono::DateTime::parse_from_rfc3339(item["sortAt"].as_str().unwrap()).unwrap();
+        let curr_kind = item["detail"]["kind"].as_str().unwrap().to_owned();
+        let curr_key = item["key"].as_str().unwrap().to_owned();
+        if let Some((prev_at, prev_kind)) = &prev_item {
+            if *prev_at - curr_at == chrono::Duration::microseconds(1) {
+                crossed_one_microsecond = true;
+            }
+            if *prev_at == curr_at {
+                if *prev_kind == curr_kind {
+                    crossed_same_kind_tie = true;
+                } else {
+                    crossed_cross_kind_tie = true;
+                }
+            }
+        }
+        prev_item = Some((curr_at, curr_kind.clone()));
+        assert!(
+            seen_by_1.insert((curr_kind.clone(), curr_key.clone())),
+            "duplicate candidate at limit=1 page {pages_1}: ({curr_kind}, {curr_key})"
+        );
+        paged_by_1.push((curr_kind, curr_key));
+        if page["nextCursor"].is_null() {
+            break;
+        }
+        cursor_1 = Some((
+            page["nextCursor"]["sortAt"].as_str().unwrap().to_owned(),
+            page["nextCursor"]["kind"].as_str().unwrap().to_owned(),
+            page["nextCursor"]["key"].as_str().unwrap().to_owned(),
+        ));
+    }
+    assert_eq!(pages_1, expected_order.len());
+    assert_eq!(paged_by_1, expected_order);
+    assert!(
+        crossed_one_microsecond,
+        "expected a page transition across a 1 microsecond timestamp difference"
+    );
+    assert!(
+        crossed_same_kind_tie,
+        "expected a page transition across a same-timestamp same-kind tie"
+    );
+    assert!(
+        crossed_cross_kind_tie,
+        "expected a page transition across a same-timestamp cross-kind tie"
+    );
 
     // G. Workspace B sees only its own record.
     let (status, foreign_page) = call(&app, CANDIDATES, &foreign, None).await;

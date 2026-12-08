@@ -82,7 +82,7 @@ pub struct CreateFinding {
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "external_report_outcome", rename_all = "snake_case")]
-enum ReportOutcome {
+pub enum ReportOutcome {
     FindingConfirmed,
     Resolved,
     StillOpen,
