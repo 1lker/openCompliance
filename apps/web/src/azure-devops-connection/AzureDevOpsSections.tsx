@@ -318,7 +318,7 @@ export function RepositoriesSection({
     ...(canDecide ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(72),
+      width: pixel(96),
       renderCell: (repo: AzureDevopsRepository) => <Actions align="end">{rowMenu(repo)}</Actions>,
     }] : []),
   ];
@@ -463,7 +463,7 @@ export function EmergencyChangesSection({
     ...(canChangeSettings ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(72),
+      width: pixel(96),
       renderCell: (setting: TestSetting) => <Actions align="end">{settingMenu(setting)}</Actions>,
     }] : []),
   ];
@@ -538,7 +538,7 @@ export function EmergencyChangesSection({
     ...(canRecordApproval ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(72),
+      width: pixel(96),
       renderCell: (row: EmergencyPrRow) => <Actions align="end">{prMenu(row)}</Actions>,
     }] : []),
   ];

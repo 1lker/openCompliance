@@ -268,7 +268,7 @@ export function GitlabEmergencySettingsRegion({
     ...(canChangeSettings ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(72),
+      width: pixel(96),
       renderCell: (row: SettingRow) => <Actions align="end">{menuCell(row)}</Actions>,
     }] : []),
   ];

@@ -193,7 +193,7 @@ export function BitbucketRepositoriesSection({
         {
           key: "actions",
           header: "Actions",
-          width: pixel(72),
+          width: pixel(96),
           renderCell: (repo: BitbucketRepositoryView) => <Actions align="end">{rowMenu(repo)}</Actions>,
         },
       ]

@@ -93,11 +93,11 @@ export function BitbucketTestsSection({
         : "No result yet. Run now, or enable the schedule, to record results for the workspace and selected repositories."
       : "Latest results from the most recent Bitbucket Cloud run. Open any test to inspect its history, rule version, and settings.";
 
-  const resultCell = (row: TestRow) => {
+  const testCell = (row: TestRow) => {
     const summary = targetSummary(row.checks);
     return (
       <TightStack>
-        <CheckResultBadge result={row.outcome} />
+        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
         {summary && (
           row.checks.length === 1
             ? <MachineText type="supporting" color="secondary">{summary}</MachineText>
@@ -106,6 +106,8 @@ export function BitbucketTestsSection({
       </TightStack>
     );
   };
+
+  const resultCell = (row: TestRow) => <CheckResultBadge result={row.outcome} />;
 
   const checkedCell = (row: TestRow) => {
     if (!row.checkedAt) return <Text color="secondary">Not run yet</Text>;
@@ -131,7 +133,7 @@ export function BitbucketTestsSection({
         const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
         return (
           <TightStack>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            {testCell(row)}
             {row.checkedAt && (
               <Text type="supporting" color="secondary">
                 <DateText value={row.checkedAt} withTime />
@@ -156,7 +158,7 @@ export function BitbucketTestsSection({
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: testCell,
     },
     {
       key: "result",

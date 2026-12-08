@@ -515,7 +515,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const scheduleEnabled = connection?.scheduleEnabled ?? false;
   const intervalHours = connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = status.latestRun ? "Run again" : "Run now";
-  const selectedCount = status.projects.filter((project) => project.decision === "selected").length;
   const undecidedCount = status.projects.filter(
     (project) => project.decision !== "selected" && project.decision !== "out_of_scope",
   ).length;
@@ -619,9 +618,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       <Facts placement="page">
         <MetadataListItem label="Instance">
           <MachineText>{connection.baseUrl}</MachineText>
-        </MetadataListItem>
-        <MetadataListItem label="Projects in scope">
-          {status.projects.length === 0 ? "None yet" : `${selectedCount} of ${status.projects.length} selected`}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {scheduleEnabled && connection.intervalHours ? intervalText(connection.intervalHours) : "Off"}

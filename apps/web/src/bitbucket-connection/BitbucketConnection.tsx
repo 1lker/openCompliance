@@ -424,11 +424,6 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
               ? "Stopped"
               : "Not scheduled"}
         </MetadataListItem>
-        {details?.accountEmail && (
-          <MetadataListItem label="Account">
-            <MachineText>{details.accountEmail}</MachineText>
-          </MetadataListItem>
-        )}
       </Facts>
     </ContentStack>
   );
@@ -590,6 +585,13 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         title="Access"
         description="The read-only Bitbucket Cloud API scopes the connector requires. No repository or workspace admin write scope is requested."
       >
+        {details?.accountEmail && (
+          <Facts placement="page">
+            <MetadataListItem label="Account">
+              <MachineText>{details.accountEmail}</MachineText>
+            </MetadataListItem>
+          </Facts>
+        )}
         <Rows aria-label="Bitbucket Cloud access">
           {view.requiredScopes.map((scope) => (
             <ListItem

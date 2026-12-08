@@ -289,7 +289,7 @@ export function BitbucketEmergencySettingsSection({
         {
           key: "actions",
           header: "Actions",
-          width: pixel(72),
+          width: pixel(96),
           renderCell: (setting: TestSetting) => <Actions align="end">{rowMenu(setting)}</Actions>,
         },
       ]
