@@ -14,7 +14,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { COUNTED_TEST } from "./counting";
-import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref } from "./display";
+import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 
 function TestControls({ test }: { test: CoverageTest }) {
@@ -55,6 +55,9 @@ function Test({ connector, test, hasFrameworks }: {
   test: CoverageTest;
   hasFrameworks: boolean;
 }) {
+  const showUnreadScopes = !test.covers
+    && !CONNECTOR_STATES[connector.state].notCounted
+    && test.unreadScopes.length > 0;
   return (
     <TightStack>
       <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
@@ -64,6 +67,7 @@ function Test({ connector, test, hasFrameworks }: {
           <TestControls test={test} />,
         ]}
       />
+      {showUnreadScopes && <UnreadScopes scopes={test.unreadScopes} />}
       {test.requirements.length > 0 ? (
         <RequirementCodes requirements={test.requirements} />
       ) : (
