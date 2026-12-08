@@ -48,13 +48,6 @@
             "MAS-CSO-IIR",
             "MAS-CSO-FLO"
           ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "4.5.1.1"
-          ]
         }
       ]
     },
@@ -1137,20 +1130,6 @@
           "edition": "45cfr164c-2020",
           "requirements": [
             "164.308(a)(3)(ii)(B)"
-          ]
-        },
-        {
-          "framework": "eu-gdpr",
-          "edition": "2016-679",
-          "requirements": [
-            "ART-10"
-          ]
-        },
-        {
-          "framework": "uk-gdpr",
-          "edition": "2016-679-uk-2026-09-30",
-          "requirements": [
-            "ART-10"
           ]
         },
         {
@@ -3288,8 +3267,7 @@
           "framework": "tr-big-rehberi",
           "edition": "1.1-2026-03",
           "requirements": [
-            "4.6.1.5",
-            "3.2.6.3"
+            "4.6.1.5"
           ]
         },
         {
@@ -3637,7 +3615,6 @@
             "3.3.2.6",
             "3.3.2.7",
             "3.4.1.8",
-            "3.3.1.10",
             "3.3.1.13"
           ]
         },
@@ -5942,8 +5919,7 @@
             "5.2.1.5",
             "5.3.1.14",
             "5.3.1.16",
-            "5.3.2.4",
-            "3.2.11.10"
+            "5.3.2.4"
           ]
         },
         {
@@ -7707,9 +7683,7 @@
             "3.6.2.8",
             "3.6.2.11",
             "3.6.2.13",
-            "3.6.2.14",
-            "3.6.1.4",
-            "3.6.2.2"
+            "3.6.2.14"
           ]
         },
         {
@@ -8088,8 +8062,7 @@
           "requirements": [
             "MADDE-5",
             "MADDE-6",
-            "MADDE-8",
-            "AYD-5-F"
+            "MADDE-8"
           ]
         },
         {
@@ -8445,8 +8418,7 @@
           "requirements": [
             "4.1.1.11",
             "4.1.2.6",
-            "4.1.5.4",
-            "4.1.1.3"
+            "4.1.5.4"
           ]
         },
         {
@@ -10970,7 +10942,7 @@
     {
       "id": "api-and-ddos-protection",
       "title": "API abuse and DDoS protection",
-      "objective": "Internet-facing web applications and APIs enforce object- and function-level authorization, sign-up and abuse protections, rate limits, request-size quotas, WAF and DDoS mitigation, and resilience and throttling controls for external web-service integrations.",
+      "objective": "Internet-facing web applications and APIs enforce object- and function-level authorization, sign-up and abuse protections, rate limits, request-size quotas, WAF and DDoS mitigation, and expected-operation verification, resilience and throttling controls for integrated external web services.",
       "scope": "Public APIs, customer-facing web endpoints, WAF/DDoS perimeters and external web-service integrations.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
@@ -11024,7 +10996,7 @@
     {
       "id": "web-application-and-server-hardening",
       "title": "Web application and web server hardening",
-      "objective": "Web applications and web servers enforce protective HTTP headers, HTTPS redirection, CORS and content-security hardening, strict character encoding, safe trace logging, isolated deployments and resource optimisation, while disabling client-side caching of sensitive data, hidden-field secrets, WebDAV, directory listing, debug mode, direct IP access and unused server modules or HTTP methods.",
+      "objective": "Web applications and web servers enforce protective HTTP headers, HTTPS redirection, CORS and content-security hardening, strict character encoding, safe trace logging, isolated deployments, resource optimisation and web-server configurations that prevent information disclosure, prohibit storing critical information or personal data in hidden form fields, and disable client-side caching of sensitive data, WebDAV, directory listing, debug mode, direct IP access and unused server modules or HTTP methods.",
       "scope": "Production web servers, reverse proxies and web applications.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
@@ -11350,7 +11322,7 @@
     {
       "id": "application-control",
       "title": "Application control and approved execution",
-      "objective": "Workstations and servers restrict executables, libraries, scripts, installers, drivers and automatic code execution to an organisation-approved set across user profile, temporary and system locations, enforce recommended application and vulnerable-driver blocklists, and validate rulesets annually.",
+      "objective": "Workstations and servers restrict executables, libraries, scripts, installers and drivers to an organisation-approved set across user profile, temporary and system locations, disable automatic code execution on devices, enforce recommended application and vulnerable-driver blocklists, and validate rulesets annually.",
       "scope": "Managed workstations, internet-facing servers and internal servers.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
@@ -11557,7 +11529,7 @@
     {
       "id": "centralised-identity-and-session-controls",
       "title": "Centralised authentication and session management",
-      "objective": "Operating systems, databases and applications authenticate users through centralised identity services (such as SSO or directory services), support user-level and context-aware access controls, terminate idle sessions, allow users to review active sessions and block email access for disabled accounts.",
+      "objective": "Operating systems, databases and applications authenticate users through centralised identity services (such as SSO or directory services), support user-level and context-aware access controls, terminate idle sessions, allow users to view and terminate their active sessions and block email access for disabled accounts.",
       "scope": "Corporate identity providers, enterprise SaaS applications, servers and databases.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
@@ -11644,7 +11616,7 @@
     {
       "id": "os-and-database-server-hardening",
       "title": "Operating system, platform boot and database server hardening",
-      "objective": "Servers enforce platform boot integrity (Secure Boot, vTPM and bootloader locks), OS hardening (ASLR/DEP, MAC/SELinux/AppArmor, filesystem integrity, disabling vendor telemetry, unused interfaces/filesystems/automount, SMB, Active Directory query and default-account hardening, disk quotas) and database server hardening (dedicated hosts, trusted install media, no anonymous or sample accounts, separated log partitions and query inspection).",
+      "objective": "Servers enforce platform boot integrity (Secure Boot, vTPM and bootloader locks), OS hardening (ASLR/DEP, MAC/SELinux/AppArmor, secure Linux disk partitioning, filesystem integrity, disabling vendor telemetry, unused interfaces/filesystems/automount, SMB, Active Directory query and default-account hardening, disk quotas) and database server hardening (dedicated hosts, trusted install media, prohibiting anonymous accounts, removing sample databases and default data, separating database system files and trace logs onto different disk partitions, and query inspection).",
       "scope": "Linux and Windows servers, cloud VM images, Kubernetes nodes and database servers.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",

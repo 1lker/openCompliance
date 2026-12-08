@@ -689,8 +689,8 @@ mod tests {
     fn the_turkish_and_australian_packs_keep_their_reviewed_links_and_gaps() {
         let library = parse(SHIPPED).unwrap();
         for (framework, edition, covered, total, links) in [
-            ("tr-kvkk", "6698-2024", 59, 61, 84),
-            ("tr-big-rehberi", "1.1-2026-03", 661, 661, 816),
+            ("tr-kvkk", "6698-2024", 58, 61, 83),
+            ("tr-big-rehberi", "1.1-2026-03", 654, 661, 809),
             ("au-essential-eight", "2023-11-ism-2026.09.4", 126, 126, 145),
         ] {
             let pack = catalogue::find(framework, edition).unwrap();
@@ -720,8 +720,34 @@ mod tests {
         kvkk_unmapped.sort_unstable();
         assert_eq!(
             kvkk_unmapped,
-            ["MADDE-11-GH", "MADDE-14"],
+            ["AYD-5-F", "MADDE-11-GH", "MADDE-14"],
             "tr-kvkk unmapped requirements"
+        );
+        let tr_big = catalogue::find("tr-big-rehberi", "1.1-2026-03").unwrap();
+        let tr_big_covered: HashSet<&str> = library
+            .entries
+            .iter()
+            .flat_map(|entry| entry.codes("tr-big-rehberi", "1.1-2026-03"))
+            .map(String::as_str)
+            .collect();
+        let mut tr_big_unmapped: Vec<&str> = tr_big
+            .mappable()
+            .into_iter()
+            .filter(|code| !tr_big_covered.contains(code))
+            .collect();
+        tr_big_unmapped.sort_unstable();
+        assert_eq!(
+            tr_big_unmapped,
+            [
+                "3.2.11.10",
+                "3.2.6.3",
+                "3.3.1.10",
+                "3.6.1.4",
+                "3.6.2.2",
+                "4.1.1.3",
+                "4.5.1.1",
+            ],
+            "tr-big-rehberi unmapped requirements"
         );
         for (entry, code) in [
             ("privacy-notices", "4.1.7.5"),
@@ -819,13 +845,10 @@ mod tests {
             "2017",
             "CC5.3",
         );
-        assert_maps("background-checks", "eu-gdpr", "2016-679", "ART-10");
-        assert_maps(
-            "background-checks",
-            "uk-gdpr",
-            "2016-679-uk-2026-09-30",
-            "ART-10",
-        );
+        for entry_id in ["lawful-basis", "information-classification"] {
+            assert_maps(entry_id, "eu-gdpr", "2016-679", "ART-10");
+            assert_maps(entry_id, "uk-gdpr", "2016-679-uk-2026-09-30", "ART-10");
+        }
         assert_maps(
             "background-checks",
             "tr-big-rehberi",
@@ -847,12 +870,6 @@ mod tests {
         assert_maps("endpoint-management", "iso-iec-27001", "2022", "A.7.7");
         assert_maps("endpoint-management", "iso-iec-27001", "2022", "A.7.9");
         assert_maps(
-            "network-security",
-            "tr-big-rehberi",
-            "1.1-2026-03",
-            "3.2.11.10",
-        );
-        assert_maps(
             "tenant-isolation",
             "tr-big-rehberi",
             "1.1-2026-03",
@@ -868,10 +885,38 @@ mod tests {
             assert_maps(entry_id, "tr-big-rehberi", "1.1-2026-03", code);
         }
 
+        for (entry_id, framework, edition, code) in [
+            ("background-checks", "eu-gdpr", "2016-679", "ART-10"),
+            (
+                "background-checks",
+                "uk-gdpr",
+                "2016-679-uk-2026-09-30",
+                "ART-10",
+            ),
+            ("lawful-basis", "tr-kvkk", "6698-2024", "AYD-5-F"),
+            ("privacy-notices", "tr-kvkk", "6698-2024", "AYD-5-F"),
+        ] {
+            let entry = library
+                .entry(entry_id)
+                .unwrap_or_else(|| panic!("missing starter control {entry_id}"));
+            let codes = entry.codes(framework, edition);
+            assert!(
+                !codes.iter().any(|c| c == code),
+                "{entry_id} must not map {framework}/{edition} {code}"
+            );
+        }
+
         for (entry_id, code) in [
+            ("program-scope-and-context", "4.5.1.1"),
+            ("privacy-by-design", "4.1.1.3"),
             ("privacy-by-design", "4.1.1.5"),
             ("privacy-by-design", "4.1.1.7"),
             ("privacy-by-design", "4.1.4.3"),
+            ("physical-access", "3.6.1.4"),
+            ("physical-access", "3.6.2.2"),
+            ("network-security", "3.2.11.10"),
+            ("outsourced-development", "3.2.6.3"),
+            ("endpoint-management", "3.3.1.10"),
             ("oauth-and-shadow-saas-governance", "3.2.7.2"),
         ] {
             let entry = library
