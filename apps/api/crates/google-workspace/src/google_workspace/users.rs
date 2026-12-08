@@ -11,7 +11,7 @@ use reqwest::header::HeaderValue;
 use serde::Deserialize;
 use tokio::time::Instant;
 
-use super::{AccountName, Directory, Outcome, SourceError, valid_id};
+use super::{AccountName, Directory, Outcome, SourceError, valid_directory_id};
 
 /// The fields of one user the rules read. `name/fullName` and the primary email are what operators
 /// recognise each account by.
@@ -134,7 +134,7 @@ impl Parameters {
 }
 
 fn user_ids(ids: Vec<String>) -> Result<BTreeSet<String>, SourceError> {
-    if ids.iter().any(|id| !valid_id(id)) {
+    if ids.iter().any(|id| !valid_directory_id(id)) {
         return Err(SourceError::Configuration);
     }
     Ok(ids.into_iter().collect())
@@ -164,7 +164,7 @@ impl Directory {
             .await?;
         let mut users: BTreeMap<String, User> = BTreeMap::new();
         for user in listed {
-            if !valid_id(&user.user_id) || user.customer_id != customer_id {
+            if !valid_directory_id(&user.user_id) || user.customer_id != customer_id {
                 return Err(SourceError::InvalidResponse);
             }
             // A user renamed while the listing was read can come twice; the same facts twice are
