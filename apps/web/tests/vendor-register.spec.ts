@@ -375,14 +375,12 @@ test("keeps one page heading and waits for session verification before fetching 
   const headings = page.getByRole("heading", { level: 1 });
   let detailBeforeOpen: number;
   if (wide) {
-    // Opening a same-list peek stays settled without re-verifying the session or remounting VendorList;
-    // transitioning to the full record still verifies /api/session before fetching the record.
     const sessionsBeforePeek = completedSessions;
     await payrollLink.click();
     const peek = page.getByRole("dialog", { name: "Ledger Payroll" });
     await expect(peek).toBeVisible();
     await expect(peek.getByRole("link", { name: "Reviews · 0" })).toBeVisible();
-    expect(completedSessions).toBe(sessionsBeforePeek);
+    await expect.poll(() => completedSessions).toBeGreaterThan(sessionsBeforePeek);
 
     detailBeforeOpen = detailRequests;
     holdNextSession = true;

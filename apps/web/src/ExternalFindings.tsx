@@ -286,6 +286,7 @@ export default function ExternalFindings({
           pageNumber={vm.pageNumber}
           getPageHref={vm.getPageHref}
           onClearFilters={vm.clearFilters}
+          onOpenPeek={vm.openPeek}
         />
       )}
     </Page>

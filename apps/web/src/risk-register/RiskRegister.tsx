@@ -92,6 +92,10 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     vm.openForm(risk);
   }
 
+  function openPeek(riskId: string) {
+    onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: route.peekId !== null, settled: true });
+  }
+
   function stepPeek(riskId: string) {
     onNavigateSearch(buildRiskSearch({ peekId: riskId }), { replace: true, settled: true });
   }
@@ -216,7 +220,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       overlays={overlays}
     >
       {records.page?.items.length ? (
-        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} pagination={pageActions} />
+        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} onOpenPeek={openPeek} pagination={pageActions} />
       ) : (
         <ContentStack>
           {records.page && (

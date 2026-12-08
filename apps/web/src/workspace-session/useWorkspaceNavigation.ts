@@ -120,7 +120,7 @@ export function useWorkspaceNavigation(
     }
   }, []);
 
-  const commitSearch = useCallback((nextPathname: string, nextSearch: string) => {
+  const commitSearch = useCallback((nextPathname: string, nextSearch: string, fromPopState: boolean) => {
     if (nextSearch === searchRef.current) {
       if (!samePathname(pathnameRef.current, nextPathname)) {
         pathnameRef.current = nextPathname;
@@ -146,8 +146,11 @@ export function useWorkspaceNavigation(
     const currentInfo = listSearchWithoutPeek(currentSearch);
     const nextInfo = listSearchWithoutPeek(nextSearch);
     const sameListPeekTransition =
-      samePathname(currentPathname, nextPathname)
-      && (currentInfo.hasPeek || nextInfo.hasPeek)
+      fromPopState
+      && currentInfo.hasPeek
+      && !nextInfo.hasPeek
+      && nextView !== "findings"
+      && samePathname(currentPathname, nextPathname)
       && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(nextInfo.listSearch)
       && accessScope(nextSearch) === accessScope(currentSearch);
     pathnameRef.current = nextPathname;
@@ -162,7 +165,7 @@ export function useWorkspaceNavigation(
     if (accessScope(nextSearch) !== accessScope(currentSearch)) {
       onCrossBoundaryRef.current();
     } else if (settled || sameListPeekTransition || sameOpenEngagement(currentSearch, nextSearch)) {
-      // The same view at a settled, same-list peek, or same-engagement address: the session it verified still holds.
+      // The same view at a settled, same-list peek unwind, or same-engagement address: the session it verified still holds.
       return;
     }
     bumpNavRevision();
@@ -212,7 +215,7 @@ export function useWorkspaceNavigation(
 
     void router.navigate({ href, replace });
     router.history.flush();
-    commitSearch(router.history.location.pathname, locationViewSearch(router.history.location));
+    commitSearch(router.history.location.pathname, locationViewSearch(router.history.location), false);
   }, [commitSearch, router]);
 
   const onNavigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
@@ -252,7 +255,7 @@ export function useWorkspaceNavigation(
 
   useEffect(
     () => router.history.subscribe(() =>
-      commitSearch(router.history.location.pathname, locationViewSearch(router.history.location)),
+      commitSearch(router.history.location.pathname, locationViewSearch(router.history.location), true),
     ),
     [commitSearch, router],
   );
@@ -272,9 +275,6 @@ export function useWorkspaceNavigation(
       && samePathname(pathnameRef.current, targetUrl.pathname)
       && normalizedSearchKey(currentInfo.listSearch) === normalizedSearchKey(targetInfo.listSearch)
       && accessScope(targetCanonical) === accessScope(searchRef.current);
-    if (sameListPeek) {
-      settledSearchRef.current = { pathname: targetUrl.pathname, key: normalizedSearchKey(targetCanonical) };
-    }
     visit(target.href, sameListPeek && currentInfo.hasPeek);
   }, [router, visit]);
 
