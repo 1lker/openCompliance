@@ -120,7 +120,7 @@ fn passing_reading() -> EssentialEightReading {
                 device_id: "cb-1".to_owned(),
                 status: Some("ACTIVE".to_owned()),
                 last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-                os_version: Some("159.0.7890.10".to_owned()),
+                os_version: Some("158.0.8127.123".to_owned()),
                 platform_version: None,
                 auto_update_through: None,
                 auto_update_expiration: Some(future_aue),
@@ -1065,7 +1065,7 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     });
     assert!(tampered_curr.replay_judged(RULES, &JUDGES).is_err());
 
-    // 2. ChromeOS M159 + Android 16 + iOS 26 (no overrides):
+    // 2. ChromeOS M158 + Android 16 + iOS 26 (no overrides):
     //    ISM-1501 returns InsufficientEvidence (Android/iOS have no published fixed EOS date),
     //    while ISM-1407 PASSES (all three are Latest or Previous)!
     let mut mixed_mobile = passing_reading();
@@ -1102,7 +1102,7 @@ fn ian_546_google_workspace_lifecycle_catalog_ism_1407_split_and_v1_replay() {
     );
     assert_eq!(verify_export_judged(&mobile_curr), Outcome::Passed);
 
-    // 3. Hardware AUE expiration fails ISM-1501 ONLY and does NOT fail ISM-1407 (when OS is M159)!
+    // 3. Hardware AUE expiration fails ISM-1501 ONLY and does NOT fail ISM-1407 (when OS is M158)!
     let mut aue_expired = passing_reading();
     aue_expired.devices.chromeos.as_mut().unwrap()[0].auto_update_expiration =
         Some(at("2025-01-01T00:00:00Z").timestamp_millis().to_string());

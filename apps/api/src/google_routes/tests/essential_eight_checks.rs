@@ -147,7 +147,7 @@ async fn setup() -> Setup {
             "deviceId": "cb-1",
             "status": "ACTIVE",
             "lastSync": recent_sync,
-            "osVersion": "159.0.7890.10",
+            "osVersion": "158.0.8127.123",
             "autoUpdateExpiration": future_aue
         })];
         google.mobile_devices = vec![json!({

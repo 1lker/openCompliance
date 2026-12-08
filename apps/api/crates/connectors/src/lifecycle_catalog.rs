@@ -1210,6 +1210,21 @@ fn extract_windows_client_feature(text: &str) -> Option<&'static str> {
     .find(|&ver| text.contains(ver))
 }
 
+fn extract_windows_10_feature(text: &str) -> Option<&'static str> {
+    if let Some(feat) = extract_windows_client_feature(text) {
+        return Some(feat);
+    }
+    const NUMERIC_WIN10_FEATURES: &[&str] = &[
+        "2004", "1909", "1903", "1809", "1803", "1709", "1703", "1607", "1511", "1507",
+    ];
+    for token in text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '.')) {
+        if let Some(found) = NUMERIC_WIN10_FEATURES.iter().find(|&&ver| token == ver) {
+            return Some(*found);
+        }
+    }
+    None
+}
+
 /// Extracted Azure VM lookup candidates: `(platform, version)` pairs plus optional license token
 /// (e.g. `ubuntu-pro-2204-lts`) when an Azure Marketplace Ubuntu Pro image is identified.
 pub(crate) struct AzureVmTarget {
@@ -1285,8 +1300,8 @@ pub(crate) fn extract_azure_vm_target(
                     push_pair("windows 10", nt_ver);
                 }
             }
-            if let Some(feat) = extract_windows_client_feature(&name)
-                .or_else(|| extract_windows_client_feature(&version))
+            if let Some(feat) = extract_windows_10_feature(&name)
+                .or_else(|| extract_windows_10_feature(&version))
             {
                 push_pair("windows 10", feat);
             }
@@ -1447,8 +1462,8 @@ pub(crate) fn extract_azure_vm_target(
                 raw_override_keys.push(format!("windows 11 {feat}"));
             }
         } else if offer.contains("windows-10") || offer.contains("windows10") {
-            if let Some(feat) = extract_windows_client_feature(&sku)
-                .or_else(|| extract_windows_client_feature(&offer))
+            if let Some(feat) = extract_windows_10_feature(&sku)
+                .or_else(|| extract_windows_10_feature(&offer))
             {
                 push_pair("windows 10", feat);
                 raw_override_keys.push(format!("windows 10 {feat}"));
@@ -2425,7 +2440,7 @@ impl LifecycleCatalog {
     }
 
     /// Evaluates one Google Workspace managed device (`platform` in `chromeos`, `android`, `ios`,
-    /// or `ipados`, plus version such as `159.0` or `17`) against workspace `overrides` first and
+    /// or `ipados`, plus version such as `158.0` or `17`) against workspace `overrides` first and
     /// the shipped `google-workspace-device` catalog second (ISM-1501).
     pub fn evaluate_gws_device(
         &self,

@@ -1243,19 +1243,20 @@ fn evaluate_gws_device_and_chrome_catalog_and_overrides() {
     let empty = BTreeMap::new();
     let run_date = date(2026, 12, 8);
 
-    // ChromeOS M159 (Stable), M158 (EOS today inclusive), M150 (LTS through 2027-03-23) supported;
-    // M157 & M144 (past LTS) unsupported.
+    // ChromeOS M158 (current even-milestone Stable through M160 on 2027-01-06) and M150 (LTS
+    // through 2027-03-23) are supported; M159 (odd Beta-only) has no published Stable EOS date;
+    // M157 (expired Beta) and M144 (past LTS) are unsupported.
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "159.0.7200.1", run_date, &empty)
+            .evaluate_gws_device("chromeos", "158.0.8127.123", run_date, &empty)
             .status,
         SupportStatus::Supported
     );
     assert_eq!(
         catalog
-            .evaluate_gws_device("chromeos", "158.0", run_date, &empty)
+            .evaluate_gws_device("chromeos", "159.0.8154.54", run_date, &empty)
             .status,
-        SupportStatus::Supported
+        SupportStatus::NoPublishedEndDate
     );
     assert_eq!(
         catalog
@@ -1485,7 +1486,7 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
     );
 
     // 5. Google Workspace: ChromeOS M150 LTS is supported (EOS 2027-03-23 -> ISM-1501 PASS)
-    //    but older than Stable N/N-1 M159/M158 (ISM-1407 FAIL unless overridden).
+    //    but older than Stable N/N-1 M158/M156 (ISM-1407 FAIL unless overridden).
     assert_eq!(
         catalog
             .evaluate_gws_device("chromeos", "150.0", run_date, &empty_dates)
@@ -1501,6 +1502,12 @@ fn evaluate_os_release_currency_separates_ism_1407_from_ism_1501_across_all_five
     assert_eq!(
         catalog
             .evaluate_gws_device_currency("chromeos", "158.0", &empty_currency)
+            .status,
+        CurrencyStatus::Current
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device_currency("chromeos", "156.0", &empty_currency)
             .status,
         CurrencyStatus::Current
     );
@@ -1814,4 +1821,189 @@ fn gws_chrome_160_uses_extended_stable_m164_boundary() {
             .status,
         SupportStatus::Unsupported
     );
+}
+
+#[test]
+fn chromeos_post_m152_follows_even_milestone_stable_schedule() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+
+    // Current ChromeOS Stable M158 is supported past 2026-12-08 until M160 reaches ChromeOS
+    // Stable on 2027-01-06, and is the sole ChromeOS milestone marked Latest.
+    let m158_today = catalog.evaluate_gws_device(
+        "chromeos",
+        "158.0.8127.123",
+        date(2026, 12, 8),
+        &empty_dates,
+    );
+    assert_eq!(m158_today.status, SupportStatus::Supported);
+    assert!(matches!(
+        m158_today.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            end_of_support_date: Some(eos),
+            ref source_url,
+            ..
+        } if entry_id == "gws-device-chromeos-158"
+            && eos == date(2027, 1, 6)
+            && source_url.ends_with("mstone=160")
+    ));
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "158.0.8127.123", date(2026, 12, 9), &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "158.0.8127.123", date(2027, 1, 6), &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "158.0.8127.123", date(2027, 1, 7), &empty_dates)
+            .status,
+        SupportStatus::Unsupported
+    );
+    let m158_curr = catalog.evaluate_gws_device_currency("chromeos", "158.0.8127.123", &empty_curr);
+    assert_eq!(m158_curr.status, CurrencyStatus::Current);
+    assert!(matches!(
+        m158_curr.provenance,
+        CurrencyProvenance::LifecycleCatalog {
+            ref entry_id,
+            release_currency: Some(ReleaseCurrency::Latest),
+            ..
+        } if entry_id == "gws-device-chromeos-158"
+    ));
+
+    // N-1 ChromeOS Stable M156 is marked Previous and superseded on M158's ChromeOS Stable date.
+    let m156_curr = catalog.evaluate_gws_device_currency("chromeos", "156.0.8078.102", &empty_curr);
+    assert_eq!(m156_curr.status, CurrencyStatus::Current);
+    assert!(matches!(
+        m156_curr.provenance,
+        CurrencyProvenance::LifecycleCatalog {
+            ref entry_id,
+            release_currency: Some(ReleaseCurrency::Previous),
+            ..
+        } if entry_id == "gws-device-chromeos-156"
+    ));
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "156.0.8078.102", date(2026, 11, 18), &empty_dates)
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_gws_device("chromeos", "156.0.8078.102", date(2026, 11, 19), &empty_dates)
+            .status,
+        SupportStatus::Unsupported
+    );
+
+    // Beta-only M159 and unreleased M160 are not marked Latest.
+    let m159_curr = catalog.evaluate_gws_device_currency("chromeos", "159.0.8154.54", &empty_curr);
+    assert_eq!(m159_curr.status, CurrencyStatus::NoPublishedCurrencyRule);
+    let m160_curr = catalog.evaluate_gws_device_currency("chromeos", "160.0.8171.0", &empty_curr);
+    assert_eq!(m160_curr.status, CurrencyStatus::NoPublishedCurrencyRule);
+
+    let latest_chromeos: Vec<&str> = catalog
+        .entries
+        .iter()
+        .filter(|e| {
+            e.service == LifecycleService::GoogleWorkspaceDevice
+                && e.platform == "chromeos"
+                && e.release_currency == Some(ReleaseCurrency::Latest)
+        })
+        .map(|e| e.id.as_str())
+        .collect();
+    assert_eq!(latest_chromeos, vec!["gws-device-chromeos-158"]);
+}
+
+#[test]
+fn azure_vm_pre_22h2_windows_10_releases_fail_deterministically() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // Running EOL Windows 10 21H2 and 1507 via NT build strings.
+    let w10_21h2 = catalog.evaluate_azure_vm(
+        "Windows 10 Pro",
+        "Microsoft Windows NT 10.0.19044.0",
+        "",
+        "",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(w10_21h2.status, SupportStatus::Unsupported);
+    assert!(matches!(
+        w10_21h2.provenance,
+        DecisionProvenance::LifecycleCatalog {
+            ref entry_id,
+            end_of_support_date: Some(eos),
+            ..
+        } if entry_id == "azure-vm-windows-10-21h2-build" && eos == date(2023, 6, 13)
+    ));
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm_currency(
+                "Windows 10 Pro",
+                "Microsoft Windows NT 10.0.19044.0",
+                "",
+                "",
+                &empty_curr,
+            )
+            .status,
+        CurrencyStatus::Outdated
+    );
+
+    let w10_1507 = catalog.evaluate_azure_vm(
+        "Windows 10 Pro",
+        "Microsoft Windows NT 10.0.10240.16384",
+        "",
+        "",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(w10_1507.status, SupportStatus::Unsupported);
+    assert!(matches!(
+        w10_1507.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-windows-10-1507-build"
+    ));
+
+    // Deallocated Marketplace SKUs for both H-format (21h2) and numeric (2004, 1809) Win10 releases.
+    for (sku, expected_id) in [
+        ("win10-21h2-pro-g2", "azure-vm-windows-10-21h2"),
+        ("win10-2004-pro-g2", "azure-vm-windows-10-2004"),
+        ("win10-1809-pro-g2", "azure-vm-windows-10-1809"),
+    ] {
+        let dec = catalog.evaluate_azure_vm("", "", "Windows-10", sku, run_date, &empty_dates);
+        assert_eq!(dec.status, SupportStatus::Unsupported, "sku={sku}");
+        assert!(
+            matches!(
+                dec.provenance,
+                DecisionProvenance::LifecycleCatalog { ref entry_id, .. } if entry_id == expected_id
+            ),
+            "sku={sku} got {:?}",
+            dec.provenance
+        );
+    }
+
+    // Dotted build revision `.2004` on Windows 10 22H2 must stay on 22H2, not match feature 2004.
+    let w10_22h2 = catalog.evaluate_azure_vm(
+        "Windows 10 Pro",
+        "Microsoft Windows NT 10.0.19045.2004",
+        "",
+        "",
+        run_date,
+        &empty_dates,
+    );
+    assert!(matches!(
+        w10_22h2.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
+            if entry_id == "azure-vm-windows-10-22h2-build"
+    ));
 }
