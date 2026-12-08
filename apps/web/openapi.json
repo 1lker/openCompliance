@@ -17055,6 +17055,107 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/reassign-owner": {
+      "post": {
+        "tags": [
+          "control_register::revisions"
+        ],
+        "operationId": "reassignControlOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignControlOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkControlOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each control with a different owner moved to the new owner as a new revision recorded in Activity; controls already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkControlOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or control list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A control or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or a control reached the revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/controls/{id}/document-pins": {
       "get": {
         "tags": [
@@ -53825,6 +53926,31 @@
           "high_risk"
         ]
       },
+      "BulkControlOwnerOutcome": {
+        "type": "object",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedControlOwner"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedControl"
+            }
+          }
+        }
+      },
       "BulkDueDate": {
         "type": "object",
         "required": [
@@ -53917,6 +54043,39 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkReassignControlOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "controlIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to 30 distinct control IDs."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "Active member admitted to own controls."
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -58090,6 +58249,13 @@
             "type": "string"
           }
         }
+      },
+      "ControlOwnerSkipReason": {
+        "type": "string",
+        "description": "Why a bulk control owner reassignment left a control as it was.",
+        "enum": [
+          "unchanged"
+        ]
       },
       "ControlPage": {
         "type": "object",
@@ -91542,6 +91708,22 @@
         },
         "additionalProperties": false
       },
+      "ReassignedControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Receipt": {
         "type": "object",
         "required": [
@@ -100614,6 +100796,21 @@
           "unchanged"
         ]
       },
+      "SkippedControlOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ControlOwnerSkipReason"
+          }
+        }
+      },
       "SkippedRequest": {
         "type": "object",
         "required": [
@@ -107078,7 +107275,11 @@
           "review_risk_acceptance",
           "open_management_review",
           "open_internal_audit",
-          "open_corrective_action"
+          "open_corrective_action",
+          "respond",
+          "collect_evidence",
+          "publish_policy",
+          "complete_setup"
         ]
       },
       "WorkGroup": {
@@ -107271,7 +107472,11 @@
           "risk_acceptance_review",
           "management_review",
           "internal_audit",
-          "corrective_action"
+          "corrective_action",
+          "review_follow_up",
+          "setup_evidence",
+          "setup_policy",
+          "setup_step"
         ]
       },
       "WorkState": {

@@ -406,7 +406,12 @@ fn origin_str(origin: Origin) -> &'static str {
 }
 
 fn pack_key(pack: &ActivePack) -> String {
-    format!("{}/{}/{}", origin_str(pack.origin), pack.framework, pack.edition)
+    format!(
+        "{}/{}/{}",
+        origin_str(pack.origin),
+        pack.framework,
+        pack.edition
+    )
 }
 
 fn derive_program_steps(
@@ -428,7 +433,10 @@ fn derive_program_steps(
             key: StepKey::ScopeRecorded,
             parent_id: None,
             title: "Record program scope".to_owned(),
-            detail: format!("{} of {SCOPE_KINDS} scope kinds recorded", counted.scope_kinds),
+            detail: format!(
+                "{} of {SCOPE_KINDS} scope kinds recorded",
+                counted.scope_kinds
+            ),
         });
     }
     if counted.controls > 0 && counted.in_statement < counted.controls {
@@ -451,7 +459,9 @@ fn derive_program_steps(
             .collect();
         if !open_mapping.is_empty() {
             let starter = counted.controls == 0
-                && open_mapping.iter().any(|pack| pack.origin == Origin::Shipped);
+                && open_mapping
+                    .iter()
+                    .any(|pack| pack.origin == Origin::Shipped);
             let parent_id = if starter {
                 Some("starter".to_owned())
             } else if open_mapping.len() == 1 {
@@ -466,7 +476,10 @@ fn derive_program_steps(
             };
             let detail = if counted.packs.len() == 1 {
                 let pack = &counted.packs[0].pack;
-                format!("{} of {} requirements mapped", pack.mapped, pack.requirements)
+                format!(
+                    "{} of {} requirements mapped",
+                    pack.mapped, pack.requirements
+                )
             } else {
                 let done = counted.packs.len() - open_mapping.len();
                 format!("{done} of {} frameworks mapped", counted.packs.len())
@@ -565,7 +578,10 @@ fn derive_program_steps(
         let detail = if counted.risks == 0 {
             "No risk recorded yet".to_owned()
         } else {
-            format!("{} of {} risks assessed and treated", counted.assessed, counted.risks)
+            format!(
+                "{} of {} risks assessed and treated",
+                counted.assessed, counted.risks
+            )
         };
         steps.push(OpenStep {
             key: StepKey::RisksAssessed,
@@ -576,7 +592,11 @@ fn derive_program_steps(
     }
     if counted.with_auditor == 0 {
         let (parent_id, title, detail) = if counted.engagements == 0 {
-            ("none", "Create an engagement", "No engagement yet".to_owned())
+            (
+                "none",
+                "Create an engagement",
+                "No engagement yet".to_owned(),
+            )
         } else {
             (
                 "invite",
@@ -725,7 +745,10 @@ mod tests {
             .into_iter()
             .find(|step| step.key == StepKey::RequirementsMapped)
             .unwrap();
-        assert_eq!(step.parent_id.as_deref(), Some("shipped/aicpa-soc2-security/2017"));
+        assert_eq!(
+            step.parent_id.as_deref(),
+            Some("shipped/aicpa-soc2-security/2017")
+        );
         assert_eq!(step.title, "Map controls to requirements");
         assert_eq!(step.detail, "10 of 33 requirements mapped");
 

@@ -5,9 +5,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    AppError, AppState,
-    access::Member,
-    check_review, errors, github_inventory,
+    AppError, AppState, access::Member, check_review, errors, github_inventory,
     route_guard::MANAGE_PROGRAM,
 };
 
