@@ -466,15 +466,7 @@ fn turned_away(route: &Declared, answer: &Answer) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_route_answers_every_role_by_its_declared_requirement() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = capture_pool().await;
     let state = state(pool.clone());
     let routes = declared(&state);
     let app = crate::app(state, Path::new("unused"));
@@ -493,82 +485,92 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         sessions.push((member, cookie));
     }
 
-    let mut failures = Vec::new();
-    for route in &routes {
-        if let Requirement::Token(_) = route.requirement {
-            // A token route reads only an API token: no session, of any member, opens it.
-            for (who, cookie) in std::iter::once(("nobody", None)).chain(
-                sessions
-                    .iter()
-                    .map(|(member, cookie)| (member.member_id.as_str(), Some(cookie.as_str()))),
-            ) {
-                let answer = call(&app, route, cookie).await;
-                if answer.status != StatusCode::UNAUTHORIZED
-                    || answer.body["error"] != "api_token_required"
-                {
-                    failures.push(format!(
-                        "{} {}: answered {} {} to {who} without an API token",
-                        route.method, route.path, answer.status, answer.body
-                    ));
+    use futures_util::StreamExt;
+
+    let failures: Vec<String> = futures_util::stream::iter(&routes)
+        .map(|route| {
+            let app = &app;
+            let sessions = &sessions;
+            async move {
+                let mut route_failures = Vec::new();
+                if let Requirement::Token(_) = route.requirement {
+                    // A token route reads only an API token: no session, of any member, opens it.
+                    for (who, cookie) in
+                        std::iter::once(("nobody", None)).chain(sessions.iter().map(
+                            |(member, cookie)| (member.member_id.as_str(), Some(cookie.as_str())),
+                        ))
+                    {
+                        let answer = call(app, route, cookie).await;
+                        if answer.status != StatusCode::UNAUTHORIZED
+                            || answer.body["error"] != "api_token_required"
+                        {
+                            route_failures.push(format!(
+                                "{} {}: answered {} {} to {who} without an API token",
+                                route.method, route.path, answer.status, answer.body
+                            ));
+                        }
+                    }
+                    return route_failures;
                 }
-            }
-            continue;
-        }
-        let Some(admits) = route.requirement.admits() else {
-            continue;
-        };
-        let answer = call(&app, route, None).await;
-        let without_session = match route.refusal_answer {
-            RefusalAnswer::Json => answer.status == StatusCode::UNAUTHORIZED,
-            RefusalAnswer::Page => answer.redirected_for(SESSION_ENDED),
-        };
-        if !without_session {
-            failures.push(format!(
-                "{} {}: answered {} to {:?} without a session",
-                route.method, route.path, answer.status, answer.location
-            ));
-        }
-        for (member, cookie) in &sessions {
-            let who = &member.member_id;
-            let answer = call(&app, route, Some(cookie)).await;
-            if admits.admits(member) {
-                if turned_away(route, &answer) {
-                    failures.push(format!(
-                        "{} {}: refused the admitted member {who} with {} {:?}",
+                let Some(admits) = route.requirement.admits() else {
+                    return route_failures;
+                };
+                let answer = call(app, route, None).await;
+                let without_session = match route.refusal_answer {
+                    RefusalAnswer::Json => answer.status == StatusCode::UNAUTHORIZED,
+                    RefusalAnswer::Page => answer.redirected_for(SESSION_ENDED),
+                };
+                if !without_session {
+                    route_failures.push(format!(
+                        "{} {}: answered {} to {:?} without a session",
                         route.method, route.path, answer.status, answer.location
                     ));
                 }
-            } else if !refused(route, &answer) {
-                failures.push(format!(
-                    "{} {}: answered {} {} {:?} to {who}, whom it does not admit",
-                    route.method, route.path, answer.status, answer.body, answer.location
-                ));
-            } else if route.path.contains('{') {
-                // The member is refused before any input is read, so a malformed ID changes nothing.
-                let answer = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
-                if !refused(route, &answer) {
-                    failures.push(format!(
-                        "{} {}: answered {} {} {:?} to {who} with a malformed ID",
-                        route.method, route.path, answer.status, answer.body, answer.location
-                    ));
+                for (member, cookie) in sessions {
+                    let who = &member.member_id;
+                    let answer = call(app, route, Some(cookie)).await;
+                    if admits.admits(member) {
+                        if turned_away(route, &answer) {
+                            route_failures.push(format!(
+                                "{} {}: refused the admitted member {who} with {} {:?}",
+                                route.method, route.path, answer.status, answer.location
+                            ));
+                        }
+                    } else if !refused(route, &answer) {
+                        route_failures.push(format!(
+                            "{} {}: answered {} {} {:?} to {who}, whom it does not admit",
+                            route.method, route.path, answer.status, answer.body, answer.location
+                        ));
+                    } else if route.path.contains('{') {
+                        // The member is refused before any input is read, so a malformed ID changes nothing.
+                        let answer = call_with(app, route, Some(cookie), MALFORMED_ID).await;
+                        if !refused(route, &answer) {
+                            route_failures.push(format!(
+                                "{} {}: answered {} {} {:?} to {who} with a malformed ID",
+                                route.method,
+                                route.path,
+                                answer.status,
+                                answer.body,
+                                answer.location
+                            ));
+                        }
+                    }
                 }
+                route_failures
             }
-        }
-    }
+        })
+        .buffer_unordered(8)
+        .collect::<Vec<Vec<String>>>()
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 async fn capture_pool() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ use axum::{
     http::{Request, header},
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -77,15 +78,10 @@ async fn snapshot(pool: &PgPool, first: &str, second: &str) -> Value {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -231,7 +227,7 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
         );
     }
 
-    let (status, first) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, first) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(
         first["access"],
@@ -247,7 +243,12 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
     assert_eq!(first_events.len(), 30);
     let cursor = first["nextBefore"].as_str().unwrap();
     assert_eq!(cursor, first_events.last().unwrap()["id"]);
-    let (status, second) = get(&app, &format!("{ACTIVITY}?before={cursor}"), Some(&owner)).await;
+    let (status, second) = get(
+        &app,
+        &format!("{ACTIVITY}?reads=include&before={cursor}"),
+        Some(&owner),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert!(second["nextBefore"].is_null());
     let second_events = second["events"].as_array().unwrap();
@@ -260,7 +261,7 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
 
     let (status, cross_cursor) = get(
         &app,
-        &format!("{ACTIVITY}?before={foreign_cursor}"),
+        &format!("{ACTIVITY}?reads=include&before={foreign_cursor}"),
         Some(&owner),
     )
     .await;
@@ -340,15 +341,10 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_names_people_from_the_same_workspace_only() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -406,7 +402,7 @@ async fn activity_names_people_from_the_same_workspace_only() {
     .await
     .unwrap();
 
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let people: Vec<Value> = page["events"]
         .as_array()
@@ -457,7 +453,7 @@ async fn activity_names_people_from_the_same_workspace_only() {
     .execute(&pool)
     .await
     .unwrap();
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let reviewers: Vec<Value> = page["events"]
         .as_array()
@@ -492,15 +488,10 @@ async fn activity_names_people_from_the_same_workspace_only() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_workspace_only() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -617,7 +608,7 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
     .await
     .unwrap();
 
-    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    let (status, page) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let titles: Vec<Value> = page["events"]
         .as_array()
@@ -714,7 +705,7 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
     .execute(&pool)
     .await
     .unwrap();
-    let (status, foreign) = get(&app, ACTIVITY, Some(&other)).await;
+    let (status, foreign) = get(&app, &format!("{ACTIVITY}?reads=include"), Some(&other)).await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
     let foreign_events = foreign["events"].as_array().unwrap();
     assert!(foreign_events.iter().all(
@@ -725,4 +716,1720 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
             .iter()
             .any(|event| event["checkTitle"] == "Other workspace check")
     );
+}
+
+async fn get_raw(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    (status, headers, bytes.to_vec())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_by_reads_actor_record_kind_date_range_and_search() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "priya", Role::Operator, None).await;
+    let _ = crate::members::codes::issue_code(&pool, &workspace, "omar", Role::Operator, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'priya', 'Priya Shah'), ($1, 'omar', 'Omar Haddad')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let control_a: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'Quarterly access review','Objective','Scope','priya','applicable','2027-03-01','priya','ctl-a')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let control_b: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'Production change approval','Objective','Scope','omar','applicable','2027-03-01','omar','ctl-b')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,actor_member_id,role,kind,control_id,control_revision,occurred_at)
+         VALUES ($1,'priya',NULL,NULL,'control_created',$2,1,'2026-12-01T10:00:00Z'),
+                ($1,'omar',NULL,NULL,'control_revised',$2,2,'2026-12-03T12:00:00Z'),
+                ($1,'omar',NULL,NULL,'control_created',$3,1,'2026-12-04T09:00:00Z'),
+                ($1,'omar','priya','operator','member_added',NULL,NULL,'2026-12-05T15:00:00Z'),
+                ($1,'priya',NULL,NULL,'evidence_read',NULL,NULL,'2026-12-06T08:00:00Z'),
+                ($1,'omar',NULL,NULL,'review_read',NULL,NULL,'2026-12-06T09:00:00Z')",
+    )
+    .bind(&workspace)
+    .bind(control_a)
+    .bind(control_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Default hides viewed events.
+    let (status, default_page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{default_page}");
+    let default_kinds: Vec<&str> = default_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        default_kinds,
+        vec![
+            "member_added",
+            "control_created",
+            "control_revised",
+            "control_created"
+        ]
+    );
+
+    // reads=only shows only viewed events.
+    let (status, reads_only) = get(&app, &format!("{ACTIVITY}?reads=only"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{reads_only}");
+    let read_kinds: Vec<&str> = reads_only["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(read_kinds, vec!["review_read", "evidence_read"]);
+
+    // Filter by single control: newest first, only that control's events.
+    let (status, ctl_a_page) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=control&recordId={control_a}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ctl_a_page}");
+    let ctl_a_events = ctl_a_page["events"].as_array().unwrap();
+    assert_eq!(ctl_a_events.len(), 2);
+    assert_eq!(ctl_a_events[0]["kind"], "control_revised");
+    assert_eq!(ctl_a_events[1]["kind"], "control_created");
+    let control_a_id = control_a.to_string();
+    assert!(
+        ctl_a_events
+            .iter()
+            .all(|e| e["controlId"].as_str() == Some(control_a_id.as_str()))
+    );
+
+    // Filter by actor matches actor_member_id when present (member_added by priya about omar).
+    let (status, priya_page) = get(&app, &format!("{ACTIVITY}?actor=priya"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{priya_page}");
+    let priya_kinds: Vec<&str> = priya_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(priya_kinds, vec!["member_added", "control_created"]);
+
+    // Inclusive UTC date range.
+    let (status, range_page) = get(
+        &app,
+        &format!("{ACTIVITY}?from=2026-12-03&to=2026-12-04"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{range_page}");
+    assert_eq!(range_page["events"].as_array().unwrap().len(), 2);
+
+    // Search query matches record title case-insensitively.
+    let (status, search_page) = get(&app, &format!("{ACTIVITY}?q=QUARTERLY"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{search_page}");
+    assert_eq!(search_page["events"].as_array().unwrap().len(), 2);
+
+    // Invalid filter combinations answer 400.
+    for bad in [
+        "recordId=1",
+        "recordType=control,policy&recordId=1",
+        "recordType=not_a_type",
+        "kind=not_a_kind",
+        "from=2026-12-10&to=2026-12-05",
+        "from=bad-date",
+        "reads=unknown",
+    ] {
+        assert_eq!(
+            get(&app, &format!("{ACTIVITY}?{bad}"), Some(&owner)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "query {bad} must fail with 400"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_pages_ten_thousand_events_from_the_server_without_loading_all_of_them() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, occurred_at)
+         SELECT $1, 'owner', 'signed_in', '2026-12-01T00:00:00Z'::timestamptz + (n * interval '1 second')
+         FROM generate_series(1, 10000) AS n",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, page1) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    let events1 = page1["events"].as_array().unwrap();
+    assert_eq!(events1.len(), 30);
+    let cursor1 = page1["nextBefore"].as_str().unwrap();
+    assert_eq!(cursor1, events1.last().unwrap()["id"].as_str().unwrap());
+
+    let (status, page2) = get(&app, &format!("{ACTIVITY}?before={cursor1}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page2}");
+    let events2 = page2["events"].as_array().unwrap();
+    assert_eq!(events2.len(), 30);
+    assert!(page2["nextBefore"].is_string());
+    let last_p1: i64 = cursor1.parse().unwrap();
+    let first_p2: i64 = events2[0]["id"].as_str().unwrap().parse().unwrap();
+    assert!(first_p2 < last_p1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_export_matches_filtered_rows_in_csv_and_json_and_enforces_admin_access() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "rev", Role::Reviewer, None).await;
+    let tester = sign_in(&pool, &app, &workspace, "tst", Role::Tester, None).await;
+    let participant = sign_in(&pool, &app, &workspace, "part", Role::Participant, None).await;
+    let _ = sign_in(&pool, &app, &other_workspace, "other", Role::Operator, None).await;
+
+    // Permission boundaries: anonymous -> 401, non-admin roles -> 403, demo -> 404.
+    assert_eq!(
+        get_raw(&app, "/api/workspace/activity/export?format=json", None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    for cookie in [&reviewer, &tester, &participant] {
+        assert_eq!(
+            get_raw(
+                &app,
+                "/api/workspace/activity/export?format=json",
+                Some(cookie)
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let public = crate::app(
+        AppState {
+            access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+            ..state
+        },
+        Path::new("unused"),
+    );
+    assert_eq!(
+        get_raw(
+            &public,
+            "/api/workspace/activity/export?format=json",
+            Some(&owner)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,created_by_member_id,request_id)
+         VALUES ($1,'=FORMULA(1) Control','Objective','Scope','owner','applicable','2027-03-01','owner','exp-ctl')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision,occurred_at)
+         VALUES ($1,'owner','control_created',$2,1,'2026-12-04T10:00:00Z'),
+                ($1,'owner','control_revised',$2,2,'2026-12-05T11:00:00Z'),
+                ($1,'owner','signed_in',NULL,NULL,'2026-12-06T12:00:00Z')",
+    )
+    .bind(&workspace)
+    .bind(control)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let filter = format!("recordType=control&recordId={control}&from=2026-12-04&to=2026-12-05");
+    let (list_status, listed) = get(&app, &format!("{ACTIVITY}?{filter}"), Some(&owner)).await;
+    assert_eq!(list_status, StatusCode::OK);
+    let listed_ids: Vec<&str> = listed["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed_ids.len(), 2);
+
+    // JSON export matches exact filtered events & order.
+    let (status, headers, bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=json&{filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(
+        headers["x-content-digest"]
+            .to_str()
+            .unwrap()
+            .starts_with("sha256:")
+    );
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(exported["eventCount"], 2);
+    let exported_ids: Vec<&str> = exported["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(exported_ids, listed_ids);
+
+    // CSV export matches exact filtered events and neutralizes leading `=` formula prefix.
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&{filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 3, "header + 2 filtered rows: {csv}");
+    assert!(lines[1].starts_with(&format!("{},", listed_ids[0])));
+    assert!(lines[2].starts_with(&format!("{},", listed_ids[1])));
+    assert!(csv.contains("\"'=FORMULA(1) Control\""));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,'Internal SOC 2 report','internal','owner','owner','tc-doc') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let digest = "a".repeat(64);
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id,document_id,version,file_name,content_type,size_bytes,content_digest,uploaded_by_member_id,request_id)
+         VALUES ($1,$2,1,'soc2.pdf','application/pdf',1024,$3,'owner','tc-doc-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Publish, update settings, and withdraw via the real Trust Center HTTP routes.
+    let publish_res = app
+        .clone()
+        .oneshot(
+            Request::post("/api/trust-center/documents")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "requestId": "tc-pub-1",
+                        "documentId": doc_id.to_string(),
+                        "version": 1,
+                        "publicTitle": "SOC 2 Type II Summary"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(publish_res.status(), StatusCode::CREATED);
+    let pub_body: Value =
+        serde_json::from_slice(&to_bytes(publish_res.into_body(), 64 * 1024).await.unwrap())
+            .unwrap();
+    let pub_id = pub_body["document"]["id"].as_str().unwrap();
+
+    let settings_res = app
+        .clone()
+        .oneshot(
+            Request::put("/api/trust-center/settings")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner",
+                        "title": "Northwind Trust Center",
+                        "summary": "Public security overview",
+                        "subprocessorsEnabled": false
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(settings_res.status(), StatusCode::OK);
+
+    let withdraw_res = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/trust-center/documents/{pub_id}/withdraw"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &owner)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId": workspace,
+                        "memberId": "owner"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(withdraw_res.status(), StatusCode::OK);
+
+    // Also record sign_in_throttled, oidc_policy_invalidated, and a legacy Trust Center row without document_id.
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,kind,sign_in_throttle_scope,sign_in_throttle_attempts,
+             sign_in_throttle_window_seconds,sign_in_throttle_source)
+         VALUES ($1,'owner','sign_in_throttled','member',5,900,'203.0.113.10'),
+                ($1,'system','oidc_policy_invalidated',NULL,NULL,NULL,NULL),
+                ($1,'owner','trust_center_document_published',NULL,NULL,NULL,NULL)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_withdrawn,trust_center_settings_updated";
+    let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kinds}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let events = page["events"].as_array().unwrap();
+    assert_eq!(events.len(), 6);
+
+    let throttle = events
+        .iter()
+        .find(|e| e["kind"] == "sign_in_throttled")
+        .unwrap();
+    assert_eq!(
+        throttle["signInThrottle"],
+        json!({
+            "scope": "member",
+            "attempts": 5,
+            "windowSeconds": 900,
+            "source": "203.0.113.10"
+        })
+    );
+
+    let oidc = events
+        .iter()
+        .find(|e| e["kind"] == "oidc_policy_invalidated")
+        .unwrap();
+    assert_eq!(oidc["memberId"], "system");
+
+    let published_with_doc = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_some())
+        .unwrap();
+    assert_eq!(published_with_doc["documentId"], doc_id.to_string());
+    assert_eq!(published_with_doc["documentVersion"], 1);
+    assert_eq!(published_with_doc["documentTitle"], "SOC 2 Type II Summary");
+
+    let withdrawn = events
+        .iter()
+        .find(|e| e["kind"] == "trust_center_document_withdrawn")
+        .unwrap();
+    assert_eq!(withdrawn["documentId"], doc_id.to_string());
+    assert_eq!(withdrawn["documentVersion"], 1);
+    assert_eq!(withdrawn["documentTitle"], "SOC 2 Type II Summary");
+
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "trust_center_settings_updated")
+    );
+    assert!(
+        events.iter().any(
+            |e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_none()
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_filters_and_exports_custom_rule_by_slug() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO custom_rules
+            (workspace_id, id, title, description, passes_when, fails_when,
+             cadence_hours, created_by_member_id, request_id)
+         VALUES
+            ($1, 'backup.verified', 'Backup verified', 'Checks backup verification runs.',
+             'Latest backup verification passed.', 'Verification failed or did not run.',
+             24, 'owner', 'req-backup-verified'),
+            ($1, '42', 'Numeric rule forty two', 'Checks numeric slug handling.',
+             'Numeric rule check passed.', 'Numeric rule check failed.',
+             24, 'owner', 'req-numeric-42'),
+            ($1, 'other.rule', 'Other custom rule', 'Distractor custom rule.',
+             'Distractor check passed.', 'Distractor check failed.',
+             24, 'owner', 'req-other-rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let backup_event_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', 'backup.verified', '2026-12-04T10:00:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let numeric_event_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', '42', '2026-12-04T10:05:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id, occurred_at)
+         VALUES ($1, 'owner', 'custom_rule_created', 'other.rule', '2026-12-04T10:10:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let backup_event_id = backup_event_id.to_string();
+    let numeric_event_id = numeric_event_id.to_string();
+    let dotted_filter = "recordType=custom_rule&recordId=backup.verified";
+
+    let (status, dotted_page) =
+        get(&app, &format!("{ACTIVITY}?{dotted_filter}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{dotted_page}");
+    let dotted_events = dotted_page["events"].as_array().unwrap();
+    assert_eq!(dotted_events.len(), 1, "{dotted_page}");
+    assert_eq!(dotted_events[0]["id"], backup_event_id);
+    assert_eq!(dotted_events[0]["kind"], "custom_rule_created");
+    assert_eq!(dotted_events[0]["customRuleId"], "backup.verified");
+    assert_eq!(dotted_events[0]["customRuleTitle"], "Backup verified");
+
+    let (status, numeric_page) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=custom_rule&recordId=42"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{numeric_page}");
+    let numeric_events = numeric_page["events"].as_array().unwrap();
+    assert_eq!(numeric_events.len(), 1, "{numeric_page}");
+    assert_eq!(numeric_events[0]["id"], numeric_event_id);
+    assert_eq!(numeric_events[0]["kind"], "custom_rule_created");
+    assert_eq!(numeric_events[0]["customRuleId"], "42");
+    assert_eq!(
+        numeric_events[0]["customRuleTitle"],
+        "Numeric rule forty two"
+    );
+
+    let (status, headers, json_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=json&{dotted_filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/json")
+    );
+    let exported: Value = serde_json::from_slice(&json_bytes).unwrap();
+    assert_eq!(exported["eventCount"], 1);
+    assert_eq!(exported["filters"]["recordTypes"], json!(["custom_rule"]));
+    assert_eq!(exported["filters"]["recordId"], "backup.verified");
+    let exported_events = exported["events"].as_array().unwrap();
+    assert_eq!(exported_events.len(), 1, "{exported}");
+    assert_eq!(exported_events[0]["id"], backup_event_id);
+    assert_eq!(exported_events[0]["kind"], "custom_rule_created");
+    assert_eq!(exported_events[0]["customRuleId"], "backup.verified");
+    assert_eq!(exported_events[0]["customRuleTitle"], "Backup verified");
+
+    let (status, headers, csv_bytes) = get_raw(
+        &app,
+        &format!("/api/workspace/activity/export?format=csv&{dotted_filter}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 2, "header + 1 matching row: {csv}");
+    let columns: Vec<&str> = lines[0].split(',').collect();
+    let fields: Vec<&str> = lines[1].split(',').collect();
+    assert_eq!(
+        fields.len(),
+        columns.len(),
+        "csv row width must match header: {csv}"
+    );
+    let csv_field = |name: &str| {
+        let index = columns
+            .iter()
+            .position(|column| *column == name)
+            .unwrap_or_else(|| panic!("missing CSV column {name} in {}", lines[0]));
+        fields[index]
+    };
+    assert_eq!(csv_field("id"), backup_event_id.as_str());
+    assert_eq!(csv_field("kind"), "custom_rule_created");
+    assert_eq!(csv_field("record_type"), "custom_rule");
+    assert_eq!(csv_field("record_id"), "backup.verified");
+    assert_eq!(csv_field("record_title"), "Backup verified");
+
+    for bad_slug in ["../bad", "UPPER"] {
+        assert_eq!(
+            get(
+                &app,
+                &format!("{ACTIVITY}?recordType=custom_rule&recordId={bad_slug}"),
+                Some(&owner),
+            )
+            .await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "invalid custom rule slug {bad_slug} must fail with 400"
+        );
+    }
+}
+
+fn sha256_header_digest(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(7 + 64);
+    out.push_str("sha256:");
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_splits_governance_record_types_without_cross_table_id_collision() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO internal_audits
+            (workspace_id, id, created_by_member_id, request_id, request_digest)
+         OVERRIDING SYSTEM VALUE
+         VALUES ($1, 1, 'owner', 'ia-1', decode(repeat('a', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO internal_audit_revisions
+            (workspace_id, audit_id, revision, title, scope, criteria, planned_date, status,
+             auditor_name, independence_note, revised_by_member_id, request_id, request_digest)
+         VALUES ($1, 1, 1, 'Annual ISO 27001 internal audit', 'Production systems',
+                 'ISO 27001:2022', '2026-12-01', 'planned', 'Priya Shah',
+                 'Independent reviewer', 'owner', 'ia-rev-1', decode(repeat('a', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO management_reviews
+            (workspace_id, id, created_by_member_id, request_id, request_digest)
+         OVERRIDING SYSTEM VALUE
+         VALUES ($1, 1, 'owner', 'mr-1', decode(repeat('b', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO management_review_revisions
+            (workspace_id, review_id, revision, title, review_date, status, attendees, inputs,
+             revised_by_member_id, request_id, request_digest)
+         VALUES ($1, 1, 1, 'Q4 management review', '2026-12-02', 'draft',
+                 '[]'::jsonb, '[]'::jsonb, 'owner', 'mr-rev-1', decode(repeat('b', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO nonconformities
+            (workspace_id, id, source_kind, discovered_on, created_by_member_id, request_id,
+             request_digest)
+         OVERRIDING SYSTEM VALUE
+         VALUES ($1, 1, 'incident', '2026-12-03', 'owner', 'nc-1',
+                 decode(repeat('c', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO nonconformity_revisions
+            (workspace_id, nonconformity_id, revision, title, description, severity,
+             owner_member_id, due_on, status, revised_by_member_id, request_id, request_digest)
+         VALUES ($1, 1, 1, 'Backup restore corrective action', 'Restore test missed SLA.',
+                 'high', 'owner', '2026-12-30', 'open', 'owner', 'nc-rev-1',
+                 decode(repeat('c', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id, occurred_at)
+         VALUES ($1, 'owner', 'internal_audit_created', '1', '2026-12-04T10:00:00Z'),
+                ($1, 'owner', 'management_review_created', '1', '2026-12-04T10:05:00Z'),
+                ($1, 'owner', 'nonconformity_created', '1', '2026-12-04T10:10:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        get(
+            &app,
+            &format!("{ACTIVITY}?recordType=governance"),
+            Some(&owner)
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+
+    for (record_type, expected_kind, title_field, expected_title) in [
+        (
+            "internal_audit",
+            "internal_audit_created",
+            "internalAuditTitle",
+            "Annual ISO 27001 internal audit",
+        ),
+        (
+            "management_review",
+            "management_review_created",
+            "managementReviewTitle",
+            "Q4 management review",
+        ),
+        (
+            "nonconformity",
+            "nonconformity_created",
+            "nonconformityTitle",
+            "Backup restore corrective action",
+        ),
+    ] {
+        let (status, page) = get(
+            &app,
+            &format!("{ACTIVITY}?recordType={record_type}&recordId=1"),
+            Some(&owner),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{record_type}: {page}");
+        let events = page["events"].as_array().unwrap();
+        assert_eq!(events.len(), 1, "{record_type}: {page}");
+        assert_eq!(events[0]["kind"], expected_kind);
+        assert_eq!(events[0]["auditItemId"], "1");
+        assert_eq!(events[0][title_field], expected_title);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_includes_null_target_document_and_vulnerability_events_for_type_only() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Security Architecture', 'internal', 'owner', 'owner', 'doc-null-test')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let digest = "e".repeat(64);
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, file_name, content_type, size_bytes,
+             content_digest, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'arch.pdf', 'application/pdf', 512, $3, 'owner', 'doc-null-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let vuln_id: i64 = sqlx::query_scalar(
+        "INSERT INTO vulnerabilities
+            (workspace_id, source, title, severity, severity_scale, found_at, due_date,
+             policy_days_at_recording, owner_member_id, created_by_member_id, updated_by_member_id)
+         VALUES ($1, 'manual', 'OpenSSL TLS downgrade', 'high', 'qualitative',
+                 '2026-12-01', '2026-12-31', 30, 'owner', 'owner', 'owner')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, document_id, document_version, vulnerability_id,
+             occurred_at)
+         VALUES ($1, 'owner', 'document_uploaded', $2, 1, NULL, '2026-12-04T10:00:00Z'),
+                ($1, 'owner', 'document_access_denied', NULL, NULL, NULL, '2026-12-04T10:05:00Z'),
+                ($1, 'owner', 'vulnerability_created', NULL, NULL, $3, '2026-12-04T10:10:00Z'),
+                ($1, 'owner', 'vulnerability_policy_updated', NULL, NULL, NULL, '2026-12-04T10:15:00Z'),
+                ($1, 'owner', 'vulnerability_imported', NULL, NULL, NULL, '2026-12-04T10:20:00Z')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .bind(vuln_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, doc_all) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=document"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{doc_all}");
+    let doc_all_kinds: Vec<&str> = doc_all["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        doc_all_kinds,
+        vec!["document_access_denied", "document_uploaded"]
+    );
+
+    let (status, doc_one) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=document&recordId={doc_id}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{doc_one}");
+    let doc_one_kinds: Vec<&str> = doc_one["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(doc_one_kinds, vec!["document_uploaded"]);
+
+    let (status, vuln_all) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=vulnerability"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vuln_all}");
+    let vuln_all_kinds: Vec<&str> = vuln_all["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        vuln_all_kinds,
+        vec![
+            "vulnerability_imported",
+            "vulnerability_policy_updated",
+            "vulnerability_created",
+        ]
+    );
+
+    let (status, vuln_one) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=vulnerability&recordId={vuln_id}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{vuln_one}");
+    let vuln_one_kinds: Vec<&str> = vuln_one["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(vuln_one_kinds, vec!["vulnerability_created"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_search_matches_labels_system_titles_ids_and_reasons() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    let control_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Legacy perimeter review', 'Objective', 'Scope', 'owner', 'applicable',
+                 '2027-03-01', 'owner', 'search-ctl')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+            (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+         VALUES ($1, $2, 2, '{\"title\":\"Modern zero trust review\"}', 'owner', 'search-ctl-r2')",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO checks
+            (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-alpha-99', 'Branch protection', 'Checks PR reviews',
+                 'org/repo', '2026-12-01', 'passed', 'Rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagements
+            (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+             created_by_member_id, request_id, request_digest)
+         VALUES ($1, 'eng-search-1', 'FY26 SOC 2', '2026-01-01', '2026-12-31', 'reviewer',
+                 'owner', 'eng-search-req', decode(repeat('a', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let access_change_id: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_access_changes
+            (workspace_id, engagement_id, kind, reason, previous_ends_on, ends_on, member_id)
+         VALUES ($1, 'eng-search-1', 'extended', 'Extended fieldwork for external sample',
+                 '2026-12-15', '2026-12-30', 'owner')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let vendor_id: i64 = sqlx::query_scalar(
+        "INSERT INTO vendors (workspace_id, created_by_member_id, request_id)
+         VALUES ($1, 'owner', 'vendor-q-1')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vendor_revisions
+            (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+             data_shared, processing_role, country, status, revised_by_member_id,
+             request_id, request_digest)
+         VALUES
+            ($1, $2, 1, 'created', 'Old Vendor Name', 'Hosting', 'owner',
+             'none', 'none', 'US', 'proposed', 'owner', 'vrev-1', decode(repeat('1', 64), 'hex')),
+            ($1, $2, 2, 'edited', 'Northstar Cloud', 'Hosting', 'owner',
+             'none', 'none', 'US', 'proposed', 'owner', 'vrev-2', decode(repeat('2', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .bind(vendor_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let risk_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_risks
+            (workspace_id, title, risk_statement, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Unpatched edge router', 'Edge router firmware lags advisories.',
+                 'owner', 'owner', 'risk-q-1')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let acceptance_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_risk_acceptances
+            (workspace_id, risk_id, risk_revision, reason_code, reason, review_on,
+             proposed_by_member_id, request_id)
+         VALUES ($1, $2, 1, 'RESIDUAL_RISK_WITHIN_APPETITE', 'Mitigated by firewall.',
+                 '2027-06-01', 'owner', 'risk-acc-q-1')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(risk_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let audit_id: i64 = sqlx::query_scalar(
+        "INSERT INTO internal_audits
+            (workspace_id, created_by_member_id, request_id, request_digest)
+         VALUES ($1, 'owner', 'ia-q-1', decode(repeat('f', 64), 'hex'))
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO internal_audit_revisions
+            (workspace_id, audit_id, revision, title, scope, criteria, planned_date, status,
+             auditor_name, independence_note, revised_by_member_id, request_id, request_digest)
+         VALUES
+            ($1, $2, 1, 'Superseded audit title', 'Scope', 'ISO 27001', '2026-12-01', 'planned',
+             'Priya Shah', 'Independent', 'owner', 'ia-q-r1', decode(repeat('3', 64), 'hex')),
+            ($1, $2, 2, 'ISO Clause Nine Audit', 'Scope', 'ISO 27001', '2026-12-01', 'planned',
+             'Priya Shah', 'Independent', 'owner', 'ia-q-r2', decode(repeat('4', 64), 'hex'))",
+    )
+    .bind(&workspace)
+    .bind(audit_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let access_event_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind, occurred_at)
+         VALUES ($1, 'owner', 'access_issued', '2026-12-04T09:00:00Z')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, check_id, audit_engagement_id, audit_item_id,
+             control_id, control_revision, risk_id, risk_acceptance_id, occurred_at)
+         VALUES
+            ($1, 'system', 'oidc_policy_invalidated', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-04T09:05:00Z'),
+            ($1, 'owner', 'control_created', NULL, NULL, NULL, $2, 1, NULL, NULL, '2026-12-04T09:10:00Z'),
+            ($1, 'owner', 'control_revised', NULL, NULL, NULL, $2, 2, NULL, NULL, '2026-12-04T09:15:00Z'),
+            ($1, 'owner', 'review_disposition_recorded', 'chk-alpha-99', NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-04T09:20:00Z'),
+            ($1, 'owner', 'audit_access_extended', NULL, 'eng-search-1', $3, NULL, NULL, NULL, NULL, '2026-12-04T09:25:00Z'),
+            ($1, 'reviewer', 'audit_vendor_read', NULL, 'eng-search-1', $4, NULL, NULL, NULL, NULL, '2026-12-04T09:30:00Z'),
+            ($1, 'owner', 'risk_acceptance_proposed', NULL, NULL, NULL, NULL, NULL, $5, $6, '2026-12-04T09:35:00Z'),
+            ($1, 'owner', 'internal_audit_created', NULL, NULL, $7, NULL, NULL, NULL, NULL, '2026-12-04T09:40:00Z')",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .bind(access_change_id.to_string())
+    .bind(vendor_id.to_string())
+    .bind(risk_id)
+    .bind(acceptance_id)
+    .bind(audit_id.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let search_kinds = |query: String| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let (status, page) = get(&app, &format!("{ACTIVITY}?{query}"), Some(&owner)).await;
+            assert_eq!(status, StatusCode::OK, "{query}: {page}");
+            page["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["kind"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+
+    // Plain-English event label search.
+    assert_eq!(
+        search_kinds("q=Access%20granted".to_owned()).await,
+        vec!["access_issued"]
+    );
+    // "System" matches system actor and updated OIDC wording matches plain-English label.
+    assert_eq!(
+        search_kinds("q=System".to_owned()).await,
+        vec!["oidc_policy_invalidated"]
+    );
+    assert_eq!(
+        search_kinds("q=identity%20provider%20policy".to_owned()).await,
+        vec!["oidc_policy_invalidated"]
+    );
+    // Rev-1 vs rev-2 control title search matches displayed revision only.
+    assert_eq!(
+        search_kinds("q=Legacy%20perimeter".to_owned()).await,
+        vec!["control_created"]
+    );
+    assert_eq!(
+        search_kinds("q=Modern%20zero%20trust".to_owned()).await,
+        vec!["control_revised"]
+    );
+    // Record IDs and event IDs match.
+    assert_eq!(
+        search_kinds("q=chk-alpha-99".to_owned()).await,
+        vec!["review_disposition_recorded"]
+    );
+    let access_event_id = access_event_id.to_string();
+    let (status, by_event_id) = get(
+        &app,
+        &format!("{ACTIVITY}?q={access_event_id}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_event_id}");
+    assert!(
+        by_event_id["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == access_event_id.as_str() && e["kind"] == "access_issued"),
+        "expected access_issued event {access_event_id} in {by_event_id}"
+    );
+    let by_control_id = search_kinds(format!("q={control_id}")).await;
+    assert!(
+        by_control_id.iter().any(|k| k == "control_created")
+            && by_control_id.iter().any(|k| k == "control_revised"),
+        "expected control events for control_id {control_id} in {by_control_id:?}"
+    );
+    // Latest vendor revision matches; superseded revision 1 does not.
+    assert_eq!(
+        search_kinds("reads=include&q=Northstar%20Cloud".to_owned()).await,
+        vec!["audit_vendor_read"]
+    );
+    assert!(
+        search_kinds("reads=include&q=Old%20Vendor%20Name".to_owned())
+            .await
+            .is_empty()
+    );
+    // Risk title, latest governance title (excluding superseded rev 1), and access change reason.
+    assert_eq!(
+        search_kinds("q=Unpatched%20edge".to_owned()).await,
+        vec!["risk_acceptance_proposed"]
+    );
+    assert_eq!(
+        search_kinds("q=Clause%20Nine".to_owned()).await,
+        vec!["internal_audit_created"]
+    );
+    assert!(
+        search_kinds("q=Superseded%20audit".to_owned())
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        search_kinds("q=external%20sample".to_owned()).await,
+        vec!["audit_access_extended"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_classifies_api_token_status_read_as_viewed_event() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+
+    let digest = Sha256::digest(workspace.as_bytes());
+    let mut public_id = String::with_capacity(16);
+    for byte in &digest[..8] {
+        use std::fmt::Write as _;
+        let _ = write!(public_id, "{byte:02x}");
+    }
+    let token_id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens
+            (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,
+             expires_at, request_id)
+         VALUES ($1, $2, decode(repeat('d', 64), 'hex'), 'Status monitor',
+                 ARRAY['status_read'], 'owner', statement_timestamp() + interval '30 days',
+                 'tok-q3')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(&public_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, occurred_at)
+         VALUES ($1, 'owner', 'api_token_created', $2, '2026-12-04T10:00:00Z'),
+                ($1, 'owner', 'api_token_status_read', $2, '2026-12-04T10:05:00Z')",
+    )
+    .bind(&workspace)
+    .bind(token_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, default_page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{default_page}");
+    let default_kinds: Vec<&str> = default_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(default_kinds, vec!["api_token_created"]);
+
+    let (status, include_page) =
+        get(&app, &format!("{ACTIVITY}?reads=include"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{include_page}");
+    let include_kinds: Vec<&str> = include_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        include_kinds,
+        vec!["api_token_status_read", "api_token_created"]
+    );
+
+    let (status, only_page) = get(&app, &format!("{ACTIVITY}?reads=only"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{only_page}");
+    let only_kinds: Vec<&str> = only_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(only_kinds, vec!["api_token_status_read"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_export_enforces_workspace_isolation_digests_notice_validation_and_secret_hygiene()
+{
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let first = access::random_token().unwrap();
+    let second = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+
+    // Issue a real access code and exchange it so we can prove neither secret leaks into exports.
+    let issued_code =
+        crate::members::codes::issue_code(&pool, &first, "owner", Role::Operator, None)
+            .await
+            .unwrap();
+    let session_res = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code": issued_code}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(session_res.status(), StatusCode::NO_CONTENT);
+    let first_cookie = session_res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let first_session_token = first_cookie.split_once('=').unwrap().1.to_owned();
+    let second_cookie = sign_in(&pool, &app, &second, "owner", Role::Operator, None).await;
+
+    sqlx::query(
+        "INSERT INTO audit_engagements
+            (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+             created_by_member_id, request_id, request_digest)
+         VALUES ($1, 'eng-exp-1', 'SOC 2 Type II', '2026-01-01', '2026-12-31', 'reviewer',
+                 'owner', 'eng-exp-req', decode(repeat('a', 64), 'hex'))",
+    )
+    .bind(&first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let vendor_id: i64 = sqlx::query_scalar(
+        "INSERT INTO vendors (workspace_id, created_by_member_id, request_id)
+         VALUES ($1, 'owner', 'vendor-exp-1')
+         RETURNING id",
+    )
+    .bind(&first)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vendor_revisions
+            (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+             data_shared, processing_role, country, status, revised_by_member_id,
+             request_id, request_digest)
+         VALUES ($1, $2, 1, 'created', 'Acme Cloud', 'Hosting', 'owner',
+                 'none', 'none', 'US', 'proposed', 'owner', 'vexp-1',
+                 decode(repeat('5', 64), 'hex'))",
+    )
+    .bind(&first)
+    .bind(vendor_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id, member_id, kind, audit_engagement_id, audit_item_id, occurred_at)
+         VALUES ($1, 'reviewer', 'audit_vendor_read', 'eng-exp-1', $2, '2026-12-04T10:00:00Z'),
+                ($1, 'system', 'oidc_policy_invalidated', NULL, NULL, '2026-12-04T10:05:00Z')",
+    )
+    .bind(&first)
+    .bind(vendor_id.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let second_control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Second Workspace Secret Control', 'Objective', 'Scope', 'owner',
+                 'applicable', '2027-03-01', 'owner', 'second-ctl')
+         RETURNING id",
+    )
+    .bind(&second)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, control_id, control_revision)
+         VALUES ($1, 'owner', 'control_created', $2, 1)",
+    )
+    .bind(&second)
+    .bind(second_control)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Missing/invalid format and invalid filter parameters answer 400 on /export.
+    for bad_export in [
+        "/api/workspace/activity/export",
+        "/api/workspace/activity/export?format=xml",
+        "/api/workspace/activity/export?format=csv&recordType=control&recordId=abc",
+        "/api/workspace/activity/export?format=json&from=2026-12-10&to=2026-12-01",
+        "/api/workspace/activity/export?format=csv&kind=not_a_real_kind",
+        "/api/workspace/activity/export?format=json&recordType=governance",
+    ] {
+        let (status, _, body) = get_raw(&app, bad_export, Some(&first_cookie)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_export}");
+        let parsed: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed, json!({"error": "invalid_request"}), "{bad_export}");
+    }
+
+    let expected_notice = "Recorded workspace activity for operator and auditor review. Open Compliance does not issue a compliance or certification verdict.";
+
+    // First workspace JSON export: digest, notice, workspace isolation, and secret hygiene.
+    let (status, headers, first_json_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=json&reads=include",
+        Some(&first_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers["x-content-digest"].to_str().unwrap(),
+        sha256_header_digest(&first_json_bytes)
+    );
+    assert_eq!(
+        headers["x-activity-notice"].to_str().unwrap(),
+        expected_notice
+    );
+    let first_json_text = std::str::from_utf8(&first_json_bytes).unwrap();
+    assert!(!first_json_text.contains(&issued_code));
+    assert!(!first_json_text.contains(&first_session_token));
+    assert!(!first_json_text.contains("Second Workspace Secret Control"));
+    assert!(!first_json_text.contains(&second));
+    let first_json: Value = serde_json::from_slice(&first_json_bytes).unwrap();
+    assert_eq!(first_json["notice"], expected_notice);
+    assert_eq!(first_json["workspaceId"], first);
+
+    // First workspace CSV export: pure RFC 4180 14-column header, notice, digest, vendor+engagement, System actor.
+    let (status, headers, first_csv_bytes) = get_raw(
+        &app,
+        "/api/workspace/activity/export?format=csv&reads=include",
+        Some(&first_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers["x-content-digest"].to_str().unwrap(),
+        sha256_header_digest(&first_csv_bytes)
+    );
+    assert_eq!(
+        headers["x-activity-notice"].to_str().unwrap(),
+        expected_notice
+    );
+    let first_csv = String::from_utf8(first_csv_bytes).unwrap();
+    assert!(!first_csv.contains(&issued_code));
+    assert!(!first_csv.contains(&first_session_token));
+    assert!(!first_csv.contains("Second Workspace Secret Control"));
+    let lines: Vec<&str> = first_csv.lines().collect();
+    assert_eq!(
+        lines[0],
+        "id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
+    );
+    let vendor_row: Vec<&str> = lines
+        .iter()
+        .skip(1)
+        .map(|line| line.split(',').collect::<Vec<_>>())
+        .find(|row| row[2] == "audit_vendor_read")
+        .unwrap_or_else(|| panic!("missing audit_vendor_read row in {first_csv}"));
+    assert_eq!(vendor_row[8], "vendor");
+    assert_eq!(vendor_row[9], vendor_id.to_string());
+    assert_eq!(vendor_row[10], "Acme Cloud");
+    assert_eq!(vendor_row[11], "eng-exp-1");
+    assert_eq!(vendor_row[12], "SOC 2 Type II");
+
+    let system_row: Vec<&str> = lines
+        .iter()
+        .skip(1)
+        .map(|line| line.split(',').collect::<Vec<_>>())
+        .find(|row| row[2] == "oidc_policy_invalidated")
+        .unwrap_or_else(|| panic!("missing oidc_policy_invalidated row in {first_csv}"));
+    assert_eq!(
+        system_row[3],
+        "Sign-in sessions ended by identity provider policy change"
+    );
+    assert_eq!(system_row[4], "system");
+    assert_eq!(system_row[5], "System");
+    assert_eq!(system_row[6], "system");
+    assert_eq!(system_row[7], "System");
+
+    // Bidirectional isolation: second workspace sees only its own data in CSV & JSON.
+    for format in ["json", "csv"] {
+        let (status, _, bytes) = get_raw(
+            &app,
+            &format!("/api/workspace/activity/export?format={format}&reads=include"),
+            Some(&second_cookie),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(
+            text.contains("Second Workspace Secret Control"),
+            "{format}: {text}"
+        );
+        assert!(!text.contains("Acme Cloud"), "{format}: {text}");
+        assert!(!text.contains("SOC 2 Type II"), "{format}: {text}");
+        assert!(!text.contains(&first), "{format}: {text}");
+    }
+
+    // Cross-workspace recordId export returns 0 foreign events in both JSON & CSV.
+    let (status, _, cross_json_bytes) = get_raw(
+        &app,
+        &format!(
+            "/api/workspace/activity/export?format=json&recordType=control&recordId={second_control}"
+        ),
+        Some(&first_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cross_json: Value = serde_json::from_slice(&cross_json_bytes).unwrap();
+    assert_eq!(cross_json["eventCount"], 0);
+    assert_eq!(cross_json["events"].as_array().unwrap().len(), 0);
+
+    let (status, _, cross_csv_bytes) = get_raw(
+        &app,
+        &format!(
+            "/api/workspace/activity/export?format=csv&recordType=control&recordId={second_control}"
+        ),
+        Some(&first_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cross_csv = String::from_utf8(cross_csv_bytes).unwrap();
+    assert_eq!(cross_csv.lines().count(), 1, "header only: {cross_csv}");
 }

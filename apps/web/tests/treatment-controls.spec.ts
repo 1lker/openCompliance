@@ -65,7 +65,7 @@ async function chooseControl(page: Page, form: Locator, id: string) {
   await page.getByRole("option", { name: /^Approve deployments/ }).filter({ hasText: `Control ${id}` }).click();
 }
 
-test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", { tag: "@matrix" }, async ({ page }) => {
+test("links each treatment control by title without an ID chip and unlinks via MoreMenu and confirm dialog", { tag: "@narrow" }, async ({ page }) => {
   await sessions(page);
   const unlinkWrites: Record<string, unknown>[] = [];
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
@@ -133,7 +133,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("previews matching titles, pins an exact older revision and accepts the canonical replay", { tag: "@matrix" }, async ({ page }) => {
+test("previews matching titles, pins an exact older revision and accepts the canonical replay", async ({ page }) => {
   await sessions(page);
   const controlCursors: Array<string | null> = [];
   const revisionCursors: Array<string | null> = [];

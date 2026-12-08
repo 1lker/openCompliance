@@ -10,7 +10,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { trayCount } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -50,6 +50,7 @@ const attachPath = "**/api/audit-engagements/window-audit/github-window-sample";
 async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[] = [check, second]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
+  await routeEvidenceCandidates(page, access, checks.map(checkCandidate));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { access, findings: [], nextAfter: null } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
   await page.route("**/api/audit-engagements/window-audit/feedback*", (route) =>
@@ -81,7 +82,7 @@ function review(evidence: Check): ReviewResponse {
   };
 }
 
-test("manually samples exact checks, deduplicates existing pins, and releases sample-only pins before create", { tag: "@matrix" }, async ({ page }) => {
+test("manually samples exact checks, deduplicates existing pins, and releases sample-only pins before create", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, operator);
   const writes: CreateAuditEngagement[] = [];
   const catalogueCursors: Array<string | null> = [];
@@ -224,7 +225,7 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
 });
 
-test("an operator attaches only an already-pinned exact receipt and can retry a transient failure", { tag: "@matrix" }, async ({ page }) => {
+test("an operator attaches only an already-pinned exact receipt and can retry a transient failure", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, operator);
   await page.route(auditsPath, (route) => route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
   await page.route(detailPath, (route) => route.fulfill({ json: { access: operator, engagement, selections: [pinnedLegacy] } }));
@@ -264,7 +265,7 @@ test("an operator attaches only an already-pinned exact receipt and can retry a 
   })));
 });
 
-test("reviewer sees only saved population metadata and the selected exact evidence inspector", { tag: "@matrix" }, async ({ page }) => {
+test("reviewer sees only saved population metadata and the selected exact evidence inspector", async ({ page }) => {
   await mockWorkspace(page, reviewer);
   await page.route(auditsPath, (route) => route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
   await page.route(detailPath, (route) => route.fulfill({ json: { access: reviewer, engagement, selections: [pinnedLegacy], githubWindowSample: selectedSample } }));

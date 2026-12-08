@@ -17,6 +17,7 @@ import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { vendorHref } from "../vendors/route";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -36,17 +37,32 @@ import {
   sendBackRemediationFix,
   verifyRemediationFix,
   type RemediationTaskRecord,
+  type VendorSource,
 } from "./remediationTransport";
 import { SendBackFixDialog } from "./SendBackFixDialog";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
+function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string {
+  switch (task.sourceKind) {
+    case "external_finding":
+      return "External finding remediation";
+    case "vendor_finding":
+      return "Vendor finding remediation";
+    default:
+      return "Remediation task";
+  }
+}
+
 /** How a task closes, for a member who is not taking its next step here. */
 function closureHint(task: RemediationTaskRecord): string | undefined {
   if (task.status === "fixed") return "Program management verifies the fix.";
   if (task.status !== "open") return undefined;
+  if (task.sourceKind === "vendor_finding") {
+    return "Closes when its assignee records a fix document and program management verifies it, or by decision on the vendor record.";
+  }
   if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
-  if (task.sourceKind === "vendor_finding" || task.sourceKind === "control_review") return "Closes with a decision and a note.";
+  if (task.sourceKind === "control_review") return "Closes with a decision and a note.";
   return "Closes when a later run of the check passes.";
 }
 
@@ -97,11 +113,27 @@ function TaskFinding({ href }: { href: string }) {
   );
 }
 
+/** Vendor and finding details for a vendor finding remediation task, with a link to the vendor record when permitted. */
+function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
+  return (
+    <ContentStack as="section" aria-labelledby="remediation-task-vendor-heading">
+      <InlineRow justify="between">
+        <Heading level={3} id="remediation-task-vendor-heading">Vendor finding</Heading>
+        {href && <Button label="Open vendor" variant="secondary" href={href} />}
+      </InlineRow>
+      <Facts placement="stack">
+        <MetadataListItem label="Vendor">{vendor.vendorName}</MetadataListItem>
+        <MetadataListItem label="Finding">{vendor.findingTitle}</MetadataListItem>
+      </Facts>
+    </ContentStack>
+  );
+}
+
 /**
- * Shared remediation task drawer opened from My work and Home for check tasks and external-finding
- * tasks. Supports assignee fix recording and replacement, program management verification (with
- * separation of duties), sending a recorded fix back with a reason, task history, and linking to
- * the underlying check or finding.
+ * Shared remediation task drawer opened from My work and Home for check tasks, external-finding
+ * tasks, and vendor-finding tasks. Supports assignee fix recording and replacement, program
+ * management verification (with separation of duties), sending a recorded fix back with a reason,
+ * task history, and linking to the underlying check, finding, or vendor record.
  */
 export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed, onAccessError }: {
   access: WorkspaceAccess;
@@ -189,6 +221,9 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   const checkLink = task.checkId && !lacksViewCapability(access, "evidence") ? evidenceHref(task.checkId) : undefined;
   const findingLink = task.sourceKind === "external_finding" && task.sourceId && !lacksViewCapability(access, "findings")
     ? workspaceHref("findings", { finding: task.sourceId, tab: "remediation" })
+    : undefined;
+  const vendorLink = task.sourceKind === "vendor_finding" && task.vendor && !lacksViewCapability(access, "vendors")
+    ? vendorHref(task.vendor.vendorId, task.id)
     : undefined;
 
   function submitFix() {
@@ -330,7 +365,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     <>
       <FormDrawer
         title={task.title}
-        subtitle={task.sourceKind === "external_finding" ? "External finding remediation" : "Remediation task"}
+        subtitle={drawerSubtitle(task)}
         onClose={onClose}
         isSubmitting={busy || sendingBack}
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
@@ -351,7 +386,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           {task.checkDetail && (
             <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
           )}
-          {!fixFacts && task.sourceKind === "external_finding" && task.owner && (
+          {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding") && task.owner && (
             <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
           )}
           {task.dueOn && !closed && (
@@ -381,6 +416,12 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           <>
             <Divider />
             <TaskFinding href={findingLink} />
+          </>
+        )}
+        {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
+          <>
+            <Divider />
+            <TaskVendor vendor={task.vendor} href={vendorLink} />
           </>
         )}
         {task.history.length > 0 && (

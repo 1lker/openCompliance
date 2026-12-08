@@ -130,7 +130,7 @@ async function finish(page: Page) {
   await expect(valueDialog).toBeHidden();
 }
 
-test("a token that uploads evidence is created for the evidence requests and controls chosen", { tag: "@matrix" }, async ({ page }) => {
+test("a token that uploads evidence is created for the evidence requests and controls chosen", async ({ page }) => {
   await signIn(page);
   const writes = await mockTokens(page, { controls: [access, keys], requests: [accessRequest, keysRequest] });
   await mockRequests(page, () => ({ items: [accessRequest, keysRequest], nextAfter: null }));

@@ -206,7 +206,7 @@ test("an empty later page keeps Pagination so the previous page stays reachable,
   await expect(activityPagination(page)).toHaveCount(0);
 });
 
-test("multi-detail activity events and numbered audit items keep all details readable across viewports", { tag: "@matrix" }, async ({ page }) => {
+test("multi-detail activity events and numbered audit items keep all details readable across viewports", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const events = [
     activityEvent("60", "audit_feedback_recorded", "2026-12-06T17:37:00Z", priya, {

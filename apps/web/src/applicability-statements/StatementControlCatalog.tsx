@@ -275,6 +275,7 @@ export default function StatementControlCatalog({
     <>
       <RecordPicker
         label="Controls"
+        columns={{ record: "Control", result: "Applicability", date: "Revised" }}
         records={records}
         selectedKeys={selectedKeys}
         count={selected.size}

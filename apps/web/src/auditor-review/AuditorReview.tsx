@@ -27,6 +27,7 @@ export type { ConfirmedReview404, ReviewNotFoundScope };
 export default function AuditorReview({
   checkId,
   access,
+  followUpId,
   confirmed404,
   onEvidenceSynced,
   onReviewNotFound,
@@ -34,6 +35,7 @@ export default function AuditorReview({
 }: {
   checkId: string;
   access: WorkspaceAccess;
+  followUpId?: string | null;
   confirmed404?: ConfirmedReview404;
   /** Receives the evidence now on screen and its revision. */
   onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
@@ -255,6 +257,7 @@ export default function AuditorReview({
               />
 
               <FollowUpThreadList
+                checkId={checkId}
                 viewer={access}
                 followUps={state.review.followUps}
                 currentDigest={state.review.evidenceRevisionDigest}
@@ -264,6 +267,7 @@ export default function AuditorReview({
                 responds={reachesSection(access, "respondToFollowUp")}
                 busy={busy}
                 inspectedDigest={inspectedDigest}
+                requestedFollowUpId={followUpId}
                 onInspectSnapshot={toggleSnapshot}
                 onRespond={respondToFollowUp}
                 onResolve={resolveFollowUp}

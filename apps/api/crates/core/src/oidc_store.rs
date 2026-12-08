@@ -332,12 +332,9 @@ mod tests {
 
     async fn connect_oidc_test_db() -> (tokio::sync::MutexGuard<'static, ()>, PgPool) {
         let guard = POLICY_DB_LOCK.lock().await;
-        let pool =
-            PgPool::connect(&std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap())
-                .await
-                .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
+        let url = std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        crate::test_support::migrate_once(&url, &pool, &open_compliance_migrations::MIGRATOR)
             .await
             .unwrap();
         for statement in [

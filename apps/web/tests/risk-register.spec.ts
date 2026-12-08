@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -96,7 +97,7 @@ async function selectOption(page: Page, form: Locator, field: RegExp, option: st
   await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
-test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@matrix" }, async ({ page }) => {
+test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const assessed: Risk = {
     ...original,
@@ -185,7 +186,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", { tag: "@matrix" }, async ({ page }) => {
+test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];
   const catalogCursors: Array<string | null> = [];
@@ -283,7 +284,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", { tag: "@matrix" }, async ({ page }) => {
+test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", async ({ page }) => {
   await mockSession(page);
   const named: Risk = { ...original, exceptions: namingExceptions };
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named, { ...original, id: "28", title: "Backups are never restored" }], nextBefore: null } }));
@@ -363,7 +364,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Replication can fall behind");
 });
 
-test("loses old risks when the next page lacks authority and makes no public or restricted reads", { tag: "@matrix" }, async ({ page }) => {
+test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;
   await mockSession(page, () => active);
@@ -445,7 +446,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   await expect(page.getByText("Risk saved.", { exact: true })).toHaveCount(0);
 });
 
-test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and pages its preserved revisions", { tag: "@matrix" }, async ({ page }) => {
+test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and pages its preserved revisions", async ({ page }) => {
   await mockSession(page);
   let memberReads = 0;
   await page.route("**/api/workspace/members?*", (route) => {
@@ -630,7 +631,7 @@ test("clears risk content if a history success response returns a different risk
   await expect(page.getByText("Wrong historical risk", { exact: true })).toHaveCount(0);
 });
 
-test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@matrix" }, async ({ page }) => {
+test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
@@ -767,7 +768,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   }
 });
 
-test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@matrix" }, async ({ page }) => {
+test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const activeRisk: Risk = {
     ...original,
@@ -790,4 +791,81 @@ test("restores focus to RiskPeek's Reassess risk button when the reassessment dr
 
   await expect(peek).toBeVisible();
   await expect(reassess).toBeFocused();
+});
+
+test("risk scope picker searches past page 1 on the server and submits both page-1 and searched scope entries", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  const totalEntries = 35;
+  const catalog: ScopeEntry[] = Array.from({ length: totalEntries }, (_, index) => {
+    const id = totalEntries - index;
+    const isTarget = id === 1;
+    const kinds = ["system", "environment", "entity"] as const;
+    return {
+      ...publicEntry,
+      id: String(id),
+      kind: isTarget ? "environment" : kinds[index % kinds.length]!,
+      name: isTarget ? "Archival cold storage" : `Boundary system ${String(id).padStart(2, "0")}`,
+      description: isTarget ? "Offline backup vault past page 1." : `Registered boundary ${id}.`,
+    };
+  });
+  const firstEntry = catalog[0]!;
+  const targetEntry = catalog.at(-1)!;
+  const scopeRequests: URL[] = [];
+  const writes: CreateRisk[] = [];
+  let createdRisk: Risk | undefined;
+
+  await page.route("**/api/program/risks/32/revisions", (route) =>
+    route.fulfill({ json: { access: operator, revisions: createdRisk ? [createdRisk] : [], nextBefore: null } }));
+  await page.route(scopePath, (route) => {
+    const url = new URL(route.request().url());
+    scopeRequests.push(url);
+    const paged = filterScopeEntries(catalog, route.request().url());
+    return route.fulfill({ json: { access: operator, ...paged } });
+  });
+  await page.route(riskPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: CreateRisk = route.request().postDataJSON();
+      writes.push(body);
+      createdRisk = report(body, [targetEntry, firstEntry]);
+      return route.fulfill({ status: 201, json: { access: operator, risk: createdRisk } });
+    }
+    return route.fulfill({ json: { access: operator, risks: [], nextBefore: null } });
+  });
+
+  await page.goto("/?view=risk-register");
+  const form = await openForm(page);
+  await form.getByRole("textbox", { name: /^Title/ }).fill("Backup restoration delay");
+  await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Cold storage restore exceeds RPO.");
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
+
+  await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
+  const pickerRegion = form.getByRole("region", { name: "Choose scope entries", exact: true });
+  const pickerTable = pickerRegion.getByRole("table", { name: "Scope entries", exact: true });
+  await expect(pickerTable.getByRole("checkbox")).toHaveCount(30);
+  await expect(pickerTable.getByRole("checkbox", { name: targetEntry.name, exact: true })).toHaveCount(0);
+
+  const headers = (await pickerTable.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  const isNarrow = page.viewportSize()!.width < 640;
+  expect(headers).toEqual(isNarrow ? ["Scope entry"] : ["Scope entry", "Description", "Added"]);
+
+  await pickerTable.getByRole("checkbox", { name: firstEntry.name, exact: true }).check();
+  await expect(trayCount(form)).toHaveText("1 of 30 selected");
+
+  const search = pickerRegion.getByRole("searchbox", { name: "Search scope entries", exact: true });
+  await search.fill("cold storage");
+  await search.press("Enter");
+  await expect(pickerTable.getByRole("checkbox")).toHaveCount(1);
+  expect(scopeRequests.some((url) => url.searchParams.get("search") === "cold storage")).toBe(true);
+
+  await pickerTable.getByRole("checkbox", { name: targetEntry.name, exact: true }).check();
+  await expect(trayCount(form)).toHaveText("2 of 30 selected");
+  await showTrayItems(form);
+  const tray = form.getByLabel("Selected items", { exact: true });
+  await expect(tray).toContainText(firstEntry.name);
+  await expect(tray).toContainText(targetEntry.name);
+
+  await form.getByRole("button", { name: "Save risk", exact: true }).click();
+  await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect([...(writes[0]?.scopeEntryIds ?? [])].sort()).toEqual([firstEntry.id, targetEntry.id].sort());
 });

@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 38,
+  "version": 40,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -992,7 +992,8 @@
           "edition": "2017",
           "requirements": [
             "CC1.1",
-            "CC1.4"
+            "CC1.4",
+            "CC2.2"
           ]
         },
         {
@@ -1129,6 +1130,13 @@
           "edition": "45cfr164c-2020",
           "requirements": [
             "164.308(a)(3)(ii)(B)"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.5.1.1"
           ]
         }
       ]
@@ -1555,7 +1563,7 @@
         "vercel-preview-deployment-protection@1",
         "vercel-production-secrets-separated@1",
         "vercel-saml-sso-enforced@1",
-        "heroku-team-default-role-least-privilege@1",
+        "heroku-team-default-role-least-privilege@2",
         "heroku-app-collaborators-authorized@1",
         "heroku-sso-configured@1",
         "heroku-members-sso-federated@1",
@@ -1566,7 +1574,7 @@
         "render-env-groups-scoped-to-environments@1",
         "digitalocean-spaces-keys-least-privilege@1",
         "digitalocean-database-trusted-sources-restricted@1",
-        "digitalocean-doks-sso-enforced@1",
+        "digitalocean-doks-sso-enforced@2",
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-org-users-allowed-domains@1"
@@ -1785,6 +1793,20 @@
           "requirements": [
             "314.4(c)(1)(i)",
             "314.4(c)(1)(ii)"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -2118,7 +2140,7 @@
         "netlify-owner-roster-approved@1",
         "heroku-admins-mfa-or-sso@1",
         "heroku-admin-count-bounded@1",
-        "heroku-team-default-role-least-privilege@1",
+        "heroku-team-default-role-least-privilege@2",
         "heroku-team-apps-locked@1",
         "heroku-connector-account-oauth-tokens-scoped-and-rotated@1",
         "render-admins-mfa@1",
@@ -2436,9 +2458,9 @@
         "digitalocean-spaces-keys-rotated@1",
         "digitalocean-ssh-keys-strong-algorithms@1",
         "digitalocean-microvm-tokens-expire@1",
-        "digitalocean-doks-sso-enforced@1",
+        "digitalocean-doks-sso-enforced@2",
         "digitalocean-secrets-manager-rotation-hygiene@1",
-        "digitalocean-cspm-no-critical-high-findings@1",
+        "digitalocean-cspm-no-critical-high-findings@2",
         "mongodb-atlas-org-mfa-required@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "mongodb-atlas-database-users-auth-method@1",
@@ -2639,6 +2661,20 @@
             "314.4(c)(1)(i)",
             "314.4(c)(5)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -2796,6 +2832,20 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(7)"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3091,6 +3141,20 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(4)"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3521,7 +3585,8 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.8.1"
+            "A.8.1",
+            "A.7.9"
           ]
         },
         {
@@ -3625,6 +3690,20 @@
           "edition": "45cfr164c-2020",
           "requirements": [
             "164.312(a)(2)(iv)"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -3843,6 +3922,20 @@
           "requirements": [
             "500.14(a)(2)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -3881,13 +3974,13 @@
         "supabase-security-advisor-no-critical-findings@2",
         "github.default-code-security-configuration@1",
         "github.security-issues-resolved-within-time@1",
-        "heroku-apps-supported-stack@1",
+        "heroku-apps-supported-stack@2",
         "render-postgres-supported-version@1",
         "render-key-value-supported-engine@1",
-        "digitalocean-database-supported-version@1",
-        "digitalocean-doks-supported-version-and-auto-upgrade@1",
+        "digitalocean-database-supported-version@2",
+        "digitalocean-doks-supported-version-and-auto-upgrade@2",
         "digitalocean-cspm-recent-scan-completed@1",
-        "digitalocean-cspm-no-critical-high-findings@1",
+        "digitalocean-cspm-no-critical-high-findings@2",
         "mongodb-atlas-supported-mongodb-version@1",
         "ado-advsec-scanning-enabled@1",
         "ado-advsec-critical-high-within-sla@1",
@@ -4090,6 +4183,20 @@
             "314.4(d)(2)",
             "314.4(d)(2)(ii)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -4134,8 +4241,8 @@
         "github.default-code-security-configuration@1",
         "heroku-team-apps-locked@1",
         "heroku-sni-certificates-valid-and-not-expiring@1",
-        "heroku-private-space-tls-cipher-suite-modern@1",
-        "heroku-apps-supported-stack@1",
+        "heroku-private-space-tls-cipher-suite-modern@2",
+        "heroku-apps-supported-stack@2",
         "heroku-team-addon-controls-enforced@1",
         "render-postgres-supported-version@1",
         "render-env-groups-scoped-to-environments@1",
@@ -4143,10 +4250,10 @@
         "render-services-deploy-after-ci-or-manual@1",
         "render-custom-domain-onrender-subdomain-disabled@1",
         "render-static-sites-hsts-header@1",
-        "digitalocean-database-supported-version@1",
-        "digitalocean-doks-supported-version-and-auto-upgrade@1",
+        "digitalocean-database-supported-version@2",
+        "digitalocean-doks-supported-version-and-auto-upgrade@2",
         "digitalocean-cspm-recent-scan-completed@1",
-        "digitalocean-cspm-no-critical-high-findings@1",
+        "digitalocean-cspm-no-critical-high-findings@2",
         "mongodb-atlas-org-session-timeouts-and-support-access@1",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-supported-mongodb-version@1",
@@ -4161,7 +4268,8 @@
           "requirements": [
             "CC5.2",
             "CC6.8",
-            "CC7.1"
+            "CC7.1",
+            "CC5.3"
           ]
         },
         {
@@ -4282,6 +4390,20 @@
           "edition": "23nycrr500-2023",
           "requirements": [
             "500.7(a)(5)"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]
@@ -4500,6 +4622,20 @@
           "requirements": [
             "03.12.05"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -4541,7 +4677,7 @@
         "netlify-site-tls-certificate-valid@1",
         "heroku-custom-domains-tls-active@1",
         "heroku-sni-certificates-valid-and-not-expiring@1",
-        "heroku-private-space-tls-cipher-suite-modern@1",
+        "heroku-private-space-tls-cipher-suite-modern@2",
         "heroku-apps-log-drains-configured-and-encrypted@1",
         "render-custom-domains-verified@1",
         "render-static-sites-hsts-header@1",
@@ -5122,8 +5258,8 @@
         "render-postgres-pitr-available@1",
         "render-disks-snapshots-recent@1",
         "render-key-value-persistence-enabled@1",
-        "digitalocean-database-backups-present@1",
-        "digitalocean-droplet-backups-enabled@1",
+        "digitalocean-database-backups-present@2",
+        "digitalocean-droplet-backups-enabled@2",
         "digitalocean-volume-snapshots-recent@1",
         "mongodb-atlas-cloud-backups-enabled@1",
         "mongodb-atlas-backup-pitr-and-retention@1",
@@ -5357,12 +5493,12 @@
         }
       ],
       "connectorTests": [
-        "heroku-postgres-high-availability-tier@1",
+        "heroku-postgres-high-availability-tier@2",
         "heroku-kvs-persistence-and-ha-tier@1",
         "render-postgres-high-availability@1",
         "render-key-value-persistence-enabled@1",
         "render-postgres-storage-autoscaling@1",
-        "digitalocean-database-high-availability@1",
+        "digitalocean-database-high-availability@2",
         "digitalocean-doks-ha-and-surge-upgrade@1"
       ]
     },
@@ -5396,9 +5532,9 @@
         "render-workspace-audit-logs-active@1",
         "render-org-audit-logs-active@1",
         "render-log-stream-configured@1",
-        "digitalocean-log-export-configured@1",
-        "digitalocean-database-logsink-and-audit-logging@1",
-        "digitalocean-monitoring-alert-policies-active@1",
+        "digitalocean-log-export-configured@2",
+        "digitalocean-database-logsink-and-audit-logging@2",
+        "digitalocean-monitoring-alert-policies-active@2",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-security-alerts-configured-and-addressed@1",
         "ado-auditing-on@1"
@@ -5409,7 +5545,8 @@
           "edition": "2017",
           "requirements": [
             "CC2.1",
-            "CC7.2"
+            "CC7.2",
+            "CC7.3"
           ]
         },
         {
@@ -5695,7 +5832,7 @@
         "cloudflare-always-use-https@1",
         "cloudflare-ssl-mode-full-strict@1",
         "cloudflare-waf-managed-rules-enabled@2",
-        "heroku-private-space-inbound-ruleset-restricted@1",
+        "heroku-private-space-inbound-ruleset-restricted@2",
         "heroku-production-apps-in-private-space@1",
         "heroku-internal-apps-use-internal-routing@1",
         "heroku-private-space-data-addons-isolated@1",
@@ -5713,7 +5850,7 @@
         "digitalocean-vpc-custom-isolation@1",
         "digitalocean-lb-https-and-redirect@1",
         "digitalocean-database-trusted-sources-restricted@1",
-        "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+        "digitalocean-doks-network-isolation-and-control-plane-firewall@2",
         "digitalocean-app-platform-tls-and-threat-control@1",
         "mongodb-atlas-org-api-access-list-required@1",
         "mongodb-atlas-ip-access-list-no-wildcard@1",
@@ -5887,6 +6024,20 @@
             "500.7(a)(5)",
             "500.14(a)(2)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -5903,7 +6054,7 @@
         "vercel-waf-enabled@2",
         "cloudflare-waf-managed-rules-enabled@2",
         "netlify-site-https-enforced@1",
-        "heroku-private-space-inbound-ruleset-restricted@1",
+        "heroku-private-space-inbound-ruleset-restricted@2",
         "heroku-production-apps-in-private-space@1",
         "heroku-internal-apps-use-internal-routing@1",
         "heroku-private-space-data-addons-isolated@1",
@@ -6527,6 +6678,20 @@
             "314.4(h)(7)",
             "314.4(j)(1)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -6688,9 +6853,9 @@
         "supabase-database-pitr-enabled@1",
         "netlify-database-backups-current@1",
         "heroku-postgres-production-tier-rollback-capable@1",
-        "heroku-postgres-high-availability-tier@1",
+        "heroku-postgres-high-availability-tier@2",
         "render-postgres-high-availability@1",
-        "digitalocean-database-high-availability@1",
+        "digitalocean-database-high-availability@2",
         "digitalocean-doks-ha-and-surge-upgrade@1",
         "mongodb-atlas-cloud-backups-enabled@1",
         "mongodb-atlas-backup-pitr-and-retention@1",
@@ -6921,7 +7086,7 @@
       "connectorTests": [
         "vercel-audit-log-drain-enabled-and-healthy@1",
         "heroku-enterprise-audit-archives-retained@1",
-        "digitalocean-log-export-configured@1"
+        "digitalocean-log-export-configured@2"
       ],
       "mappings": [
         {
@@ -7600,6 +7765,20 @@
           "requirements": [
             "314.4(c)(1)(i)"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
         }
       ]
     },
@@ -7720,7 +7899,7 @@
       "title": "Security communication with customers",
       "objective": "Customers and other outside parties are told how to report security concerns and are informed of commitments and changes that affect them.",
       "scope": "Customers and other outside parties.",
-      "evidenceType": "policy",
+      "evidenceType": "record",
       "reviewInterval": "yearly",
       "mappings": [
         {
@@ -7779,6 +7958,13 @@
           "edition": "cr26-v33",
           "requirements": [
             "KSI-PIY-RVD"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "7"
           ]
         }
       ]
@@ -7861,7 +8047,8 @@
             "ART-7",
             "ART-8",
             "ART-9",
-            "ART-10"
+            "ART-10",
+            "ART-5"
           ]
         },
         {
@@ -7909,7 +8096,8 @@
             "ANNEX-2",
             "ART-9",
             "ART-10",
-            "ART-11A"
+            "ART-11A",
+            "ART-5"
           ]
         },
         {
@@ -7940,7 +8128,7 @@
       "title": "Privacy notices",
       "objective": "People are told in clear language what happens to their data, whether it was collected from them or from others.",
       "scope": "Every processing activity that involves personal data.",
-      "evidenceType": "policy",
+      "evidenceType": "record",
       "reviewInterval": "yearly",
       "mappings": [
         {
@@ -8186,6 +8374,13 @@
             "CCR-7200",
             "CCR-7221"
           ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
         }
       ]
     },
@@ -8333,7 +8528,8 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.5.20"
+            "A.5.20",
+            "A.5.34"
           ]
         },
         {
@@ -8423,7 +8619,8 @@
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
-            "A.5.26"
+            "A.5.26",
+            "A.5.34"
           ]
         },
         {
@@ -10459,6 +10656,1148 @@
           "requirements": [
             "CE-3.1",
             "CE-3.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "documented-information-control",
+      "title": "Documented information control",
+      "objective": "Required program policies, procedures and records are created with consistent identification and format, reviewed and approved before issue, version-controlled, distributed to those who need them, protected from improper use and retired cleanly when superseded.",
+      "scope": "Policies, procedures, standards, registers and records required by the security and compliance program.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "7"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "secrets-management",
+      "title": "Centralized secrets management and rotation",
+      "objective": "Application secrets, API keys, private signing keys and service credentials are stored in a managed secrets vault, rotated on a schedule or immediately on exposure, and blocked from entering source code, chat or logs.",
+      "scope": "Production and non-production applications, infrastructure, repositories and deployment pipelines.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.secret-scanning-enabled@1",
+        "github.secret-alerts-resolved@1",
+        "ado-advsec-secret-alerts-resolved@1",
+        "digitalocean-app-platform-secrets-encrypted@1",
+        "digitalocean-secrets-manager-rotation-hygiene@1",
+        "netlify-env-production-secrets-isolated@1",
+        "netlify-env-sensitive-vars-marked-secret@1",
+        "netlify-secrets-scanning-not-disabled@1",
+        "vercel-env-no-readable-secrets@2",
+        "vercel-production-secrets-separated@1"
+      ],
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "non-human-identities",
+      "title": "Non-human identity and service account governance",
+      "objective": "Service accounts, workload identities, CI/CD tokens and API keys are inventoried with a human owner, scoped to least privilege, use short-lived federation where available, and have unused identities or long-lived keys rotated or revoked on schedule.",
+      "scope": "Cloud service accounts, IAM workload roles, integration tokens and machine credentials across production and tooling.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.iam-sa-keys-rotated@1",
+        "mongodb-atlas-service-account-secret-hygiene@1",
+        "digitalocean-spaces-keys-least-privilege@1",
+        "digitalocean-spaces-keys-rotated@1",
+        "digitalocean-ssh-keys-approved-inventory@1",
+        "heroku-connector-account-no-stale-ssh-keys@1"
+      ],
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.5.16",
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "oauth-and-shadow-saas-governance",
+      "title": "Third-party OAuth and shadow SaaS governance",
+      "objective": "Third-party OAuth integrations and cloud or SaaS applications connected to corporate identity or data require approval before granting scopes, unsanctioned SaaS and cloud storage services are detected and prohibited for corporate data, and existing grants are reviewed periodically.",
+      "scope": "Corporate identity provider app consents, collaboration integrations, cloud storage and SaaS applications.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.23"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.7.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "software-supply-chain-integrity",
+      "title": "Software supply chain and build pipeline integrity",
+      "objective": "Third-party dependencies, container images and CI/CD actions are reviewed before adoption, pinned and verified for provenance, commits and release artifacts are signed and verified before deployment, build runners and compilation flags are hardened, and dependency inventories or SBOMs track unmaintained components.",
+      "scope": "Source repositories, third-party packages, container registries, CI/CD pipelines and build systems.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.21",
+            "A.8.25",
+            "A.8.28"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.5.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "non-code-change-management",
+      "title": "Approval of non-code production changes",
+      "objective": "Production configuration changes made outside source repositories, including cloud consoles, identity providers, DNS, firewalls and SaaS administration settings, require documented approval, verification and an audit trail, and critical cloud resources are protected against accidental deletion.",
+      "scope": "Production infrastructure, identity, DNS, networking and SaaS administration consoles.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tenant-isolation",
+      "title": "Multi-tenant and dedicated cloud isolation",
+      "objective": "Multi-tenant systems enforce strict logical or physical separation of customer data, compute and credentials across tenant boundaries verified by design review and cross-tenant testing, and regulated critical workloads hosted in cloud environments run on physically isolated dedicated hosts where required.",
+      "scope": "Multi-tenant applications, databases, caches, queues and storage services holding customer data, and dedicated cloud hosts running regulated critical institutional workloads.",
+      "evidenceType": "record",
+      "reviewInterval": "half_yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.26",
+            "A.8.29"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "api-and-ddos-protection",
+      "title": "API abuse and DDoS protection",
+      "objective": "Internet-facing web applications and APIs enforce object- and function-level authorization, sign-up and abuse protections, rate limits, request-size quotas, WAF and DDoS mitigation, and expected-operation verification, resilience and throttling controls for integrated external web services.",
+      "scope": "Public APIs, customer-facing web endpoints, WAF/DDoS perimeters and external web-service integrations.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "cloudflare-waf-managed-rules-enabled@2",
+        "vercel-waf-enabled@2",
+        "digitalocean-app-platform-tls-and-threat-control@1"
+      ],
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.26"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.10.14",
+            "3.2.11.6",
+            "3.2.11.7",
+            "3.2.11.8",
+            "5.3.1.8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "web-application-and-server-hardening",
+      "title": "Web application and web server hardening",
+      "objective": "Web applications and web servers enforce protective HTTP headers, HTTPS redirection, CORS and content-security hardening, strict character encoding, safe trace logging, isolated deployments, resource optimisation and web-server configurations that prevent information disclosure, prohibit storing critical information or personal data in hidden form fields, and disable client-side caching of sensitive data, WebDAV, directory listing, debug mode, direct IP access and unused server modules or HTTP methods.",
+      "scope": "Production web servers, reverse proxies and web applications.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.26"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.4.3",
+            "3.2.5.2",
+            "3.2.5.3",
+            "3.2.8.6",
+            "3.2.10.4",
+            "3.2.10.16",
+            "5.3.1.2",
+            "5.3.1.4",
+            "5.3.1.5",
+            "5.3.1.6",
+            "5.3.1.7",
+            "5.3.1.12",
+            "5.3.1.13",
+            "5.3.1.15",
+            "5.3.1.17",
+            "5.3.1.20",
+            "4.1.1.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domain-dns-and-certificates",
+      "title": "Domain, DNS and certificate management",
+      "objective": "Domains, DNS zones (including registrar locks and DNSSEC) and TLS or PKI certificates are inventoried, issued only from approved authorities, validated against misconfiguration and HSTS policy, and renewed before expiry.",
+      "scope": "Public and internal domains, DNS zones, registrars and TLS/PKI certificates across web, cloud and virtualisation services.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "digitalocean-certificates-valid-and-not-expiring@1",
+        "heroku-sni-certificates-valid-and-not-expiring@1",
+        "netlify-site-tls-certificate-valid@1",
+        "vercel-tls-certificates-valid@1"
+      ],
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.9.10",
+            "3.2.9.2",
+            "3.2.9.3",
+            "3.2.9.4",
+            "3.2.9.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "email-domain-and-mail-security",
+      "title": "Email domain authentication and mail security",
+      "objective": "Corporate mail domains publish and enforce SPF, DKIM and DMARC records (including parked-domain rejection and lookalike-domain monitoring), mail servers use a layered architecture, block open relays and enforce SMTP authentication, spam filtering and attachment sandboxing, and email clients restrict script execution.",
+      "scope": "Corporate and parked email domains, mail transfer infrastructure and email clients.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.1",
+            "3.1.4.2",
+            "3.1.4.5",
+            "3.1.4.8",
+            "3.1.4.13",
+            "3.1.4.16",
+            "3.1.4.19"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai-governance-and-acceptable-use",
+      "title": "AI governance and acceptable AI use",
+      "objective": "Approved AI tools and embedded AI features are inventoried, reviewed for security and privacy risks before use, configured to prevent training on confidential or customer data, guarded against prompt injection and excessive tool permissions, and subject to human review of high-impact outputs.",
+      "scope": "Staff use of external generative AI services and internal or product-embedded AI models and agents.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.2",
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "whistleblowing-and-fraud-reporting",
+      "title": "Whistleblowing and fraud reporting channel",
+      "objective": "Staff and external parties can report suspected fraud, policy breaches or management override through a confidential, non-retaliatory reporting channel, and reports are investigated independently with outcomes tracked to closure.",
+      "scope": "All employees, contractors, leadership and external parties.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.1",
+            "CC2.2",
+            "CC3.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "key-person-and-break-glass-continuity",
+      "title": "Key-person succession and break-glass access",
+      "objective": "Critical administrative roles, source-code organisations, cloud accounts and identity providers have documented backup owners, cross-training coverage and audited break-glass recovery accounts tested periodically so no single person's absence disrupts operations.",
+      "scope": "Critical production infrastructure, identity providers, code hosts and security operations roles.",
+      "evidenceType": "record",
+      "reviewInterval": "half_yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.29"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "authority-and-legal-data-requests",
+      "title": "Handling law enforcement and authority data requests",
+      "objective": "Requests for customer or personal data from courts, police or foreign authorities are verified for legal validity, narrowed to the minimum lawful scope, reviewed against transfer restrictions including GDPR Article 48, logged and notified to affected customers where permitted by law.",
+      "scope": "Subpoenas, court orders, regulatory demands and foreign government requests touching company or customer data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-48"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.5",
+            "A.5.31"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "special-category-data-security",
+      "title": "Special-category personal data security policy and measures",
+      "objective": "Special categories of personal data are governed by a separate, systematic and manageable security policy and procedure implementing all adequate administrative and technical measures prescribed by the Personal Data Protection Board.",
+      "scope": "All processing activities involving special categories of personal data under KVKK.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-6-4",
+            "KK-2018-10-1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-storage-and-disposal-governance",
+      "title": "Personal data storage, anonymisation and periodic disposal",
+      "objective": "A Personal Data Storage and Disposal Policy sets retention periods, technical and administrative disposal principles, irreversible anonymisation methods and periodic ex-officio erasure, destruction and anonymisation schedules with recorded disposal logs.",
+      "scope": "All personal data repositories and media subject to statutory retention and periodic disposal obligations.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "SYA-5",
+            "SYA-7",
+            "SYA-10",
+            "SYA-11"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "verbis-registry-and-representative",
+      "title": "VERBIS registry, representative and contact person management",
+      "objective": "Controllers obliged to register enrol in the Data Controllers' Registry (VERBIS) within statutory deadlines, submit certified foreign-controller representative decisions, register contact person details, notify Registry changes promptly and align privacy notices with Registry declarations.",
+      "scope": "Data controllers established in or targeting Türkiye subject to VERBIS registration rules.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-16",
+            "VERBIS-8-2",
+            "VERBIS-11-2",
+            "VERBIS-11-4",
+            "VERBIS-13",
+            "AYD-5-CH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-border-transfer-authority-filings",
+      "title": "Cross-border transfer authority filings and approvals",
+      "objective": "Cross-border personal data transfers relying on standard contracts are notified to the supervisory authority within five business days of signature, and transfers relying on written undertakings, public-body agreements or exceptional serious-harm safeguards obtain prior Board approval.",
+      "scope": "Cross-border personal data transfers governed by KVKK Article 9.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-9-4A",
+            "MADDE-9-4CH",
+            "MADDE-9-5",
+            "MADDE-9-9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "application-control",
+      "title": "Application control and approved execution",
+      "objective": "Workstations and servers restrict executables, libraries, scripts, installers and drivers to an organisation-approved set across user profile, temporary and system locations, disable automatic code execution on devices, enforce recommended application and vulnerable-driver blocklists, and validate rulesets annually.",
+      "scope": "Managed workstations, internet-facing servers and internal servers.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "aws-ssm-app-control-compliance@2",
+        "google-cloud.osconfig-app-control-policies@2"
+      ],
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-0843",
+            "ISM-1490",
+            "ISM-1544",
+            "ISM-1582",
+            "ISM-1656",
+            "ISM-1657",
+            "ISM-1658",
+            "ISM-1659",
+            "ISM-1870",
+            "ISM-1871"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.19"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.3",
+            "3.1.12.12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "office-macro-controls",
+      "title": "Microsoft Office macro security controls",
+      "objective": "Microsoft Office macros are disabled for users without a business need, blocked from the internet and from Win32 API calls, restricted to vetted macros in sandboxed environments, Trusted Locations or V3-signed trusted publishers validated annually, and locked against user changes.",
+      "scope": "Endpoints and productivity environments running Microsoft Office applications.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1487",
+            "ISM-1488",
+            "ISM-1489",
+            "ISM-1671",
+            "ISM-1673",
+            "ISM-1674",
+            "ISM-1675",
+            "ISM-1676",
+            "ISM-1890",
+            "ISM-1891"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "user-application-hardening",
+      "title": "User application and browser hardening",
+      "objective": "Web browsers, office suites and PDF applications are hardened to vendor and ASD baselines, block ads, Java, OLE activation, child processes, executable creation and code injection, lock security settings against user changes, and disable or remove legacy PowerShell 2.0, Internet Explorer 11 and .NET 3.5 while enforcing PowerShell Constrained Language Mode.",
+      "scope": "Workstations, managed browsers, office suites, PDF readers and Windows scripting runtimes.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "connectorTests": [
+        "aws-ssm-windows-feature-inventory@1",
+        "azure-machine-config-windows-hardening@2",
+        "google-cloud.osconfig-windows-inventory@1",
+        "google-workspace.chrome-browser-policies@1"
+      ],
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1412",
+            "ISM-1485",
+            "ISM-1486",
+            "ISM-1542",
+            "ISM-1585",
+            "ISM-1621",
+            "ISM-1622",
+            "ISM-1654",
+            "ISM-1655",
+            "ISM-1667",
+            "ISM-1668",
+            "ISM-1669",
+            "ISM-1670",
+            "ISM-1823",
+            "ISM-1824",
+            "ISM-1859",
+            "ISM-1860"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privileged-operating-environments",
+      "title": "Privileged operating environments and credential-theft hardening",
+      "objective": "Privileged administration runs from segregated privileged operating environments, jump servers or Secure Admin Workstations with just-in-time elevation, blocks privileged accounts from internet/email and cross-environment logon, and enforces Credential Guard, Remote Credential Guard, LSA protection and memory integrity.",
+      "scope": "Privileged workstations, jump hosts, directory administration and server administration environments.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1175",
+            "ISM-1380",
+            "ISM-1387",
+            "ISM-1649",
+            "ISM-1686",
+            "ISM-1687",
+            "ISM-1688",
+            "ISM-1689",
+            "ISM-1861",
+            "ISM-1896",
+            "ISM-1897",
+            "ISM-1898"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.1.3.6",
+            "5.1.3.12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phishing-resistant-and-customer-mfa",
+      "title": "Phishing-resistant and customer multi-factor authentication",
+      "objective": "Phishing-resistant multi-factor authentication (such as FIDO2/WebAuthn or smartcards) authenticates human users accessing systems, online services and data repositories, and multi-factor authentication (with phishing-resistant options where required) protects customers accessing sensitive online services.",
+      "scope": "Corporate identity providers, data repositories, online services and customer-facing authentication portals.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1681",
+            "ISM-1682",
+            "ISM-1872",
+            "ISM-1873",
+            "ISM-1874",
+            "ISM-1894"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network-access-and-device-hardening",
+      "title": "Network access control and network device hardening",
+      "objective": "Corporate networks detect new hardware via DHCP logging, enforce port-level network access control and client-certificate authentication, keep network devices patched and managed out of band under controlled configurations, use approved cryptographic network devices and block unauthorised wireless peripherals.",
+      "scope": "Corporate switches, routers, firewalls, wireless gateways, DHCP services and network access control infrastructure.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.1.5",
+            "3.1.1.7",
+            "3.1.1.8",
+            "3.1.6.3",
+            "3.1.6.27",
+            "3.1.6.30",
+            "3.1.6.31",
+            "3.1.6.33",
+            "3.1.6.35"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "centralised-identity-and-session-controls",
+      "title": "Centralised authentication and session management",
+      "objective": "Operating systems, databases and applications authenticate users through centralised identity services (such as SSO or directory services), support user-level and context-aware access controls, terminate idle sessions, allow users to view and terminate their active sessions and block email access for disabled accounts.",
+      "scope": "Corporate identity providers, enterprise SaaS applications, servers and databases.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.6",
+            "3.1.12.14",
+            "3.2.1.1",
+            "3.2.1.13",
+            "3.2.2.5",
+            "3.2.3.4",
+            "5.1.1.18",
+            "5.1.3.13",
+            "5.2.1.19"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "virtualisation-and-hypervisor-hardening",
+      "title": "Virtualisation and hypervisor hardening",
+      "objective": "Virtualisation platforms audit VM image integrity, secure storage communications and LUN masking, isolate underlying physical resources where required, remove unused virtual hardware, restrict VM disk-shrink operations and control hypervisor memory sharing.",
+      "scope": "Hypervisors, virtualisation clusters and storage area networks.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.9.6",
+            "3.1.9.12",
+            "3.1.9.13",
+            "5.3.2.5",
+            "5.3.2.8",
+            "5.3.2.9",
+            "5.3.2.13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "video-conferencing-and-messaging-security",
+      "title": "Video conferencing and instant messaging security",
+      "objective": "Video conferencing tools enforce meeting-room access, waiting rooms, room-naming rules, participant controls and screen-sharing/chat restrictions, while instant messaging tools manage multi-device access, enforce end-to-end encryption and protect sensitive or classified communications.",
+      "scope": "Corporate video conferencing platforms and instant messaging applications.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.14.11",
+            "3.1.14.12",
+            "3.1.14.13",
+            "3.1.14.14",
+            "3.1.14.16",
+            "4.2.1.4",
+            "4.2.1.5",
+            "4.2.1.9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "os-and-database-server-hardening",
+      "title": "Operating system, platform boot and database server hardening",
+      "objective": "Servers enforce platform boot integrity (Secure Boot, vTPM and bootloader locks), OS hardening (ASLR/DEP, MAC/SELinux/AppArmor, secure Linux disk partitioning, filesystem integrity, disabling vendor telemetry, unused interfaces/filesystems/automount, SMB, Active Directory query and default-account hardening, disk quotas) and database server hardening (dedicated hosts, trusted install media, prohibiting anonymous accounts, removing sample databases and default data, separating database system files and trace logs onto different disk partitions, and query inspection).",
+      "scope": "Linux and Windows servers, cloud VM images, Kubernetes nodes and database servers.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.21",
+            "5.1.1.7",
+            "5.1.1.8",
+            "5.1.1.12",
+            "5.1.1.15",
+            "5.1.1.21",
+            "5.1.2.1",
+            "5.1.2.4",
+            "5.1.2.5",
+            "5.1.2.6",
+            "5.1.2.7",
+            "5.1.2.8",
+            "5.1.3.3",
+            "5.1.3.8",
+            "5.1.3.10",
+            "5.2.1.7",
+            "5.2.1.12",
+            "5.2.1.13",
+            "5.2.1.14",
+            "5.2.1.15"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iot-and-embedded-device-security",
+      "title": "IoT and embedded device security",
+      "objective": "IoT and embedded devices restrict network ports and services, enable host firewalls and session timeouts, protect APIs with WAFs, verify firmware updates over trusted channels, enforce secure boot, anti-reverse-engineering and electromagnetic-leakage safeguards, and obtain embedded OS code analysis reports.",
+      "scope": "Connected IoT, operational and embedded devices deployed or operated by the organisation.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.4.1.1",
+            "3.4.1.2",
+            "3.4.1.6",
+            "3.4.3.1",
+            "3.4.4.2",
+            "3.4.4.3",
+            "3.4.5.1",
+            "3.4.5.3",
+            "3.4.5.4",
+            "3.4.5.5",
+            "3.4.5.6",
+            "3.4.5.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cryptographic-module-and-key-custody",
+      "title": "Cryptographic modules, HSMs and hardware key custody",
+      "objective": "Cryptographic modules and national cryptographic devices meet required standards and laboratory approvals (TS ISO/IEC 19790-24759, TEMPEST, cryptanalysis, COMSEC), store keys in HSM/TRSM hardware with unique IDs and periodic inventory counts, control and log key-generation and key-transport devices with custody handover records, clearance verification, integrity-failure destruction, breach reporting and lifecycle testing.",
+      "scope": "Approved cryptographic modules, hardware security modules, cryptographic devices, key transport equipment and key custodians.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.10.15",
+            "4.4.1.3",
+            "4.4.1.4",
+            "4.4.2.3",
+            "4.4.2.8",
+            "4.4.2.12",
+            "4.4.2.16",
+            "4.4.2.18",
+            "4.4.2.19",
+            "4.4.2.20",
+            "4.4.2.21",
+            "4.4.2.22",
+            "4.4.2.23",
+            "4.4.2.24",
+            "4.4.2.25",
+            "4.4.2.26",
+            "4.4.3.3",
+            "4.4.3.6",
+            "4.4.3.7",
+            "4.4.3.8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tempest-electromagnetic-security",
+      "title": "TEMPEST electromagnetic emanation security",
+      "objective": "Devices processing classified information hold required TEMPEST certification and facilities comply with TEMPEST installation and zoning rules against electromagnetic eavesdropping.",
+      "scope": "Classified information processing equipment and shielded facilities subject to TEMPEST mandates.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.6.3.2",
+            "3.6.3.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "national-sovereignty-and-localisation",
+      "title": "Domestic hosting, open-source mirroring and language localisation",
+      "objective": "Where mandated by public-sector or national rules, open-source codebases are hosted internally, cloud computing, cloud storage and corporate instant messaging services use in-house or approved domestic/national providers, and developed or procured applications provide required Turkish language interfaces.",
+      "scope": "Public-sector and regulated systems subject to Turkish localisation and domestic-hosting mandates.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.4.7",
+            "3.2.6.4",
+            "3.2.7.2",
+            "4.2.1.1",
+            "4.3.1.1",
+            "4.6.1.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "energy-sector-ot-security",
+      "title": "Energy sector critical-infrastructure and OT security",
+      "objective": "Energy critical-infrastructure operators harden OT/ICS devices, enforce network access control, segmentation, authentication, access and physical controls, protect GPS/time synchronisation, TLS and critical data transmissions against manipulation, maintain energy continuity, monitor threat intelligence and communicate with energy regulators.",
+      "scope": "Operational technology, SCADA/ICS networks and critical infrastructure systems in the energy sector.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.5.2.1",
+            "4.5.2.2",
+            "4.5.2.3",
+            "4.5.2.4",
+            "4.5.2.5",
+            "4.5.2.6",
+            "4.5.2.7",
+            "4.5.2.8",
+            "4.5.2.9",
+            "4.5.2.10",
+            "4.5.2.11",
+            "4.5.2.12",
+            "4.5.2.13",
+            "4.5.2.14",
+            "4.5.2.15"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "telecom-sector-infrastructure-security",
+      "title": "Electronic communications sector infrastructure security",
+      "objective": "Electronic communications operators secure and harden telecom infrastructure and third-party services, monitor equipment failures, prevent telecom fraud, protect signalling traffic, calling line identification (CLI), domestic IXP routing and fibre/national-crypto communications, manage telecom threat intelligence and coordinate with sector regulators.",
+      "scope": "Electronic communications networks, signalling planes, core telecom infrastructure and regulated carrier services.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.5.3.1",
+            "4.5.3.2",
+            "4.5.3.3",
+            "4.5.3.4",
+            "4.5.3.5",
+            "4.5.3.6",
+            "4.5.3.7",
+            "4.5.3.8",
+            "4.5.3.9",
+            "4.5.3.10",
+            "4.5.3.11",
+            "4.5.3.12",
+            "4.5.3.13",
+            "4.5.3.14"
           ]
         }
       ]

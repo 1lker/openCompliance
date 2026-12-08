@@ -213,6 +213,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       <PeekBlock title="Control">
         <RecordPicker
           label="Controls"
+          columns={{ record: "Control", result: "Applicability", date: "Next review" }}
           records={controlRecords}
           selectedKeys={selectedKeys}
           count={selectedKeys.size}

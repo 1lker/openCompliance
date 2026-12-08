@@ -97,13 +97,9 @@ type TestSetting = (&'static str, &'static str, Value);
 /// `settings`, each set through the route of the test's page.
 async fn setup(settings: Vec<TestSetting>, users: &[(&str, User)]) -> Setup {
     let (logs, capture) = capture_logs();
-    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

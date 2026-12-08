@@ -157,15 +157,10 @@ async fn check_selection(app: &Router, operator: &str, id: &str) -> Value {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagement_shares_exact_evidence_and_period_with_effective_revocation() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -836,15 +831,10 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     const DOWNLOAD_LIMIT: usize = 8 * 1024 * 1024;
     const OBSERVATIONS: i64 = 46_000;
 
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let app = crate::handoff_package::signed_app(
         AppState {
@@ -941,15 +931,10 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::signed_app(
@@ -1315,6 +1300,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 
 mod applicability_statement;
 mod assurance;
+mod candidates;
 mod document_versions;
 mod handoff_package;
 mod period;

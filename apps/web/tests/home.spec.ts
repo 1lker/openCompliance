@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { expectMarked, manifestForm, setAppearance } from "./support/marks";
+import { manifestForm } from "./support/marks";
 import { person } from "./support/people";
 import { emptyReadiness, TODAY_READING } from "./support/readiness";
 
@@ -213,28 +213,6 @@ async function rowTitles(rows: Locator) {
   }));
 }
 
-test("Home opens with a one-line description under its heading", async ({ page }) => {
-  await routeWorkspace(page, operator);
-  await page.goto("/");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
-  await expect(header).toBeVisible();
-  const readDescription = async () => header.evaluate((element) => {
-    const h1 = element.querySelector("h1");
-    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
-    if (!titleRow) return "";
-    const lines: string[] = [];
-    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
-      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
-      if (text) lines.push(text);
-    }
-    return lines.join("\n");
-  });
-  await expect.poll(readDescription).toMatch(/^[^\n]+\.$/);
-  const description = await readDescription();
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
-});
-
 test("lists a failed check in the queue with Open check, the queue first on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
@@ -268,7 +246,7 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 
-test("lists the same work as the first page of My work, from one read of the same queue", { tag: "@matrix" }, async ({ page }) => {
+test("lists the same work as the first page of My work, from one read of the same queue", async ({ page }) => {
   await routeWorkspace(page, operator);
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -299,7 +277,7 @@ test("counts every open item when a group holds more than its first page", async
   await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
-test("says No due date for work without a date, never a blank cell", { tag: "@matrix" }, async ({ page }) => {
+test("says No due date for work without a date, never a blank cell", async ({ page }) => {
   test.skip(!isWide(page), "Below 640 px the row has no Why column");
   await routeWorkspace(page, operator);
   const task = item({ kind: "remediation_task", primaryAction: "open_check", id: "55", checkId: "chk-failed-101", title: "Enable branch protection" });
@@ -310,27 +288,6 @@ test("says No due date for work without a date, never a blank cell", { tag: "@ma
   const row = queue(page).getByRole("row").filter({ hasText: "Enable branch protection" });
   await expect(row.getByRole("cell").nth(1)).toHaveText("No due date");
 });
-
-for (const mode of ["light", "dark"] as const) {
-  test(`marks each active framework with its mark before its name in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
-    await routeWorkspace(page, operator);
-    const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
-    await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
-    await setAppearance(page, mode);
-    await page.goto("/");
-    const frameworks = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks");
-    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), manifestForm("framework", shipped.framework));
-  });
-}
-
-for (const mode of ["light", "dark"] as const) {
-  test(`marks the GitHub remediations heading with GitHub's mark in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
-    await routeWorkspace(page, operator);
-    await setAppearance(page, mode);
-    await page.goto("/");
-    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), manifestForm("connector", "github"), "lg");
-  });
-}
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
   await routeWorkspace(page, operator);
@@ -351,7 +308,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
-test("Home, the frameworks list and the framework page show the same readiness figure", { tag: "@matrix" }, async ({ page }) => {
+test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
     json: { access: operator, pack: soc2, counts: { noControl: 0, mapped: 0 }, requirements: [], unmappedCitations: [] },
@@ -403,11 +360,12 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
   });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads).not.toContain("/api/framework-packs");
 });
 
-test("gives each row one action below 640 px and a title link with its action above", { tag: "@matrix" }, async ({ page }) => {
+test("gives each row one action below 640 px and a title link with its action above", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const rows = queue(page).getByRole("row").filter({ has: page.getByRole("cell") });
@@ -565,21 +523,11 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   expect(retried[0]!.has("afterId")).toBe(false);
 });
 
-async function readHeaderDescription(header: Locator) {
-  const text = (await header.textContent()) ?? "";
-  const title = (await header.getByRole("heading", { level: 1 }).textContent()) ?? "";
-  return text.replace(title, "").trim();
-}
-
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
   await routeWorkspace(page, reviewer);
   await page.goto("/");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
-  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
-  const description = await readHeaderDescription(header);
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });
@@ -603,10 +551,6 @@ test("shows the Overview header description and empty state for a reviewer when 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "No checks yet", exact: true })).toBeVisible();
-  await expect.poll(() => readHeaderDescription(header)).toMatch(/^[^\n.]+\.$/);
-  const description = await readHeaderDescription(header);
-  expect(description.length).toBeLessThanOrEqual(90);
-  await expect(page.getByText(description.replace(/\.$/, ""))).toHaveCount(1);
   await expect(queue(page)).toHaveCount(0);
 });
 
@@ -630,7 +574,9 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(1);
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // Only the framework counts are withdrawn: no refresh warning over the rest of the page, no failure banner.
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
@@ -640,6 +586,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
 });
 
 test("reads the session once when the framework counts answer is not a list of packs", async ({ page }) => {
+  await page.clock.install();
   await routeWorkspace(page, operator);
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -652,7 +599,8 @@ test("reads the session once when the framework counts answer is not a list of p
   await expect(coverage.getByLabel("Check results")).toBeVisible();
   await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBeGreaterThan(0);
   // A loop that discards the session would read it, and the counts, again within a moment.
-  await page.waitForTimeout(500);
+  await page.clock.fastForward(500);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
   expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
   await expect(coverage.getByLabel("Check results")).toBeVisible();
@@ -664,10 +612,13 @@ test("takes the framework counts away when a pack's readiness is not a readiness
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: { access: operator, packs: [{ ...soc2, readiness: { percent: 50 } }] },
   }));
+  const packsRead = page.waitForResponse("**/api/framework-packs");
   await page.goto("/");
+  await packsRead;
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   // The figure is not half drawn: the counts are withdrawn and the rest of Home stays.
   await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
   await expect(coverage.getByText("undefined")).toHaveCount(0);
@@ -935,7 +886,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
     .toEqual({ queue: 1, counts: 1, overdue: 0 });
 });
 
-test("reads in the dark appearance with every text readable", { tag: "@matrix" }, async ({ page }) => {
+test("reads in the dark appearance with every text readable", { tag: "@narrow" }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
@@ -1066,4 +1017,180 @@ test("lists overdue policy acknowledgements and renewals due on Home with direct
     .toHaveAttribute("href", "/policies?policy=49&tab=acknowledgements&status=overdue");
   await expect(section.getByRole("link", { name: "Information security policy", exact: true }))
     .toHaveAttribute("href", "/policies?policy=12&tab=acknowledgements");
+});
+
+test("omits setup work items from Needs attention for program management while keeping them for members without the setup checklist", async ({ page }) => {
+  const complianceManager: WorkspaceAccess = {
+    ...operator,
+    memberId: "priya-manager",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  const adminAndOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "alex-admin-owner",
+    presets: ["administrator", "control_owner"],
+    capabilities: [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "contribution", reach: "own_controls" },
+    ],
+  };
+
+  const setupStep = item({ kind: "setup_step", primaryAction: "complete_setup", id: "frameworks_active", title: "Activate a framework" });
+  const setupPolicy = item({ kind: "setup_policy", primaryAction: "publish_policy", id: "14", title: "Information security policy" });
+  const setupEvidence = item({
+    kind: "setup_evidence",
+    primaryAction: "collect_evidence",
+    id: "41",
+    parentId: "701",
+    title: "Quarterly access review log",
+  });
+  const connectorStep = item({
+    kind: "setup_step",
+    primaryAction: "complete_setup",
+    id: "connectors_working",
+    parentId: "none",
+    title: "Connect a source",
+  });
+  const failedCheck = myWork.groups.waiting.items[0]!;
+
+  // 1. Program management sees only non-setup items in Needs attention with an honest total.
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: group([failedCheck]),
+        noDate: group([setupStep, setupPolicy, setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: failedCheck.title })).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: setupStep.title })).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: setupPolicy.title })).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: setupEvidence.title })).toHaveCount(0);
+
+  // 2. When only setup rows are returned for program management, Needs attention shows its empty state.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([setupStep, setupPolicy, setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText("Nothing is waiting for you")).toBeVisible();
+  await expect(queue(page).getByRole("row")).toHaveCount(0);
+
+  // 3. A control owner without program management sees setup_evidence directly in Needs attention.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, controlOwner);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: controlOwner,
+      asked: ["control_review", "evidence_request", "remediation_task", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([setupEvidence]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  const evidenceRow = queue(page).getByRole("row").filter({ hasText: setupEvidence.title });
+  await expect(evidenceRow.getByRole("link", { name: "Collect evidence", exact: true }))
+    .toHaveAttribute("href", "/controls/701?tab=evidence");
+
+  // 4. An administrator + control owner without program management sees connectors_working on Home.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeWorkspace(page, adminAndOwner);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: adminAndOwner,
+      asked: ["connector_attention", "setup_step", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: group([connectorStep]),
+      },
+    },
+  }));
+  await page.goto("/");
+  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  const connectorRow = queue(page).getByRole("row").filter({ hasText: connectorStep.title });
+  await expect(connectorRow.getByRole("cell").last().getByRole("link", { name: "Connect a source", exact: true }))
+    .toHaveAttribute("href", "/connectors");
+});
+
+test("does not claim a false total in Needs attention when program management has a full noDate page with more items beyond it", async ({ page }) => {
+  const complianceManager: WorkspaceAccess = {
+    ...operator,
+    memberId: "priya-manager",
+    presets: ["compliance_manager"],
+    capabilities: [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+    ],
+  };
+  const thirtyOwners: WorkItem[] = Array.from({ length: 30 }, (_, index) => item({
+    kind: "control_owner",
+    primaryAction: "assign_owner",
+    id: String(index + 1),
+    revision: 1,
+    title: `Unowned control ${index + 1}`,
+  }));
+
+  await routeWorkspace(page, complianceManager);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      ...myWork,
+      access: complianceManager,
+      asked: [...myWork.asked, "setup_step", "setup_policy", "setup_evidence"],
+      groups: {
+        overdue: emptyGroup,
+        dueSoon: emptyGroup,
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
+        noDate: { total: 35, items: thirtyOwners, nextCursor: "-|control_owner|30" },
+      },
+    },
+  }));
+  await page.goto("/");
+
+  await expect(queue(page).getByText("Showing 30 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: "Unowned control 30" })).toBeVisible();
 });

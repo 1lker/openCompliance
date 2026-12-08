@@ -15,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { useStatementRegister } from "./queries";
 import {
@@ -34,7 +35,7 @@ export default function ApplicabilityStatements({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
@@ -100,16 +101,20 @@ export default function ApplicabilityStatements({
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (routePeekId) onNavigateSearch(statementListSearch(), { replace: true, settled: true });
+    if (routePeekId) onNavigateSearch(statementListSearch(), { unwindPeek: true, settled: true });
     setFormOpen(true);
   }
 
   function openPeek(id: string) {
-    onNavigateSearch(statementPeekSearch(id), { settled: true });
+    onNavigateSearch(statementPeekSearch(id), { replace: Boolean(routePeekId), settled: true });
+  }
+
+  function stepPeek(id: string) {
+    onNavigateSearch(statementPeekSearch(id), { replace: true, settled: true });
   }
 
   function closePeek() {
-    onNavigateSearch(statementListSearch(), { replace: true, settled: true });
+    onNavigateSearch(statementListSearch(), { unwindPeek: true, settled: true });
   }
 
   function openRecord(id: string) {
@@ -135,6 +140,9 @@ export default function ApplicabilityStatements({
   const items = register.data?.items ?? [];
   const peekId = !formOpen ? route.peekId : null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
+  const peekIndex = peekId ? items.findIndex((item) => item.id === peekId) : -1;
+  const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1]?.id : undefined;
 
   const narrowColumns: TableColumn<Statement>[] = [{
     key: "statement",
@@ -146,6 +154,7 @@ export default function ApplicabilityStatements({
           <Link
             href={statementPageHref(statement.id)}
             hasUnderline
+            aria-current={peekId === statement.id ? "true" : undefined}
             onClick={(event) => {
               if (!isPlainLeftClick(event)) return;
               event.preventDefault();
@@ -218,11 +227,13 @@ export default function ApplicabilityStatements({
     <>
       {peekId && (
         <StatementPeek
-          key={peekId}
           access={access}
           statementId={peekId}
           initialStatement={peekInitial}
           onClose={closePeek}
+          onPrevious={previousId ? () => stepPeek(previousId) : undefined}
+          onNext={nextId ? () => stepPeek(nextId) : undefined}
+          hasNavigation={peekIndex >= 0 && items.length > 1}
           onOpenRecord={openRecord}
           onAccessChange={onAccessChange}
           onScopeError={register.rejectScope}

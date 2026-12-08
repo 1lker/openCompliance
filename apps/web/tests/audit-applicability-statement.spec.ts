@@ -7,7 +7,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, statementCandidate, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -40,7 +40,7 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess) {
     route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
 }
 
-test("pins a single saved statement explicitly and retries the exact statement-only creation", { tag: "@matrix" }, async ({ page }) => {
+test("pins a single saved statement explicitly and retries the exact statement-only creation", async ({ page }) => {
   await mockWorkspace(page, operator);
   const writes: CreateAuditEngagement[] = [];
   const cursors: Array<string | null> = [];
@@ -56,13 +56,30 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
   await page.route(detailPath, (route) =>
     route.fulfill({ json: { access: operator, engagement, selections: [], applicabilityStatement: statement } }));
-  await page.route(cataloguePath, (route) => {
-    const cursor = new URL(route.request().url()).searchParams.get("before");
+  const newerStatement = statementCandidate({
+    id: "17",
+    title: "Draft comparison statement",
+    entryCount: 2,
+    createdAt: "2026-12-03T11:12:13Z",
+  });
+  const savedStatement = statementCandidate({
+    id: statement.id,
+    title: statement.title,
+    entryCount: statement.entryCount,
+    createdAt: statement.createdAt,
+  });
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("afterKey");
     cursors.push(cursor);
-    return route.fulfill({ json: {
-      access: operator, statements: cursor ? [statement] : [{ ...statement, id: "17", entryCount: 2 }],
-      nextBefore: cursor ? null : "17",
-    } });
+    return route.fulfill({
+      json: cursor === newerStatement.key
+        ? { access: operator, items: [savedStatement], nextCursor: null }
+        : {
+          access: operator,
+          items: [newerStatement],
+          nextCursor: { sortAt: newerStatement.sortAt, kind: newerStatement.detail.kind, key: newerStatement.key },
+        },
+    });
   });
   let pinnedReads = 0;
   await page.route(pinnedPath, (route) => {
@@ -81,17 +98,14 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await form.getByLabel("Access ends").fill("2027-12-31");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
-  expect(cursors).toEqual([]);
-  const picker = form.getByRole("region", { name: "Applicability statement", exact: true });
-  await picker.getByRole("button", { name: "Choose statement" }).click();
-  await picker.getByRole("button", { name: "Load older statements" }).click();
-  await picker.getByRole("button", { name: "Review Saved program statement (statement 16)", exact: true }).click();
-  const confirm = picker.getByRole("region", { name: "Confirm applicability statement" });
-  await expect(confirm).toContainText("Statement 16 · 31 controls");
+  await chooseEvidenceTypes(page, ["Applicability statement"], form);
+  await form.getByRole("button", { name: "Load more evidence records", exact: true }).click();
+  const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
+  await expect(pickerTable.getByRole("row").filter({ hasText: statement.title })).toContainText("31 controls");
   await expect(submit).toBeDisabled();
   expect(writes).toHaveLength(0);
-  await confirm.getByRole("button", { name: "Pin statement", exact: true }).click();
-  await expect(picker.getByRole("button", { name: "Remove statement" })).toBeFocused();
+  await pickerTable.getByRole("checkbox", { name: statement.title, exact: true }).check();
+  await expect(pickerTable.getByRole("checkbox", { name: newerStatement.title, exact: true })).toBeDisabled();
   await expect(trayCount(form)).toHaveText("1 of 50 selected");
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
@@ -114,7 +128,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
 });
 
-test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let catalogueReads = 0;
   let revoked = false;

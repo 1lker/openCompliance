@@ -6,15 +6,10 @@ const STATEMENTS: &str = "/api/program/applicability-statements";
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn audit_statement_is_explicitly_granted_retained_and_exported() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::signed_app(
@@ -247,7 +242,13 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         all_citations,
         vec![&json!({"id":pinned,"framework":"iso27001","edition":"2022","referenceCode":"A.5.1"})]
     );
-    let (_, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
+    let (_, activity) = call(
+        &app,
+        "/api/workspace/activity?reads=include",
+        &operator,
+        None,
+    )
+    .await;
     let reads: Vec<_> = activity["events"]
         .as_array()
         .unwrap()

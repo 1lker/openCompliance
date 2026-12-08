@@ -2,7 +2,6 @@ use std::{
     io,
     num::NonZeroU64,
     os::unix::fs::PermissionsExt,
-    process::Command,
     sync::{Arc, Mutex},
 };
 
@@ -257,18 +256,7 @@ async fn github(fixture: Installation) -> (Server, GitHubTransport) {
 }
 
 fn private_key() -> Vec<u8> {
-    let output = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    output.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 fn credentials(key: &[u8]) -> AppCredentials {
@@ -766,16 +754,8 @@ async fn no_probe_output_or_log_line_contains_a_key_secret_or_token() {
 // ---- Database-backed probes ----
 
 async fn scratch_pool() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 async fn workspace_with(pool: &PgPool, role: &str) -> String {
@@ -1023,26 +1003,7 @@ fn lookup<'a>(values: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<Strin
 }
 
 fn rsa_certificate_pem() -> String {
-    let directory = tempfile::tempdir().unwrap();
-    let (key, certificate) = (
-        directory.path().join("key.pem"),
-        directory.path().join("certificate.pem"),
-    );
-    let generated = Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
-        .arg(&key)
-        .arg("-out")
-        .arg(&certificate)
-        .args([
-            "-subj",
-            "/CN=open-compliance-setup-check-test",
-            "-days",
-            "1",
-        ])
-        .output()
-        .unwrap();
-    assert!(generated.status.success());
-    std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+    crate::test_support::rsa_certificate_pem().to_owned()
 }
 
 fn ec_certificate_pem() -> (String, String) {
@@ -2952,6 +2913,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                     "name": "Probe Org"
                 }))
                 .into_response(),
+                "/apps" => Json(json!([])).into_response(),
                 "/v1/owners" => Json(json!([{
                     "cursor": "c1",
                     "owner": { "id": "tea-probe-1", "name": "Probe Team", "type": "team" }
@@ -3209,6 +3171,50 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         assert!(!serialized.contains(secret), "probe output leaked a secret");
         assert!(!logs.contains(secret), "probe logs leaked a secret");
     }
+}
+
+#[tokio::test]
+async fn heroku_probe_live_refuses_identity_only_token_lacking_read_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let heroku_file = dir.path().join("heroku-token");
+    std::fs::write(&heroku_file, "heroku-identity-only-token\n").unwrap();
+
+    let server = serve(
+        Router::new().fallback(|req: axum::extract::Request| async move {
+            match req.uri().path() {
+                "/account" => Json(json!({
+                    "id": "acc-probe-1",
+                    "email": "ops@example.test",
+                    "name": "Probe Org"
+                }))
+                .into_response(),
+                "/apps" => (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "id": "forbidden",
+                        "message": "The OAuth token does not have the required scope."
+                    })),
+                )
+                    .into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }),
+    )
+    .await;
+    let origin = Url::parse(&format!("http://{}", server.address)).unwrap();
+
+    let cfg = ConnectorSetup::Ready(crate::heroku_connector::Config::fixture(
+        "northwind",
+        origin,
+        heroku_file,
+    ));
+    let probes = heroku::probes(&cfg, Scope::Workspace("northwind"), false).await;
+    assert_probe(
+        &probes[0],
+        ProbeId::HerokuConnection,
+        Status::Failed,
+        "credential_refused",
+    );
 }
 
 #[tokio::test]
@@ -3879,15 +3885,10 @@ async fn crowdstrike_falcon_and_defender_probes_never_leak_secrets_to_output_or_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_scope() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let existing = crate::access::random_token().unwrap();
     let missing = crate::access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")

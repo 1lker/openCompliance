@@ -174,7 +174,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 }
 
-test("loads the connected Render workspace, its 29 tests, evidence links, and scopes", { tag: "@matrix" }, async ({ page }) => {
+test("loads the connected Render workspace, its 29 tests, evidence links, and scopes", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -586,7 +586,7 @@ for (const member of [reviewer, participant]) {
 
 for (const member of [controlOwner, complianceManager]) {
   const label = member.presets.join(", ");
-  test(`member without workspace administration (${label}) has no Render view and makes no API reads`, { tag: "@matrix" }, async ({ page }) => {
+  test(`member without workspace administration (${label}) has no Render view and makes no API reads`, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {
@@ -629,7 +629,7 @@ test("404 on load renders unavailable status without offering actions", async ({
   await expect(page.getByRole("button", { name: "Connect Render" })).toHaveCount(0);
 });
 
-test("unconfigured server state shows NotSetUp with no actions", { tag: "@matrix" }, async ({ page }) => {
+test("unconfigured server state shows NotSetUp with no actions", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: buildConnection({

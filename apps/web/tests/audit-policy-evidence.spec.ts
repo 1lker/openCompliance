@@ -5,6 +5,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { memberRow } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
+import { routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { person } from "./support/people";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 
@@ -408,6 +409,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await routeContinuity(page, operator);
+  await routeEvidenceCandidates(page, operator, []);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   await page.route("**/api/external-findings*", (route) =>
     route.fulfill({ json: { findings: [], nextAfter: null } }),

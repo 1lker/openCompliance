@@ -9,8 +9,8 @@ import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFact, InlineFacts, Rows } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
@@ -23,23 +23,30 @@ function isPlainLeftClick(event: MouseEvent) {
 }
 
 /**
- * Heavy-record peek for an applicability statement (DESIGN.md 1.2 & 1.3), built on the shared `InfoDrawer`.
+ * Heavy-record peek for an applicability statement (DESIGN.md 1.2 & 1.3), built on the shared `PeekPanel`.
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, onClose, onOpenRecord, onAccessChange, onScopeError,
+  access, statementId, initialStatement, onClose, onPrevious, onNext, hasNavigation, onOpenRecord, onAccessChange, onScopeError,
 }: {
   access: WorkspaceAccess;
   statementId: string;
   initialStatement?: Statement;
   onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onOpenRecord: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
-  const statement = detail.statement;
-  const entries = detail.data?.items;
+  const matchesStatement = detail.data?.statement.id === statementId;
+  const statement = matchesStatement
+    ? detail.statement
+    : (detail.notFound || detail.unavailable ? undefined : initialStatement);
+  const entries = matchesStatement ? detail.data?.items : undefined;
+  const loadingControls = !entries && !detail.failure && !detail.notFound && !detail.unavailable && (detail.loading || !detail.settled);
 
   function handleOpenRecord(event: MouseEvent, id: string) {
     if (!isPlainLeftClick(event)) return;
@@ -53,11 +60,15 @@ export default function StatementPeek({
   }
 
   return (
-    <InfoDrawer
+    <PeekPanel
       title={statement?.title ?? "Applicability statement"}
       subtitle="Applicability statement"
       isOpen
+      focusKey={statementId}
       onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
       footer={statement && !detail.notFound && !detail.unavailable ? (
         <>
           <Button
@@ -92,7 +103,7 @@ export default function StatementPeek({
           description="Recheck access to reload this statement."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      ) : detail.loading && !statement ? (
+      ) : loadingControls && !statement ? (
         <PeekSkeleton label="Loading statement" />
       ) : detail.failure && !statement ? (
         <Banner
@@ -125,7 +136,7 @@ export default function StatementPeek({
                 endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
               />
             )}
-            {detail.loading && !entries ? (
+            {loadingControls ? (
               <PeekSkeleton label="Loading statement" />
             ) : entries && (
               <>
@@ -158,6 +169,6 @@ export default function StatementPeek({
           </PeekBlock>
         </>
       ) : null}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

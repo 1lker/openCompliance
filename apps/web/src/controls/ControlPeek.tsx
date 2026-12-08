@@ -4,12 +4,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Actions, ContentStack, Facts, Rows } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -27,51 +26,30 @@ const TAB_SUMMARIES: Record<ControlTab, string> = {
   activity: "Recorded workspace activity for this control",
 };
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-}
-
 export default function ControlPeek({
   access,
   peek,
   from,
-  previousControl,
-  nextControl,
+  focusKey,
+  onPrevious,
+  onNext,
+  hasNavigation,
   onClose,
-  onStep,
   onEdit,
   onRequestEvidence,
 }: {
   access: WorkspaceAccess;
   peek: Exclude<PeekedControlState, { kind: "closed" }>;
   from?: string;
-  previousControl?: { id: string; title: string };
-  nextControl?: { id: string; title: string };
+  focusKey?: string | null;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  hasNavigation?: boolean;
   onClose: () => void;
-  onStep: (controlId: string) => void;
   onEdit: (control: Control) => void;
   onRequestEvidence: (control: Control) => void;
 }) {
   const control = peek.kind === "ready" ? peek.control : undefined;
-
-  useEffect(() => {
-    if (!control || (!previousControl && !nextControl)) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
-      if ((event.key === "j" || event.key === "J") && nextControl) {
-        event.preventDefault();
-        onStep(nextControl.id);
-      } else if ((event.key === "k" || event.key === "K") && previousControl) {
-        event.preventDefault();
-        onStep(previousControl.id);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [control, previousControl, nextControl, onStep]);
 
   const title = control
     ? control.title
@@ -86,8 +64,6 @@ export default function ControlPeek({
     : undefined;
   const canEdit = control ? changesControl(access, control) : false;
   const canRequest = control ? meets(access, MANAGE_CONTROL_REQUIRES) : false;
-  const hasNav = Boolean(previousControl || nextControl);
-  const hasTopActions = canRequest || hasNav;
 
   const footer = control ? (
     <>
@@ -99,7 +75,17 @@ export default function ControlPeek({
   ) : undefined;
 
   return (
-    <InfoDrawer title={title} subtitle={subtitle} isOpen onClose={onClose} footer={footer}>
+    <PeekPanel
+      title={title}
+      subtitle={subtitle}
+      isOpen
+      onClose={onClose}
+      onPrevious={control ? onPrevious : undefined}
+      onNext={control ? onNext : undefined}
+      hasNavigation={hasNavigation}
+      focusKey={focusKey}
+      footer={footer}
+    >
       {peek.kind === "loading" ? (
         <PeekSkeleton label="Loading control" />
       ) : peek.kind === "error" ? (
@@ -114,27 +100,9 @@ export default function ControlPeek({
       ) : (
         <>
           <ContentStack>
-            {hasTopActions && (
-              <Actions align={canRequest ? "between" : "end"}>
-                {canRequest && (
-                  <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-                )}
-                {hasNav && (
-                  <Actions align="end">
-                    <Button
-                      label="Previous"
-                      variant="ghost"
-                      isDisabled={!previousControl}
-                      onClick={() => { if (previousControl) onStep(previousControl.id); }}
-                    />
-                    <Button
-                      label="Next"
-                      variant="ghost"
-                      isDisabled={!nextControl}
-                      onClick={() => { if (nextControl) onStep(nextControl.id); }}
-                    />
-                  </Actions>
-                )}
+            {canRequest && (
+              <Actions>
+                <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
               </Actions>
             )}
 
@@ -182,6 +150,6 @@ export default function ControlPeek({
           </PeekBlock>
         </>
       )}
-    </InfoDrawer>
+    </PeekPanel>
   );
 }

@@ -2,7 +2,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU64,
     path::Path,
-    process::Command,
     sync::Arc,
 };
 
@@ -72,37 +71,18 @@ fn time(value: &str) -> DateTime<Utc> {
 }
 
 pub(crate) async fn database() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 /// A GitHub connection serving `workspace`; nothing in these tests calls GitHub.
 fn github_connection(workspace: &str) -> Arc<Connection> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     Arc::new(Connection::for_test(
         workspace.to_owned(),
         AppCredentials::new(
             NonZeroU64::new(1).unwrap(),
             NonZeroU64::new(2).unwrap(),
-            &key.stdout,
+            crate::test_support::rsa_private_key_pem(),
         )
         .unwrap(),
         GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap(),
@@ -691,6 +671,126 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
             "{id} missing from rule_parameters"
         );
         assert!(judged.contains(id), "{id} missing from replay_judges");
+    }
+}
+
+#[test]
+fn digitalocean_and_heroku_v2_rules_keep_v1_catalog_history_and_replay_support() {
+    const BUMPED_RULES: [(&str, Provider); 16] = [
+        // DigitalOcean (11)
+        ("digitalocean-log-export-configured", Provider::Digitalocean),
+        (
+            "digitalocean-database-supported-version",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-backups-present",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-high-availability",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-logsink-and-audit-logging",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-doks-supported-version-and-auto-upgrade",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-doks-network-isolation-and-control-plane-firewall",
+            Provider::Digitalocean,
+        ),
+        ("digitalocean-doks-sso-enforced", Provider::Digitalocean),
+        (
+            "digitalocean-droplet-backups-enabled",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-monitoring-alert-policies-active",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-cspm-no-critical-high-findings",
+            Provider::Digitalocean,
+        ),
+        // Heroku (5)
+        ("heroku-team-default-role-least-privilege", Provider::Heroku),
+        (
+            "heroku-private-space-tls-cipher-suite-modern",
+            Provider::Heroku,
+        ),
+        ("heroku-postgres-high-availability-tier", Provider::Heroku),
+        ("heroku-apps-supported-stack", Provider::Heroku),
+        (
+            "heroku-private-space-inbound-ruleset-restricted",
+            Provider::Heroku,
+        ),
+    ];
+
+    let replayable_by_version: BTreeMap<&'static str, RuleIdentity> = super::replayable_rules()
+        .map(|rule| (rule.version, rule))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 40,
+        "DigitalOcean and Heroku @2 bumps require starter library version >= 40"
+    );
+    let library_rules: BTreeSet<&str> = library
+        .entries
+        .iter()
+        .flat_map(LibraryEntry::named_rules)
+        .collect();
+
+    for (rule_id, expected_provider) in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let catalog_rule = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(catalog_rule.rule.provider, expected_provider, "{rule_id}");
+        assert_eq!(catalog_rule.rule.version, v2, "{rule_id} active version");
+        assert_eq!(
+            catalog_rule.versions.len(),
+            2,
+            "{rule_id} must carry [v2, v1] catalog version history"
+        );
+        assert_eq!(catalog_rule.versions[0].version, v2, "{rule_id}");
+        assert_eq!(catalog_rule.versions[1].version, v1, "{rule_id}");
+
+        let replay_v2 = replayable_by_version
+            .get(v2.as_str())
+            .unwrap_or_else(|| panic!("{v2} missing from replayable_rules"));
+        assert_eq!(replay_v2.id, rule_id);
+        assert_eq!(replay_v2.provider, expected_provider);
+
+        let replay_v1 = replayable_by_version
+            .get(v1.as_str())
+            .unwrap_or_else(|| panic!("{v1} missing from replayable_rules"));
+        assert_eq!(replay_v1.id, rule_id);
+        assert_eq!(replay_v1.provider, expected_provider);
+
+        assert_eq!(
+            super::rule_of(&v2).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v2} must resolve via rule_of"
+        );
+        assert_eq!(
+            super::rule_of(&v1).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v1} must resolve via rule_of"
+        );
+
+        assert!(
+            library_rules.contains(v2.as_str()),
+            "{v2} must be named by starter library"
+        );
+        assert!(
+            !library_rules.contains(v1.as_str()),
+            "{v1} must no longer be named by starter library"
+        );
     }
 }
 

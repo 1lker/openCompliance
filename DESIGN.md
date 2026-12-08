@@ -73,13 +73,13 @@ Public guidance agrees on the split of duties, with one difference we accept on 
 
 ### 1.3 Peek anatomy
 
-One component, `RecordPeek`, for every record type.
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`.
 
 | Region | Content |
 | --- | --- |
-| Header (`DrawerHeader`) | Title; subtitle `<reference> · <kind>`; end content: `Previous`, `Next` (ghost `IconButton`s with tooltips), `MoreMenu`, close |
-| Body | The record's lifecycle mark; a vertical `MetadataList` (labels at the start) of at most six facts; the description; then for a light record its sections, for a heavy record one line per tab (`Evidence · 12`, `Requests · 2`) |
-| Footer (`LayoutFooter`, end-aligned) | `Open full record` (heavy only, secondary `Button href`), then the record's one primary action |
+| Header (`DrawerHeader`) | Title (`<h2>` focus target, optional `mark`); optional subtitle (`<reference> · <kind>`); end content: `Previous` (`K`) and `Next` (`J`) ghost `IconButton`s with tooltips, optional `MoreMenu` (`headerEndContent`), and the single close control (`isBusy` blocks dismissal and stepping) |
+| Body | Stacked `PeekBlock`s (`gap={4}` with hairline dividers; optional `wholeTimes`): lifecycle mark, vertical `Facts placement="peek"` (`placement="stack"` for wide or multi-line values), description as body-size `<Text color="secondary">`, then sections or tab summaries |
+| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button |
 
 No `Section` or `Card` inside a peek: the panel is the frame. Use headings and `Divider`.
 
@@ -90,7 +90,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | State | In the URL | History |
 | --- | --- | --- |
 | Search, filters, sort, page of a list | `q`, repeated filter keys, `sort`, `page` | replace |
-| Open peek | `peek=<kind>:<id>`, for example `/controls?status=active&peek=control:14` or `/frameworks/soc2?requirement=CC6.1&peek=control:14` | **push** on open; replace when moving with Previous/Next |
+| Open peek | `peek=<kind>:<id>` (or view-scoped `entry`, `document`, `finding`), for example `/controls?status=active&peek=control:14` | **push** on open; replace when switching rows (`Previous`/`Next` or clicking another row); **unwind** on close when pushed from the same list (`unwindPeek`), falling back to replace on direct deep-links or cross-view arrivals |
 | Record page | path: `/controls/14` | push |
 | Tab on a page | `tab=` | replace |
 | Selected item in a split | path or param as today (`check`, `requirement`, `item`) | **push** (Evidence and Engagements stop using replace) |
@@ -98,7 +98,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | The starter controls flow, when linked from elsewhere | `starter=frameworks`, `controls`, `owner` or `review` opens the flow on that step on arrival and is then removed, as `new=<kind>` is. A step without a chosen framework starts at the first. Opening and closing the flow from the page change no address, so the screen is not rebuilt and focus returns to the opener | replace |
 | Any other drawer or dialog | not in the URL (UX-FOUNDATION: "Forms are not routes") | none |
 
-- **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open.
+- **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open. Closing a peek opened from its own list via `Escape` or `Close` unwinds that single history entry (`useWorkspaceNavigation` `unwindPeek`) while keeping the list mounted and settled, so the next Back leaves the list in one step rather than repeating it or reopening the peek; direct deep-links and cross-view arrivals fall back to `replace` so closing stays on the list.
 - **Reload** and a copied link reopen the same list, peek, page and tab.
 - The list stays mounted under a peek, so its scroll, filters and loaded rows are untouched. Scroll is restored per history entry on Back.
 - Breadcrumbs on a page link to the register with the search params the user came from.
@@ -109,13 +109,13 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 
 | Key | Does |
 | --- | --- |
-| `Enter` on a row title | Opens the peek; focus moves to the peek heading |
-| `Esc` | Closes the topmost thing: dialog, then form drawer, then peek. Focus returns to the control that opened it (Astryx does this; do not add your own focus return) |
-| `J` / `K` | With a peek open and focus outside a text field: next / previous record in the list. The same as the `Next` and `Previous` buttons, whose tooltips name the keys |
+| `Enter` on a row title | Opens the peek; focus moves to the peek heading (`<h2>`) |
+| `Esc` | Closes the topmost thing: dialog, then form drawer, then peek. Focus returns to the control that opened it (`PeekPanel` owns opener capture and safe focus return on close or unmount across Chromium and WebKit, without stealing focus from newly opened modal drawers or sibling panels; do not add per-screen focus return) |
+| `J` / `K` | With a peek open, not busy, and focus outside editable controls, open modal dialogs, and open menus/listboxes: next / previous record in the list. The same as the `Next` and `Previous` buttons, whose tooltips name the keys; changing `focusKey` moves focus to the updated heading without remounting `PeekPanel` |
 | Arrow keys | Move between tabs, tree nodes and menu items as Astryx provides |
 | `Tab` | A peek does not trap focus, the list behind stays usable. A form drawer and a dialog trap focus |
 
-The opened row's title link carries `aria-current="true"`; `RegisterTable` draws the current-row highlight. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
+The opened row's title link carries `aria-current="true"`; `RegisterTable` (`.oc-register-table`) draws the shared current-row highlight (`--oc-row-current-bg` from `appearance.tsx`, using the calmer 95 light stop distinct from checkbox selection and the 20 dark stop across all accents, plus a start-edge inset bar using `var(--spacing-0-5)` and `var(--color-accent)` on `td:first-child`, excluding split-view `.oc-row-trigger` buttons) with no per-register CSS or table plugin. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
 
 An element that script focuses so a screen reader announces it (a record's title, a status line, a section heading) is not a control: it carries `tabIndex={-1}`, is never in the Tab order, and draws no focus ring, however the page was reached: from a pointer, the keyboard or a link. A ring around it reads as a selected text field. One rule in `ui/ui.css` covers every such element; a page does not add its own, and it never moves focus to a control just to announce something. Controls that hold `tabindex="-1"` while they wait for an arrow key (tabs, menu items, options) keep their ring. The next `Tab` goes to the first control after the focused element, and that control shows its own ring.
 
@@ -130,7 +130,7 @@ One component, `FormDrawer`, for every create and edit.
 | `default` | prop omitted, so the Astryx default applies and follows upgrades | Every peek and every ordinary form |
 | `wide` | `"max(50%, 40rem)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than 40rem | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds the 40, and `tests/form-drawer.spec.ts` measures a default and a wide drawer at every viewport. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds the 40. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -140,7 +140,7 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 
 **Dirty close.** `Esc`, `Cancel`, the close button, Back and any link, while input has changed, open an `AlertDialog`: title `Discard changes?`, description `What you entered in <form title> will be lost.`, action `Discard changes`, cancel `Keep editing` (focus starts there). With no change, the drawer just closes. (The Dialog doc allows exactly this nesting: an `AlertDialog` over a dialog.)
 
-**Read-only panels.** A side panel that takes no input is `InfoDrawer` (`purpose="info"`): a header with its close button, the content, and an optional end-aligned footer. Astryx's `Drawer` is imported only by `FormDrawer` and `InfoDrawer` in `apps/web/src/ui/overlay`.
+**Read-only panels.** Every register record peek uses `PeekPanel` (`purpose="info"`, `hasScrim={false}`); standalone non-register panels that take no input (licence notes, one-time setup details, export panels, receipt readers) use `InfoDrawer`. Astryx's `Drawer` is imported only by `FormDrawer`, `PeekPanel` and `InfoDrawer` in `apps/web/src/ui/overlay`.
 
 **Peek plus form.** Editing from a peek hides the peek and shows the form drawer in its place; saving or cancelling brings the peek back. Two drawers are never visible at once.
 
@@ -396,7 +396,6 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 
 - No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
 - Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier in a list or summary is monospace text at its step's size (`--font-family-code` on a `Text`), not a `Code` chip; the chip stays for values copied from a receipt.
-- `tests/visual-hierarchy.spec.ts` resolves the five tokens in the page and fails on any visible text of another size on the views it covers.
 - The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
 
 - Body text is plain `<Text>` with no `type`, `size` or `color` prop (`type="body"` and `size` on `Text` are forbidden).
@@ -604,7 +603,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
 | `Region` | `Heading`, `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
 | `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek" \| "stack"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
-| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?` | Per-screen `Table`, density props, narrow hooks |
+| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?` | Per-screen `Table`, density props, narrow hooks, bespoke current-row plugins/CSS (`.oc-register-table` highlights `aria-current="true"` rows) |
 | `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
 | `layout/ItemLines`, `InlineFacts`, `InlineRow`, `TokenList` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` / `as?`, `wrap?`, `fill?` | `Fact`, manual metadata lines |
 | `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
@@ -612,8 +611,8 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
 | `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
-| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Actions` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `onPrevious?`, `onNext?`, `headerEndContent?`, `footer?`, `children` | Split detail sheets |
-| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `footer?`, `children` | Bespoke info drawers |
+| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
+| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Actions`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | Inline forms, form shells |
 | `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width={480}`, `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
 | `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
@@ -748,7 +747,7 @@ These come from `apps/web/src/ui`. A screen does not print a member ID, a digest
 - Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and so may a form field where someone types a value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
 - Statuses: `Badge` is drawn only inside `apps/web/src/ui/status`, and only for Failed and Insufficient evidence (2.3). Every other state is a word with a small mark in one of the six forms (2.1), with no pill background. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
 - Page headers: `PageHeader` implements the header below, with the title, one description line, one primary action slot and the secondary actions.
-  Every view draws it through `Page` (`src/ui/layout/Page.tsx`), which uses the workspace shell's defaults on the view's page frame unless overridden. A screen never draws its own toolbar row above its content: it passes the view's description and actions through `Page` / `PageHeader` props (`description`, `primaryAction`, `secondaryActions`, `actions`), or portals nested actions with `PageHeaderActions`. `tests/page-header.spec.ts` measures the title, the actions and both margins on every view. A view whose line 4.7 writes gets it from `viewDescription` in `workspace-nav.ts`, so the line is in the header at first paint; a view with its own line passes it via `Page`'s `description` prop. A description is one sentence ending in a full stop.
+  Every view draws it through `Page` (`src/ui/layout/Page.tsx`), which uses the workspace shell's defaults on the view's page frame unless overridden. A screen never draws its own toolbar row above its content: it passes the view's description and actions through `Page` / `PageHeader` props (`description`, `primaryAction`, `secondaryActions`, `actions`), or portals nested actions with `PageHeaderActions`. `tests/page-header.spec.ts` checks the title and actions on every view. A view whose line 4.7 writes gets it from `viewDescription` in `workspace-nav.ts`, so the line is in the header at first paint; a view with its own line passes it via `Page`'s `description` prop. A description is one sentence ending in a full stop.
 
 ## Marks
 

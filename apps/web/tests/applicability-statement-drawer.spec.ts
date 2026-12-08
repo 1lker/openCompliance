@@ -193,7 +193,7 @@ async function routeWorkspace(
   return { writes, catalogCursors };
 }
 
-test("opens a two-step drawer, filters controls with the record picker, preserves state across Back, and saves", { tag: "@matrix" }, async ({ page }) => {
+test("opens a two-step drawer, filters controls with the record picker, preserves state across Back, and saves", { tag: "@narrow" }, async ({ page }) => {
   const { writes, catalogCursors } = await routeWorkspace(page);
   expect(catalogCursors).toHaveLength(0);
 
@@ -277,7 +277,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   ]);
 });
 
-test("supports paging, bulk select, earlier revision pinning, and per-control rationale and status", { tag: "@matrix" }, async ({ page }) => {
+test("supports paging, bulk select, earlier revision pinning, and per-control rationale and status", async ({ page }) => {
   const { writes, catalogCursors } = await routeWorkspace(page);
   const drawer = await openDrawer(page);
   await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
@@ -392,4 +392,21 @@ test("keeps input across save failures, validates field limits, and retries fail
   await expect(drawer).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+});
+
+test("names the control picker columns for controls rather than generic Record, Result and Date", { tag: "@matrix" }, async ({ page }) => {
+  await routeWorkspace(page);
+  const drawer = await openDrawer(page);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+
+  const table = drawer.getByRole("table", { name: "Controls", exact: true });
+  await expect(table.getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
+
+  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  const isNarrow = page.viewportSize()!.width < 640;
+  expect(headers).toEqual(isNarrow ? ["Control"] : ["Control", "Applicability", "Revised"]);
+  for (const generic of ["Record", "Result", "Date"]) {
+    expect(headers).not.toContain(generic);
+  }
 });

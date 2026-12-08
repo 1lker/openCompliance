@@ -1,7 +1,7 @@
 //! End-to-end router tests for the Heroku connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeHeroku`. No test calls Heroku.
 
-use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
     Extension, Router,
@@ -9,13 +9,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use futures_util::FutureExt;
-use open_compliance_core::installation_identity::{self, ConfirmableInstallationMode};
+use open_compliance_core::{
+    installation_identity::{self, ConfirmableInstallationMode},
+    scratch_database::ScratchDatabase,
+};
 use serde_json::{Value, json};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::PgPool;
 use tokio::sync::Notify;
 use tower::ServiceExt;
-use url::Url;
 
 use super::{
     Config,
@@ -26,8 +27,8 @@ use super::{
     },
 };
 use crate::{
-    access::{self, Role},
-    connector_contract::portable,
+    access::Role,
+    connector_contract::{LiveProbeOutcome, portable},
     test_catalog::tests::{app, database, get, sign_in},
 };
 
@@ -846,50 +847,14 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    let mut parsed = Url::parse(&base_url).unwrap();
-    parsed.set_path("/postgres");
-    let admin_url = parsed.to_string();
-
-    let suffix = &access::random_token().unwrap()[..16];
-    let db_name = format!("oc_heroku_pause_{suffix}");
-    let admin_pool = PgPool::connect(&admin_url).await.unwrap();
-    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-        .execute(&admin_pool)
-        .await
-        .unwrap();
-    admin_pool.close().await;
-
-    let mut db_parsed = Url::parse(&base_url).unwrap();
-    db_parsed.set_path(&format!("/{db_name}"));
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(db_parsed.as_str())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-
-    let result = AssertUnwindSafe(body(pool.clone())).catch_unwind().await;
-    pool.close().await;
-    if let Ok(admin_pool) = PgPool::connect(&admin_url).await {
-        let _ = sqlx::query(
-            "SELECT pg_terminate_backend(pid)
-             FROM pg_stat_activity
-             WHERE datname = $1 AND pid <> pg_backend_pid()",
-        )
-        .bind(&db_name)
-        .execute(&admin_pool)
-        .await;
-        let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{db_name}""#))
-            .execute(&admin_pool)
-            .await;
-        admin_pool.close().await;
-    }
-    if let Err(payload) = result {
-        std::panic::resume_unwind(payload);
-    }
+    ScratchDatabase::run(&base_url, "oc_heroku_pause", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        body(pool).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -1584,4 +1549,87 @@ async fn heroku_claim_due_honors_is_paused_held_on_restored_installation() {
         assert!(due_after_resume > Utc::now());
     })
     .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn f35_connect_verify_and_probe_live_reject_identity_only_token_lacking_read_scope() {
+    let pool = database().await;
+    let fake = FakeHeroku::start_northwind().await;
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = write_token_file(dir.path(), TOKEN);
+    let workspace = unique_workspace("ws-heroku-f35-scope");
+    let (router, config) = router_with_heroku(&pool, &workspace, &fake, token_file);
+    let operator = sign_in(&pool, &router, &workspace, "op-f35", Role::Operator).await;
+
+    // 1. Token carrying `identity` only: `GET /account` returns 200 while `GET /apps` returns 403.
+    let scope_403 = || {
+        vec![Page::status(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "The OAuth token does not have the required scope.",
+        )]
+    };
+    fake.set("/apps", scope_403());
+
+    let (conn_status, conn_body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(conn_status, StatusCode::CONFLICT, "{conn_body}");
+    assert_eq!(conn_body["error"], "heroku_scope_missing");
+    let saved_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM heroku_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(saved_count, 0);
+    assert_eq!(
+        config.probe_live().await,
+        LiveProbeOutcome::CredentialRefused
+    );
+
+    // 2. Restore `read` scope (`GET /apps` 200), connect cleanly, then remove `read` scope so
+    // `POST /verify` records `Degraded(MissingPermission)` and returns 409 `heroku_scope_missing`.
+    fake.set("/apps", vec![Page::ok(json!([]))]);
+    let (ok_status, ok_body) = post(
+        &router,
+        "/api/connectors/heroku/connect",
+        Some(&operator),
+        json!({ "parameters": northwind_parameters() }),
+    )
+    .await;
+    assert_eq!(ok_status, StatusCode::OK, "{ok_body}");
+    assert_eq!(config.probe_live().await, LiveProbeOutcome::Verified);
+
+    fake.set("/apps", scope_403());
+    let (verify_status, verify_body) = post(
+        &router,
+        "/api/connectors/heroku/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(verify_status, StatusCode::CONFLICT, "{verify_body}");
+    assert_eq!(verify_body["error"], "heroku_scope_missing");
+
+    let (health_state, health_reason): (String, Option<String>) = sqlx::query_as(
+        "SELECT state, reason FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'heroku'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(health_state, "degraded");
+    assert_eq!(health_reason.as_deref(), Some("missing_permission"));
+    assert_eq!(
+        config.probe_live().await,
+        LiveProbeOutcome::CredentialRefused
+    );
 }

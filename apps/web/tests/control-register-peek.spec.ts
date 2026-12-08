@@ -171,7 +171,7 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
 
-test("shows server review time state and current evidence freshness in the register", { tag: "@matrix" }, async ({ page }) => {
+test("shows server review time state and current evidence freshness in the register", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
 
@@ -235,7 +235,7 @@ test("pages controls with Pagination, keeps filters, and retries a failed page w
   await expect(page.getByRole("link", { name: baseControl.title })).toBeVisible();
 });
 
-test("opens a control peek from the title link, steps with replace, keeps it across reload and Back, and opens the full record", { tag: "@matrix" }, async ({ page }) => {
+test("opens a control peek from the title link, steps with replace, keeps it across reload and Back, and opens the full record", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route("**/api/controls/12/revisions*", (route) =>

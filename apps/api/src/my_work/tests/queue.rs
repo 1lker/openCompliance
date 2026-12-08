@@ -105,7 +105,7 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("overdue", "evidence_request", "Quarterly access review"),
             entry("overdue", "control_review", "Vendor review"),
@@ -116,17 +116,20 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
     let overdue = &body["groups"]["overdue"]["items"];
     assert_eq!(overdue[0]["primaryAction"], "upload_evidence");
     assert_eq!(overdue[1]["primaryAction"], "review_control");
-    assert_eq!(
-        body["groups"]["noDate"]["items"][0]["primaryAction"],
-        "open_check"
-    );
+    let remediation_item = body["groups"]["noDate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "remediation_task")
+        .unwrap();
+    assert_eq!(remediation_item["primaryAction"], "open_check");
     assert_eq!(overdue[0]["dueOn"], json!(behind(today, 3)));
     assert_eq!(overdue[0]["parentId"], json!(access_review.to_string()));
     assert_eq!(
         body["groups"]["upcoming"]["items"][0]["dueOn"],
         json!(ahead(today, 7))
     );
-    assert_eq!(body["groups"]["noDate"]["items"][0]["dueOn"], Value::Null);
+    assert_eq!(remediation_item["dueOn"], Value::Null);
     assert_eq!(body["groups"]["dueSoon"]["total"], 0);
     assert_eq!(body["dueSoonDays"], Value::Null);
     assert_eq!(body["access"]["memberId"], "priya-shah");
@@ -134,7 +137,7 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
 
     let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("overdue", "control_review", "Incident response drill"),
             entry("overdue", "evidence_request", "Incident response drill"),
@@ -540,7 +543,7 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
         seed::acknowledgement(&pool, &workspace, "sofia-rossi", "Acceptable use policy").await;
 
     let titles = |body: &Value| {
-        flat(body)
+        flat_without_setup(body)
             .into_iter()
             .map(|(_, _, title)| title)
             .collect::<Vec<_>>()
@@ -562,11 +565,12 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
     sqlx::query("UPDATE audit_engagements SET revoked_at=statement_timestamp(),revoked_by_member_id='engagement-owner' WHERE workspace_id=$1 AND id=$2")
         .bind(&workspace).bind(&engagement).execute(&pool).await.unwrap();
     seed::acknowledge(&pool, &workspace, assignment).await;
-    for cookie in [&priya, &sofia] {
-        let (status, body) = call(&app, MY_WORK, Some(cookie), None).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(flat(&body).is_empty(), "{body}");
-    }
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(flat_without_setup(&body).is_empty(), "{body}");
+    let (status, body) = call(&app, MY_WORK, Some(&sofia), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(flat(&body).is_empty(), "{body}");
     // The reviewer's only engagement is revoked, so their audit access has ended.
     assert_eq!(
         call(&app, MY_WORK, Some(&ines), None).await,
@@ -594,7 +598,7 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
     );
     // The control Marcus owned now has no operator as its owner.
     assert_eq!(
-        flat(&call(&app, MY_WORK, Some(&priya), None).await.1),
+        flat_without_setup(&call(&app, MY_WORK, Some(&priya), None).await.1),
         [entry("noDate", "control_owner", "Quarterly access review")]
     );
 }
@@ -638,7 +642,7 @@ async fn the_same_member_id_in_two_workspaces_sees_only_its_own_workspace() {
     for (cookie, prefix) in [(&in_northwind, "Northwind"), (&in_contoso, "Contoso")] {
         let (status, body) = call(&app, MY_WORK, Some(cookie), None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let items = flat(&body);
+        let items = flat_without_setup(&body);
         assert_eq!(items.len(), 3, "{body}");
         assert!(
             items.iter().all(|(_, _, title)| title.starts_with(prefix)),
@@ -867,14 +871,31 @@ async fn paging_refuses_bad_cursors_unknown_groups_and_parameters_that_name_anot
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["group"]["total"], 1);
-    let (_, no_date) = call(
+    let (status, no_date) = call(
         &app,
         &group_path("no_date", Some("-|finding|a")),
         Some(&priya),
         None,
     )
     .await;
-    assert_eq!(no_date["group"]["items"], json!([]));
+    assert_eq!(status, StatusCode::OK, "{no_date}");
+    assert!(
+        no_date["group"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["kind"] == "setup_step"),
+        "{no_date}"
+    );
+    let (status, no_date_end) = call(
+        &app,
+        &group_path("no_date", Some("-|setup_step|z")),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{no_date_end}");
+    assert_eq!(no_date_end["group"]["items"], json!([]));
 }
 
 #[tokio::test]
@@ -907,7 +928,7 @@ async fn pending_decisions_wait_since_their_proposal_oldest_first_and_are_never_
     let (status, body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("waiting", "exception_decision", "Signed releases"),
             entry("waiting", "exception_decision", "Branch protection"),
@@ -1009,7 +1030,7 @@ async fn an_operators_expired_exceptions_are_overdue_work_and_match_overview() {
     // The undecided proposal is past its expiry and can no longer be decided, so its failing
     // check is the operators' work again.
     assert_eq!(
-        flat(&body),
+        flat_without_setup(&body),
         [
             entry("overdue", "expired_exception", "Change approval"),
             entry("waiting", "failed_check", "Backup encryption"),

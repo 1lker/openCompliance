@@ -355,7 +355,7 @@ test("opens peek from row title, navigates with J/K and Prev/Next, and opens ful
   await expect(secondPeek).toBeVisible();
 
   // Previous button moves back to the first activity.
-  await secondPeek.getByRole("button", { name: "Previous activity", exact: true }).click();
+  await secondPeek.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
   await expect(peek).toBeVisible();
 
@@ -436,7 +436,7 @@ test("displays record details, DPIA tab, and append-only revision history with r
   await expect(page.getByText("Approved with measures")).toBeVisible();
 });
 
-test("downloads deterministic controller/processor exports with as-of date and selects snapshot in an engagement", { tag: "@matrix" }, async ({ page }) => {
+test("downloads deterministic controller/processor exports with as-of date and selects snapshot in an engagement", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => operator);
 
   const exportQueries: URLSearchParams[] = [];
@@ -852,7 +852,7 @@ test("pages the Activity tab across multiple server pages without silently trunc
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
 });
 
-test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: "@matrix" }, async ({ page, browserName }) => {
+test("linked vendor and system on a processing activity record can be reached with the keyboard and open their records", { tag: "@webkit" }, async ({ page, browserName }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/processing-activities/102", (route) =>
     route.fulfill({

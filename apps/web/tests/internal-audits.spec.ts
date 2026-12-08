@@ -1,8 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { MANAGEMENT_REVIEW_INPUTS } from "../src/internal-audits/constants";
+import type {
+  InternalAuditStatus,
+  ManagementReviewStatus,
+  NonconformityStatus,
+  Severity,
+} from "../src/internal-audits/types";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
+import {
+  internalAuditCandidate,
+  managementReviewCandidate,
+  nonconformityCandidate,
+  routeEvidenceCandidates,
+} from "./support/engagementPicker";
 import { memberPage } from "./support/personPicker";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -1057,6 +1069,35 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     return route.fulfill({ status: 201, json: { access: operator, nonconformity: raisedNc } });
   });
 
+  await routeEvidenceCandidates(page, operator, [
+    internalAuditCandidate({
+      id: auditItem.id,
+      title: auditItem.title,
+      revision: auditItem.revision,
+      status: auditItem.status as InternalAuditStatus,
+      plannedDate: auditItem.plannedDate,
+      auditDate: auditItem.auditDate,
+      revisedAt: auditItem.revisedAt,
+    }),
+    managementReviewCandidate({
+      id: reviewItem.id,
+      title: reviewItem.title,
+      revision: reviewItem.revision,
+      status: reviewItem.status as ManagementReviewStatus,
+      reviewDate: reviewItem.reviewDate,
+      revisedAt: reviewItem.revisedAt,
+    }),
+    nonconformityCandidate({
+      id: ncItem.id,
+      title: ncItem.title,
+      revision: ncItem.revision,
+      status: ncItem.status as NonconformityStatus,
+      severity: ncItem.severity as Severity,
+      discoveredOn: ncItem.discoveredOn,
+      dueOn: ncItem.dueOn,
+      revisedAt: ncItem.revisedAt,
+    }),
+  ]);
   const evidenceWrites: Record<string, unknown>[] = [];
   await page.route("**/api/audit-engagements/audit-1/evidence", (route) => {
     evidenceWrites.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -1088,19 +1129,10 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   // Pin internal audits, management reviews and corrective actions to the engagement.
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const addDrawer = page.getByRole("dialog", { name: "Add evidence" });
-  await addDrawer.getByRole("button", { name: "Browse governance records" }).click();
-
-  await addDrawer.getByRole("combobox", { name: /^Internal audits/ }).click();
-  await page.getByRole("option", { name: auditItem.title }).click();
-  await page.keyboard.press("Escape");
-
-  await addDrawer.getByRole("combobox", { name: /^Management reviews/ }).click();
-  await page.getByRole("option", { name: reviewItem.title }).click();
-  await page.keyboard.press("Escape");
-
-  await addDrawer.getByRole("combobox", { name: /^Corrective actions/ }).click();
-  await page.getByRole("option", { name: ncItem.title }).click();
-  await page.keyboard.press("Escape");
+  const addTable = addDrawer.getByRole("table", { name: "Evidence records", exact: true });
+  await addTable.getByRole("checkbox", { name: auditItem.title, exact: true }).check();
+  await addTable.getByRole("checkbox", { name: reviewItem.title, exact: true }).check();
+  await addTable.getByRole("checkbox", { name: ncItem.title, exact: true }).check();
 
   await addDrawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(addDrawer).toHaveCount(0);
@@ -1116,7 +1148,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   await expect(pinnedSection.getByRole("link", { name: ncItem.title })).toBeVisible();
 });
 
-test("reviewers inspect selected governance records read-only without requesting cadences, and testers are denied", { tag: "@matrix" }, async ({ page }) => {
+test("reviewers inspect selected governance records read-only without requesting cadences, and testers are denied", async ({ page }) => {
   await mockBaseWorkspace(page, reviewer);
   let cadenceCalled = false;
   await page.route("**/api/governance/cadence", (route) => {

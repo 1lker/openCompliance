@@ -205,6 +205,17 @@ html, body {
   justify-content: flex-start;
 }
 
+/* Shared current-row state for a register row whose record is open in a peek (IAN-469, DESIGN.md §1.5).
+ * Excludes split-view .oc-row-trigger buttons (CheckTable, PolicyRegister), which render their own selected button surface. */
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))),
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))):hover {
+  background-color: var(--oc-row-current-bg);
+}
+
+.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) > td:first-child {
+  box-shadow: inset var(--spacing-0-5) 0 0 var(--color-accent);
+}
+
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
 }
@@ -482,20 +493,114 @@ a:has(.oc-break-at-separators) {
   .oc-filter-bar input {
     min-block-size: var(--spacing-11);
   }
+
+  /*
+   * Breadcrumb items keep their text's own box so separators carry even space on both sides and wrapped trails
+   * leave no vertical gap between lines, while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
+   * Moving Astryx's single-step vertical padding (var(--spacing-1)) onto the list preserves desktop's exact vertical
+   * position and breadcrumb-to-title rhythm without adding layout height or inter-line wrap gap. Anchoring the
+   * hit area at the list's bottom edge lets its vertical overhang use the spacing already above the breadcrumb
+   * without covering headings below, and unclipping embedded SplitView panes keeps that overhang reachable.
+   */
+  nav > ol {
+    isolation: isolate;
+    row-gap: 0 !important;
+    padding-block: var(--spacing-1) !important;
+  }
+
+  .oc-split-embedded *:has([role="complementary"]),
+  .oc-split-embedded [role="complementary"] {
+    overflow: visible !important;
+  }
+
+  nav > ol > li {
+    pointer-events: none;
+  }
+
+  nav > ol > li > :is(a[href], button) {
+    pointer-events: auto;
+    position: relative;
+    min-block-size: 0;
+    min-inline-size: 0;
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > [aria-hidden="true"] {
+    padding-block: 0 !important;
+  }
+
+  nav > ol > li > :is(a[href], button)::after {
+    content: "";
+    position: absolute;
+    inset-block-end: calc(-1 * var(--spacing-1));
+    inset-inline-start: 50%;
+    inline-size: max(100%, var(--spacing-11));
+    block-size: max(100%, var(--spacing-11));
+    transform: translateX(-50%);
+    z-index: -1;
+  }
 }
 
 /*
- * DESIGN.md pattern 10: below 640 px a bulk selection toolbar sits after its table and sticks to the bottom of the
- * viewport while the table scrolls, on the page's surface so the rows pass under it. At 640 px and up it stays where
- * the screen puts it, in place of the filter row.
+ * DESIGN.md pattern 10: at 640 px and up a bulk selection toolbar takes the filter row's slot on the page
+ * content line without changing header height or shifting the table; below 640 px it sits after its table
+ * and sticks to the bottom edge across the full width so scrolling rows never show at its side. Astryx's
+ * TableSelectionToolbar renders a Section that escapes parent --container-padding-* via negative margins;
+ * resetting those tokens on the inner wrapper stops left-margin bleed, upward overlap with PageHeader
+ * subtitles or dividers, and downward bottom-edge clipping at < 640 px.
  */
+.oc-selection-toolbar-slot {
+  display: grid;
+  align-items: center;
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-slot-layer {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-slot-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.oc-selection-toolbar-slot-active {
+  align-self: start;
+}
+
+.oc-selection-toolbar {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-inner {
+  --container-padding-inline-start: 0px;
+  --container-padding-inline-end: 0px;
+  --container-padding-block-start: 0px;
+  --container-padding-block-end: 0px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius-element);
+  overflow: clip;
+}
+
 @media (width < 40rem) {
   .oc-selection-toolbar {
     position: sticky;
     inset-block-end: 0;
     z-index: 1;
+    margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
+    margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
+    inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
     background-color: var(--color-background-surface);
     border-block-start: 1px solid var(--color-border);
+  }
+
+  .oc-selection-toolbar-inner {
+    border-radius: 0;
   }
 
   .oc-sign-in-content .oc-actions,
@@ -664,6 +769,17 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
+.oc-peek-header-stacked {
+  min-inline-size: 0;
+  padding-inline: var(--spacing-4);
+  padding-block: var(--spacing-1) var(--spacing-4);
+}
+
+.oc-peek-header-title {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .oc-drawer-footer-slot {
   display: contents;
 }
@@ -710,4 +826,12 @@ a:has(.oc-break-at-separators) {
   align-items: flex-start;
   overflow-y: auto;
   max-block-size: calc(var(--spacing-11) * 4);
+}
+
+/*
+ * RecordPicker disabled rows keep their title at AA contrast in light and dark themes and
+ * never dimmer than the supporting subtitle underneath (DESIGN.md Pattern 9, DESIGN-GATE Check 12).
+ */
+.oc-picker-checkbox {
+  --color-text-disabled: var(--color-text-secondary);
 }

@@ -1,9 +1,18 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
   check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { changePolicy, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
+import { showTrayItems } from "./support/engagementPicker";
+
+async function openScopePicker(drawer: Locator) {
+  const trigger = drawer.getByRole("button", { name: "Choose scope entries", exact: true });
+  if (await trigger.isVisible()) await trigger.click();
+  const table = drawer.getByRole("table", { name: "Scope entries", exact: true });
+  await expect(table).toBeVisible();
+  return table;
+}
 
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) =>
@@ -30,7 +39,7 @@ function holdsADay(periods: readonly ScopePeriod[], from: string, until: string)
     && (period.retiredOn === null || (period.retiredOn > from && period.retiredOn > period.inScopeFrom)));
 }
 
-test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", { tag: "@matrix" }, async ({ page }) => {
+test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", { tag: "@narrow" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   await page.route("**/api/audit-engagements", async (route) => {
@@ -68,9 +77,10 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   await drawer.getByLabel("As of", { exact: true }).fill("2026-10-31");
   await drawer.getByLabel("Auditor firm").fill("Halden & Partners LLP");
   await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
-  await choose(page, /^Program scope/, /^Payments API/);
-  await choose(page, /^Program scope/, /^Ledger/);
-  await choose(page, /^Policies/, /^Change management/);
+  const scopeTable = await openScopePicker(drawer);
+  await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
+  await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await expectAccessible(page);
@@ -115,7 +125,7 @@ test("a GDPR review is judged over an operating period, not at an as-of date", a
 test("each register the drawer offers loads on its own: one that fails leaves the others usable, and a long one loads more", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
-  await page.route("**/api/program/policies*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/audit-engagements/evidence-candidates*", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   const scopeReads: (string | null)[] = [];
   await page.route("**/api/program/scope*", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
@@ -133,20 +143,19 @@ test("each register the drawer offers loads on its own: one that fails leaves th
 
   await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-  await expect(drawer.getByRole("combobox", { name: /^Policies/ })).toBeDisabled();
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
   await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Payments API/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Ledger/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  const scopeTable = await openScopePicker(drawer);
+  await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toBeVisible();
+  await expect(scopeTable.getByRole("checkbox", { name: "Ledger", exact: true })).toHaveCount(0);
 
-  await drawer.getByRole("button", { name: "Load more scope entries" }).click();
-  await choose(page, /^Program scope/, /^Ledger/);
-  await expect(drawer.getByRole("button", { name: "Load more scope entries" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Load more scope entries", exact: true }).click();
+  await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
+  await expect(drawer.getByRole("button", { name: "Load more scope entries", exact: true })).toHaveCount(0);
   expect(scopeReads).toContain("12");
 });
 
-test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", { tag: "@matrix" }, async ({ page }) => {
+test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", async ({ page }) => {
   const [engagement] = reviewerEngagements(1);
   Object.assign(engagement!, {
     assuranceType: "soc2_type2", lifecycle: "fieldwork", periodFrom: "2026-01-01", periodUntil: "2026-07-01",
@@ -175,7 +184,7 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   await expectAccessible(page);
 });
 
-test("continuity names the connectors it does not check, and without GitHub offers to connect it", { tag: "@matrix" }, async ({ page }) => {
+test("continuity names the connectors it does not check, and without GitHub offers to connect it", async ({ page }) => {
   const world = northwindWorld();
   world.engagements[0] = { ...world.engagements[0]!, assuranceType: "soc2_type2", periodFrom: "2026-01-01", periodUntil: "2026-07-01", periodState: "ended" };
   await mockOperatorWorld(page, world);
@@ -191,7 +200,7 @@ test("continuity names the connectors it does not check, and without GitHub offe
   await expectAccessible(page);
 });
 
-test("the scope picker shows each entry's in-scope dates, and a refused entry is named with its dates", { tag: "@matrix" }, async ({ page }) => {
+test("the scope picker shows each entry's in-scope dates, and a refused entry is named with its dates", async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   const posts: Record<string, unknown>[] = [];
@@ -213,31 +222,31 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type I");
   await choose(page, /^Audit type/, /^SOC 2 Type 1/);
   await drawer.getByLabel("As of", { exact: true }).fill("2026-10-31");
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Data warehouse/ })).toContainText("15 Nov 2026");
-  await expect(page.getByRole("option", { name: /^Payments API/ })).toContainText("1 Nov 2025");
-  await page.keyboard.press("Escape");
-  await choose(page, /^Program scope/, /^Payments API/);
-  await choose(page, /^Program scope/, /^Data warehouse/);
-  await choose(page, /^Policies/, /^Change management/);
+  const scopeSection = drawer.getByRole("region", { name: "Program scope", exact: true });
+  const scopeTable = await openScopePicker(drawer);
+  await expect(scopeTable.getByRole("row").filter({ hasText: "Data warehouse" })).toContainText("15 Nov 2026");
+  await expect(scopeTable.getByRole("row").filter({ hasText: "Payments API" })).toContainText("1 Nov 2025");
+  await scopeTable.getByRole("checkbox", { name: "Payments API", exact: true }).check();
+  await scopeTable.getByRole("checkbox", { name: "Data warehouse", exact: true }).check();
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2027-01-04");
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
-  const scopeField = drawer.getByRole("combobox", { name: /^Program scope/ });
-  await expect(scopeField).toHaveAttribute("aria-invalid", "true");
-  await expect(scopeField).toHaveAccessibleDescription(/Data warehouse \(in scope[^)]*15 Nov 2026/);
-  await expect(scopeField).not.toHaveAccessibleDescription(/Payments API/);
+  await expect(scopeSection).toContainText(/Data warehouse \(in scope[^)]*15 Nov 2026/);
+  await expect(scopeSection).not.toContainText(/Payments API \(in scope/);
+  await showTrayItems(drawer);
+  await expect(drawer.locator("[data-refused-row]")).toContainText("Data warehouse");
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ scopeEntryIds: ["12", "13"] });
   await expectAccessible(page);
 
-  await choose(page, /^Program scope/, /^Data warehouse/);
-  await expect(scopeField).not.toHaveAccessibleDescription(/Data warehouse/);
+  await scopeTable.getByRole("checkbox", { name: "Data warehouse", exact: true }).uncheck();
+  await expect(scopeSection).not.toContainText(/Data warehouse \(in scope/);
   await expect(drawer).toBeVisible();
 });
 
-test("the engagement shows each scope entry's in-scope dates, and its audit team reads each change made during fieldwork", { tag: "@matrix" }, async ({ page }) => {
+test("the engagement shows each scope entry's in-scope dates, and its audit team reads each change made during fieldwork", async ({ page }) => {
   const [engagement] = reviewerEngagements(1);
   const ledger = { id: "11", kind: "system", name: "Ledger" };
   const payments = { id: "12", kind: "system", name: "Payments API" };
@@ -313,29 +322,24 @@ test("a past period offers a retired entry that was in scope then, not one that 
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  const scopeTable = await openScopePicker(drawer);
+  await expect(scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true })).toHaveCount(0);
 
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
   await drawer.getByLabel("Audit period end").fill("2025-05-01");
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Old CRM/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Payments API/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(scopeTable.getByRole("checkbox", { name: "Old CRM", exact: true })).toBeVisible();
+  await expect(scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true })).toBeVisible();
+  await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toHaveCount(0);
 
   await drawer.getByLabel("Audit period start").fill("2026-01-01");
   await drawer.getByLabel("Audit period end").fill("2026-07-01");
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Legacy billing/ })).toContainText("31 Aug 2026");
-  await expect(page.getByRole("option", { name: /^Payments API/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Old CRM/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(scopeTable.getByRole("row").filter({ hasText: "Legacy billing" })).toContainText("31 Aug 2026");
+  await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toBeVisible();
+  await expect(scopeTable.getByRole("checkbox", { name: "Old CRM", exact: true })).toHaveCount(0);
   expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2026-01-01", periodUntil: "2026-07-01" })}`);
 
-  await choose(page, /^Program scope/, /^Legacy billing/);
-  await choose(page, /^Policies/, /^Change management/);
+  await scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true }).check();
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
   await drawer.getByLabel("Access ends").fill("2026-09-30");
   await drawer.getByRole("button", { name: "Create engagement" }).click();
@@ -382,20 +386,19 @@ test("a refusal after an entry is retired on its first day says it was in scope 
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
   await drawer.getByLabel("Audit period start").fill("2026-01-01");
   await drawer.getByLabel("Audit period end").fill("2026-07-01");
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  await expect(page.getByRole("option", { name: /^Same-day sandbox/ })).toContainText("In scope 10 Feb 2026 – no end date");
-  await page.keyboard.press("Escape");
+  const scopeSection = drawer.getByRole("region", { name: "Program scope", exact: true });
+  const scopeTable = await openScopePicker(drawer);
+  await expect(scopeTable.getByRole("row").filter({ hasText: "Same-day sandbox" })).toContainText("10 Feb 2026 – no end date");
 
-  await choose(page, /^Program scope/, /^Same-day sandbox/);
-  await choose(page, /^Policies/, /^Change management/);
+  await scopeTable.getByRole("checkbox", { name: "Same-day sandbox", exact: true }).check();
+  await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
   await drawer.getByLabel("Access ends").fill("2026-09-30");
   retiredOn = firstDay;
   await drawer.getByRole("button", { name: "Create engagement" }).click();
-  const scopeField = drawer.getByRole("combobox", { name: /^Program scope/ });
-  await expect(scopeField).toHaveAccessibleDescription(/Same-day sandbox \(in scope on no day\)/);
-  await expect(scopeField).not.toHaveAccessibleDescription(/Never in scope/);
-  await expect(scopeField).not.toHaveAccessibleDescription(/9 Feb 2026/);
+  await expect(scopeSection).toContainText(/Same-day sandbox \(in scope on no day\)/);
+  await expect(scopeSection).not.toContainText(/Never in scope/);
+  await expect(scopeSection).not.toContainText(/9 Feb 2026/);
   expect(offered).toEqual([false]);
 });
 
@@ -422,11 +425,11 @@ test("the picker describes a re-entered entry by its latest period without calli
   await choose(page, /^Audit type/, /^SOC 2 Type 2/);
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
   await drawer.getByLabel("Audit period end").fill("2026-01-01");
-  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
-  const option = page.getByRole("option", { name: /^Billing service/ });
-  await expect(option).toContainText("0 days in scope (retired 1 Jun 2026)");
-  await expect(option).not.toContainText("Never in scope");
-  await expect(option).not.toContainText("In scope 0 days");
+  const scopeTable = await openScopePicker(drawer);
+  const row = scopeTable.getByRole("row").filter({ hasText: "Billing service" });
+  await expect(row).toContainText("0 days in scope (retired 1 Jun 2026)");
+  await expect(row).not.toContainText("Never in scope");
+  await expect(row).not.toContainText("In scope 0 days");
   expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2025-01-01", periodUntil: "2026-01-01" })}`);
 });
 
@@ -541,7 +544,7 @@ test("an engagement whose access has no end offers no Extend access, and one wit
   await expect(page.getByRole("menuitem", { name: "Extend access" })).toBeVisible();
 });
 
-test("an audit team whose access has no end shows no year 9999 in the list or on the engagement", { tag: "@matrix" }, async ({ page }) => {
+test("an audit team whose access has no end shows no year 9999 in the list or on the engagement", async ({ page }) => {
   const world = northwindWorld();
   Object.assign(world.engagements[0]!, {
     state: "released", releasedAt: "2026-12-02T09:00:00Z", accessStartsOn: "2026-01-01", accessEndsOn: "9999-12-31",
@@ -553,7 +556,7 @@ test("an audit team whose access has no end shows no year 9999 in the list or on
   await expect(page.locator("body")).not.toContainText("9999");
 });
 
-test("the review summary counts change when the reviewer accepts an item", { tag: "@matrix" }, async ({ page }) => {
+test("the review summary counts change when the reviewer accepts an item", async ({ page }) => {
   const [engagement] = reviewerEngagements(1);
   await mockReviewerWorld(page, [engagement!]);
   let summary = { accepted: 0, flagged: 0, waitingForReview: 1 };

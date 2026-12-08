@@ -8,14 +8,14 @@ use chrono::{DateTime, Utc};
 use super::{
     DROPLETS_HAVE_FIREWALL, Evaluation, FIREWALL_NO_OPEN_ADMIN_PORTS,
     FIREWALL_NO_OPEN_SENSITIVE_PORTS, Inputs, LB_HTTPS_AND_REDIRECT, LB_STRONG_TLS_CIPHER_POLICY,
-    LOG_EXPORT_CONFIGURED, MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL,
-    PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS,
-    PERMS_VPC_ISOLATION, Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
+    MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL, PERMS_LOAD_BALANCER,
+    PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS, PERMS_VPC_ISOLATION,
+    Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, SSH_PORT, SourceError,
     VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
     parse_ssh_public_key,
 };
-use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome};
+use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
 
 const APPROVED_NON_RSA_SSH_ALGORITHMS: &[&str] = &[
     "ssh-ed25519",
@@ -480,10 +480,12 @@ pub(super) fn ssh_keys_approved_inventory(
 
 /// Rule 5: `digitalocean-log-export-configured`.
 pub(super) fn log_export_configured(
+    rule: RuleIdentity,
     inputs: &Inputs,
     params: &Parameters,
     observed_at: DateTime<Utc>,
 ) -> Evaluation {
+    let is_v1 = rule.version.ends_with("@1");
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
 
@@ -505,14 +507,31 @@ pub(super) fn log_export_configured(
             observed_at,
         ));
     }
+    let insights_optional_omitted = !is_v1
+        && matches!(
+            inputs.insights_log_export_error,
+            Some(SourceError::NotSupported | SourceError::PermissionDenied)
+        );
     if let Some(err) = inputs.insights_log_export_error {
-        observations.push(obs(
-            "insights-log-export-error",
-            "Insights log export read status",
-            err.describe(&["insights:read"]),
-            "GET /v2/insights/log-export/policies",
-            observed_at,
-        ));
+        if insights_optional_omitted {
+            observations.push(obs(
+                "insights-log-export-note",
+                "Optional Insights log export note",
+                format!(
+                    "Optional /v2/insights/log-export/* was not read ({err:?}); evaluating Monitoring sinks and App Platform log destinations."
+                ),
+                "GET /v2/insights/log-export/policies",
+                observed_at,
+            ));
+        } else {
+            observations.push(obs(
+                "insights-log-export-error",
+                "Insights log export read status",
+                err.describe(&["insights:read"]),
+                "GET /v2/insights/log-export/policies",
+                observed_at,
+            ));
+        }
     }
 
     let app_log_dest_count: usize = inputs.apps.iter().map(|a| a.log_destinations.len()).sum();
@@ -523,36 +542,47 @@ pub(super) fn log_export_configured(
     let any_provisioned = insights_provisioned || monitoring_provisioned || app_provisioned;
 
     let mut recorded_err = false;
-    for err in [
-        inputs.monitoring_sinks_error,
-        inputs.apps_error,
-        inputs.insights_log_export_error,
-    ]
-    .into_iter()
-    .flatten()
+    for err in [inputs.monitoring_sinks_error, inputs.apps_error]
+        .into_iter()
+        .flatten()
     {
         if !matches!(err, SourceError::NotSupported) {
             coverage = coverage.and(any_provisioned, err.coverage_reason());
             recorded_err = true;
         }
     }
+    if let Some(err) = inputs.insights_log_export_error
+        && !insights_optional_omitted
+        && !(is_v1 && matches!(err, SourceError::NotSupported))
+    {
+        coverage = coverage.and(any_provisioned, err.coverage_reason());
+        recorded_err = true;
+    }
 
     if !any_provisioned {
         if !recorded_err {
             coverage = coverage.and(false, CoverageReason::OutOfLicence);
-            observations.push(obs(
-                "log-export-unprovisioned",
-                "External log forwarding not provisioned",
+            let detail = if insights_optional_omitted {
+                format!(
+                    "Optional Insights log export was not inspected (insights:read omitted or endpoint unavailable), and zero Monitoring OpenSearch sinks and zero App Platform log_destinations were found. Paid log forwarding ($0.10/GB Insights, OpenSearch sinks, or external SIEM; blocked under HIPAA BAA for Insights) reads insufficientEvidence rather than fail. Scopes: [{}].",
+                    PERMS_LOG_EXPORT.join(", ")
+                )
+            } else {
                 format!(
                     "Zero Insights log-export policies/destinations, zero Monitoring OpenSearch sinks, and zero App Platform log_destinations found. Paid log forwarding ($0.10/GB Insights, OpenSearch sinks, or external SIEM; blocked under HIPAA BAA for Insights) reads insufficientEvidence rather than fail. Scopes: [{}].",
                     PERMS_LOG_EXPORT.join(", ")
-                ),
+                )
+            };
+            observations.push(obs(
+                "log-export-unprovisioned",
+                "External log forwarding not provisioned",
+                detail,
                 "DigitalOcean Insights / Monitoring / Apps API",
                 observed_at,
             ));
         }
         return Evaluation {
-            rule: LOG_EXPORT_CONFIGURED,
+            rule,
             coverage,
             evaluated: Outcome::InsufficientEvidence,
             evaluated_count: 0,
@@ -765,7 +795,7 @@ pub(super) fn log_export_configured(
         .saturating_add(app_log_dest_count);
 
     Evaluation {
-        rule: LOG_EXPORT_CONFIGURED,
+        rule,
         coverage,
         evaluated,
         evaluated_count,

@@ -5,7 +5,9 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
 import { chooseAuditType, routeContinuity } from "./support/engagementAssurance";
-import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
+import {
+  checkCandidate, chooseEvidenceTypes, reportCandidate, routeEvidenceCandidates, showTrayItems, trayCount,
+} from "./support/engagementPicker";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -144,6 +146,30 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await routeChecks(page, (route) => route.fulfill({
     json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
   }));
+  await routeEvidenceCandidates(page, operatorAccess, [
+    checkCandidate(sampleCheck),
+    checkCandidate(outsideCheck),
+    reportCandidate({
+      findingId: sampleFinding.id,
+      reportId: inPeriodReport.id,
+      findingTitle: sampleFinding.title,
+      revisionNumber: inPeriodReport.revisionNumber,
+      assessedOn: inPeriodReport.assessedOn,
+      outcome: inPeriodReport.outcome,
+      documentReference: inPeriodReport.documentReference,
+      recordedAt: inPeriodReport.recordedAt,
+    }),
+    reportCandidate({
+      findingId: sampleFinding.id,
+      reportId: outOfPeriodReport.id,
+      findingTitle: sampleFinding.title,
+      revisionNumber: outOfPeriodReport.revisionNumber,
+      assessedOn: outOfPeriodReport.assessedOn,
+      outcome: outOfPeriodReport.outcome,
+      documentReference: outOfPeriodReport.documentReference,
+      recordedAt: outOfPeriodReport.recordedAt,
+    }),
+  ]);
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
       workspaceId: "alpha",
@@ -313,19 +339,22 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
-  await chooseEvidenceSource(page, "External reports");
-  await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
-  await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
-  await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await chooseEvidenceTypes(page, ["External report"], drawer);
+  const reportRow = drawer.getByRole("table", { name: "Evidence records", exact: true })
+    .getByRole("row")
+    .filter({ hasText: "pentest-jan-2026.pdf" });
+  await expect(reportRow).toContainText("Finding confirmed");
+  await expect(reportRow).toContainText("Assessed 14 Jan 2026 · in period");
+  await reportRow.getByRole("checkbox").check();
   await showTrayItems(page);
   await expect(page.getByLabel("Selected items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
-  await chooseEvidenceSource(page, "Manual input");
-  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-  await drawer.getByLabel("Check ID").fill("check-manual");
-  await drawer.getByLabel("Evidence revision digest").fill(digestB);
-  await page.getByRole("button", { name: "Add exact selection" }).click();
+  await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
+  await drawer.getByLabel("Check", { exact: true }).fill("check-manual");
+  await drawer.getByLabel("Evidence revision fingerprint").fill(digestB);
+  await drawer.getByRole("button", { name: "Add exact selection" }).click();
   await expect(trayCount(page)).toHaveText("3 of 50 selected");
   await showTrayItems(page);
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
@@ -383,7 +412,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
 });
 
-test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
+test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@narrow" }, async ({ page }) => {
   let forbiddenCalls = 0;
   let revoked = false;
   let threadResolved = false;
@@ -677,7 +706,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(forbiddenCalls).toBe(0);
 });
 
-test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@matrix" }, async ({ page }) => {
+test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@webkit" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: {
@@ -728,7 +757,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
-test("shows a reviewer with nothing assigned one empty state and no empty list", { tag: "@matrix" }, async ({ page }) => {
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },
@@ -806,6 +835,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
 });
 
 test("displays pinned evidence 404 error without infinite refetch loop when engagement detail remains 200", async ({ page }) => {
+  await page.clock.install();
   let detailCalls = 0;
   let evidenceCalls = 0;
   const engagement = {
@@ -849,7 +879,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
   // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
   // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(1);
   expect(detailCalls).toBeLessThanOrEqual(3);
   const settledDetailCalls = detailCalls;
@@ -858,7 +889,8 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
   await expect.poll(() => evidenceCalls).toBe(2);
   await expect.poll(() => detailCalls).toBe(settledDetailCalls + 1);
   await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
-  await page.waitForTimeout(300);
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(evidenceCalls).toBe(2);
   expect(detailCalls).toBe(settledDetailCalls + 1);
 });

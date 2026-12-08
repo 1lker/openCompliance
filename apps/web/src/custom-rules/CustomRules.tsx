@@ -59,7 +59,7 @@ const WORST_FIRST = [
  */
 export function ResultCounts({ results }: { results: CustomResultCounts }) {
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
-  if (!worst) return <Text type="supporting" color="secondary">No result yet</Text>;
+  if (!worst) return <Text color="secondary">No result yet</Text>;
   const [result, count] = worst;
   return (
     <InlineRow>

@@ -1,5 +1,5 @@
 import { decodeSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
-import type { DueDateDefaults, Severity } from "../connector-remediation/transport";
+import type { DueDateDefaults, Severity, VendorSource } from "../connector-remediation/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -7,6 +7,7 @@ import { isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
 export { ApiError as RemediationApiError } from "../shared/apiError";
+export type { VendorSource };
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -58,6 +59,7 @@ export type RemediationTaskRecord = {
   fixerMayVerify: boolean;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
+  vendor?: VendorSource | null;
   checkDetail: {
     result: TaskCheckResult;
     description: string;
@@ -74,9 +76,11 @@ const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returne
 const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The sources a recorded fix document closes; automated sources close by a passing run, vendor findings by decision. */
+/** The sources a recorded fix document closes; automated sources close by a passing run, control reviews by decision. */
 export function closesByFixDocument(task: Pick<RemediationTaskRecord, "sourceKind">): boolean {
-  return task.sourceKind === "review_disposition" || task.sourceKind === "external_finding";
+  return task.sourceKind === "review_disposition"
+    || task.sourceKind === "external_finding"
+    || task.sourceKind === "vendor_finding";
 }
 
 function isSeverity(value: unknown): value is Severity {
@@ -142,6 +146,21 @@ function decodeProvider(value: unknown): string | null {
     throw new ApiError(500);
   }
   return value;
+}
+
+function decodeVendorSource(value: unknown): VendorSource | null {
+  if (value === null || value === undefined) return null;
+  const vendor = requireRecord(value);
+  const vendorId = requireText(vendor.vendorId);
+  const vendorName = requireText(vendor.vendorName);
+  const reviewId = requireText(vendor.reviewId);
+  const reviewedOn = requireText(vendor.reviewedOn);
+  const findingId = requireText(vendor.findingId);
+  const findingTitle = requireText(vendor.findingTitle);
+  if (!vendorId.trim() || !vendorName.trim() || !reviewId.trim() || !ISO_DAY.test(reviewedOn) || !findingId.trim() || !findingTitle.trim()) {
+    throw new ApiError(500);
+  }
+  return { vendorId, vendorName, reviewId, reviewedOn, findingId, findingTitle };
 }
 
 function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
@@ -258,6 +277,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     fixerMayVerify: task.fixerMayVerify === true,
     verifiedAt: optionalText(task.verifiedAt),
     verifiedBy: decodePerson(task.verifiedBy),
+    vendor: decodeVendorSource(task.vendor),
     checkDetail: decodeCheck(task.checkDetail),
     history: decodeHistory(task.history),
   };

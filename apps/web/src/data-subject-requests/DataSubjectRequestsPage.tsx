@@ -30,6 +30,7 @@ import {
 import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
 import { DsrSettingsDialog, RunRetentionDialog } from "./DsrActionDialogs";
 import { DsrExportDialog } from "./DsrExportDialog";
@@ -167,7 +168,7 @@ export function DataSubjectRequestsPage({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const wide = !useIsCompact();
@@ -246,8 +247,9 @@ export function DataSubjectRequestsPage({
   const filtered = hasActiveDsrFilters(filters);
 
   const navigateRoute = useCallback(
-    (patch: Partial<DsrRoute>, replace = false) => {
-      onNavigateSearch(buildDsrSearch({ ...route, ...patch, openNew: false }), { replace });
+    (patch: Partial<DsrRoute>, options?: boolean | NavigateSearchOptions) => {
+      const navOptions: NavigateSearchOptions = typeof options === "boolean" ? { replace: options } : (options ?? {});
+      onNavigateSearch(buildDsrSearch({ ...route, ...patch, openNew: false }), navOptions);
     },
     [onNavigateSearch, route],
   );
@@ -264,8 +266,15 @@ export function DataSubjectRequestsPage({
   }, [navigateRoute]);
 
   const openPeek = useCallback(
-    (id: string, replace = false) => {
-      navigateRoute({ peekId: id, requestId: null }, replace);
+    (id: string) => {
+      navigateRoute({ peekId: id, requestId: null }, { replace: route.peekId !== null, settled: true });
+    },
+    [navigateRoute, route.peekId],
+  );
+
+  const stepPeek = useCallback(
+    (id: string) => {
+      navigateRoute({ peekId: id, requestId: null }, { replace: true, settled: true });
     },
     [navigateRoute],
   );
@@ -278,7 +287,7 @@ export function DataSubjectRequestsPage({
   );
 
   const closePeek = useCallback(() => {
-    navigateRoute({ peekId: null }, false);
+    navigateRoute({ peekId: null }, { unwindPeek: true, settled: true });
   }, [navigateRoute]);
 
   const peekIndex = route.peekId ? requests.findIndex((item) => item.id === route.peekId) : -1;
@@ -335,6 +344,7 @@ export function DataSubjectRequestsPage({
         <ItemLines>
           <Link
             href={dsrDetailHref(row.id, route)}
+            aria-current={route.peekId === row.id ? "true" : undefined}
             hasUnderline
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
@@ -450,15 +460,15 @@ export function DataSubjectRequestsPage({
 
   const overlays = (
     <>
-      {route.peekId !== null && (
+      {route.peekId !== null && !createOpen && (
         <DsrPeekDrawer
           access={access}
           requestId={route.peekId}
           summary={peekSummary}
           detailHref={dsrDetailHref(route.peekId, route)}
           hasNavigation={previousRequest !== null || nextRequest !== null}
-          onPrevious={previousRequest ? () => openPeek(previousRequest.id, true) : undefined}
-          onNext={nextRequest ? () => openPeek(nextRequest.id, true) : undefined}
+          onPrevious={previousRequest ? () => stepPeek(previousRequest.id) : undefined}
+          onNext={nextRequest ? () => stepPeek(nextRequest.id) : undefined}
           onClose={closePeek}
           onAccessChange={onAccessChange}
         />

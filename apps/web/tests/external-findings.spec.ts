@@ -146,7 +146,7 @@ async function returnToFindingsList(page: Page) {
   await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
 }
 
-test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@matrix" }, async ({ page }) => {
+test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@narrow" }, async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
 
   const createdFinding: Finding = {
@@ -352,7 +352,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await expectAccessible(page);
 });
 
-test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", { tag: "@matrix" }, async ({ page }) => {
+test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", { tag: "@narrow" }, async ({ page }) => {
   await setupCommonRoutes(page, testerAccess);
 
   let reports: Report[] = [];
@@ -717,6 +717,76 @@ test("keeps previous tester assignments hidden until the scoped findings list re
   await expect(table.getByRole("link", { name: sampleFinding3.title, exact: true })).toBeVisible();
   await expect(page.getByText(sampleFinding1.title, { exact: true })).toHaveCount(0);
   expect(await leakWatch.evaluate((watch) => watch.stop())).toBe(false);
+});
+
+test("settles operator Browser Back from a finding peek and restores tester focus after post-close verification remounts the list", async ({ page }) => {
+  // 1. Operator Browser Back from a peek keeps the list mounted without re-fetching /api/external-findings (348-2a).
+  await setupCommonRoutes(page, operatorAccess);
+  let operatorListCalls = 0;
+  await page.route("**/api/external-findings", (route) => {
+    operatorListCalls += 1;
+    return route.fulfill({ json: { findings: [sampleFinding1, sampleFinding2], nextAfter: null } });
+  });
+  await page.route(`**/api/external-findings/${sampleFinding1.id}`, (route) =>
+    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } }),
+  );
+
+  await page.goto("/external-findings");
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  const opFirstLink = table.getByRole("link", { name: sampleFinding1.title, exact: true });
+  await expect(opFirstLink).toBeVisible();
+  await table.evaluate((el) => {
+    (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken = "op-findings-table";
+  });
+  const callsBeforeOpen = operatorListCalls;
+
+  await opFirstLink.click();
+  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/external-findings$/);
+  await expect.poll(() =>
+    table.evaluate((el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken),
+  ).toBe("op-findings-table");
+  expect(operatorListCalls).toBe(callsBeforeOpen);
+  await expect(opFirstLink).toBeFocused();
+
+  // 2. Tester Escape/Close refreshes assignments and returns focus to the opening row, or first remaining row if removed (348-2b).
+  await page.unrouteAll();
+  await setupCommonRoutes(page, testerAccess);
+  let testerFindings = [sampleFinding1, sampleFinding3];
+  await page.route("**/api/external-findings", (route) =>
+    route.fulfill({ json: { findings: testerFindings, nextAfter: null } }),
+  );
+  await page.route(`**/api/external-findings/${sampleFinding1.id}`, (route) =>
+    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } }),
+  );
+  await page.route(`**/api/external-findings/${sampleFinding3.id}`, (route) =>
+    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null, reportFileLimits: null } }),
+  );
+
+  await page.goto("/external-findings");
+  const testerFirstLink = table.getByRole("link", { name: sampleFinding1.title, exact: true });
+  const testerSecondLink = table.getByRole("link", { name: sampleFinding3.title, exact: true });
+  await expect(testerFirstLink).toBeVisible();
+
+  // When the opening finding remains assigned after post-close refresh, focus returns to it.
+  await testerFirstLink.click();
+  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerFirstLink).toBeVisible();
+  await expect(testerFirstLink).toBeFocused();
+
+  // When the opening finding was revoked before close, post-close refresh drops it and focuses the first remaining row.
+  await testerFirstLink.click();
+  await expect(page.getByRole("dialog", { name: sampleFinding1.title })).toBeVisible();
+  testerFindings = [sampleFinding3];
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(testerFirstLink).toHaveCount(0);
+  await expect(testerSecondLink).toBeVisible();
+  await expect(testerSecondLink).toBeFocused();
 });
 
 test("supports narrow-viewport focus flow, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
