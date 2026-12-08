@@ -192,22 +192,43 @@ export function useEngagementEvidenceCandidates({
     }
     if (chosen.length === 0) return;
 
-    const reads = new Map(chosen.map((target) => [target.checkId, Symbol(target.checkId)] as const));
+    const cachedTargets: Array<{ target: CheckResolutionTarget; digest: string }> = [];
+    const waiting: CheckResolutionTarget[] = [];
+    for (const target of chosen) {
+      const digest = known[target.checkId];
+      if (digest) cachedTargets.push({ target, digest });
+      else waiting.push(target);
+    }
+
+    // Commit checks whose revision digest is already known synchronously so mixed batches never
+    // leave cached checks unchecked, ghost-awaited, or uncounted while uncached siblings load.
+    if (cachedTargets.length > 0) {
+      const nextSelected = new Set(selectedCheckIdsRef.current);
+      for (const { target, digest } of cachedTargets) {
+        awaitedRef.current.delete(target.checkId);
+        nextSelected.add(target.checkId);
+        onResolvedCheckRef.current(
+          { kind: "check", checkId: target.checkId, evidenceRevisionDigest: digest },
+          target.title,
+        );
+      }
+      selectedCheckIdsRef.current = nextSelected;
+      committedCountRef.current += cachedTargets.length;
+    }
+
+    if (waiting.length === 0) return;
+
+    const reads = new Map(waiting.map((target) => [target.checkId, Symbol(target.checkId)] as const));
     for (const [id, read] of reads) awaitedRef.current.set(id, read);
     const current = (id: string) => awaitedRef.current.get(id) === reads.get(id);
 
-    const waiting = chosen.filter((target) => !known[target.checkId]);
-    if (waiting.length > 0) {
-      const nextResolving = { ...resolvingRef.current };
-      for (const target of waiting) nextResolving[target.checkId] = target.rowKey;
-      resolvingRef.current = nextResolving;
-      setResolving(nextResolving);
-      setResolutionFailure(undefined);
-    }
+    const nextResolving = { ...resolvingRef.current };
+    for (const target of waiting) nextResolving[target.checkId] = target.rowKey;
+    resolvingRef.current = nextResolving;
+    setResolving(nextResolving);
+    setResolutionFailure(undefined);
 
-    const outcomes = await Promise.allSettled(chosen.map(async (target) => {
-      const cached = known[target.checkId];
-      if (cached) return cached;
+    const outcomes = await Promise.allSettled(waiting.map(async (target) => {
       const review = await loadOperatorCheckReview(target.checkId, withRequestTimeout(signal));
       if (
         review.workspaceId !== access.workspaceId
@@ -224,7 +245,7 @@ export function useEngagementEvidenceCandidates({
     const failed: CheckResolutionTarget[] = [];
     let refusal: unknown;
     outcomes.forEach((outcome, index) => {
-      const target = chosen[index];
+      const target = waiting[index];
       if (!target) return;
       if (outcome.status === "fulfilled") resolved[target.checkId] = outcome.value;
       else if (outcome.reason instanceof ScopeMismatch || isAuthError(outcome.reason)) refusal ??= outcome.reason;
@@ -255,7 +276,7 @@ export function useEngagementEvidenceCandidates({
       else onAuthFailureRef.current(refusal as ApiError);
       return;
     }
-    for (const target of chosen) {
+    for (const target of waiting) {
       if (!current(target.checkId)) continue;
       awaitedRef.current.delete(target.checkId);
       const digest = resolved[target.checkId];

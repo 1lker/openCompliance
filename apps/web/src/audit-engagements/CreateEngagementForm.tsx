@@ -153,6 +153,8 @@ function CreateEngagementForm({
   scopeCountRef.current = assurance.scopeEntries.length;
   const windowSampleRef = useRef(windowSample);
   windowSampleRef.current = windowSample;
+  const pendingCheckCountRef = useRef(pendingCheckCount);
+  pendingCheckCountRef.current = pendingCheckCount;
 
   const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
   const rememberSelectionLabel = useCallback((selection: AuditSelection, label: string) => {
@@ -335,19 +337,29 @@ function CreateEngagementForm({
     && periodValid
     && accessValid
     && evidenceCount >= 1
-    && committedCount <= MAX_ENGAGEMENT_SELECTIONS
+    && pendingCheckCount === 0
+    && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
   const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
-    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || committedCount > 0;
+    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || effectiveCount > 0;
   const missing = [
     !titleValid && "a title",
     !assuranceValid && "the audit type",
     !periodValid && (pointInTime ? "the as-of date" : "a valid UTC period"),
     !accessValid && "the audit team's access dates",
-    evidenceCount < 1 && "at least one evidence selection",
+    evidenceCount < 1 && pendingCheckCount === 0 && "at least one evidence selection",
     !windowValid && "a collection window that fits the period with its sample",
   ].filter((entry): entry is string => Boolean(entry));
+  const submitDisabledReason = !canSubmit
+    ? (effectiveCount > MAX_ENGAGEMENT_SELECTIONS
+      ? `Choose at most ${MAX_ENGAGEMENT_SELECTIONS} selections.`
+      : missing.length > 0
+        ? `Add ${missing.join(", ")} to create the engagement.`
+        : pendingCheckCount > 0
+          ? "Waiting for selected checks to finish loading."
+          : undefined)
+    : undefined;
 
   const normalizedKey = useMemo(
     () =>
@@ -501,11 +513,7 @@ function CreateEngagementForm({
       subtitle="The audit team sees it after you release it, during its access window."
       onClose={onCancel} onSubmit={() => void handleSubmit()} submitLabel="Create engagement" isSubmitting={submitting}
       isDirty={isDirty} isSubmitDisabled={!canSubmit}
-      disabledReason={!canSubmit
-        ? (committedCount > MAX_ENGAGEMENT_SELECTIONS
-          ? `Choose at most ${MAX_ENGAGEMENT_SELECTIONS} selections.`
-          : missing.length > 0 ? `Add ${missing.join(", ")} to create the engagement.` : undefined)
-        : undefined}
+      disabledReason={submitDisabledReason}
       error={submitError || undefined} formRef={formRef}>
       {refused.length > 0 && (
         <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
@@ -667,10 +675,18 @@ function CreateEngagementForm({
             + pinned.nonconformities.length
             + Number(Boolean(pinned.statement))
             + assurance.scopeEntries.length
+            + pendingCheckCount
             < MAX_ENGAGEMENT_SELECTIONS}
           onPin={(sample) => {
             if (windowSample) return;
-            if (countEvidenceSelections(pinned, sample) + assurance.scopeEntries.length > MAX_ENGAGEMENT_SELECTIONS) return;
+            if (
+              countEvidenceSelections(pinned, sample)
+              + assurance.scopeEntries.length
+              + pendingCheckCountRef.current
+              > MAX_ENGAGEMENT_SELECTIONS
+            ) {
+              return;
+            }
             setWindowSample(sample);
           }}
           onRemove={() => setWindowSample(undefined)}

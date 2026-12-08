@@ -1,4 +1,4 @@
-import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
@@ -45,21 +45,12 @@ export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelec
 /** Manual evidence as the engagement detail reads it back, with the titles people know it by. */
 export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
-export type SelectedManualEvidence = {
-  selection: ManualEvidenceSelection;
-  evidence: components["schemas"]["ManualEvidence"];
-};
 export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
 export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
 /** A document version the engagement already holds; any pin of the same version names it. */
 export type HeldDocumentVersion = { documentId: string; version: number };
 export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
 export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
-export type PinnedProwlerCandidate = {
-  selection: ProwlerEvidenceSelection;
-  evidence: components["schemas"]["ProwlerEvidence"];
-  controlTitle?: string;
-};
 export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
   & {
@@ -132,33 +123,6 @@ export type ParsedEngagementParams = {
 
 /** Most selections one engagement can pin; the API refuses more. */
 export const MAX_ENGAGEMENT_SELECTIONS = 50;
-
-export type CheckCandidateState = {
-  loading: boolean;
-  loadingMore: boolean;
-  error?: string;
-  /** Trimmed text the listed checks were searched with; empty lists every check. */
-  search: string;
-  /** Check results the list keeps; empty keeps every result. */
-  results: CheckSummary["status"][];
-  checks: CheckSummary[];
-  nextCursor: CheckCursor | null;
-  digests: Record<string, string>;
-  /** Checks whose current revision is being resolved before they are selected. */
-  resolvingIds: string[];
-  /** What `error` reports, so a retry repeats only that read: the first page, the next page, or these checks' revisions. */
-  failed?: { kind: "page" } | { kind: "more" } | { kind: "select"; checks: CheckSummary[] };
-};
-
-export type FindingCandidateState = {
-  loading: boolean;
-  loadingMore: boolean;
-  error?: string;
-  findings: ExternalFinding[];
-  nextAfter: string | null;
-  detailsByFinding: Record<string, ExternalFindingDetails>;
-  loadingFindingId?: string;
-};
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {

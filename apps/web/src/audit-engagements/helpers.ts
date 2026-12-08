@@ -19,12 +19,10 @@ import type {
   PeriodRecord,
   PeriodState,
   PinnedManualEvidenceSelection,
-  PinnedProwlerCandidate,
   ProwlerEvidenceSelection,
   RecordPeriod,
   RecordedDisposition,
   ReportOutcome,
-  SelectedManualEvidence,
 } from "./types";
 
 const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
@@ -129,19 +127,6 @@ export function selectionRecord(selection: AuditSelection): PeriodRecord {
   return selection.kind === "check"
     ? { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest }
     : { kind: "report", findingId: selection.findingId, reportId: selection.reportId };
-}
-
-export function manualRecord({ selection }: SelectedManualEvidence): PeriodRecord {
-  return { kind: "manual_evidence", controlId: selection.controlId, manualEvidenceId: selection.manualEvidenceId };
-}
-
-export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
-  return {
-    kind: "prowler",
-    controlId: selection.controlId,
-    controlRevision: selection.controlRevision,
-    prowlerEvidenceId: selection.prowlerEvidenceId,
-  };
 }
 
 const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
@@ -380,10 +365,6 @@ export function canonicalizeSelections(selections: AuditSelection[]): AuditSelec
 
 export function prowlerRecordKey(controlId: string, prowlerEvidenceId: string): string {
   return `${controlId}:${prowlerEvidenceId}`;
-}
-
-export function prowlerSelectionKey(selection: ProwlerEvidenceSelection): string {
-  return `${selection.controlId}:${selection.controlRevision}:${selection.prowlerEvidenceId}`;
 }
 
 /** Deduplicates and sorts Prowler selections canonically to match backend request hashing. */
