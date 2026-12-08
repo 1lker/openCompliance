@@ -479,7 +479,7 @@ export const RUN_FAILURES: Record<BitbucketRunFailure, { title: string; descript
     description: "The API token may have been revoked or expired. Rotate the server token file and reconnect, then run again.",
   },
   scope_denied: {
-    title: "Bitbucket Cloud refused a required read-only scope",
+    title: "Bitbucket Cloud refused a required scope",
     description: "Ensure the API token grants pull request, repository, and workspace read scopes, then run again.",
   },
   rate_limited: {
@@ -508,7 +508,7 @@ export function connectErrorMessage(error: unknown): string {
       case "bitbucket_token_refused":
         return "Bitbucket Cloud refused the server API token. Check the token file and optional account email, then try again.";
       case "bitbucket_scope_denied":
-        return "The server API token is missing one of the required read-only Bitbucket Cloud scopes.";
+        return "The server API token is missing one of the required Bitbucket Cloud scopes.";
       case "bitbucket_workspace_not_found":
         return "That Bitbucket Cloud workspace was not found or is not accessible to the configured API token.";
       case "connector_disconnected":

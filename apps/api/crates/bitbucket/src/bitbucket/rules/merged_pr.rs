@@ -228,10 +228,10 @@ pub(crate) fn describe_failure(failure: &CallFailure) -> String {
         }
         SourceError::ScopeDenied => match failure.missing_scope.as_deref() {
             Some(scope) => format!("API token is missing required Bitbucket scope `{scope}`."),
-            None => "API token lacks a required read-only Bitbucket scope.".to_owned(),
+            None => "API token lacks a required Bitbucket scope.".to_owned(),
         },
         SourceError::WorkspaceAdminRequired => {
-            "Bitbucket Cloud returned HTTP 403 because the service account is not a workspace administrator."
+            "Bitbucket Cloud returned HTTP 403 because the connector's dedicated Atlassian account is not a workspace administrator."
                 .to_owned()
         }
         SourceError::NotFound => {

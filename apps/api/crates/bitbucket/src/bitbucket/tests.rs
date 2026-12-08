@@ -24,13 +24,13 @@ use super::{
     },
     constants::{
         API_ORIGIN, HEADER_ACCEPTED_OAUTH_SCOPES, HEADER_OAUTH_SCOPES, INITIAL_PR_LOOKBACK_HOURS,
-        SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, TOKEN_FILE_ENV,
-        WORKSPACE_ENV, valid_workspace_slug,
+        SCOPE_PULLREQUEST_READ, SCOPE_PURPOSES, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
+        TOKEN_FILE_ENV, WORKSPACE_ENV, valid_workspace_slug,
     },
     fixture_seal,
     rules::{
         self, ACCOUNTS_LINKED_TO_PEOPLE, APPROVALS_REQUIRED_TO_MERGE, APPROVED_PUBLIC_REPOSITORIES,
-        APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, EMERGENCY_TITLE_MARKER,
+        APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, CATALOG, EMERGENCY_TITLE_MARKER,
         IN_SCOPE_REPOSITORIES_COVERED, JUDGES, MANUAL_EVIDENCE_PERIOD_DAYS, MEMBERS_2FA,
         MERGED_PR_APPROVED, NotCoveredChange, PARAMETERS, PRODUCTION_BRANCH_RESTRICTED,
         PullRequestObserved, REPOSITORY_VISIBILITY_APPROVED, RETROSPECTIVE_WINDOW_DAYS, RULES,
@@ -723,8 +723,8 @@ fn manual_evidence_rules_cover_pass_fail_expired_wrong_branch_missing_and_unset(
 
 #[tokio::test]
 async fn members_2fa_and_workspace_admins_fail_and_non_admin_403_keeps_run_healthy() {
-    // Case A: Non-admin service account -> 403 WorkspaceAdminRequired -> InsufficientEvidence
-    // naming reason, while run stays complete/healthy (325-18).
+    // Case A: Non-admin dedicated Atlassian account -> 403 WorkspaceAdminRequired ->
+    // InsufficientEvidence naming reason, while run stays complete/healthy (325-18).
     let fake = FakeBitbucket::start().await;
     fake.set_workspace_admin(false);
     let now = Utc::now();
@@ -2735,4 +2735,143 @@ async fn classify_forbidden_headers_generic_dual_scope_fallback_and_malformed_hr
     );
     run_hr.evaluated.receipt.replay().unwrap();
     assert_portable_replays(&run_hr.evaluated.results);
+}
+
+#[test]
+fn pullrequest_scope_discloses_comment_capability_with_get_only_usage() {
+    let (_, pr_purpose) = SCOPE_PURPOSES
+        .iter()
+        .find(|(scope, _)| *scope == SCOPE_PULLREQUEST_READ)
+        .expect("read:pullrequest:bitbucket must appear in SCOPE_PURPOSES");
+    assert!(
+        pr_purpose.to_ascii_lowercase().contains("comment"),
+        "read:pullrequest:bitbucket must disclose PR-comment capability: {pr_purpose}"
+    );
+    assert!(
+        pr_purpose.contains("GET"),
+        "read:pullrequest:bitbucket must disclose GET-only usage: {pr_purpose}"
+    );
+
+    let scope_denied =
+        rules::merged_pr::describe_failure(&CallFailure::of(SourceError::ScopeDenied));
+    assert!(
+        !scope_denied.to_ascii_lowercase().contains("read-only"),
+        "generic scope denial must not call all Bitbucket scopes read-only: {scope_denied}"
+    );
+
+    let (_, ws_purpose) = SCOPE_PURPOSES
+        .iter()
+        .find(|(scope, _)| *scope == SCOPE_WORKSPACE_READ)
+        .expect("read:workspace:bitbucket must appear in SCOPE_PURPOSES");
+    assert!(ws_purpose.contains("dedicated Atlassian account"));
+    assert!(!ws_purpose.to_ascii_lowercase().contains("service account"));
+
+    let admin_required =
+        rules::merged_pr::describe_failure(&CallFailure::of(SourceError::WorkspaceAdminRequired));
+    assert!(admin_required.contains("dedicated Atlassian account"));
+    assert!(
+        !admin_required
+            .to_ascii_lowercase()
+            .contains("service account")
+    );
+}
+
+#[test]
+fn members_2fa_catalog_points_to_personal_bitbucket_settings_and_discloses_scope() {
+    let entry = CATALOG
+        .iter()
+        .find(|rule| rule.rule.id == MEMBERS_2FA.id)
+        .expect("bitbucket-members-2fa must exist in CATALOG");
+
+    assert!(entry.how_to_fix.contains("Personal Bitbucket settings"));
+    assert!(entry.how_to_fix.contains("Security"));
+    assert!(entry.how_to_fix.contains("Two-step verification"));
+    assert!(
+        !entry
+            .how_to_fix
+            .to_ascii_lowercase()
+            .contains("atlassian account security settings"),
+        "how_to_fix must not point to Atlassian account security settings: {}",
+        entry.how_to_fix
+    );
+    assert!(
+        !entry
+            .how_to_fix
+            .to_ascii_lowercase()
+            .contains("service account"),
+        "how_to_fix must refer to a dedicated Atlassian account: {}",
+        entry.how_to_fix
+    );
+
+    assert!(entry.rule.statement.contains("has_2fa_enabled"));
+    assert!(entry.rule.statement.contains("Atlassian"));
+    assert!(entry.versions[0].checks.contains("has_2fa_enabled"));
+    assert!(entry.versions[0].checks.contains("Atlassian"));
+    assert!(
+        !entry.versions[0]
+            .checks
+            .to_ascii_lowercase()
+            .contains("service account")
+    );
+    assert!(
+        !entry.versions[0]
+            .insufficient_when
+            .to_ascii_lowercase()
+            .contains("service account")
+    );
+}
+
+#[test]
+fn workspace_2fa_and_admin_catalog_use_accurate_scope_and_access_management_paths() {
+    let ws_2fa = CATALOG
+        .iter()
+        .find(|rule| rule.rule.id == WORKSPACE_2FA_REQUIRED.id)
+        .expect("bitbucket-workspace-2fa-required must exist in CATALOG");
+
+    assert!(ws_2fa.rule.statement.to_ascii_lowercase().contains("private"));
+    assert!(ws_2fa.rule.statement.contains("Git data"));
+    assert!(ws_2fa.rule.statement.contains("Require two-step verification"));
+    assert!(!ws_2fa.rule.statement.contains("Required two-step verification"));
+    assert!(ws_2fa.versions[0].checks.contains("Access Management"));
+    assert!(ws_2fa.versions[0].checks.contains("Access controls"));
+    assert!(
+        ws_2fa.versions[0]
+            .checks
+            .contains("Require two-step verification")
+    );
+    assert!(
+        !ws_2fa.versions[0]
+            .checks
+            .contains("Workspace settings -> Access controls")
+    );
+    assert!(ws_2fa.how_to_fix.contains("Require two-step verification"));
+    assert!(!ws_2fa.how_to_fix.contains("Required two-step verification"));
+    assert!(ws_2fa.how_to_fix.contains("Workspace settings"));
+    assert!(ws_2fa.how_to_fix.contains("Access Management"));
+    assert!(ws_2fa.how_to_fix.contains("Access controls"));
+    assert!(
+        !ws_2fa
+            .how_to_fix
+            .contains("Workspace settings -> Access controls")
+    );
+
+    let ws_admins = CATALOG
+        .iter()
+        .find(|rule| rule.rule.id == WORKSPACE_ADMINS_APPROVED.id)
+        .expect("bitbucket-workspace-admins-approved must exist in CATALOG");
+
+    assert!(ws_admins.how_to_fix.contains("Workspace settings"));
+    assert!(ws_admins.how_to_fix.contains("Access management"));
+    assert!(ws_admins.how_to_fix.contains("User groups"));
+    assert!(
+        !ws_admins
+            .how_to_fix
+            .contains("Workspace settings -> User groups")
+    );
+    assert!(
+        !ws_admins.versions[0]
+            .insufficient_when
+            .to_ascii_lowercase()
+            .contains("service account")
+    );
 }

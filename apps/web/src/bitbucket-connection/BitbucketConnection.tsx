@@ -111,7 +111,7 @@ function PageNotice({
  * Bitbucket Cloud connection page (DESIGN.md Pattern 18, LAYOUT-SPEC §2 Connection page frame).
  * Covers connect/verify/disconnect, scheduled & on-demand collection runs, repository scope &
  * production-branch decisions, emergency-change settings, retrospective approvals, manual
- * evidence, tests, and required read-only scopes.
+ * evidence, tests, and required API scopes.
  */
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
   const headingId = useId();
@@ -586,7 +586,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title="Access"
-        description="The read-only Bitbucket Cloud API scopes the connector requires. No repository or workspace admin write scope is requested."
+        description="The narrowest Bitbucket Cloud API scopes the connector requires. Open Compliance issues GET requests only; no repository or workspace admin scope is requested."
       >
         {details?.accountEmail && (
           <Facts placement="page">
@@ -601,7 +601,13 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
               key={scope.scope}
               label={<MachineText>{scope.scope}</MachineText>}
               description={scope.reason}
-              endContent={<Text type="supporting" color="secondary">Read-only</Text>}
+              endContent={(
+                <Text type="supporting" color="secondary">
+                  {scope.scope === "read:pullrequest:bitbucket"
+                    ? "GET only (scope permits PR comments)"
+                    : "Read-only"}
+                </Text>
+              )}
             />
           ))}
         </Rows>
