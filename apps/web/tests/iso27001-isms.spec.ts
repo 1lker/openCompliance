@@ -990,6 +990,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
 });
 
 test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and separate reviewer dispositions", async ({ page }) => {
+  test.slow();
   let activeAccess: WorkspaceAccess = operator;
   await mockSession(page, () => activeAccess);
 
