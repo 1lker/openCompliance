@@ -45,7 +45,7 @@ function issueAccessCode(workspace: string, member: string, role: Role): string 
   if (!apiBin || !databaseUrl) {
     throw new Error("Real server harness environment variables are required");
   }
-  const env = { ...process.env, DATABASE_URL: databaseUrl };
+  const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: databaseUrl };
   delete env.DATABASE_URL_FILE;
   const code = execFileSync(apiBin, ["issue-access", workspace, member, role], {
     encoding: "utf8",
@@ -91,7 +91,17 @@ function stageRow(page: Page, title: string): Locator {
   return checklistRegion(page).getByRole("listitem", { name: title, exact: true });
 }
 
+async function closeAnyDialog(page: Page) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const dialog = page.getByRole("dialog").last();
+    if (!(await dialog.isVisible().catch(() => false))) return;
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+}
+
 async function openNavigation(page: Page): Promise<Locator> {
+  await closeAnyDialog(page);
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (!compact) {
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -198,6 +208,7 @@ test(
 
     try {
       const page = await operatorContext.newPage();
+      page.setDefaultTimeout(20_000);
 
       // 0. Sign in to the brand-new workspace and verify Home shows every setup stage to do.
       const initialChecklistRead = page.waitForResponse(
@@ -258,6 +269,7 @@ test(
         [/^Environment\b/i, "Production", "Customer-facing production environment"],
       ];
       for (const [kindLabel, name, description] of scopeEntries) {
+        await closeAnyDialog(page);
         await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
         const scopeDrawer = page.getByRole("dialog", { name: "Add scope entry", exact: true });
         await expect(scopeDrawer).toBeVisible();
@@ -266,6 +278,10 @@ test(
         await scopeDrawer.getByLabel(/^Description/).fill(description);
         await scopeDrawer.getByRole("button", { name: "Save scope entry", exact: true }).click();
         await expect(scopeDrawer).toBeHidden();
+        // Saving opens the newly created entry's peek drawer; dismiss it before adding the next entry.
+        const entryPeek = page.getByRole("dialog", { name, exact: true });
+        await expect(entryPeek).toBeVisible();
+        await closeAnyDialog(page);
       }
 
       const afterScope = await goHomeAndReadChecklist(page);
@@ -328,8 +344,6 @@ test(
       await policyDrawer.getByLabel("Policy text").fill("Production changes require documented review and approval.");
       await policyDrawer.getByRole("button", { name: "Save draft", exact: true }).click();
       await expect(policyDrawer).toBeHidden();
-
-      await page.getByRole("button", { name: policyTitle, exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
       await page.getByRole("tab", { name: "Controls", exact: true }).click();
@@ -431,6 +445,7 @@ test(
 
       // Participant signs in via a separate real browser context and acknowledges the policy.
       const participantPage = await participantContext.newPage();
+      participantPage.setDefaultTimeout(20_000);
       await signInUi(participantPage, "/assigned-policies", participantCode);
       await expect(participantPage.getByRole("heading", { level: 1, name: "Assigned policies", exact: true })).toBeVisible();
       await participantPage.getByRole("button", { name: policyTitle, exact: true }).click();
@@ -593,15 +608,18 @@ test(
 
       // Role boundary against the real server: the invited reviewer cannot read the setup checklist.
       const reviewerPage = await reviewerContext.newPage();
+      reviewerPage.setDefaultTimeout(20_000);
       await signInUi(reviewerPage, "/", reviewerCode);
       await expect(reviewerPage.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
       const reviewerChecklistResponse = await reviewerContext.request.get("/api/workspace/setup-checklist");
       expect(reviewerChecklistResponse.status()).toBe(403);
     } finally {
-      await operatorContext.close();
-      await participantContext.close();
-      await reviewerContext.close();
+      await Promise.allSettled([
+        operatorContext.close(),
+        participantContext.close(),
+        reviewerContext.close(),
+      ]);
     }
   },
 );
