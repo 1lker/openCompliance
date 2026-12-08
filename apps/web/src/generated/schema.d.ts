@@ -12935,9 +12935,9 @@ export interface components {
             checkedAt: string;
             /** @enum {string} */
             kind: "check";
-            provider?: null | components["schemas"]["ConnectorProvider"];
+            provider?: components["schemas"]["ConnectorProvider"];
             repository: string;
-            selfReported?: null | components["schemas"]["SelfReportedSource"];
+            selfReported?: components["schemas"]["SelfReportedSource"];
             status: components["schemas"]["CheckStatus"];
         } | {
             /** Format: date */
@@ -12948,7 +12948,7 @@ export interface components {
             findingTitle: string;
             /** @enum {string} */
             kind: "report";
-            outcome: string;
+            outcome: components["schemas"]["ReportOutcome"];
             reportId: string;
             /** Format: int32 */
             revisionNumber: number;
@@ -12991,7 +12991,7 @@ export interface components {
             prowlerCheckId: string;
             rawStatusCode: string;
             region: string;
-            reportedVerdict: string;
+            reportedVerdict: components["schemas"]["ProwlerReportedVerdict"];
             resourceId: string;
             scanId: string;
             scannerSuppressed: boolean;
@@ -13003,15 +13003,15 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             controlTitle: string;
-            freshnessAtImport: string;
+            freshnessAtImport: components["schemas"]["FreshnessAtImport"];
             /** @enum {string} */
             kind: "prowler_evidence";
             /** Format: date-time */
             observedAt: string;
             prowlerCheckId: string;
             prowlerEvidenceId: string;
-            reportedCoverage: string;
-            reportedVerdict: string;
+            reportedCoverage: components["schemas"]["ReportedCoverage"];
+            reportedVerdict: components["schemas"]["ReportedVerdict"];
             resourceId: string;
         } | {
             /** Format: date */
@@ -13048,7 +13048,7 @@ export interface components {
             revisedAt: string;
             /** Format: int32 */
             revision: number;
-            status: string;
+            status: components["schemas"]["InternalAuditStatus"];
         } | {
             /** @enum {string} */
             kind: "management_review";
@@ -13059,7 +13059,7 @@ export interface components {
             revisedAt: string;
             /** Format: int32 */
             revision: number;
-            status: string;
+            status: components["schemas"]["ManagementReviewStatus"];
         } | {
             /** Format: date */
             discoveredOn: string;
@@ -13072,8 +13072,8 @@ export interface components {
             revisedAt: string;
             /** Format: int32 */
             revision: number;
-            severity: string;
-            status: string;
+            severity: components["schemas"]["Severity"];
+            status: components["schemas"]["NonconformityStatus"];
         } | {
             /** Format: date-time */
             createdAt: string;
@@ -24546,7 +24546,7 @@ export interface operations {
                 /** @description Copy sortAt verbatim from nextCursor. Requires afterKind and afterKey. */
                 afterSortAt?: string;
                 /** @description Copy kind from nextCursor. Requires afterSortAt and afterKey. */
-                afterKind?: string;
+                afterKind?: components["schemas"]["EvidenceCandidateItemKind"];
                 /** @description Copy key from nextCursor. Requires afterSortAt and afterKind. */
                 afterKey?: string;
             };

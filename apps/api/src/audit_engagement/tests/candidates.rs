@@ -970,9 +970,10 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
     let by_prowler_items = by_prowler_title["items"].as_array().unwrap();
     assert_eq!(by_prowler_items.len(), 1, "{by_prowler_title}");
     assert_eq!(by_prowler_items[0]["detail"]["kind"], "prowler_evidence");
+    let prowler_ev_id_str = prowler_ev_id.to_string();
     assert_eq!(
         by_prowler_items[0]["detail"]["prowlerEvidenceId"],
-        prowler_ev_id.to_string()
+        prowler_ev_id_str.as_str()
     );
 
     let (status, by_prowler_prefix) = call(
@@ -990,7 +991,7 @@ async fn evidence_candidates_searches_filters_and_pages_every_kind() {
             .iter()
             .any(|item| {
                 item["detail"]["kind"] == "prowler_evidence"
-                    && item["detail"]["prowlerEvidenceId"] == prowler_ev_id.to_string()
+                    && item["detail"]["prowlerEvidenceId"] == prowler_ev_id_str.as_str()
             }),
         "expected legacy prowler_evidence in {by_prowler_prefix}"
     );

@@ -589,24 +589,29 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                 })
                 .unwrap_or_default();
             let cursor = cursor_predicate(layout.cursor, "f.observed_at", kind_str, "f.check_id");
-            let (inner_select_status, inner_join_checks, inner_result_filter, outer_join_checks, status_expr) =
-                if let Some(p_res) = layout.results {
-                    (
-                        ", c.status",
-                        "JOIN checks c ON (c.workspace_id, c.id) = (f.workspace_id, f.check_id)",
-                        format!("AND c.status = ANY(${p_res}::check_status[])"),
-                        "",
-                        "f.status::text",
-                    )
-                } else {
-                    (
-                        "",
-                        "",
-                        String::new(),
-                        "JOIN checks c ON c.workspace_id = $1 AND c.id = f.check_id",
-                        "c.status::text",
-                    )
-                };
+            let (
+                inner_select_status,
+                inner_join_checks,
+                inner_result_filter,
+                outer_join_checks,
+                status_expr,
+            ) = if let Some(p_res) = layout.results {
+                (
+                    ", c.status",
+                    "JOIN checks c ON (c.workspace_id, c.id) = (f.workspace_id, f.check_id)",
+                    format!("AND c.status = ANY(${p_res}::check_status[])"),
+                    "",
+                    "f.status::text",
+                )
+            } else {
+                (
+                    "",
+                    "",
+                    String::new(),
+                    "JOIN checks c ON c.workspace_id = $1 AND c.id = f.check_id",
+                    "c.status::text",
+                )
+            };
             format!(
                 "(SELECT f.check_id AS item_key,
                          f.observed_at AS sort_at,
@@ -1037,7 +1042,8 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
             }
         }
         EvidenceCandidateItemKind::Policy => {
-            let cursor = cursor_predicate(layout.cursor, "pub.published_at", kind_str, "pol.id::text");
+            let cursor =
+                cursor_predicate(layout.cursor, "pub.published_at", kind_str, "pol.id::text");
             if let Some(p_search) = layout.search {
                 format!(
                     "(SELECT pol.id::text AS item_key,
@@ -1553,7 +1559,12 @@ mod tests {
         // Partial tuples rejected.
         assert!(parse_cursor(Some(valid_time), None, None).is_err());
         assert!(
-            parse_cursor(Some(valid_time), Some(EvidenceCandidateItemKind::Check), None).is_err()
+            parse_cursor(
+                Some(valid_time),
+                Some(EvidenceCandidateItemKind::Check),
+                None
+            )
+            .is_err()
         );
         assert!(
             parse_cursor(
@@ -1633,7 +1644,9 @@ mod tests {
         );
         assert!(page2_sql.contains("AND c.checked_at <= $4"));
         assert!(page2_sql.contains("AND f.observed_at <= $4"));
-        assert!(page2_sql.contains("strpos(lower('Prowler result ' || p.id::text), lower($3)) > 0"));
+        assert!(
+            page2_sql.contains("strpos(lower('Prowler result ' || p.id::text), lower($3)) > 0")
+        );
     }
 
     #[test]

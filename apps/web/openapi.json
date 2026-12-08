@@ -623,7 +623,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "maximum": 100,
+              "minimum": 1
             }
           },
           {
@@ -669,7 +670,7 @@
             "description": "Copy kind from nextCursor. Requires afterSortAt and afterKey.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/EvidenceCandidateItemKind"
             }
           },
           {
@@ -69680,27 +69681,13 @@
                 ]
               },
               "provider": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ConnectorProvider"
-                  }
-                ]
+                "$ref": "#/components/schemas/ConnectorProvider"
               },
               "repository": {
                 "type": "string"
               },
               "selfReported": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/SelfReportedSource"
-                  }
-                ]
+                "$ref": "#/components/schemas/SelfReportedSource"
               },
               "status": {
                 "$ref": "#/components/schemas/CheckStatus"
@@ -69742,7 +69729,7 @@
                 ]
               },
               "outcome": {
-                "type": "string"
+                "$ref": "#/components/schemas/ReportOutcome"
               },
               "reportId": {
                 "type": "string"
@@ -69902,7 +69889,7 @@
                 "type": "string"
               },
               "reportedVerdict": {
-                "type": "string"
+                "$ref": "#/components/schemas/ProwlerReportedVerdict"
               },
               "resourceId": {
                 "type": "string"
@@ -69951,7 +69938,7 @@
                 "type": "string"
               },
               "freshnessAtImport": {
-                "type": "string"
+                "$ref": "#/components/schemas/FreshnessAtImport"
               },
               "kind": {
                 "type": "string",
@@ -69970,10 +69957,10 @@
                 "type": "string"
               },
               "reportedCoverage": {
-                "type": "string"
+                "$ref": "#/components/schemas/ReportedCoverage"
               },
               "reportedVerdict": {
-                "type": "string"
+                "$ref": "#/components/schemas/ReportedVerdict"
               },
               "resourceId": {
                 "type": "string"
@@ -70126,7 +70113,7 @@
                 "format": "int32"
               },
               "status": {
-                "type": "string"
+                "$ref": "#/components/schemas/InternalAuditStatus"
               }
             }
           },
@@ -70163,7 +70150,7 @@
                 "format": "int32"
               },
               "status": {
-                "type": "string"
+                "$ref": "#/components/schemas/ManagementReviewStatus"
               }
             }
           },
@@ -70206,10 +70193,10 @@
                 "format": "int32"
               },
               "severity": {
-                "type": "string"
+                "$ref": "#/components/schemas/Severity"
               },
               "status": {
-                "type": "string"
+                "$ref": "#/components/schemas/NonconformityStatus"
               }
             }
           },
