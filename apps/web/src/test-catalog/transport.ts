@@ -1,6 +1,9 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
 import { decodeSettings, type TestSetting } from "./settings";
 
 export type TestCatalog = components["schemas"]["TestCatalog"];
@@ -25,10 +28,13 @@ async function read(path: string, access: WorkspaceAccess, signal: AbortSignal) 
   const response = await fetch(path, { signal, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
-  if (!isRecord(payload) || !isRecord(payload.access) || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId || payload.access.role !== access.role) {
+  if (!isRecord(payload) || !isRecord(payload.access)
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || (payload.access.role !== "operator" && payload.access.role !== "reviewer" && payload.access.role !== "participant")
+    || !sameMemberScope({ workspaceId: payload.access.workspaceId, memberId: payload.access.memberId, role: payload.access.role }, access)) {
     throw new ControlScopeError();
   }
   return payload;

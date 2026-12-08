@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { ApiError } from "../../api";
+import { isNotFoundError } from "../../shared/apiError";
 import { isTransientFailure } from "../../data/queryClient";
 import { loadPublicTrustCenter } from "./transport";
 import type { PublicTrustCenterState } from "./types";
@@ -19,10 +19,6 @@ export function publicTrustCenterQuery(slug: string) {
   });
 }
 
-function isNotFound(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
-}
-
 /** Loads the anonymous public Trust Center for `slug` and models loading, 404, error and ready states. */
 export function usePublicTrustCenter(slug: string): PublicTrustCenterState {
   const trimmed = slug.trim();
@@ -36,7 +32,7 @@ export function usePublicTrustCenter(slug: string): PublicTrustCenterState {
   }, [refetch]);
 
   if (trimmed.length === 0) return { kind: "not_found" };
-  if (query.isError && isNotFound(query.error)) return { kind: "not_found" };
+  if (query.isError && isNotFoundError(query.error)) return { kind: "not_found" };
   if (query.data) {
     return {
       kind: "ready",

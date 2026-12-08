@@ -1,10 +1,12 @@
-import type { WorkspaceAccess } from "../api";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
+import { ApiError } from "../shared/apiError";
+import { codePointLength, isValidId } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { formatDate } from "../ui/format";
 import { LIFECYCLES, type LifecycleState } from "../ui/status/LifecycleText";
 import {
-  ExternalFindingApiError,
   isValidIsoDate,
   type Finding,
   type FindingDetails,
@@ -167,13 +169,8 @@ export const RETEST_OUTCOMES: ReadonlyArray<{
   },
 ];
 
-const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
-const DOCUMENT_REFERENCE_PATTERN = /^[A-Za-z0-9._-]{1,160}$/;
+const DOCUMENT_REFERENCE_PATTERN = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
 const DOCUMENT_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
-
-export function isValidId(value: string): boolean {
-  return VALID_ID_PATTERN.test(value);
-}
 
 export function isValidDocumentReference(value: string): boolean {
   return DOCUMENT_REFERENCE_PATTERN.test(value);
@@ -183,31 +180,13 @@ export function isValidDocumentDigest(value: string): boolean {
   return DOCUMENT_DIGEST_PATTERN.test(value);
 }
 
-export function codePointLength(value: string): number {
-  return [...value].length;
-}
-
-export function createRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `req-${crypto.randomUUID().toLowerCase()}`;
-  }
-  const randomPart = Math.random().toString(36).slice(2, 12);
-  return `req-${Date.now().toString(36)}-${randomPart}`.replace(/[^a-z0-9_-]/g, "");
-}
-
 export function resolveRequestId(cacheRef: { current: RequestCache | null }, key: string): string {
   if (cacheRef.current && cacheRef.current.key === key) {
     return cacheRef.current.requestId;
   }
-  const requestId = createRequestId();
+  const requestId = createRequestId("req");
   cacheRef.current = { key, requestId };
   return requestId;
-}
-
-export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
-  return current.workspaceId === next.workspaceId
-    && current.memberId === next.memberId
-    && current.role === next.role;
 }
 
 export function buildFindingsSearch(findingId?: string, tab?: FindingsTab): string {
@@ -238,7 +217,7 @@ export function mergeUniqueReports(existing: Report[], incoming: Report[]): Repo
 }
 
 export function createErrorMessage(failure: unknown): string {
-  if (failure instanceof ExternalFindingApiError) {
+  if (failure instanceof ApiError) {
     if (failure.status === 400) {
       return "Check the finding title, scope, and member IDs, then try again.";
     }
@@ -253,7 +232,7 @@ export function createErrorMessage(failure: unknown): string {
 }
 
 export function reportErrorMessage(failure: unknown): string {
-  if (failure instanceof ExternalFindingApiError) {
+  if (failure instanceof ApiError) {
     if (failure.status === 409) {
       switch (failure.reason) {
         case "original_report_required":
@@ -308,12 +287,12 @@ export function validateCreateFinding(
 
   const titleError = normalizedTitle.length === 0 || normalizedTitle.includes("\0")
     ? "Enter a finding title."
-    : codePointLength(normalizedTitle) > 160
+    : codePointLength(normalizedTitle) > TITLE_MAX
       ? "Title must be 160 characters or fewer."
       : undefined;
   const scopeError = normalizedScope.length === 0 || normalizedScope.includes("\0")
     ? "Enter the finding scope."
-    : codePointLength(normalizedScope) > 2000
+    : codePointLength(normalizedScope) > TEXT_MAX
       ? "Scope must be 2,000 characters or fewer."
       : undefined;
   const testerError = !isValidId(normalizedTesterId)
@@ -403,7 +382,7 @@ export function validateRecordReport(
     : undefined;
   const summaryError = normalizedSummary.length === 0 || normalizedSummary.includes("\0")
     ? "Enter a report summary."
-    : codePointLength(normalizedSummary) > 2000
+    : codePointLength(normalizedSummary) > TEXT_MAX
       ? "Summary must be 2,000 characters or fewer."
       : undefined;
 

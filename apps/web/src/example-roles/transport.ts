@@ -1,10 +1,11 @@
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { ApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type ExampleRoster = components["schemas"]["ExampleRoster"];
 export type ExampleRosterMember = components["schemas"]["RosterMember"];
-
-const requestTimeoutMs = 5_000;
 
 /** What each role does in the example workspace, one short line for the role chooser. */
 export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {
@@ -15,10 +16,10 @@ export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {
 };
 
 function decodeRoster(value: unknown): ExampleRoster {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new Error("Invalid example roster");
   }
-  const { workspaceId, members } = value as Record<string, unknown>;
+  const { workspaceId, members } = value;
   if (typeof workspaceId !== "string" || !Array.isArray(members) || members.length === 0) {
     throw new Error("Invalid example roster");
   }
@@ -37,7 +38,7 @@ function decodeRoster(value: unknown): ExampleRoster {
 export async function loadExampleRoster(signal: AbortSignal): Promise<ExampleRoster | null> {
   const response = await fetch("/api/example/roster", {
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]),
+    signal: withRequestTimeout(signal, SESSION_TIMEOUT_MS),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status);
@@ -49,7 +50,7 @@ export async function switchExampleRole(memberId: string): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ memberId }),
-    signal: AbortSignal.timeout(requestTimeoutMs),
+    signal: withRequestTimeout(undefined, SESSION_TIMEOUT_MS),
   });
   if (!response.ok) throw new ApiError(response.status);
 }

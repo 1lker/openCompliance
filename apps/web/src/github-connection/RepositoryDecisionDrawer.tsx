@@ -6,18 +6,19 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
-import { listScopeEntries, scopeKinds, trimProgramText } from "../program-scope/transport";
+import { listScopeEntries, scopeKinds } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { SHORT_REASON_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import {
-  REASON_MAX_CHARS,
-  type DecisionFailure,
-  type NotCovered,
-  type Repository,
-  type RepositoryDecision,
-  type RepositoryDecisionInput,
+import type {
+  DecisionFailure,
+  NotCovered,
+  Repository,
+  RepositoryDecision,
+  RepositoryDecisionInput,
 } from "./repositories";
 import type { Decided } from "./useRepositories";
 import { collectionFailureMessage } from "./verification";
@@ -105,12 +106,12 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const items = entries.page?.items ?? [];
   const chosen = items.find((entry) => entry.id === entryId);
   const trimmedReason = trimProgramText(reason);
-  const reasonLength = [...trimmedReason].length;
+  const reasonLength = codePointLength(trimmedReason);
 
   const missing = decision === "" ? "Choose a decision."
     : decision === "selected" ? (chosen ? "" : "Choose a scope entry.")
     : reasonLength === 0 ? "Enter a reason."
-    : reasonLength > REASON_MAX_CHARS ? `Use up to ${REASON_MAX_CHARS.toLocaleString("en-US")} characters.` : "";
+    : reasonLength > SHORT_REASON_MAX ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.` : "";
   const dirty = decision !== initial
     || (decision === "selected" && entryId !== (repository.scopeEntry?.id ?? ""))
     || (decision === "out_of_scope" && trimmedReason !== trimProgramText(repository.reason ?? ""));
@@ -175,7 +176,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       )}
       {decision === "out_of_scope" && (
         <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
-          description={`Up to ${REASON_MAX_CHARS.toLocaleString("en-US")} characters.`}
+          description={`Up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`}
           status={submitted && missing ? { type: "error", message: missing } : undefined} />
       )}
     </FormDrawer>

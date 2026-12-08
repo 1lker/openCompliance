@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { listPacks, type PackSummary } from "../framework-packs/transport";
 import { listPolicies, type Policy } from "../policies/transport";
 import { listScopeInPeriod, listScopeRegister, type ScopeRegisterEntry } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
-import { isAuthError } from "./helpers";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { assuranceChoiceKeys, type EngagementPeriod } from "./queries";
 
 /** One register's choices: loaded on their own, so a slow or failed register leaves the others usable. */
@@ -56,7 +56,7 @@ export function useAssuranceChoices(
   }, []);
   const packs = useQuery({
     queryKey: assuranceChoiceKeys.frameworkPacks(access),
-    queryFn: ({ signal }) => listPacks(access, bounded(signal)),
+    queryFn: ({ signal }) => listPacks(access, withRequestTimeout(signal)),
     select: recordedPacks,
   });
   const periodFrom = period?.from;

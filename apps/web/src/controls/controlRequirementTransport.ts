@@ -1,34 +1,28 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isNonEmptyString, isRecord, isTimestamp } from "../shared/decoders";
+import { isRevisionNumber } from "./controlChoices";
 import { frameworkLabels } from "./frameworkReferenceTransport";
 import { ControlScopeError, requestControlResponse } from "./transport";
 
 type Page = paths["/api/framework-packs/controls/{id}/requirements"]["get"]["responses"][200]["content"]["application/json"];
 export type ControlRequirement = Page["requirements"][number];
 
-function isCursor(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
 function decodeRequirement(value: unknown): ControlRequirement {
-  if (typeof value !== "object" || value === null) throw new ControlScopeError();
+  if (!isRecord(value)) throw new ControlScopeError();
   const {
     origin, framework, edition, packName, packActive, legacyFramework, requirementIdentifier, requirementTitle,
     controlRevision, mappedByMemberId, mappedAt,
-  } = value as Record<string, unknown>;
-  if ((origin !== "shipped" && origin !== "custom") || !isText(framework) || !isText(edition) || !isText(packName)
+  } = value;
+  if ((origin !== "shipped" && origin !== "custom") || !isNonEmptyString(framework) || !isNonEmptyString(edition) || !isNonEmptyString(packName)
     || typeof packActive !== "boolean"
     || (legacyFramework !== null && (typeof legacyFramework !== "string" || !Object.hasOwn(frameworkLabels, legacyFramework)))
-    || !isText(requirementIdentifier) || typeof requirementTitle !== "string"
-    || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
-    || controlRevision < 1 || controlRevision > 2147483647
+    || !isNonEmptyString(requirementIdentifier) || typeof requirementTitle !== "string"
+    || !isRevisionNumber(controlRevision)
     || !isValidMemberId(mappedByMemberId)
-    || typeof mappedAt !== "string" || !Number.isFinite(Date.parse(mappedAt))) throw new ControlScopeError();
+    || !isTimestamp(mappedAt)) throw new ControlScopeError();
   return {
     origin, framework, edition, packName, packActive,
     legacyFramework: legacyFramework as ControlRequirement["legacyFramework"],
@@ -47,7 +41,7 @@ async function readPage(access: WorkspaceAccess, controlId: string, before: stri
   const { requirements, nextBefore } = payload;
   if (status !== 200 || !Array.isArray(requirements)) throw new ControlScopeError();
   // A cursor that does not move strictly back would never end the read.
-  if (nextBefore !== null && (!isCursor(nextBefore) || (before !== null && BigInt(nextBefore) >= BigInt(before))
+  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || (before !== null && BigInt(nextBefore) >= BigInt(before))
     || requirements.length === 0)) throw new ControlScopeError();
   return { requirements: requirements.map(decodeRequirement), nextBefore };
 }

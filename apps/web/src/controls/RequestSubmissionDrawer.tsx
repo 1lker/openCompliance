@@ -2,13 +2,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { awaitsSubmission, readEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type SubmissionIds } from "./evidenceRequestTransport";
-import { ControlApiError } from "./transport";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; request: EvidenceRequest };
 
@@ -45,7 +45,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
     const current = new AbortController();
     controller.current = current;
     setLoaded({ kind: "loading" });
-    readEvidenceRequest(access, controlId, requestId, bounded(current.signal)).then((request) => {
+    readEvidenceRequest(access, controlId, requestId, withRequestTimeout(current.signal)).then((request) => {
       if (!current.signal.aborted) setLoaded(awaitsSubmission(request) ? { kind: "ready", request } : { kind: "unavailable" });
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
@@ -73,7 +73,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
       onSubmitted("Evidence submitted.");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "request_id_reused") ids.current = undefined;
       if (failure instanceof ApiError && failure.status === 401) onAccessError(failure);
       else if (code === "evidence_request_already_submitted" || (failure instanceof ApiError && failure.status === 404)) {

@@ -7,6 +7,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, type ParameterValue, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { Facts, MachineText } from "../ui/layout";
@@ -19,7 +21,6 @@ import {
   isValidGuid,
   isValidOrganization,
   isValidTenantId,
-  REASON_LIMIT,
   repoFullName,
   requiresTenantAndClient,
   shortBranch,
@@ -256,15 +257,15 @@ export function RepositoryDecisionDrawer({
 
   const trimmedBranch = branch.trim();
   const trimmedReason = reason.trim();
-  const reasonLength = [...trimmedReason].length;
+  const reasonLength = codePointLength(trimmedReason);
 
   const missing = decision === ""
     ? "Choose a decision."
     : decision === "out_of_scope"
       ? reasonLength === 0
         ? "Enter a reason for marking this repository out of scope."
-        : reasonLength > REASON_LIMIT
-          ? `Use up to ${REASON_LIMIT.toLocaleString("en-US")} characters.`
+        : reasonLength > TEXT_MAX
+          ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
           : ""
       : "";
 
@@ -359,11 +360,11 @@ export function RepositoryDecisionDrawer({
       {decision === "out_of_scope" && (
         <TextArea
           label="Reason"
-          description={`Up to ${REASON_LIMIT.toLocaleString("en-US")} characters.`}
+          description={`Up to ${TEXT_MAX.toLocaleString("en-US")} characters.`}
           value={reason}
           onChange={setReason}
           rows={3}
-          maxLength={REASON_LIMIT}
+          maxLength={TEXT_MAX}
           isDisabled={busy}
           status={submitted && missing ? { type: "error", message: missing } : undefined}
         />
@@ -410,7 +411,7 @@ export function RetrospectiveApprovalDrawer({
   const trimmedApprover = approverAdoId.trim();
   const approverValid = isValidApproverId(trimmedApprover);
   const trimmedReason = reason.trim();
-  const reasonLength = [...trimmedReason].length;
+  const reasonLength = codePointLength(trimmedReason);
 
   const disabledReason = !repositoryId
     ? "Choose a repository."
@@ -422,8 +423,8 @@ export function RetrospectiveApprovalDrawer({
           ? "Enter a valid Azure DevOps identity GUID or email address."
           : reasonLength === 0
             ? "Enter a reason for the retrospective approval."
-            : reasonLength > REASON_LIMIT
-              ? `Use up to ${REASON_LIMIT.toLocaleString("en-US")} characters.`
+            : reasonLength > TEXT_MAX
+              ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
               : undefined;
 
   const isDirty =
@@ -445,8 +446,8 @@ export function RetrospectiveApprovalDrawer({
       : undefined;
   const reasonStatus = error?.field === "reason"
     ? { type: "error" as const, message: error.message }
-    : submitted && (reasonLength === 0 || reasonLength > REASON_LIMIT)
-      ? { type: "error" as const, message: `Enter a reason up to ${REASON_LIMIT.toLocaleString("en-US")} characters.` }
+    : submitted && (reasonLength === 0 || reasonLength > TEXT_MAX)
+      ? { type: "error" as const, message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` }
       : undefined;
 
   function handleSubmit() {
@@ -509,11 +510,11 @@ export function RetrospectiveApprovalDrawer({
 
       <TextArea
         label="Reason"
-        description={`Why this emergency change was approved retrospectively (up to ${REASON_LIMIT.toLocaleString("en-US")} characters).`}
+        description={`Why this emergency change was approved retrospectively (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
         value={reason}
         onChange={setReason}
         rows={3}
-        maxLength={REASON_LIMIT}
+        maxLength={TEXT_MAX}
         isDisabled={busy}
         status={reasonStatus}
       />

@@ -1,9 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { ScopePage } from "./transport";
-
-export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
 export function merge<T extends { id: string }>(existing: T[], incoming: T[]) {
   const records = new Map([...existing, ...incoming].map((item) => [item.id, item]));
@@ -41,7 +40,7 @@ export function useScopeRecords<T extends { id: string }>(
     pending.current = true;
     setStatus("loading");
     try {
-      const next = await read(before, bounded(signal));
+      const next = await read(before, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPage((current) => before && current ? { ...next, items: merge(current.items, next.items) } : next);
       setStatus("ready");

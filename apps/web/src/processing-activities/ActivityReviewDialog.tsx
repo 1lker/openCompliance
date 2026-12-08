@@ -2,9 +2,10 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -16,7 +17,6 @@ import {
 } from "./queries";
 import {
   MAX_WHOLE_NUMBER,
-  ProcessingActivityApiError,
   TEXT_MAX,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
@@ -155,7 +155,7 @@ export function MarkReviewedDialog({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ProcessingActivityApiError) {
+      if (failure instanceof ApiError) {
         if (failure.code === "request_id_reused") requestTracker.current = null;
         if (failure.code === "reviewed_on_in_future") {
           setDateError(processingActivityErrorMessages.reviewed_on_in_future);
@@ -307,7 +307,7 @@ export function ChangeOwnerDialog({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ProcessingActivityApiError && failure.code === "request_id_reused") {
+      if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
       setServerError(
@@ -449,7 +449,7 @@ export function ChangeReviewIntervalDialog({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ProcessingActivityApiError && failure.code === "request_id_reused") {
+      if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
       setServerError(

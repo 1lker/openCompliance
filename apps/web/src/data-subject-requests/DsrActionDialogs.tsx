@@ -8,7 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -18,7 +19,6 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   anonymiseDataSubjectRequest,
   changeDataSubjectRequestOwner,
-  DsrApiError,
   dsrErrorMessage,
   extendDataSubjectRequestDeadline,
   pauseDataSubjectRequestClock,
@@ -93,11 +93,11 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
       onSuccess(result);
     } catch (failure) {
       if (next.signal.aborted) return;
-      if (failure instanceof DsrApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      const code = failure instanceof DsrApiError ? (failure.reason ?? null) : null;
+      const code = failure instanceof ApiError ? (failure.reason ?? null) : null;
       if (code && fieldReasonCodes.includes(code)) {
         setReasonCode(code);
       } else {
@@ -258,7 +258,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
     : pausedOn < request.receivedOn
       ? `Pause date cannot be before receipt (${formatDate(request.receivedOn)}).`
       : mutation.reasonCode === "invalid_pause_date" || mutation.reasonCode === "pause_interval_overlaps"
-        ? dsrErrorMessage(new DsrApiError(400, mutation.reasonCode), "Enter a valid pause date.")
+        ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), "Enter a valid pause date.")
         : "";
 
   function submit() {
@@ -346,7 +346,7 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
     : resumedOn < pausedOn
       ? `Resume date cannot be before pause started (${formatDate(pausedOn)}).`
       : mutation.reasonCode === "invalid_resume_date"
-        ? dsrErrorMessage(new DsrApiError(400, "invalid_resume_date"), "Enter a valid resume date.")
+        ? dsrErrorMessage(new ApiError(400, "invalid_resume_date"), "Enter a valid resume date.")
         : "";
 
   function submit() {
@@ -435,7 +435,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
   const reasonError = !trimmedReason
     ? "Enter the reason for extending the statutory deadline."
     : mutation.reasonCode === "extension_reason_required"
-      ? dsrErrorMessage(new DsrApiError(400, "extension_reason_required"), "Enter the reason for extending the statutory deadline.")
+      ? dsrErrorMessage(new ApiError(400, "extension_reason_required"), "Enter the reason for extending the statutory deadline.")
       : "";
 
   const dateError = !isIsoDate(notifiedOn)
@@ -448,7 +448,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
           : `Notify the requester on or before the initial one-month deadline (${formatDate(noticeDeadline)}).`
         : mutation.reasonCode === "extension_notification_date_required"
           || mutation.reasonCode === "extension_notice_outside_initial_month"
-          ? dsrErrorMessage(new DsrApiError(400, mutation.reasonCode), "Enter a valid notification date.")
+          ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), "Enter a valid notification date.")
           : "";
 
   function submit() {
@@ -597,13 +597,13 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     : respondedOn < request.receivedOn
       ? `Response date cannot be before receipt (${formatDate(request.receivedOn)}).`
       : mutation.reasonCode === "invalid_response_date"
-        ? dsrErrorMessage(new DsrApiError(400, "invalid_response_date"), "Enter a valid response date.")
+        ? dsrErrorMessage(new ApiError(400, "invalid_response_date"), "Enter a valid response date.")
         : "";
 
   const refusalError = outcome === "refused" && !refusalReason.trim()
     ? "Enter the reason for refusing this request."
     : mutation.reasonCode === "refusal_reason_required"
-      ? dsrErrorMessage(new DsrApiError(400, "refusal_reason_required"), "Enter the reason for refusing this request.")
+      ? dsrErrorMessage(new ApiError(400, "refusal_reason_required"), "Enter the reason for refusing this request.")
       : "";
 
   const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""

@@ -6,10 +6,12 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { withRequestTimeout } from "../requestTimeout";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -96,7 +98,7 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<{ message: string; field?: "id" }>();
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => createRequestId());
   const lifetime = useRef<AbortController | null>(null);
   const toast = useActionToast();
   const changed = useCustomRulesChanged(access);
@@ -123,19 +125,19 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
     try {
       const rule = await createCustomRule(access, input, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setRequestId(crypto.randomUUID());
+      setRequestId(createRequestId());
       setDrawer(false);
       toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
       changed();
     } catch (failure) {
       if (signal.aborted) return;
-      if (failure instanceof ControlScopeError || (failure instanceof ApiError && [401, 403].includes(failure.status))) {
+      if (failure instanceof ControlScopeError || isAuthError(failure)) {
         setDrawer(false);
         onAccessChange(failure instanceof ApiError ? failure : undefined);
         return;
       }
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
-      if (code === "request_id_reused") setRequestId(crypto.randomUUID());
+      const code = apiErrorCode(failure);
+      if (code === "request_id_reused") setRequestId(createRequestId());
       // A fresh object each time, so a second refusal like the first still shows and moves focus.
       setError({ ...((code && REFUSALS[code]) || { message: "Could not define the rule. Try again." }) });
     } finally {

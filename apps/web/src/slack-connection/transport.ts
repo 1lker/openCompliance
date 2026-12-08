@@ -1,6 +1,6 @@
-import { ApiError } from "../api";
 import type { components } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS } from "../requestTimeout";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type SlackConnection = components["schemas"]["SlackConnection"];
 export type SlackSchedule = components["schemas"]["SlackScheduleRequest"];
@@ -9,11 +9,10 @@ export type SlackTestResult = components["schemas"]["SlackTestResult"];
 const BASE = "/api/connectors/slack";
 
 async function request<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const response = await fetch(`${BASE}${path}`, {
     credentials: "same-origin",
     headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) },
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal: withRequestTimeout(signal),
     ...init,
   });
   if (!response.ok) throw new ApiError(response.status);

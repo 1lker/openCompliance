@@ -7,6 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -116,7 +117,7 @@ export default function RiskForm({
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
         onBlur={() => {
           if (title !== "" && title.trim() === "") {
-            setProblem((current) => current ?? { field: "title", message: "Enter a title of up to 160 characters." });
+            setProblem((current) => current ?? { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` });
           }
         }}
         isDisabled={locked}
@@ -128,7 +129,10 @@ export default function RiskForm({
         onChange={(value) => { setRiskStatement(value); clearProblem("riskStatement"); }}
         onBlur={() => {
           if (riskStatement !== "" && riskStatement.trim() === "") {
-            setProblem((current) => current ?? { field: "riskStatement", message: "Enter a risk statement of up to 2,000 characters." });
+            setProblem((current) => current ?? {
+              field: "riskStatement",
+              message: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`,
+            });
           }
         }}
         rows={3}
@@ -202,7 +206,7 @@ export default function RiskForm({
               if (rationale !== "" && rationale.trim() === "") {
                 setProblem((current) => current ?? {
                   field: "rationale",
-                  message: "Enter a rationale of up to 2,000 characters for the selected treatment.",
+                  message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
                 });
               }
             }}

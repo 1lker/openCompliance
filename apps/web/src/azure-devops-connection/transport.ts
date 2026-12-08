@@ -1,6 +1,17 @@
-import { decodeWorkspaceAccess, isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isOptionalString,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 type Schemas = components["schemas"];
 
@@ -67,32 +78,12 @@ const PR_VERDICTS: ReadonlySet<string> = new Set<AzureDevopsPrVerdict>([
   "missing_required_fields",
 ]);
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isOptionalNullableString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
-}
-
-function isNullableBoolean(value: unknown): value is boolean | null {
-  return value === null || typeof value === "boolean";
-}
-
 function isOptionalNullableBoolean(value: unknown): value is boolean | null | undefined {
   return value === undefined || value === null || typeof value === "boolean";
 }
 
 function isOptionalNullableNumber(value: unknown): value is number | null | undefined {
   return value === undefined || value === null || typeof value === "number";
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function isAuthKind(value: unknown): value is AzureDevopsAuthKind {
@@ -119,11 +110,11 @@ function isConnectionDetails(value: unknown): value is AzureDevopsConnectionDeta
     && isNullableString(value.clientId)
     && isNullableString(value.auditingPolicyConfirmed)
     && isSchedule(value.schedule)
-    && (value.nextRunAt === null || isTime(value.nextRunAt))
+    && isNullableTimestamp(value.nextRunAt)
     && typeof value.running === "boolean"
     && typeof value.disconnected === "boolean"
-    && (value.disconnectedAt === null || isTime(value.disconnectedAt))
-    && isTime(value.connectedAt)
+    && isNullableTimestamp(value.disconnectedAt)
+    && isTimestamp(value.connectedAt)
     && isPersonRef(value.connectedBy);
 }
 
@@ -143,12 +134,12 @@ function isRepository(value: unknown): value is AzureDevopsRepository {
     && isNullableString(value.decision)
     && isNullableString(value.outOfScopeReason)
     && isNullableString(value.decidedName)
-    && (value.decidedAt === null || isTime(value.decidedAt))
+    && isNullableTimestamp(value.decidedAt)
     && typeof value.accessible === "boolean"
     && isNullableBoolean(value.isDisabled)
     && isNullableBoolean(value.isInMaintenance)
     && isNullableBoolean(value.isFork)
-    && isTime(value.lastSeenAt);
+    && isTimestamp(value.lastSeenAt);
 }
 
 function isNotCovered(value: unknown): value is AzureDevopsNotCoveredRepository {
@@ -162,21 +153,21 @@ function isNotCovered(value: unknown): value is AzureDevopsNotCoveredRepository 
 function isRetrospectiveApproval(value: unknown): value is AzureDevopsRetrospectiveApproval {
   return isRecord(value)
     && typeof value.approverMemberId === "string"
-    && isOptionalNullableString(value.approverAdoId)
-    && isOptionalNullableString(value.approverResolvedId)
-    && isTime(value.approvedAt)
+    && isOptionalString(value.approverAdoId)
+    && isOptionalString(value.approverResolvedId)
+    && isTimestamp(value.approvedAt)
     && typeof value.reason === "string";
 }
 
 function isPrReviewer(value: unknown): boolean {
   return isRecord(value)
-    && isOptionalNullableString(value.id)
-    && isOptionalNullableString(value.uniqueName)
+    && isOptionalString(value.id)
+    && isOptionalString(value.uniqueName)
     && isOptionalNullableNumber(value.vote)
     && isOptionalNullableBoolean(value.isRequired)
     && isOptionalNullableBoolean(value.isContainer)
     && isOptionalNullableBoolean(value.hasDeclined)
-    && isStrings(value.votedFor);
+    && isStringArray(value.votedFor);
 }
 
 function isPrReceipt(value: unknown): value is AzureDevopsPrReceipt {
@@ -184,26 +175,25 @@ function isPrReceipt(value: unknown): value is AzureDevopsPrReceipt {
     && typeof value.pullRequestId === "number"
     && typeof value.repositoryId === "string"
     && typeof value.repositoryName === "string"
-    && isOptionalNullableString(value.status)
-    && isOptionalNullableString(value.targetRefName)
-    && (value.closedDate === undefined || value.closedDate === null || isTime(value.closedDate))
-    && isOptionalNullableString(value.createdById)
-    && isOptionalNullableString(value.createdByUniqueName)
-    && isOptionalNullableString(value.closedById)
-    && isOptionalNullableString(value.lastMergeSourceCommit)
-    && isOptionalNullableString(value.lastMergeCommit)
+    && isOptionalString(value.status)
+    && isOptionalString(value.targetRefName)
+    && (value.closedDate === undefined || isNullableTimestamp(value.closedDate))
+    && isOptionalString(value.createdById)
+    && isOptionalString(value.createdByUniqueName)
+    && isOptionalString(value.closedById)
+    && isOptionalString(value.lastMergeSourceCommit)
+    && isOptionalString(value.lastMergeCommit)
     && isOptionalNullableBoolean(value.bypassPolicy)
-    && isOptionalNullableString(value.bypassReason)
+    && isOptionalString(value.bypassReason)
     && (value.reviewersPresent === undefined || typeof value.reviewersPresent === "boolean")
     && Array.isArray(value.reviewers)
     && value.reviewers.every(isPrReviewer)
     && typeof value.labelsRead === "boolean"
-    && isStrings(value.labels)
-    && isOptionalNullableString(value.emergencyLabelMatched)
+    && isStringArray(value.labels)
+    && isOptionalString(value.emergencyLabelMatched)
     && isOptionalNullableNumber(value.retrospectiveApprovalDays)
     && (value.retrospectiveDeadline === undefined
-      || value.retrospectiveDeadline === null
-      || isTime(value.retrospectiveDeadline))
+      || isNullableTimestamp(value.retrospectiveDeadline))
     && (value.retrospectiveApproval === undefined
       || value.retrospectiveApproval === null
       || isRetrospectiveApproval(value.retrospectiveApproval))
@@ -228,8 +218,8 @@ function isRun(value: unknown): value is AzureDevopsRun {
     || typeof value.id !== "number"
     || typeof value.organization !== "string"
     || typeof value.trigger !== "string"
-    || !isTime(value.startedAt)
-    || !isTime(value.finishedAt)
+    || !isTimestamp(value.startedAt)
+    || !isTimestamp(value.finishedAt)
     || typeof value.complete !== "boolean"
     || !isNullableString(value.failure)
     || !Array.isArray(value.checks)
@@ -240,8 +230,8 @@ function isRun(value: unknown): value is AzureDevopsRun {
   }
   const { receipt } = value;
   return typeof receipt.organization === "string"
-    && isTime(receipt.startedAt)
-    && isTime(receipt.finishedAt)
+    && isTimestamp(receipt.startedAt)
+    && isTimestamp(receipt.finishedAt)
     && Array.isArray(receipt.prReceipts)
     && receipt.prReceipts.every(isPrReceipt)
     && Array.isArray(receipt.entries);
@@ -257,11 +247,7 @@ function requireOperatorScope(payload: unknown, access: WorkspaceAccess): Worksp
   } catch {
     throw new ControlScopeError();
   }
-  if (
-    returned.role !== "operator"
-    || returned.workspaceId !== access.workspaceId
-    || returned.memberId !== access.memberId
-  ) {
+  if (!sameMemberScope(returned, access)) {
     throw new ControlScopeError();
   }
   return returned;
@@ -307,11 +293,7 @@ async function requestJson(path: string, access: WorkspaceAccess, options: Reque
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(
-      response.status,
-      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
-      payload,
-    );
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   return payload;
 }
@@ -409,7 +391,7 @@ export type OrganizationConflict = {
 
 /** Extracts structured organisation-switch conflict details from a 409 `different_organization_connected` error. */
 export function parseOrganizationConflict(error: unknown): OrganizationConflict | null {
-  if (!(error instanceof ControlApiError) || error.status !== 409 || error.code !== "different_organization_connected") {
+  if (!(error instanceof ApiError) || error.status !== 409 || error.code !== "different_organization_connected") {
     return null;
   }
   if (
@@ -434,7 +416,7 @@ export type RetrospectiveApproverRejection = {
 /** Extracts structured approver rejection details from a 400 retrospective-approval error. */
 export function parseRetrospectiveApproverRejection(error: unknown): RetrospectiveApproverRejection | null {
   if (
-    !(error instanceof ControlApiError)
+    !(error instanceof ApiError)
     || error.status !== 400
     || (error.code !== "invalid_retrospective_approver" && error.code !== "self_approval_not_allowed")
   ) {

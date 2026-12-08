@@ -1,3 +1,4 @@
+import { EMAIL_MAX, EXTERNAL_CODE_MAX, SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate } from "../ui/format";
 import type {
   DataSubjectRequestSummary,
@@ -18,11 +19,11 @@ export const DSR_VIEW_DESCRIPTION =
   "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.";
 
 /** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`, `DueSoonWindow`). */
-export const DSR_TITLE_MAX = 160;
-export const DSR_TEXT_MAX = 2000;
-export const DSR_REF_MAX = 64;
-export const DSR_EMAIL_MAX = 254;
-export const DSR_MAX_AFFECTED_SYSTEMS = 50;
+export const DSR_TITLE_MAX = TITLE_MAX;
+export const DSR_TEXT_MAX = TEXT_MAX;
+export const DSR_REF_MAX = EXTERNAL_CODE_MAX;
+export const DSR_EMAIL_MAX = EMAIL_MAX;
+export const DSR_MAX_AFFECTED_SYSTEMS = SELECTION_LIST_MAX;
 export const DSR_MIN_RETENTION_DAYS = 1;
 export const DSR_MAX_RETENTION_DAYS = 65535;
 

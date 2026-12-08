@@ -1,10 +1,13 @@
-import { ApiError } from "../api";
 import type { components } from "../generated/schema";
+import { ApiError } from "../shared/apiError";
 
-export { TITLE_MAX, TEXT_MAX } from "../vendors/catalog";
-export { POLICY_CONTENT_MAX } from "../policies/transport";
+export {
+  LONG_CONTENT_MAX as POLICY_CONTENT_MAX,
+  SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS,
+  TEXT_MAX,
+  TITLE_MAX,
+} from "../shared/limits";
 export { MAX_WHOLE_NUMBER } from "../test-catalog/settings";
-export { MAX_ENGAGEMENT_SELECTIONS } from "../audit-engagements/types";
 export { CATALOG_PAGE_SIZE } from "../test-catalog/route";
 
 export const PROCESSING_ROLES = [
@@ -202,13 +205,6 @@ export type CreateProcessingExportInput = Omit<
   "workspaceId" | "memberId" | "requestId"
 >;
 
-export class ProcessingActivityApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "ProcessingActivityApiError";
-  }
-}
-
 /**
  * Domain 403 refusal when an operator attempts to approve their own DPIA screening override
  * or DPIA record. Extends `Error` (not `ApiError`) so `useQuerySessionScope` does not mistake
@@ -326,7 +322,7 @@ export function processingActivityErrorMessage(failure: unknown, fallback: strin
   if (failure instanceof DpiaApproverRefusal) {
     return processingActivityErrorMessages.independent_approver_required!;
   }
-  if (failure instanceof ProcessingActivityApiError && failure.code && Object.hasOwn(processingActivityErrorMessages, failure.code)) {
+  if (failure instanceof ApiError && failure.code && Object.hasOwn(processingActivityErrorMessages, failure.code)) {
     return processingActivityErrorMessages[failure.code]!;
   }
   return fallback;

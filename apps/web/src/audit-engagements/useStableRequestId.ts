@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { createRequestId } from "./helpers";
+import { createRequestId } from "../shared/requestId";
 
 /** Keeps a `valid_id` `requestId` stable across identical retries and rotates it on payload changes. */
 export function useStableRequestId(normalizedKey: string) {

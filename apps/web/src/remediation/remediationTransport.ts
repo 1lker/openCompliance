@@ -1,11 +1,12 @@
-import { decodeSelfReported, isRecord, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { decodeSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import type { DueDateDefaults, Severity } from "../connector-remediation/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError, readApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
-import { readErrorCode, RemediationApiError } from "./transport";
 
-export { RemediationApiError };
+export { ApiError as RemediationApiError } from "../shared/apiError";
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -66,9 +67,6 @@ export type RemediationTaskRecord = {
   history: TaskHistoryEntry[];
 };
 
-/** Maximum characters accepted for a send-back reason (matches API `control_register::TEXT_MAX`). */
-export const SEND_BACK_REASON_MAX = 2000;
-
 const TASKS_PATH = "/api/remediations";
 const DUE_DATES_PATH = "/api/remediations/due-dates";
 const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
@@ -90,12 +88,12 @@ function isHistoryKind(value: unknown): value is TaskHistoryKind {
 }
 
 function requireRecord(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) throw new RemediationApiError(500);
+  if (!isRecord(value)) throw new ApiError(500);
   return value;
 }
 
 function requireText(value: unknown): string {
-  if (typeof value !== "string") throw new RemediationApiError(500);
+  if (typeof value !== "string") throw new ApiError(500);
   return value;
 }
 
@@ -108,10 +106,10 @@ function decodePerson(value: unknown): PersonRecord | null {
   if (value === null || value === undefined) return null;
   const person = requireRecord(value);
   if (typeof person.id !== "string" || typeof person.displayName !== "string") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   if (person.active !== undefined && typeof person.active !== "boolean") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return {
     id: person.id,
@@ -124,11 +122,11 @@ function decodeFixDocument(value: unknown): FixDocumentRef | null {
   if (value === null || value === undefined) return null;
   const document = requireRecord(value);
   if (typeof document.id !== "string" || typeof document.version !== "number" || typeof document.title !== "string") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   const { uploadedThrough } = document;
   if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return {
     id: document.id,
@@ -141,7 +139,7 @@ function decodeFixDocument(value: unknown): FixDocumentRef | null {
 function decodeProvider(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "string" || value.trim() === "") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return value;
 }
@@ -156,15 +154,15 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
     && result !== "insufficient_evidence"
     && result !== "not_applicable"
   ) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
-  if (!Array.isArray(check.observations)) throw new RemediationApiError(500);
+  if (!Array.isArray(check.observations)) throw new ApiError(500);
   let selfReported: SelfReportedSource | undefined;
   if (check.selfReported !== undefined && check.selfReported !== null) {
     try {
       selfReported = decodeSelfReported(check.selfReported);
     } catch {
-      throw new RemediationApiError(500);
+      throw new ApiError(500);
     }
   }
   return {
@@ -185,13 +183,13 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
 function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
   const entry = requireRecord(value);
   if (!isHistoryKind(entry.kind) || typeof entry.recordedAt !== "string") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   if (entry.severity !== undefined && !isSeverity(entry.severity)) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   if (entry.note !== undefined && entry.note !== null && typeof entry.note !== "string") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return {
     kind: entry.kind,
@@ -209,7 +207,7 @@ function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
 
 function decodeHistory(value: unknown): TaskHistoryEntry[] {
   if (value === null || value === undefined) return [];
-  if (!Array.isArray(value)) throw new RemediationApiError(500);
+  if (!Array.isArray(value)) throw new ApiError(500);
   return value.map(decodeHistoryEntry);
 }
 
@@ -223,7 +221,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
       && task.status !== "closed_without_proof")
     || (connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
   ) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   const closureNote = task.closureNote !== undefined ? optionalText(task.closureNote) : undefined;
   const connectorDisconnectedAt = task.connectorDisconnectedAt !== undefined
@@ -271,7 +269,7 @@ function taskPath(id: string, action?: string) {
 
 async function parseJson(response: Response): Promise<unknown> {
   if (!response.ok) {
-    throw new RemediationApiError(response.status, await readErrorCode(response));
+    throw await readApiError(response);
   }
   return response.json();
 }
@@ -319,7 +317,7 @@ export async function recordRemediationFix(
   const documentId = requireRecord(stored.document).id;
   const documentVersion = requireRecord(stored.version).version;
   if (!isProgramRecordId(documentId) || typeof documentVersion !== "number") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   const fixed = await parseJson(await fetch(taskPath(taskId, "fix"), {
     method: "POST",
@@ -389,13 +387,13 @@ export async function loadFindingRemediationTasks(
   });
   if (response.status === 404) return null;
   if (!response.ok) {
-    throw new RemediationApiError(response.status, await readErrorCode(response));
+    throw await readApiError(response);
   }
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return null;
   const payload: unknown = await response.json();
   if (!isRecord(payload) || !Array.isArray(payload.tasks)) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return payload.tasks.map((item) => decodeRemediationTask(item));
 }
@@ -422,7 +420,7 @@ export async function loadFindingDueDates(
       (item) => isRecord(item) && isSeverity(item.severity) && typeof item.dueOn === "string" && ISO_DAY.test(item.dueOn),
     )
   ) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return payload as DueDateDefaults;
 }

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import {
   getProwlerImportSettings,
   listProwlerImportCatalog,
@@ -18,14 +19,6 @@ export type ProwlerSettingsLoadState =
   | "error"
   | "not_found"
   | "unauthorized";
-
-function isAuthStatus(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
-
-function isNotFoundStatus(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
-}
 
 /**
  * Loads workspace Prowler import settings (`GET /api/prowler-imports/settings`),
@@ -54,9 +47,9 @@ export function useProwlerImportSettings(
 
   const settingsError = settingsQuery.error;
   const catalogError = catalogQuery.error;
-  const authError = isAuthStatus(settingsError) ? settingsError : isAuthStatus(catalogError) ? catalogError : null;
+  const authError = isAuthError(settingsError) ? settingsError : isAuthError(catalogError) ? catalogError : null;
   const scopeMismatch = settingsError instanceof ControlScopeError || catalogError instanceof ControlScopeError;
-  const notFound = isNotFoundStatus(settingsError);
+  const notFound = isNotFoundError(settingsError);
 
   useEffect(() => {
     if (authError) onAccessChangeRef.current(authError);
@@ -87,7 +80,7 @@ export function useProwlerImportSettings(
       queryClient.setQueryData(prowlerRegisterKeys.settings(access), updated);
     },
     onError: (failure) => {
-      if (isAuthStatus(failure)) {
+      if (isAuthError(failure)) {
         onAccessChangeRef.current(failure);
       } else if (failure instanceof ApiError && failure.status === 409) {
         void queryClient.invalidateQueries({ queryKey: prowlerRegisterKeys.settings(access), exact: true });
