@@ -11,6 +11,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -21,6 +22,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -112,11 +114,12 @@ function PageNotice({
  * Bitbucket Cloud connection page (DESIGN.md Pattern 18, LAYOUT-SPEC §2 Connection page frame).
  * Covers connect/verify/disconnect, scheduled & on-demand collection runs, repository scope &
  * production-branch decisions, emergency-change settings, retrospective approvals, manual
- * evidence, tests, and required read-only scopes.
+ * evidence, tests, and required API scopes.
  */
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
   const headingId = useId();
   const toast = useActionToast();
+  const narrow = useIsNarrow();
 
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState("");
@@ -587,7 +590,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title="Access"
-        description="The read-only Bitbucket Cloud API scopes the connector requires. No repository or workspace admin write scope is requested."
+        description="The narrowest Bitbucket Cloud API scopes the connector requires. Open Compliance issues GET requests only; no repository or workspace admin scope is requested."
       >
         {details?.accountEmail && (
           <Facts placement="page">
@@ -597,14 +600,28 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           </Facts>
         )}
         <Rows aria-label="Bitbucket Cloud access">
-          {view.requiredScopes.map((scope) => (
-            <ListItem
-              key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.reason}
-              endContent={<Text type="supporting" color="secondary">Read-only</Text>}
-            />
-          ))}
+          {view.requiredScopes.map((scope) => {
+            const accessMode = (
+              <Text type="supporting" color="secondary">
+                {scope.scope === "read:pullrequest:bitbucket"
+                  ? "GET only (scope permits PR comments)"
+                  : "Read-only"}
+              </Text>
+            );
+            return (
+              <ListItem
+                key={scope.scope}
+                label={<MachineText>{scope.scope}</MachineText>}
+                description={(
+                  <TightStack>
+                    <Text color="secondary">{scope.reason}</Text>
+                    {narrow && accessMode}
+                  </TightStack>
+                )}
+                endContent={narrow ? undefined : accessMode}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </Page>
