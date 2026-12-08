@@ -11,6 +11,7 @@ import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { SEVERITY_LABELS } from "../internal-audits/constants";
 import { AuditStatusText, NonconformityStatusText, ReviewStatusText } from "../internal-audits/StatusBadges";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
+import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
@@ -463,6 +464,10 @@ export function EngagementEvidencePicker({
     () => new Set(canonicalSelections.flatMap((entry) => (entry.kind === "check" ? [entry.checkId] : []))),
     [canonicalSelections],
   );
+  const selectedCheckSelectionKeys = useMemo(
+    () => new Set(canonicalSelections.flatMap((entry) => (entry.kind === "check" ? [selectionKey(entry)] : []))),
+    [canonicalSelections],
+  );
   const selectedReportKeys = useMemo(
     () => new Set(canonicalSelections.flatMap((entry) => (entry.kind === "report" ? [`${entry.findingId}:${entry.reportId}`] : []))),
     [canonicalSelections],
@@ -499,6 +504,26 @@ export function EngagementEvidencePicker({
   const heldManagementReviewSet = useMemo(() => new Set(held?.managementReviewIds ?? []), [held?.managementReviewIds]);
   const heldNonconformitySet = useMemo(() => new Set(held?.nonconformityIds ?? []), [held?.nonconformityIds]);
 
+  const [tablePinnedCheckDigests, setTablePinnedCheckDigests] = useState<Record<string, string>>({});
+  const scopeSession = sessionScopeKey(access).join("|");
+  useEffect(() => {
+    setTablePinnedCheckDigests({});
+  }, [scopeSession]);
+  useEffect(() => {
+    setTablePinnedCheckDigests((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [checkId, digest] of Object.entries(prev)) {
+        if (selectedCheckSelectionKeys.has(selectionKey({ kind: "check", checkId, evidenceRevisionDigest: digest }))) {
+          next[checkId] = digest;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [selectedCheckSelectionKeys]);
+
   const canonicalSelectionsRef = useRef(canonicalSelections);
   canonicalSelectionsRef.current = canonicalSelections;
   const onRemoveSelectionRef = useRef(onRemoveSelection);
@@ -507,10 +532,21 @@ export function EngagementEvidencePicker({
   onAddSelectionRef.current = onAddSelection;
 
   const handleResolvedCheck = useCallback((selection: Extract<AuditSelection, { kind: "check" }>, title: string) => {
+    setTablePinnedCheckDigests((prev) => (
+      prev[selection.checkId] === selection.evidenceRevisionDigest
+        ? prev
+        : { ...prev, [selection.checkId]: selection.evidenceRevisionDigest }
+    ));
     onAddSelectionRef.current?.(selection, title);
   }, []);
 
   const handleRemoveCheck = useCallback((checkId: string) => {
+    setTablePinnedCheckDigests((prev) => {
+      if (!(checkId in prev)) return prev;
+      const next = { ...prev };
+      delete next[checkId];
+      return next;
+    });
     for (const entry of canonicalSelectionsRef.current) {
       if (entry.kind === "check" && entry.checkId === checkId) {
         onRemoveSelectionRef.current?.(entry);
@@ -653,10 +689,34 @@ export function EngagementEvidencePicker({
     const rowKey = candidateRowKey(item);
     const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
     const periodRecord = candidatePeriodRecord(detail);
-    const previewAnswer = periodRecord && preview.periodValid ? preview.answerFor(periodRecord) : undefined;
+    const rawPinnedCheckDigest = periodRecord?.kind === "check"
+      ? tablePinnedCheckDigests[periodRecord.checkId]
+      : undefined;
+    const pinnedCheckDigest = periodRecord?.kind === "check"
+      && rawPinnedCheckDigest !== undefined
+      && selectedCheckSelectionKeys.has(selectionKey({
+        kind: "check",
+        checkId: periodRecord.checkId,
+        evidenceRevisionDigest: rawPinnedCheckDigest,
+      }))
+      ? rawPinnedCheckDigest
+      : undefined;
+    const unDigestedPreviewAnswer = periodRecord && preview.periodValid ? preview.answerFor(periodRecord) : undefined;
+    const pinnedPreviewAnswer = periodRecord?.kind === "check" && pinnedCheckDigest && preview.periodValid
+      ? preview.answerFor({ kind: "check", checkId: periodRecord.checkId, evidenceRevisionDigest: pinnedCheckDigest })
+      : undefined;
+    const previewAnswer = periodRecord?.kind === "check" && pinnedCheckDigest
+      ? (pinnedPreviewAnswer
+        ?? (unDigestedPreviewAnswer?.record.kind === "check"
+          && unDigestedPreviewAnswer.record.evidenceRevisionDigest === pinnedCheckDigest
+          ? unDigestedPreviewAnswer
+          : undefined))
+      : unDigestedPreviewAnswer;
     const checkRowDigest = periodRecord?.kind === "check"
-      ? ((previewAnswer?.record.kind === "check" ? previewAnswer.record.evidenceRevisionDigest : undefined)
-        ?? candidates.resolvedDigests[periodRecord.checkId])
+      ? (pinnedCheckDigest
+        ?? (unDigestedPreviewAnswer?.record.kind === "check"
+          ? unDigestedPreviewAnswer.record.evidenceRevisionDigest
+          : undefined))
       : undefined;
     const refusedAnswer = !periodRecord
       ? undefined
@@ -727,7 +787,6 @@ export function EngagementEvidencePicker({
     bundle.statement,
     candidates.items,
     candidates.pendingRowKeys,
-    candidates.resolvedDigests,
     heldDocumentSet,
     heldInternalAuditSet,
     heldManagementReviewSet,
@@ -736,8 +795,10 @@ export function EngagementEvidencePicker({
     heldRiskSet,
     preview,
     refusals,
+    selectedCheckSelectionKeys,
     selectedDocumentVersionKeys,
     selectedRowKeys,
+    tablePinnedCheckDigests,
   ]);
 
   function applyToggle(rows: readonly EvidenceCandidate[], checked: boolean) {

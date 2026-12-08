@@ -62,7 +62,6 @@ export function useEngagementEvidenceCandidates({
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const [resolving, setResolving] = useState<Record<string, string>>({});
-  const [resolvedDigests, setResolvedDigests] = useState<Record<string, string>>({});
   const [resolutionFailure, setResolutionFailure] = useState<ResolutionFailure>();
 
   const lifetimeRef = useRef<AbortController | null>(null);
@@ -92,7 +91,6 @@ export function useEngagementEvidenceCandidates({
     resolvingRef.current = {};
     digestsRef.current = {};
     setResolving({});
-    setResolvedDigests({});
     setResolutionFailure(undefined);
     return () => controller.abort();
   }, [scopeSession]);
@@ -250,9 +248,7 @@ export function useEngagementEvidenceCandidates({
     });
 
     if (Object.keys(resolved).length > 0) {
-      const nextDigests = { ...digestsRef.current, ...resolved };
-      digestsRef.current = nextDigests;
-      setResolvedDigests(nextDigests);
+      digestsRef.current = { ...digestsRef.current, ...resolved };
     }
     const waitingIds = new Set(waiting.map((target) => target.checkId));
     const ended = new Set([...waitingIds].filter((id) => current(id) || !awaitedRef.current.has(id)));
@@ -361,7 +357,6 @@ export function useEngagementEvidenceCandidates({
     scopeFailed,
     pendingRowKeys,
     pendingCount,
-    resolvedDigests,
     selectChecks,
     unselectChecks,
     retry,

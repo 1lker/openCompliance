@@ -21,9 +21,16 @@ const githubCheck = {
 } as const;
 const withdrawnCheck = { ...githubCheck, id: "check-withdrawn", title: "Withdrawn check" } as const;
 const inPeriodCheck = { ...githubCheck, id: "check-in-period", title: "Access review check" } as const;
+const movingCheck = { ...githubCheck, id: "check-moving", title: "Key rotation check" } as const;
+const recoveredCheck = { ...githubCheck, id: "check-recovered", title: "Backup recovery check" } as const;
 
 const digestB = `sha256:${"b".repeat(64)}`;
 const digestC = `sha256:${"c".repeat(64)}`;
+const digestD1 = `sha256:${"d".repeat(64)}`;
+const digestD2 = `sha256:${"e".repeat(64)}`;
+const digestD3 = `sha256:${"f".repeat(64)}`;
+const digestOldOutside = `sha256:${"1".repeat(64)}`;
+const digestNewInPeriod = `sha256:${"2".repeat(64)}`;
 // Sorts lexicographically before digestA and digestC in canonicalSelections.
 const digestForged = `sha256:${"0".repeat(64)}`;
 
@@ -49,19 +56,37 @@ function refusedRecords(body: { selections: Array<{ checkId: string; evidenceRev
         record: { kind: "check", checkId: "check-withdrawn", evidenceRevisionDigest: digestB },
         status: "unavailable",
       });
+    } else if (selection.checkId === "check-moving" && selection.evidenceRevisionDigest === digestD2) {
+      refused.push({
+        record: { kind: "check", checkId: "check-moving", evidenceRevisionDigest: digestD2 },
+        status: "outside_period", governingDate: "2026-02-05", governingDateKind: "checked",
+      });
+    } else if (selection.checkId === "check-recovered" && selection.evidenceRevisionDigest === digestOldOutside) {
+      refused.push({
+        record: { kind: "check", checkId: "check-recovered", evidenceRevisionDigest: digestOldOutside },
+        status: "outside_period", governingDate: "2025-10-10", governingDateKind: "checked",
+      });
     }
   }
   return refused;
 }
 
-async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], previewSwitch: PreviewSwitch = { fail: false }) {
-  await mockPeriodPreview(page, {
+async function setUp(
+  page: Page,
+  requests: Array<Record<string, unknown>> = [],
+  previewSwitch: PreviewSwitch = { fail: false },
+) {
+  const governing: Record<string, { date: string; kind: string; digest?: string } | "unavailable"> = {
     "check-github": { date: "2025-11-02", kind: "pull_request_merged", digest: digestA },
-    [`check-github:${digestForged}`]: "unavailable",
     "check-withdrawn": "unavailable",
     "check-in-period": { date: "2026-01-15", kind: "checked", digest: digestC },
-    [`check-in-period:${digestForged}`]: "unavailable",
-  }, requests);
+    "check-moving": { date: "2026-01-15", kind: "checked", digest: digestD1 },
+    [`check-moving:${digestD2}`]: { date: "2026-02-05", kind: "checked", digest: digestD2 },
+    [`check-moving:${digestD3}`]: { date: "2026-01-18", kind: "checked", digest: digestD3 },
+    "check-recovered": { date: "2025-10-10", kind: "checked", digest: digestOldOutside },
+    [`check-recovered:${digestNewInPeriod}`]: { date: "2026-01-16", kind: "checked", digest: digestNewInPeriod },
+  };
+  await mockPeriodPreview(page, governing, requests);
   await page.route("**/api/audit-engagements/period-preview", (route) => previewSwitch.fail
     ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
     : route.fallback());
@@ -70,12 +95,14 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
     json: { access: operatorAccess, memberIds: ["auditor"], nextAfter: null },
   }));
   await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [githubCheck, withdrawnCheck, inPeriodCheck], access: operatorAccess },
+    json: { checks: [githubCheck, withdrawnCheck, inPeriodCheck, movingCheck, recoveredCheck], access: operatorAccess },
   }));
   await routeEvidenceCandidates(page, operatorAccess, [
     checkCandidate(githubCheck),
     checkCandidate(withdrawnCheck),
     checkCandidate(inPeriodCheck),
+    checkCandidate(movingCheck),
+    checkCandidate(recoveredCheck),
   ]);
   await page.route("**/api/checks/check-github/review", (route) => route.fulfill({
     json: {
@@ -95,6 +122,18 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
       currentDisposition: null, dispositionHistory: [], followUps: [], evidence: inPeriodCheck,
     },
   }));
+  await page.route("**/api/checks/check-moving/review", (route) => route.fulfill({
+    json: {
+      ...operatorAccess, checkId: "check-moving", evidenceRevisionDigest: digestD2, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [], evidence: movingCheck,
+    },
+  }));
+  await page.route("**/api/checks/check-recovered/review", (route) => route.fulfill({
+    json: {
+      ...operatorAccess, checkId: "check-recovered", evidenceRevisionDigest: digestNewInPeriod, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [], evidence: recoveredCheck,
+    },
+  }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/audit-engagements", (route) => route.request().method() === "GET"
     ? route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } })
@@ -107,6 +146,7 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
         ),
       },
     }));
+  return { governing };
 }
 
 async function openForm(page: Page) {
@@ -174,7 +214,7 @@ test("the list shows the server's governing date and names every record by its t
 });
 
 test("a refused submit marks the row, summarises once and keeps the operator's input", { tag: "@webkit" }, async ({ page }) => {
-  await setUp(page);
+  const { governing } = await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
@@ -197,16 +237,31 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(row).toBeFocused();
 
-  // Exact-ID forged check digests match only their own digest: when a check has both its table row
-  // and a refused exact-ID digest, the refused exact-ID digest never marks a valid in-period table
-  // row and never hides the current revision's real outside-period refusal.
+  // Exact-ID forged check digests match only their own digest, and ticked check rows match the
+  // revision digest ticking them resolved and submitted even when a check's revision moved after
+  // the initial period preview.
   const inPeriodTableRow = pickerTable.getByRole("row").filter({
     has: page.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }),
   });
+  const movingTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: movingCheck.title, exact: true }),
+  });
+  const recoveredTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: recoveredCheck.title, exact: true }),
+  });
   await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
   await expect(inPeriodTableRow).not.toContainText("Refused on submit");
+  await expect(movingTableRow).toContainText("Checked 15 Jan 2026 · in period");
+  await expect(recoveredTableRow).toContainText("Checked 10 Oct 2025 · outside period");
+
   await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
-  await expect(trayCount(drawer)).toHaveText("2 of 50 selected");
+  await movingTableRow.getByRole("checkbox", { name: movingCheck.title, exact: true }).click();
+  await recoveredTableRow.getByRole("checkbox", { name: recoveredCheck.title, exact: true }).click();
+  await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
+  // Ticking resolves the moved digests (digestD2 outside period, digestNewInPeriod in period) and
+  // updates the table rows' previews rather than keeping the earlier un-digested preview answers.
+  await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
+  await expect(recoveredTableRow).toContainText("Checked 16 Jan 2026 · in period");
 
   await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
   const exactEntry = drawer.locator("#engagement-exact-id-entry");
@@ -220,19 +275,65 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await checkInput.fill(githubCheck.id);
   await fingerprintInput.fill(digestForged);
   await addExact.click();
-  await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
+  await checkInput.fill(recoveredCheck.id);
+  await fingerprintInput.fill(digestOldOutside);
+  await addExact.click();
+  await expect(trayCount(drawer)).toHaveText("7 of 50 selected");
+
+  // Unknown exact-ID digests whose base governing entry declares another digest preview as
+  // unavailable (not the current revision's date).
+  await showTrayItems(drawer);
+  const selectedItems = drawer.getByLabel("Selected items", { exact: true });
+  await expect(selectedItems.getByText("Not available", { exact: true })).toHaveCount(2);
 
   const submitButton = drawer.getByRole("button", { name: "Create engagement" });
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
-  await expect(page.getByRole("alert").filter({ hasText: "3 selected records cannot be included." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "5 selected records cannot be included." })).toBeVisible();
   await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
   await expect(inPeriodTableRow).not.toContainText("Refused on submit");
   await expect(inPeriodTableRow).not.toContainText("Not available");
   await expect(checkTableRow).toContainText("Merged 2 Nov 2025 · outside period");
   await expect(checkTableRow).toContainText("Refused on submit");
   await expect(checkTableRow).not.toContainText("Not available");
-  await expect(page.locator("[data-refused-row]")).toHaveCount(3);
+  await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
+  await expect(movingTableRow).toContainText("Refused on submit");
+  await expect(movingTableRow).not.toContainText("Checked 15 Jan 2026 · in period");
+  await expect(recoveredTableRow).toContainText("Checked 16 Jan 2026 · in period");
+  await expect(recoveredTableRow).not.toContainText("Refused on submit");
+  await expect(recoveredTableRow).not.toContainText("Checked 10 Oct 2025 · outside period");
+  await expect(page.locator("[data-refused-row]")).toHaveCount(5);
+
+  // If the check advances again before a period change, the still-ticked row stays matched to its
+  // pinned digest (digestD2) instead of adopting the newer preview's revision (digestD3).
+  governing["check-moving"] = { date: "2026-01-18", kind: "checked", digest: digestD3 };
+  await drawer.getByLabel("Audit period start").fill("2026-01-11");
+  await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
+  await submitButton.click();
+  await expect(page.getByRole("alert").filter({ hasText: "5 selected records cannot be included." })).toBeVisible();
+  await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
+  await expect(movingTableRow).toContainText("Refused on submit");
+
+  // Unticking clears the row's pinned digest so it immediately reflects the newer preview (digestD3)
+  // and never picks up the stale previously-resolved digest (digestD2) if that digest is later refused.
+  await movingTableRow.getByRole("checkbox", { name: movingCheck.title, exact: true }).uncheck();
+  await expect(trayCount(drawer)).toHaveText("6 of 50 selected");
+  await expect(movingTableRow).toContainText("Checked 18 Jan 2026 · in period");
+  await expect(movingTableRow).not.toContainText("Refused on submit");
+
+  await checkInput.fill(movingCheck.id);
+  await fingerprintInput.fill(digestD2);
+  await addExact.click();
+  await expect(trayCount(drawer)).toHaveText("7 of 50 selected");
+  const finalSubmit = page.waitForResponse(
+    (response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/audit-engagements",
+  );
+  await submitButton.click();
+  await finalSubmit;
+  await expect(page.getByRole("alert").filter({ hasText: "5 selected records cannot be included." })).toBeVisible();
+  await expect(movingTableRow).toContainText("Checked 18 Jan 2026 · in period");
+  await expect(movingTableRow).not.toContainText("Refused on submit");
+  await expect(movingTableRow).not.toContainText("Checked 5 Feb 2026 · outside period");
 });
 
 test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {

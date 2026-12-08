@@ -25,7 +25,13 @@ export async function mockPeriodPreview(
       const digestKey = record.checkId && record.evidenceRevisionDigest
         ? `${record.checkId}:${record.evidenceRevisionDigest}`
         : undefined;
-      const entry = (digestKey && digestKey in governing ? governing[digestKey] : undefined) ?? governing[id];
+      const baseEntry = governing[id];
+      const entry = digestKey && digestKey in governing
+        ? governing[digestKey]
+        : digestKey && baseEntry && baseEntry !== "unavailable" && baseEntry.digest
+          && baseEntry.digest !== record.evidenceRevisionDigest
+          ? "unavailable"
+          : baseEntry;
       const resolvedRecord = record.kind === "check"
         && !record.evidenceRevisionDigest
         && entry
