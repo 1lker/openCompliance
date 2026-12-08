@@ -275,7 +275,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           capability="Microsoft Defender for Endpoint"
           labelledBy={headingId}
           access={access}
-          consequence="Endpoint sensor coverage checks cannot run until the server administrator connects a Microsoft Defender for Endpoint tenant using a server-managed client secret file or PEM X.509 certificate with an RSA private key."
+          consequence="Endpoint sensor coverage checks cannot run until the server administrator connects a Microsoft Defender for Endpoint tenant using a server-managed client secret file or PEM certificate with an RSA private key."
         />
         <MicrosoftDefenderEndpointAccessRegion
           permissions={connection.permissions}
