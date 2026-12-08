@@ -295,7 +295,7 @@ pub async fn evaluate_blockers(
            AND released_at IS NULL
            AND evidence_class = $2
            AND (record_id IS NULL OR record_id = $3)
-         ORDER BY id",
+         ORDER BY evidence_legal_holds.id ASC",
     )
     .bind(workspace_id)
     .bind(evidence_class)

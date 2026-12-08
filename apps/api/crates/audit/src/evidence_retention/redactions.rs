@@ -359,7 +359,7 @@ pub(crate) async fn resolve_document_redaction(
                AND document_id = $2
                AND document_version = $3
                AND tombstoned_at IS NULL
-             ORDER BY id DESC
+             ORDER BY evidence_redactions.id DESC
              LIMIT 1",
         )
         .bind(workspace_id)
@@ -422,7 +422,7 @@ pub(crate) async fn resolve_check_redaction(
                AND check_id = $2
                AND evidence_revision_digest = $3
                AND tombstoned_at IS NULL
-             ORDER BY id DESC
+             ORDER BY evidence_redactions.id DESC
              LIMIT 1",
         )
         .bind(workspace_id)
