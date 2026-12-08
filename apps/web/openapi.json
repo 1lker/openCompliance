@@ -2798,6 +2798,261 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/iso-27001-soa": {
+      "get": {
+        "tags": [
+          "audit_engagement::iso27001_soa"
+        ],
+        "operationId": "getAuditEngagementIso27001Soa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frozen approved ISO/IEC 27001:2022 Statement of Applicability selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected ISO 27001 SoA unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selected SoA could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "put": {
+        "tags": [
+          "audit_engagement::iso27001_soa"
+        ],
+        "operationId": "selectEngagementIso27001Soa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectEngagementIso27001Soa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Selected ISO 27001 SoA version replaced or already selected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementIso27001SoaResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Approved ISO 27001 SoA version selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementIso27001SoaResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid SoA version ID or payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or SoA version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "delete": {
+        "tags": [
+          "audit_engagement::iso27001_soa"
+        ],
+        "operationId": "removeEngagementIso27001Soa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Selected ISO 27001 SoA version removed from the engagement"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected SoA version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is closed/revoked or selected SoA already has feedback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/processing-activity-exports": {
       "get": {
         "tags": [
@@ -3646,6 +3901,301 @@
           },
           "404": {
             "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/risk-snapshots": {
+      "post": {
+        "tags": [
+          "audit_engagement::risk_snapshots"
+        ],
+        "operationId": "selectEngagementRiskSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectEngagementRiskSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Snapshot was already selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementRiskSnapshotResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Frozen risk assessment snapshot selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementRiskSnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid snapshot ID or payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or snapshot unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is closed/revoked or would exceed 50 selections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/risk-snapshots/{snapshot_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::risk_snapshots"
+        ],
+        "operationId": "getAuditEngagementRiskSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "description": "Selected risk snapshot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frozen risk assessment snapshot selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid snapshot ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected snapshot unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selected snapshot could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "delete": {
+        "tags": [
+          "audit_engagement::risk_snapshots"
+        ],
+        "operationId": "removeEngagementRiskSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "description": "Selected risk snapshot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Selected risk snapshot removed from the engagement"
+          },
+          "400": {
+            "description": "Invalid snapshot ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected snapshot unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is closed/revoked or selected snapshot already has feedback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Selection could not be removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -28919,6 +29469,1043 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/iso-27001/objectives": {
+      "get": {
+        "tags": [
+          "control_register::isms_objectives"
+        ],
+        "operationId": "listIsmsObjectives",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 Clause 6.2 ISMS objectives, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsObjectivePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ISMS objectives could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::isms_objectives"
+        ],
+        "operationId": "createIsmsObjective",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIsmsObjective"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original objective for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsObjectiveResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Clause 6.2 ISMS objective recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsObjectiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, owner or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different contents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ISMS objective could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/objectives/{id}": {
+      "put": {
+        "tags": [
+          "control_register::isms_objectives"
+        ],
+        "operationId": "updateIsmsObjective",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ISMS objective ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIsmsObjective"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ISMS objective updated with bumped revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsObjectiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Objective, owner or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ISMS objective could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/readiness": {
+      "get": {
+        "tags": [
+          "iso27001_isms"
+        ],
+        "operationId": "readIso27001IsmsReadiness",
+        "parameters": [
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID in this workspace to scope external reviewer dispositions",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unified ISO/IEC 27001:2022 ISMS readiness overview, Clauses 4-10 live register links, treatment-to-evidence traceability, unified gaps and separate reviewer dispositions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001IsmsReadinessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid engagementId query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Requested engagement unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ISO 27001 ISMS readiness could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/soa-versions": {
+      "get": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "listIso27001SoaVersions",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 ISO/IEC 27001:2022 SoA version headers, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA versions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "createIso27001SoaDraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIso27001SoaDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original draft for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New 93-control ISO 27001 SoA draft created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, version ID or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or source version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A draft already exists or request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA draft could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/soa-versions/seed-from-adopted": {
+      "post": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "seedIso27001SoaFromAdopted",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedIso27001SoaFromAdopted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original seeded draft for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft seeded across all 93 Annex A controls from adopted ISO controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No ISO controls adopted, draft already exists, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Seeded draft could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/soa-versions/{id}": {
+      "get": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "getIso27001SoaVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "SoA version ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ISO/IEC 27001:2022 SoA version header and all 93 Annex A entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid SoA version ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SoA version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA version could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "updateIso27001SoaDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Draft SoA version ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIso27001SoaDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated draft SoA version with bumped revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Annex A code, rationale, title or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SoA version or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version is already approved or revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA draft could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/soa-versions/{id}/approve": {
+      "post": {
+        "tags": [
+          "control_register::iso27001_soa::routes"
+        ],
+        "operationId": "approveIso27001SoaVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Draft SoA version ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIso27001Soa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Draft approved and frozen as an immutable dated SoA version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Incomplete SoA, excluded control missing justification, or invalid singleOperator flag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role, session binding or independent approver required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SoA version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version is not a draft, revision changed, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA version could not be approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/iso-27001/soa-versions/{id}/export": {
+      "post": {
+        "tags": [
+          "control_register::iso27001_soa::export"
+        ],
+        "operationId": "exportIso27001SoaVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Approved SoA version ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportIso27001SoaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical JSON attachment of the approved 93-control ISO 27001 SoA",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version-based attachment filename"
+              },
+              "X-Content-Digest": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 hex digest of the frozen SoA content"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Iso27001SoaExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid actor binding or SoA version ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SoA version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only approved SoA versions may be exported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Export exceeds 8 MiB limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "SoA export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/management-reviews": {
       "get": {
         "tags": [
@@ -37059,6 +38646,515 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/method": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::method"
+        ],
+        "operationId": "getRiskAssessmentMethod",
+        "responses": {
+          "200": {
+            "description": "Documented workspace risk assessment method, or null when not yet saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentMethodResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risk assessment method could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "control_register::program_risks::method"
+        ],
+        "operationId": "upsertRiskAssessmentMethod",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertRiskAssessmentMethod"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Risk assessment method recorded with current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentMethodResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid method criteria or expected revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risk assessment method could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/snapshots": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::snapshots"
+        ],
+        "operationId": "listRiskAssessmentSnapshots",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 frozen risk assessment snapshot headers, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risk assessment snapshots could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::program_risks::snapshots"
+        ],
+        "operationId": "createRiskAssessmentSnapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiskAssessmentSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original frozen snapshot for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Frozen dated risk assessment snapshot recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, notes or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different title or notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risk assessment snapshot could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/snapshots/{id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::snapshots"
+        ],
+        "operationId": "getRiskAssessmentSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk assessment snapshot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full immutable frozen risk assessment snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid snapshot ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Snapshot unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Snapshot could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/snapshots/{id}/export": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::snapshots"
+        ],
+        "operationId": "exportRiskAssessmentSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk assessment snapshot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRiskSnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical JSON attachment of the frozen risk assessment snapshot",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "ID-based attachment filename"
+              },
+              "X-Content-Digest": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 hex digest of the frozen snapshot content"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentSnapshotExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid actor binding or snapshot ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Snapshot unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Snapshot exceeds 8 MiB export limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Snapshot export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/{id}/acceptances": {
       "post": {
         "tags": [
@@ -37895,6 +39991,318 @@
           },
           "500": {
             "description": "The treatment control could not be unlinked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "listRiskTreatmentItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 treatment plan items for the risk, ordered by due date ascending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan items could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "createRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original treatment plan item for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Treatment plan item recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk, owner or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different contents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items/{item_id}": {
+      "put": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "updateRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Treatment plan item updated with bumped revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, identifiers or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk, item, owner or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -48186,6 +50594,20 @@
           "id": {
             "type": "string"
           },
+          "ismsObjectiveTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the Clause 6.2 ISMS objective an event is about."
+          },
+          "iso27001SoaTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about."
+          },
           "kind": {
             "type": "string"
           },
@@ -48304,12 +50726,26 @@
             ],
             "description": "The risk a risk acceptance event is about."
           },
+          "riskSnapshotTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the frozen Risk Assessment Snapshot an event is about."
+          },
           "riskTitle": {
             "type": [
               "string",
               "null"
             ],
             "description": "The title of the risk revision the acceptance is for."
+          },
+          "riskTreatmentItemTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the risk treatment plan item an event is about."
           },
           "role": {
             "oneOf": [
@@ -49544,6 +51980,45 @@
         },
         "additionalProperties": false
       },
+      "ApproveIso27001Soa": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "approvalNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Required when the approver is the last draft editor; rejected when the approver is independent."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveVendor": {
         "allOf": [
           {
@@ -50624,6 +53099,17 @@
             },
             "description": "Internal audits pinned at the revision current when each was added."
           },
+          "iso27001Soa": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Iso27001SoaHeader",
+                "description": "Selected approved ISO/IEC 27001:2022 Statement of Applicability version header."
+              }
+            ]
+          },
           "managementReviews": {
             "type": "array",
             "items": {
@@ -50666,6 +53152,13 @@
               "$ref": "#/components/schemas/EngagementReviewer"
             },
             "description": "The audit team. Reviewers see the current team; operators also see removed reviewers."
+          },
+          "riskSnapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAssessmentSnapshotHeader"
+            },
+            "description": "Selected frozen Risk Assessment Snapshot headers, newest first."
           },
           "risks": {
             "type": "array",
@@ -50736,7 +53229,7 @@
                 "type": "string"
               },
               "selection": {
-                "$ref": "#/components/schemas/AuditSelection"
+                "$ref": "#/components/schemas/DispositionSelection"
               }
             }
           },
@@ -56006,6 +58499,52 @@
           "restricted"
         ]
       },
+      "ClauseMetric": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ClauseRegisterLink": {
+        "type": "object",
+        "required": [
+          "label",
+          "view",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": "string"
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view": {
+            "type": "string"
+          }
+        }
+      },
       "CloseChangeRequest": {
         "type": "object",
         "required": [
@@ -57612,6 +60151,10 @@
             "format": "int64",
             "description": "Active required evidence documents that are missing or stale."
           },
+          "evidenceNotDefined": {
+            "type": "boolean",
+            "description": "True when an applicable control has zero active evidence items, zero pinned checks, and\nno evidence ever provided."
+          },
           "freshness": {
             "$ref": "#/components/schemas/Freshness"
           }
@@ -58007,6 +60550,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Active required evidence documents that are missing or stale."
+          },
+          "evidenceNotDefined": {
+            "type": "boolean",
+            "description": "True when the applicable control has zero active evidence items, zero pinned checks, and\nno evidence ever provided."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness"
@@ -59090,6 +61637,13 @@
                 },
                 "description": "Internal audits pinned at their current revision, included in the shared 50-item limit."
               },
+              "iso27001SoaVersionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional approved ISO/IEC 27001:2022 Statement of Applicability version, counted as one\nselection."
+              },
               "managementReviewIds": {
                 "type": "array",
                 "items": {
@@ -59150,6 +61704,13 @@
                   "null"
                 ],
                 "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
+              },
+              "riskSnapshotIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit."
               },
               "scopeEntryIds": {
                 "type": "array",
@@ -59852,6 +62413,97 @@
         },
         "additionalProperties": false
       },
+      "CreateIsmsObjective": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "description",
+          "measurementMethod",
+          "targetOn",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30
+          },
+          "measurementMethod": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsObjectiveStatus"
+          },
+          "targetOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateIso27001SoaDraft": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "copyFromVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional earlier version ID in the same workspace to clone all 93 entries from."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional title (1..=160 chars after trimming; defaults to standard ISO 27001:2022 SoA title)."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateManagementReview": {
         "type": "object",
         "required": [
@@ -60320,6 +62972,14 @@
           "ownerMemberId"
         ],
         "properties": {
+          "annexACodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`).",
+            "maxItems": 93
+          },
           "impact": {
             "oneOf": [
               {
@@ -60352,6 +63012,26 @@
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
           },
+          "residualImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
           "riskStatement": {
             "type": "string",
             "description": "Up to 2,000 characters after trimming."
@@ -60377,6 +63057,90 @@
                 "$ref": "#/components/schemas/RiskTreatment"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateRiskAssessmentSnapshot": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "ownerMemberId",
+          "dueOn"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiskTreatmentItemStatus"
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -64862,6 +67626,16 @@
           }
         }
       },
+      "DispositionSelection": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AuditSelection"
+          },
+          {
+            "$ref": "#/components/schemas/Iso27001FeedbackTarget"
+          }
+        ]
+      },
       "Document": {
         "type": "object",
         "required": [
@@ -66976,6 +69750,21 @@
           }
         }
       },
+      "EngagementIso27001SoaResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "iso27001Soa"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "iso27001Soa": {
+            "$ref": "#/components/schemas/Iso27001SoaHeader"
+          }
+        }
+      },
       "EngagementItemSelection": {
         "oneOf": [
           {
@@ -67152,6 +69941,21 @@
           "signedIn": {
             "type": "boolean",
             "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          }
+        }
+      },
+      "EngagementRiskSnapshotResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "snapshot"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/RiskAssessmentSnapshotHeader"
           }
         }
       },
@@ -68182,6 +70986,12 @@
           "invalid_timestamp_order",
           "invalid_verification_grace_hours",
           "invalid_window",
+          "iso27001_no_adopted_controls",
+          "iso27001_soa_draft_already_exists",
+          "iso27001_soa_incomplete",
+          "iso27001_soa_justification_required",
+          "iso27001_soa_not_approved",
+          "iso27001_soa_not_draft",
           "jamf_pro_run_in_progress",
           "jumpcloud_api_key_refused",
           "jumpcloud_api_key_unreadable",
@@ -70010,6 +72820,22 @@
         },
         "additionalProperties": false
       },
+      "ExportIso27001SoaRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportRequest": {
         "type": "object",
         "required": [
@@ -70020,6 +72846,22 @@
             "type": "string"
           }
         }
+      },
+      "ExportRiskSnapshotRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ExportStatementRequest": {
         "type": "object",
@@ -70191,6 +73033,9 @@
           },
           {
             "$ref": "#/components/schemas/ManualFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/Iso27001FeedbackTarget"
           }
         ]
       },
@@ -70971,6 +73816,288 @@
           "stale",
           "never_provided"
         ]
+      },
+      "FrozenLinkedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "annexACitations"
+        ],
+        "properties": {
+          "annexACitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "FrozenRiskEntry": {
+        "type": "object",
+        "required": [
+          "riskId",
+          "riskRevision",
+          "title",
+          "riskStatement",
+          "ownerMemberId",
+          "owner",
+          "scopeEntries",
+          "likelihood",
+          "impact",
+          "residualLikelihood",
+          "residualImpact",
+          "treatment",
+          "annexACodes",
+          "treatmentItems",
+          "linkedControls",
+          "acceptance",
+          "ownerAcceptance"
+        ],
+        "properties": {
+          "acceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptance"
+              }
+            ]
+          },
+          "annexACodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "impact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "likelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "linkedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FrozenLinkedControl"
+            }
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FrozenRiskOwnerAcceptance"
+              }
+            ]
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "residualImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "riskId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FrozenScopeEntry"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskTreatment"
+              }
+            ]
+          },
+          "treatmentItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FrozenTreatmentItem"
+            }
+          }
+        }
+      },
+      "FrozenRiskOwnerAcceptance": {
+        "type": "object",
+        "description": "Frozen copy of the risk owner's acceptance (ISO/IEC 27001:2022 6.1.3 f) with `NamesPeople`\nsupport so reviewer reads strip internal membership status.",
+        "required": [
+          "riskRevision",
+          "acceptedAt",
+          "acceptedByMemberId",
+          "acceptedBy"
+        ],
+        "properties": {
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "acceptedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FrozenScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FrozenScopeKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FrozenScopeKind": {
+        "type": "string",
+        "enum": [
+          "system",
+          "entity",
+          "environment"
+        ]
+      },
+      "FrozenTreatmentItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "ownerMemberId",
+          "owner",
+          "dueOn",
+          "status",
+          "overdueAsOfCapture",
+          "controlId",
+          "controlTitle",
+          "completedAt"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdueAsOfCapture": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiskTreatmentItemStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "GapView": {
         "type": "object",
@@ -73874,6 +77001,17 @@
             },
             "description": "Selected internal audits at their pinned revisions."
           },
+          "iso27001Soa": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Iso27001SoaExport",
+                "description": "Selected approved ISO/IEC 27001:2022 Statement of Applicability version, frozen without\nlive draft fields. People are named without their membership status."
+              }
+            ]
+          },
           "managementReviews": {
             "type": "array",
             "items": {
@@ -73912,6 +77050,13 @@
             "items": {
               "$ref": "#/components/schemas/Report"
             }
+          },
+          "riskSnapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAssessmentSnapshot"
+            },
+            "description": "Selected frozen Risk Assessment Snapshots, newest first. People are named without their\nmembership status."
           },
           "risks": {
             "type": "array",
@@ -77944,6 +81089,870 @@
           },
           "reviewer": {
             "$ref": "#/components/schemas/EngagementReviewer"
+          }
+        }
+      },
+      "IsmsClauseStatus": {
+        "type": "object",
+        "required": [
+          "clause",
+          "title",
+          "readinessState",
+          "metrics",
+          "links"
+        ],
+        "properties": {
+          "clause": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClauseRegisterLink"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClauseMetric"
+            }
+          },
+          "readinessState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequirementReadiness"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsGap": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "severity",
+          "referenceCode",
+          "title",
+          "detail",
+          "targetKind",
+          "targetId"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsGapKind"
+          },
+          "referenceCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secondaryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IsmsGapSeverity"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetKind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsGapKind": {
+        "type": "string",
+        "enum": [
+          "annex_a_unlinked",
+          "annex_a_evidence_not_defined",
+          "annex_a_evidence_missing_or_stale",
+          "annex_a_check_failed",
+          "required_policy_not_in_force",
+          "risk_no_treatment",
+          "risk_accepted_unapproved",
+          "treatment_item_overdue"
+        ]
+      },
+      "IsmsGapSeverity": {
+        "type": "string",
+        "enum": [
+          "high",
+          "medium"
+        ]
+      },
+      "IsmsObjective": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "measurementMethod",
+          "targetOn",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "status",
+          "linkedControlIds",
+          "revision",
+          "createdAt",
+          "createdByMemberId",
+          "createdBy",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "measurementMethod": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsObjectiveStatus"
+          },
+          "targetOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsObjectivePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "objectives",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objectives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsObjective"
+            }
+          }
+        }
+      },
+      "IsmsObjectiveResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "objective"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "objective": {
+            "$ref": "#/components/schemas/IsmsObjective"
+          }
+        }
+      },
+      "IsmsObjectiveStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "met",
+          "retired"
+        ]
+      },
+      "IsmsReviewerDisposition": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "assuranceType",
+          "targetKind",
+          "targetId",
+          "targetTitle",
+          "disposition",
+          "rationale",
+          "recordedAt",
+          "reviewer"
+        ],
+        "properties": {
+          "assuranceType": {
+            "type": "string"
+          },
+          "disposition": {
+            "$ref": "#/components/schemas/RecordedDisposition"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetKind": {
+            "$ref": "#/components/schemas/IsmsReviewerTargetKind"
+          },
+          "targetTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsReviewerTargetKind": {
+        "type": "string",
+        "enum": [
+          "iso27001_soa",
+          "risk_snapshot"
+        ]
+      },
+      "Iso27001FeedbackTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "soaVersionId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "iso27001_soa"
+                ]
+              },
+              "soaVersionId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "snapshotId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "risk_snapshot"
+                ]
+              },
+              "snapshotId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Iso27001IsmsReadinessResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "packActivated",
+          "readiness",
+          "soaSummary",
+          "riskSummary",
+          "clauses",
+          "traceability",
+          "gaps",
+          "reviewerDispositions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsClauseStatus"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsGap"
+            }
+          },
+          "packActivated": {
+            "type": "boolean"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Iso27001ReadinessMetrics"
+              }
+            ]
+          },
+          "reviewerDispositions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsReviewerDisposition"
+            }
+          },
+          "riskSummary": {
+            "$ref": "#/components/schemas/Iso27001RiskSummary"
+          },
+          "soaSummary": {
+            "$ref": "#/components/schemas/Iso27001SoaSummary"
+          },
+          "traceability": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceabilityRow"
+            }
+          }
+        }
+      },
+      "Iso27001ReadinessMetrics": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "judgedOn",
+          "figure",
+          "evidenceNotDefinedCount",
+          "clausesSummary",
+          "annexASummary"
+        ],
+        "properties": {
+          "annexASummary": {
+            "$ref": "#/components/schemas/RequirementSubsetSummary"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clausesSummary": {
+            "$ref": "#/components/schemas/RequirementSubsetSummary"
+          },
+          "evidenceNotDefinedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "Iso27001RiskSummary": {
+        "type": "object",
+        "required": [
+          "methodDocumented",
+          "methodUpdatedAt",
+          "totalRisks",
+          "untreatedCount",
+          "acceptedWithoutApprovalCount",
+          "overdueTreatmentItemCount",
+          "latestSnapshot",
+          "snapshotCount"
+        ],
+        "properties": {
+          "acceptedWithoutApprovalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latestSnapshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAssessmentSnapshotHeader"
+              }
+            ]
+          },
+          "methodDocumented": {
+            "type": "boolean"
+          },
+          "methodUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "overdueTreatmentItemCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snapshotCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalRisks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "untreatedCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Iso27001SoaDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "version",
+          "entries"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Iso27001SoaEntry"
+            }
+          },
+          "version": {
+            "$ref": "#/components/schemas/Iso27001SoaHeader"
+          }
+        }
+      },
+      "Iso27001SoaEntry": {
+        "type": "object",
+        "required": [
+          "annexACode",
+          "annexATitle",
+          "domain",
+          "position",
+          "applicable",
+          "justification",
+          "implementationStatus",
+          "linkedControls",
+          "suggestedExclusion"
+        ],
+        "properties": {
+          "annexACode": {
+            "type": "string"
+          },
+          "annexATitle": {
+            "type": "string"
+          },
+          "applicable": {
+            "type": "boolean"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "implementationStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImplementationStatus"
+              }
+            ]
+          },
+          "justification": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SoaLinkedControl"
+            }
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suggestedExclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SuggestedExclusion"
+              }
+            ]
+          }
+        }
+      },
+      "Iso27001SoaEntryPatch": {
+        "type": "object",
+        "required": [
+          "annexACode",
+          "applicable"
+        ],
+        "properties": {
+          "annexACode": {
+            "type": "string"
+          },
+          "applicable": {
+            "type": "boolean"
+          },
+          "clearSuggestedExclusion": {
+            "type": "boolean",
+            "description": "When true (or whenever `applicable` is false), clears any attached suggested exclusion."
+          },
+          "implementationStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImplementationStatus"
+              }
+            ]
+          },
+          "justification": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional rationale/justification (up to 1,000 chars after trimming; whitespace normalized to null)."
+          },
+          "linkedControlIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When present, replaces the row's linked controls with these workspace control IDs (up to 30).",
+            "maxItems": 30
+          }
+        },
+        "additionalProperties": false
+      },
+      "Iso27001SoaExport": {
+        "type": "object",
+        "required": [
+          "formatVersion",
+          "version",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Iso27001SoaEntry"
+            }
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
+          },
+          "version": {
+            "$ref": "#/components/schemas/Iso27001SoaHeader"
+          }
+        }
+      },
+      "Iso27001SoaHeader": {
+        "type": "object",
+        "required": [
+          "id",
+          "versionNumber",
+          "status",
+          "title",
+          "edition",
+          "revision",
+          "applicableCount",
+          "excludedCount",
+          "missingJustificationCount",
+          "implementedCount",
+          "inProgressCount",
+          "notImplementedCount",
+          "unlinkedApplicableCount",
+          "createdAt",
+          "createdByMemberId",
+          "createdBy",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy",
+          "approvedAt",
+          "approvedByMemberId",
+          "approvedBy",
+          "singleOperator",
+          "approvalNote",
+          "contentDigest",
+          "seededFromAdopted"
+        ],
+        "properties": {
+          "applicableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "approvalNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "approvedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contentDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "excludedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "implementedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgressCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingJustificationCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notImplementedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seededFromAdopted": {
+            "type": "boolean"
+          },
+          "singleOperator": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Iso27001SoaStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unlinkedApplicableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedByMemberId": {
+            "type": "string"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Iso27001SoaPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "versions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Iso27001SoaHeader"
+            }
+          }
+        }
+      },
+      "Iso27001SoaStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "approved"
+        ]
+      },
+      "Iso27001SoaSummary": {
+        "type": "object",
+        "description": "Summary of the workspace's ISO 27001 Statements of Applicability for the ISMS overview.",
+        "required": [
+          "latestApproved",
+          "activeDraft",
+          "approvedCount",
+          "canSeedFromAdopted",
+          "adoptedIsoControlCount"
+        ],
+        "properties": {
+          "activeDraft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Iso27001SoaHeader"
+              }
+            ]
+          },
+          "adoptedIsoControlCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "approvedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "canSeedFromAdopted": {
+            "type": "boolean"
+          },
+          "latestApproved": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Iso27001SoaHeader"
+              }
+            ]
           }
         }
       },
@@ -89467,6 +93476,12 @@
               }
             ]
           },
+          "annexACodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -89528,6 +93543,26 @@
           "ownerMemberId": {
             "type": "string"
           },
+          "residualImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
           "revisedAt": {
             "type": "string",
             "format": "date-time"
@@ -89563,6 +93598,9 @@
                 "$ref": "#/components/schemas/RiskTreatment"
               }
             ]
+          },
+          "treatmentItemCounts": {
+            "$ref": "#/components/schemas/TreatmentItemCounts"
           }
         }
       },
@@ -96235,6 +100273,38 @@
           "section"
         ]
       },
+      "RequirementSubsetSummary": {
+        "type": "object",
+        "required": [
+          "total",
+          "met",
+          "dueSoon",
+          "notMet",
+          "notApplicable"
+        ],
+        "properties": {
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "met": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notMet": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ResolveFollowUpRequest": {
         "allOf": [
           {
@@ -97468,6 +101538,13 @@
           "ownerMemberId"
         ],
         "properties": {
+          "annexACodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 93
+          },
           "expectedRevision": {
             "type": "integer",
             "format": "int32"
@@ -97503,6 +101580,26 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "residualImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
           },
           "riskStatement": {
             "type": "string",
@@ -98178,6 +102275,220 @@
           "superseded"
         ]
       },
+      "RiskAssessmentMethod": {
+        "type": "object",
+        "required": [
+          "revision",
+          "title",
+          "likelihoodCriteria",
+          "impactCriteria",
+          "ratingMatrixNote",
+          "acceptanceCriteria",
+          "reviewCadenceNote",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy"
+        ],
+        "properties": {
+          "acceptanceCriteria": {
+            "type": "string"
+          },
+          "impactCriteria": {
+            "$ref": "#/components/schemas/RiskScaleCriteria"
+          },
+          "likelihoodCriteria": {
+            "$ref": "#/components/schemas/RiskScaleCriteria"
+          },
+          "ratingMatrixNote": {
+            "type": "string"
+          },
+          "reviewCadenceNote": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskAssessmentMethodResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "method"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "method": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAssessmentMethod"
+              }
+            ]
+          }
+        }
+      },
+      "RiskAssessmentSnapshot": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RiskAssessmentSnapshotHeader"
+          },
+          {
+            "type": "object",
+            "required": [
+              "method",
+              "risks"
+            ],
+            "properties": {
+              "method": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RiskAssessmentMethod"
+                  }
+                ]
+              },
+              "risks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FrozenRiskEntry"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RiskAssessmentSnapshotExport": {
+        "type": "object",
+        "required": [
+          "formatVersion",
+          "snapshot"
+        ],
+        "properties": {
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/RiskAssessmentSnapshot"
+          }
+        }
+      },
+      "RiskAssessmentSnapshotHeader": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "notes",
+          "capturedAt",
+          "capturedOn",
+          "capturedByMemberId",
+          "capturedBy",
+          "riskCount",
+          "hasMethod",
+          "contentDigest"
+        ],
+        "properties": {
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capturedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "capturedByMemberId": {
+            "type": "string"
+          },
+          "capturedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "contentDigest": {
+            "type": "string"
+          },
+          "hasMethod": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "riskCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskAssessmentSnapshotPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "snapshots",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAssessmentSnapshotHeader"
+            }
+          }
+        }
+      },
+      "RiskAssessmentSnapshotResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "snapshot"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/RiskAssessmentSnapshot"
+          }
+        }
+      },
       "RiskException": {
         "type": "object",
         "required": [
@@ -98246,6 +102557,26 @@
           }
         }
       },
+      "RiskScaleCriteria": {
+        "type": "object",
+        "required": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "properties": {
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string"
+          },
+          "medium": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RiskScopeEntry": {
         "type": "object",
         "required": [
@@ -98281,6 +102612,158 @@
           }
         },
         "additionalProperties": false
+      },
+      "RiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "riskId",
+          "title",
+          "description",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "dueOn",
+          "status",
+          "overdue",
+          "controlId",
+          "controlTitle",
+          "revision",
+          "createdAt",
+          "createdByMemberId",
+          "createdBy",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy",
+          "completedAt"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riskId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiskTreatmentItemStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskTreatmentItemPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskTreatmentItem"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RiskTreatmentItemResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "item"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "item": {
+            "$ref": "#/components/schemas/RiskTreatmentItem"
+          }
+        }
+      },
+      "RiskTreatmentItemStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "in_progress",
+          "completed"
+        ]
       },
       "RiskTreatmentStrategy": {
         "type": "string",
@@ -99272,6 +103755,36 @@
           "retired"
         ]
       },
+      "SeedIso27001SoaFromAdopted": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional title (1..=160 chars after trimming)."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SelectDsrEngagement": {
         "type": "object",
         "required": [
@@ -99292,6 +103805,24 @@
         },
         "additionalProperties": false
       },
+      "SelectEngagementIso27001Soa": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "soaVersionId"
+            ],
+            "properties": {
+              "soaVersionId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "SelectEngagementProcessingExport": {
         "type": "object",
         "required": [
@@ -99311,6 +103842,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "SelectEngagementRiskSnapshot": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "snapshotId"
+            ],
+            "properties": {
+              "snapshotId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "SelectVulnerabilityForEngagement": {
         "type": "object",
@@ -100899,6 +105448,40 @@
           }
         }
       },
+      "SoaLinkedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "controlTitle"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "evidenceDefined": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Populated ONLY on operator-viewed draft SoA versions; always absent on approved versions,\nreviewer reads, exports, and content digests."
+          },
+          "readinessState": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Populated ONLY on operator-viewed draft SoA versions; always absent on approved versions,\nreviewer reads, exports, and content digests."
+          }
+        }
+      },
       "SourceCoverage": {
         "type": "string",
         "enum": [
@@ -101498,6 +106081,26 @@
           }
         ],
         "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
+      },
+      "SuggestedExclusion": {
+        "type": "object",
+        "description": "Operator-reviewable exclusion suggestion attached during `seed-from-adopted`.\nEntries ALWAYS start `applicable = true` until an operator explicitly confirms exclusion.",
+        "required": [
+          "starterControlId",
+          "rationale",
+          "flipTrigger"
+        ],
+        "properties": {
+          "flipTrigger": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "starterControlId": {
+            "type": "string"
+          }
+        }
       },
       "SupabaseCheckSummary": {
         "type": "object",
@@ -103162,6 +107765,361 @@
           "note"
         ]
       },
+      "TraceAnnexACode": {
+        "type": "object",
+        "required": [
+          "edition",
+          "code",
+          "source"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TraceAnnexASource"
+          }
+        }
+      },
+      "TraceAnnexASource": {
+        "type": "string",
+        "enum": [
+          "pack",
+          "citation"
+        ]
+      },
+      "TraceCheckEvidence": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "title",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TraceControlEvidence": {
+        "type": "object",
+        "required": [
+          "requiredItems",
+          "checks",
+          "documents",
+          "manualEvidence"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceCheckEvidence"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceDocumentEvidence"
+            }
+          },
+          "manualEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceManualEvidence"
+            }
+          },
+          "requiredItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceEvidenceItem"
+            }
+          }
+        }
+      },
+      "TraceControlNode": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "owner",
+          "evidenceDefined",
+          "annexACodes",
+          "inForcePolicies",
+          "evidence"
+        ],
+        "properties": {
+          "annexACodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceAnnexACode"
+            }
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/TraceControlEvidence"
+          },
+          "evidenceDefined": {
+            "type": "boolean"
+          },
+          "inForcePolicies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TracePolicyVersion"
+            }
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "TraceDocumentEvidence": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version",
+          "title",
+          "evidenceOn"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TraceEvidenceItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidenceItemState"
+          }
+        }
+      },
+      "TraceManualEvidence": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "title",
+          "evidenceOn"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TracePolicyVersion": {
+        "type": "object",
+        "required": [
+          "policyId",
+          "title",
+          "revision",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TraceTreatmentItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "owner",
+          "dueOn",
+          "status",
+          "overdue"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiskTreatmentItemStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TraceabilityRow": {
+        "type": "object",
+        "required": [
+          "riskId",
+          "riskTitle",
+          "riskRevision",
+          "inherentLikelihood",
+          "inherentImpact",
+          "residualLikelihood",
+          "residualImpact",
+          "treatmentRationale",
+          "treatmentItems",
+          "controls",
+          "traceGaps"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceControlNode"
+            }
+          },
+          "inherentImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "inherentLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualImpact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "residualLikelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "riskId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riskTitle": {
+            "type": "string"
+          },
+          "traceGaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "treatmentItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceTreatmentItem"
+            }
+          },
+          "treatmentRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -103268,6 +108226,38 @@
           },
           "link": {
             "$ref": "#/components/schemas/TreatmentControlLink"
+          }
+        }
+      },
+      "TreatmentItemCounts": {
+        "type": "object",
+        "required": [
+          "total",
+          "open",
+          "inProgress",
+          "completed",
+          "overdue"
+        ],
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -104088,6 +109078,99 @@
         },
         "additionalProperties": false
       },
+      "UpdateIsmsObjective": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision",
+          "title",
+          "description",
+          "measurementMethod",
+          "targetOn",
+          "ownerMemberId",
+          "status"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "linkedControlIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When present, replaces linked controls (up to 30); when absent, keeps existing links.",
+            "maxItems": 30
+          },
+          "measurementMethod": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsObjectiveStatus"
+          },
+          "targetOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateIso27001SoaDraft": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Iso27001SoaEntryPatch"
+            },
+            "maxItems": 93
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdatePolicyGovernance": {
         "type": "object",
         "required": [
@@ -104152,6 +109235,57 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision",
+          "title",
+          "ownerMemberId",
+          "dueOn",
+          "status"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiskTreatmentItemStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -104565,6 +109699,54 @@
                 "$ref": "#/components/schemas/BreachRiskLevel"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertRiskAssessmentMethod": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "title",
+          "likelihoodCriteria",
+          "impactCriteria",
+          "ratingMatrixNote",
+          "acceptanceCriteria",
+          "reviewCadenceNote"
+        ],
+        "properties": {
+          "acceptanceCriteria": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`0` or omitted when documenting the method for the first time; current `revision` (>= 1) on updates."
+          },
+          "impactCriteria": {
+            "$ref": "#/components/schemas/RiskScaleCriteria"
+          },
+          "likelihoodCriteria": {
+            "$ref": "#/components/schemas/RiskScaleCriteria"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ratingMatrixNote": {
+            "type": "string"
+          },
+          "reviewCadenceNote": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
