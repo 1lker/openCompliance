@@ -436,6 +436,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/policy-rosters/{roster_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementPolicyRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/policy-rosters/{roster_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportAuditEngagementPolicyRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/processing-activity-exports": {
         parameters: {
             query?: never;
@@ -5497,6 +5545,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPolicyDistribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createPolicyDistributionRound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds/{round_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPolicyDistributionRound"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportPolicyDistributionRound"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addPolicyDistributionRoundRecipients"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients/{recipient_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignPolicyDistributionRecipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remindPolicyDistributionRound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/distribution/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePolicyDistributionSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/governance": {
         parameters: {
             query?: never;
@@ -5625,6 +5801,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/revisions/{revision}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProgramPolicyRevisionRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/revisions/{revision}/roster/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportProgramPolicyRevisionRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/revisions/{revision}/submit": {
         parameters: {
             query?: never;
@@ -5635,6 +5843,150 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["submitProgramPolicyRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProgramPolicyTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPolicyDirectoryExclusions"];
+        put?: never;
+        post: operations["createPolicyDirectoryExclusion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/exclusions/{exclusion_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endPolicyDirectoryExclusion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPolicyAudienceGroups"];
+        put?: never;
+        post: operations["createPolicyAudienceGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/groups/{group_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addPolicyAudienceGroupMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/groups/{group_id}/members/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePolicyAudienceGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPolicyAudiencePeople"];
+        put?: never;
+        post: operations["createPolicyAudiencePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/people/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["syncPolicyAudiencePeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/people/{person_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markPolicyAudiencePersonLeft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7240,7 +7592,10 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
-            /** @description Title of the policy the event is about, in the revision the event names. */
+            /**
+             * @description Title of the policy the event is about, in the revision the event names (or the latest
+             *     revision when the event targets the policy without a specific revision).
+             */
             policyTitle?: string | null;
             /**
              * Format: date
@@ -7331,6 +7686,10 @@ export interface components {
             nonconformityIds?: string[];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
             policyIds?: string[];
+            /** @description Dated policy acknowledgement rosters frozen immediately at selection. */
+            policyRosterSelections?: components["schemas"]["PolicyRosterSelection"][];
+            /** @description Published policy revisions frozen immediately at selection. */
+            policyVersionSelections?: components["schemas"]["PolicyVersionSelection"][];
             /**
              * @description Risks of the register, each pinned at its current revision; the audit team reads them with
              *     their acceptance.
@@ -7353,6 +7712,22 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             requestId: string;
             role: components["schemas"]["Role"];
+            workspaceId: string;
+        };
+        AddPolicyAudienceGroupMembers: {
+            memberId: string;
+            memberIds?: string[];
+            personIds?: string[];
+            requestId: string;
+            workspaceId: string;
+        };
+        AddPolicyRoundRecipients: {
+            /** Format: date */
+            dueOn?: string | null;
+            memberId: string;
+            memberIds?: string[];
+            personIds?: string[];
+            requestId: string;
             workspaceId: string;
         };
         AddedRequirement: {
@@ -7724,7 +8099,12 @@ export interface components {
             workspaceId: string;
         };
         AssignedPolicyText: {
+            agreementStatement: string;
             content: string;
+            /** Format: date */
+            dueOn: string | null;
+            /** Format: date */
+            effectiveFrom: string;
             policyId: string;
             /** Format: date-time */
             publishedAt: string;
@@ -7852,10 +8232,14 @@ export interface components {
             overdueInternalAudits: components["schemas"]["AttentionGroup"];
             /** @description Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists. */
             overdueManagementReviews: components["schemas"]["AttentionGroup"];
+            /** @description Open distribution rounds of in-force policies with at least one overdue recipient. */
+            overduePolicyAcknowledgements: components["schemas"]["AttentionGroup"];
             /** @description Open remediation tasks whose due date is before today in UTC. */
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
+            /** @description Open distribution rounds of in-force policies whose periodic renewal date has arrived. */
+            policyAcknowledgementRenewalsDue: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
@@ -7870,7 +8254,7 @@ export interface components {
             vendorReviewsOverdue: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
-        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "policy_acknowledgement" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
             /** @description True when the remediation task's connector is currently disconnected. */
@@ -7970,7 +8354,7 @@ export interface components {
             invitedByDisplayName: string | null;
             /**
              * Format: int64
-             * @description Selected checks and reports with no disposition yet.
+             * @description Selected checks, reports, pinned policies, and policy rosters with no disposition yet.
              */
             itemsToReview: number;
             lifecycle?: null | components["schemas"]["Lifecycle"];
@@ -7989,7 +8373,7 @@ export interface components {
             removedReviewers: number;
             /**
              * Format: int64
-             * @description Selected checks and reports that take a reviewer disposition.
+             * @description Selected checks, reports, pinned policies, and policy rosters that take a reviewer disposition.
              */
             reviewItems: number;
             /** Format: date-time */
@@ -8016,8 +8400,13 @@ export interface components {
             manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
             /** @description Nonconformities and corrective actions pinned at the revision current when each was added. */
             nonconformities?: components["schemas"]["SelectedNonconformity"][];
-            /** @description Policy revisions in force on the as-of date or during the period. */
+            /**
+             * @description Policy revisions in force on the as-of date or during the period, including explicitly
+             *     frozen policy versions.
+             */
             policies?: components["schemas"]["SelectedPolicy"][];
+            /** @description Dated policy acknowledgement rosters frozen at selection. */
+            policyRosters?: components["schemas"]["SelectedPolicyRosterSummary"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
@@ -8032,12 +8421,20 @@ export interface components {
             engagements: components["schemas"]["AuditEngagement"][];
             nextAfter?: string | null;
         };
+        AuditEngagementPolicyResponse: {
+            access: components["schemas"]["Member"];
+            policy: components["schemas"]["SelectedPolicyDetail"];
+        };
+        AuditEngagementPolicyRosterResponse: {
+            access: components["schemas"]["Member"];
+            roster: components["schemas"]["SelectedPolicyRosterDetail"];
+        };
         AuditFeedbackAction: {
             /** @enum {string} */
             action: "disposition";
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
-            selection: components["schemas"]["AuditSelection"];
+            selection: components["schemas"]["DispositionSelection"];
         } | {
             /** @enum {string} */
             action: "follow_up";
@@ -10395,6 +10792,10 @@ export interface components {
              *     period, and included in the shared 50-item limit.
              */
             policyIds?: string[];
+            /** @description Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit. */
+            policyRosterSelections?: components["schemas"]["PolicyRosterSelection"][];
+            /** @description Published policy revisions frozen immediately at selection, included in the shared 50-item limit. */
+            policyVersionSelections?: components["schemas"]["PolicyVersionSelection"][];
             /** @description Retained Prowler results, selected by exact control revision and included in the shared 50-item limit. */
             prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
             requestId: string;
@@ -10630,6 +11031,68 @@ export interface components {
             memberId: string;
             requestId: string;
             title: string;
+            workspaceId: string;
+        };
+        CreatePolicyAudienceGroup: {
+            description?: string | null;
+            memberId: string;
+            memberIds?: string[];
+            name: string;
+            personIds?: string[];
+            requestId: string;
+            workspaceId: string;
+        };
+        CreatePolicyDirectoryExclusion: {
+            memberId: string;
+            /** @description Directory person ID. Provide either `personId` or `targetMemberId`. */
+            personId?: string | null;
+            /** @description Optional policy ID; omitted creates a workspace-wide exclusion across all policies. */
+            policyId?: string | null;
+            /** @description Required reason explaining why the person is excluded (1..=2000 characters). */
+            reason: string;
+            requestId: string;
+            /** @description Workspace member ID to exclude. Provide either `personId` or `targetMemberId`. */
+            targetMemberId?: string | null;
+            workspaceId: string;
+        };
+        CreatePolicyDirectoryPerson: {
+            department?: string | null;
+            displayName: string;
+            email?: string | null;
+            externalRef?: string | null;
+            /** Format: date */
+            joinedOn?: string | null;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        CreatePolicyDistributionRound: {
+            /**
+             * Format: int32
+             * @description Due window in days (`1..=365`). Used when `dueOn` is omitted.
+             */
+            dueDays?: number | null;
+            /**
+             * Format: date
+             * @description Explicit UTC due date. Overrides `dueDays` for this round.
+             */
+            dueOn?: string | null;
+            groupIds?: string[];
+            memberId: string;
+            memberIds?: string[];
+            personIds?: string[];
+            /**
+             * Format: int32
+             * @description Optional periodic renewal cadence in months (`1..=60`).
+             */
+            renewalIntervalMonths?: number | null;
+            requestId: string;
+            /**
+             * @description Whether to save the supplied audience, due window, and renewal cadence as policy defaults.
+             *     Defaults to `true` for `initial` rounds and `false` otherwise.
+             */
+            saveAsPolicyDefaults?: boolean | null;
+            trigger: components["schemas"]["PolicyDistributionManualTrigger"];
             workspaceId: string;
         };
         CreateProcessingActivity: {
@@ -11758,6 +12221,7 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
+        DispositionSelection: components["schemas"]["AuditSelection"] | components["schemas"]["PolicyFeedbackTarget"];
         Document: {
             classification: components["schemas"]["Classification"];
             /** Format: date-time */
@@ -12354,6 +12818,11 @@ export interface components {
         };
         /** @enum {string} */
         EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
+        EndPolicyDirectoryExclusion: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -12624,7 +13093,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "decision_reasoning_required" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "jamf_pro_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "decision_reasoning_required" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "heroku_connection_changed" | "heroku_run_in_progress" | "heroku_run_superseded" | "heroku_run_unavailable" | "heroku_scope_missing" | "heroku_seal_unavailable" | "heroku_token_refused" | "heroku_token_unreadable" | "heroku_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "jamf_pro_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "netlify_run_in_progress" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -13219,7 +13688,7 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
-        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
+        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"] | components["schemas"]["PolicyFeedbackTarget"];
         FieldChange: {
             /** @description The library text the control was adopted or last updated from. */
             adopted: string;
@@ -14262,8 +14731,13 @@ export interface components {
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
             /** @description Selected nonconformities and corrective actions at their pinned revisions. */
             nonconformities?: components["schemas"]["SelectedNonconformity"][];
-            /** @description Policy revisions in force on the as-of date or during the period, with their text. */
-            policies?: components["schemas"]["SelectedPolicy"][];
+            /**
+             * @description Policy revisions in force on the as-of date or during the period, with their approved text
+             *     and package document path.
+             */
+            policies?: components["schemas"]["HandoffPolicy"][];
+            /** @description Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package. */
+            policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
             /**
@@ -14304,6 +14778,30 @@ export interface components {
             signingConfigured: boolean;
             /** @description Fingerprint of the key that signs the next package; none before the workspace's first key exists. */
             signingFingerprint: string | null;
+        };
+        HandoffPolicy: components["schemas"]["SelectedPolicy"] & {
+            /** @description Path of the approved policy Markdown document inside the package. */
+            file: string;
+        };
+        HandoffPolicyRoster: {
+            /** Format: date */
+            asOfOn: string;
+            counts: components["schemas"]["PolicyRosterCounts"];
+            /** @description Path of the deterministic CSV acknowledgement roster inside the package. */
+            csvFile: string;
+            id: string;
+            /** @description Path of the deterministic JSON acknowledgement roster inside the package. */
+            jsonFile: string;
+            policyId: string;
+            policyTitle: string;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            rosterDigest: string;
+            /** Format: int32 */
+            roundNumber: number | null;
+            /** Format: date-time */
+            selectedAt: string;
         };
         /** @enum {string} */
         Health: "ok";
@@ -16093,6 +16591,14 @@ export interface components {
             /** @description The control's current title. */
             title: string;
         };
+        MarkPolicyPersonLeft: {
+            /** Format: date */
+            leftOn?: string | null;
+            memberId: string;
+            reason?: string | null;
+            requestId: string;
+            workspaceId: string;
+        };
         /**
          * @description The member as the API answers with it: the presets with the capabilities they grant, read
          *     from the matrix, so the web app hides what the member may not do without a list of its own.
@@ -17684,6 +18190,8 @@ export interface components {
             sourceEdition?: string | null;
             sourceNote: string;
         };
+        /** @enum {string} */
+        ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
         PauseDsrClock: {
             memberId: string;
             note?: string | null;
@@ -17752,6 +18260,21 @@ export interface components {
             /** @enum {string} */
             kind: "policy";
             policyId: string;
+        } | {
+            /** @enum {string} */
+            kind: "policy_version";
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+        } | {
+            /** Format: date */
+            asOfOn: string;
+            /** @enum {string} */
+            kind: "policy_roster";
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            roundId?: string | null;
         };
         PeriodRequest: {
             assignee: components["schemas"]["PersonRef"];
@@ -17864,6 +18387,8 @@ export interface components {
             active: boolean;
             /** Format: date-time */
             assignedAt: string;
+            /** Format: date */
+            dueOn: string | null;
             id: string;
             policyId: string;
             /** Format: date-time */
@@ -17873,6 +18398,10 @@ export interface components {
             recipientMemberId: string;
             /** Format: int32 */
             revision: number;
+            revisionDigest: string;
+            /** Format: int32 */
+            roundNumber: number | null;
+            state: components["schemas"]["ParticipantAcknowledgementState"];
             title: string;
         };
         PolicyAcknowledgementDetail: {
@@ -17888,6 +18417,79 @@ export interface components {
         PolicyAcknowledgementResponse: {
             access: components["schemas"]["Member"];
             assignment: components["schemas"]["PolicyAcknowledgementAssignment"];
+        };
+        /** @description Approval and publication metadata attached to a policy revision. */
+        PolicyApprovalRecord: {
+            approvalRecorded: boolean;
+            decision: components["schemas"]["PolicyReviewDecision"];
+            /** Format: date-time */
+            publishedAt: string | null;
+            publishedBy: null | components["schemas"]["PersonRef"];
+            publishedByMemberId: string | null;
+            reason: string;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            reviewedByMemberId: string;
+            singleOperator: boolean;
+        };
+        PolicyAudienceGroup: {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            description: string | null;
+            id: string;
+            /** Format: int64 */
+            memberCount: number;
+            members: components["schemas"]["PolicyAudienceGroupMember"][];
+            name: string;
+        };
+        PolicyAudienceGroupMember: {
+            active: boolean;
+            /** Format: date-time */
+            addedAt: string;
+            displayName: string;
+            email: string | null;
+            memberId: string | null;
+            personId: string;
+        };
+        PolicyAudienceGroupMembersAddedResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            addedCount: number;
+            group: components["schemas"]["PolicyAudienceGroup"];
+            /** Format: int64 */
+            propagatedRoundsCount: number;
+        };
+        /** @description Reference to a group a directory person currently belongs to. */
+        PolicyAudienceGroupRef: {
+            id: string;
+            name: string;
+        };
+        PolicyAudienceGroupResponse: {
+            access: components["schemas"]["Member"];
+            group: components["schemas"]["PolicyAudienceGroup"];
+        };
+        PolicyAudienceGroupsResponse: {
+            access: components["schemas"]["Member"];
+            groups: components["schemas"]["PolicyAudienceGroup"][];
+        };
+        PolicyAudienceRuleGroup: {
+            id: string;
+            /** Format: int64 */
+            memberCount: number;
+            name: string;
+        };
+        PolicyAudienceRulePerson: {
+            active: boolean;
+            displayName: string;
+            email: string | null;
+            id: string;
+            memberId: string | null;
+        };
+        PolicyAudienceRules: {
+            groups: components["schemas"]["PolicyAudienceRuleGroup"][];
+            people: components["schemas"]["PolicyAudienceRulePerson"][];
         };
         PolicyChange: {
             class: components["schemas"]["PolicyChangeClass"];
@@ -17957,6 +18559,214 @@ export interface components {
             lastPublishedRevision: null | components["schemas"]["PolicyRevision"];
             policy: components["schemas"]["PolicySummary"];
         };
+        PolicyDirectoryExclusion: {
+            active: boolean;
+            /** Format: date-time */
+            endedAt: string | null;
+            endedBy: null | components["schemas"]["PersonRef"];
+            endedByMemberId: string | null;
+            /** Format: date-time */
+            excludedAt: string;
+            excludedBy: components["schemas"]["PersonRef"];
+            excludedByMemberId: string;
+            id: string;
+            memberId: string | null;
+            personDisplayName: string;
+            personEmail: string | null;
+            personId: string;
+            policyId: string | null;
+            policyTitle: string | null;
+            reason: string;
+        };
+        PolicyDirectoryExclusionResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            affectedRecipientsCount: number;
+            exclusion: components["schemas"]["PolicyDirectoryExclusion"];
+        };
+        /** @description Summary of an active workspace-wide exclusion on a directory person. */
+        PolicyDirectoryExclusionSummary: {
+            /** Format: date-time */
+            excludedAt: string;
+            id: string;
+            reason: string;
+        };
+        PolicyDirectoryExclusionsResponse: {
+            access: components["schemas"]["Member"];
+            exclusions: components["schemas"]["PolicyDirectoryExclusion"][];
+        };
+        PolicyDirectoryLeaverResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            closedRecipientsCount: number;
+            person: components["schemas"]["PolicyDirectoryPerson"];
+        };
+        PolicyDirectoryPeoplePage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            people: components["schemas"]["PolicyDirectoryPerson"][];
+        };
+        /** @description One person in the policy audience directory. */
+        PolicyDirectoryPerson: {
+            active: boolean;
+            activeWorkspaceExclusion: null | components["schemas"]["PolicyDirectoryExclusionSummary"];
+            department: string | null;
+            displayName: string;
+            email: string | null;
+            externalRef: string | null;
+            groups: components["schemas"]["PolicyAudienceGroupRef"][];
+            id: string;
+            /** Format: date */
+            joinedOn: string;
+            /** Format: date-time */
+            leftAt: string | null;
+            /** Format: date */
+            leftOn: string | null;
+            memberId: string | null;
+            memberRole: null | components["schemas"]["Role"];
+        };
+        PolicyDirectoryPersonResponse: {
+            access: components["schemas"]["Member"];
+            person: components["schemas"]["PolicyDirectoryPerson"];
+        };
+        PolicyDirectorySyncResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            addedCount: number;
+            hrProvider: string | null;
+            /** Format: int64 */
+            joinersPropagatedCount: number;
+            /** Format: int64 */
+            leaversClosedCount: number;
+            /** Format: int64 */
+            updatedCount: number;
+        };
+        PolicyDistributionEvent: {
+            actor: null | components["schemas"]["PersonRef"];
+            actorMemberId: string | null;
+            detail: string | null;
+            id: string;
+            kind: components["schemas"]["PolicyDistributionEventKind"];
+            recipientId: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            roundId: string;
+        };
+        /**
+         * @description Kind of event in a round's immutable snapshot history.
+         * @enum {string}
+         */
+        PolicyDistributionEventKind: "round_issued" | "joiner_added" | "leaver_closed" | "recipient_excluded" | "exclusion_lifted" | "recipient_reassigned" | "recipient_reminded" | "recipient_acknowledged";
+        /**
+         * @description Operator-initiated distribution round triggers accepted by `POST .../distribution/rounds`.
+         * @enum {string}
+         */
+        PolicyDistributionManualTrigger: "initial" | "renewal" | "reissue";
+        PolicyDistributionOverview: {
+            access: components["schemas"]["Member"];
+            audienceRules: components["schemas"]["PolicyAudienceRules"];
+            /** Format: int32 */
+            inForceRevision: number | null;
+            latestOpenCounts: null | components["schemas"]["PolicyRosterCounts"];
+            latestOpenRoundId: string | null;
+            /** Format: int64 */
+            legacyAcknowledgedCount: number;
+            /** Format: int64 */
+            legacyAssignmentsCount: number;
+            policyId: string;
+            /** Format: date */
+            renewalDueOn: string | null;
+            rounds: components["schemas"]["PolicyDistributionRoundSummary"][];
+            settings: components["schemas"]["PolicyDistributionSettings"];
+        };
+        PolicyDistributionRecipient: {
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            acknowledgedRevisionDigest: string | null;
+            /** Format: date-time */
+            addedAt: string;
+            addedReason: components["schemas"]["PolicyRecipientAddedReason"];
+            assignmentId: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedReason: string | null;
+            displayName: string;
+            /** Format: date */
+            dueOn: string;
+            email: string | null;
+            id: string;
+            /** Format: date-time */
+            lastRemindedAt: string | null;
+            memberId: string | null;
+            personId: string;
+            /** Format: int32 */
+            reminderCount: number;
+            sourceGroupId: string | null;
+            sourceGroupName: string | null;
+            sourceKind: components["schemas"]["PolicyRosterSourceKind"];
+            state: components["schemas"]["PolicyRecipientState"];
+        };
+        PolicyDistributionRoundDetail: {
+            access: components["schemas"]["Member"];
+            counts: components["schemas"]["PolicyRosterCounts"];
+            nextBefore: string | null;
+            policyId: string;
+            policyTitle: string;
+            recipients: components["schemas"]["PolicyDistributionRecipient"][];
+            round: components["schemas"]["PolicyDistributionRoundSummary"];
+            snapshotHistory: components["schemas"]["PolicyDistributionEvent"][];
+        };
+        PolicyDistributionRoundSummary: {
+            /** Format: date-time */
+            closedAt: string | null;
+            counts: components["schemas"]["PolicyRosterCounts"];
+            /** Format: int32 */
+            dueDays: number | null;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /** Format: date-time */
+            issuedAt: string;
+            issuedBy: components["schemas"]["PersonRef"];
+            issuedByMemberId: string;
+            /** Format: date */
+            nextRenewalOn: string | null;
+            policyId: string;
+            renewalDue: boolean;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            /** Format: int32 */
+            roundNumber: number;
+            trigger: components["schemas"]["PolicyDistributionTrigger"];
+        };
+        /** @description Policy-level distribution configuration. */
+        PolicyDistributionSettings: {
+            /** Format: int32 */
+            dueDays: number | null;
+            /** Format: int32 */
+            renewalIntervalMonths: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+            updatedByMemberId: string | null;
+        };
+        /**
+         * @description What caused a distribution round to be issued.
+         * @enum {string}
+         */
+        PolicyDistributionTrigger: "initial" | "material_revision" | "renewal" | "reissue";
+        PolicyFeedbackTarget: {
+            /** @enum {string} */
+            kind: "policy_version";
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+        } | {
+            /** @enum {string} */
+            kind: "policy_roster";
+            policyRosterId: string;
+        };
         /**
          * @description A policy the readiness counts that is not in force: one the framework requires, or one
          *     linked to an applicable mapped control.
@@ -18024,6 +18834,16 @@ export interface components {
             /** Format: int32 */
             supersedesRevision: number | null;
         };
+        /**
+         * @description How a recipient row entered a distribution round.
+         * @enum {string}
+         */
+        PolicyRecipientAddedReason: "initial_snapshot" | "joiner_added" | "manual_addition" | "reassignment";
+        /**
+         * @description Per-person acknowledgement status within a distribution round or point-in-time roster.
+         * @enum {string}
+         */
+        PolicyRecipientState: "pending" | "acknowledged" | "overdue" | "excluded" | "not_required";
         PolicyReview: {
             decision: components["schemas"]["PolicyReviewDecision"];
             reason: string;
@@ -18063,6 +18883,83 @@ export interface components {
             access: components["schemas"]["Member"];
             revision: components["schemas"]["PolicyRevision"];
         };
+        /**
+         * @description Summary counts for a round or dated acknowledgement roster.
+         *
+         *     `required_total == acknowledged + pending + overdue`, and
+         *     `total == required_total + excluded + not_required`.
+         */
+        PolicyRosterCounts: {
+            /** Format: int64 */
+            acknowledged: number;
+            /** Format: int64 */
+            excluded: number;
+            /** Format: int64 */
+            notRequired: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            requiredTotal: number;
+            /** Format: int64 */
+            total: number;
+        };
+        PolicyRosterResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            asOfOn: string;
+            counts: components["schemas"]["PolicyRosterCounts"];
+            /** Format: date */
+            effectiveFrom: string;
+            policyId: string;
+            policyTitle: string;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            rosterDigest: string;
+            roundId: string | null;
+            /** Format: int32 */
+            roundNumber: number | null;
+            rows: components["schemas"]["PolicyRosterRow"][];
+            /** Format: date */
+            supersededOn: string | null;
+        };
+        /** @description One person's status in a point-in-time or exported acknowledgement roster. */
+        PolicyRosterRow: {
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            /** Format: date-time */
+            addedAt: string;
+            displayName: string;
+            /** Format: date */
+            dueOn: string | null;
+            email: string | null;
+            memberId: string | null;
+            personId: string;
+            reason: string | null;
+            revisionDigest: string | null;
+            sourceGroupName: string | null;
+            sourceKind: components["schemas"]["PolicyRosterSourceKind"];
+            state: components["schemas"]["PolicyRecipientState"];
+        };
+        /**
+         * @description A dated acknowledgement roster for a published policy revision, frozen immediately at
+         *     selection time.
+         */
+        PolicyRosterSelection: {
+            /** Format: date */
+            asOfOn: string;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            roundId?: string | null;
+        };
+        /**
+         * @description How a person entered a policy distribution round.
+         * @enum {string}
+         */
+        PolicyRosterSourceKind: "group" | "direct";
         /** @description Where a policy stands today, from its latest revision and the revision in force. */
         PolicyStanding: {
             /** Format: int32 */
@@ -18151,6 +19048,42 @@ export interface components {
         };
         /** @enum {string} */
         PolicyTextChangeKind: "unchanged" | "added" | "removed";
+        PolicyTimelineQueryEcho: {
+            /** Format: date */
+            asOf: string | null;
+            /** Format: date */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+        };
+        PolicyTimelineResponse: {
+            access: components["schemas"]["Member"];
+            inForceRevisions: number[];
+            policyId: string;
+            query: components["schemas"]["PolicyTimelineQueryEcho"];
+            versions: components["schemas"]["PolicyTimelineVersion"][];
+        };
+        /** @description One revision entry on a policy's timeline. */
+        PolicyTimelineVersion: {
+            approval: null | components["schemas"]["PolicyApprovalRecord"];
+            change: null | components["schemas"]["PolicyChange"];
+            /** Format: date */
+            effectiveFrom: string | null;
+            inForceForQuery: boolean;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            state: components["schemas"]["PolicyLifecycleState"];
+            /** Format: date */
+            supersededOn: string | null;
+            title: string;
+        };
+        /** @description An explicit published policy revision frozen immediately into the engagement at selection time. */
+        PolicyVersionSelection: {
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+        };
         /**
          * @description A named set of capabilities an internal member holds. A member may hold several.
          * @enum {string}
@@ -18948,6 +19881,16 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        ReassignPolicyRecipient: {
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            reason?: string | null;
+            replacementMemberId?: string | null;
+            replacementPersonId?: string | null;
+            requestId: string;
+            workspaceId: string;
+        };
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -19447,6 +20390,27 @@ export interface components {
         };
         /** @enum {string} */
         RemediationTaskStatus: "open" | "fixed" | "verified" | "closed_without_proof";
+        RemindPolicyRoundRequest: {
+            memberId: string;
+            /**
+             * @description Optional subset of recipient row IDs in this round to remind. When omitted or empty,
+             *     reminds every currently pending or overdue recipient in the round.
+             */
+            recipientIds?: string[] | null;
+            requestId: string;
+            workspaceId: string;
+        };
+        RemindPolicyRoundResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            alreadyRemindedTodayCount: number;
+            /** Format: int64 */
+            remindedCount: number;
+            /** Format: int64 */
+            skippedClosedCount: number;
+            /** Format: int64 */
+            suppressedCount: number;
+        };
         RenderAuditLogEntry: {
             event: string;
             id: string;
@@ -20421,9 +21385,10 @@ export interface components {
          */
         ReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /**
-         * @description The selected checks and external reports by the latest disposition the audit team recorded on
-         *     each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
-         *     yet). Other kinds carry no disposition, so they are not counted.
+         * @description The selected checks, external reports, pinned policies, and frozen policy rosters by the
+         *     latest disposition the audit team recorded on each: `accepted`, `flagged` (follow-up requested
+         *     or exception noted) or `waitingForReview` (none yet). Other kinds carry no disposition, so they
+         *     are not counted.
          */
         ReviewSummary: {
             /** Format: int64 */
@@ -21283,18 +22248,78 @@ export interface components {
             status: components["schemas"]["NonconformityStatus"];
             title: string;
         };
-        /** @description A policy revision pinned to the engagement. The handoff also carries its text. */
+        /**
+         * @description A policy revision pinned to the engagement. The handoff and detail inspect route also carry
+         *     its approved text.
+         */
         SelectedPolicy: {
+            approval: components["schemas"]["PolicyApprovalRecord"];
             content?: string | null;
             /**
              * Format: date
              * @description The day this revision came into force.
              */
             effectiveFrom: string;
+            /** @description True when frozen immediately at selection in `audit_engagement_policy_versions`. */
+            frozen: boolean;
             policyId: string;
             /** Format: int32 */
             revision: number;
+            revisionDigest: string;
+            /** Format: date */
+            supersededOn: string | null;
             title: string;
+        };
+        /** @description Full read-only policy revision pinned to an engagement, including approved body text. */
+        SelectedPolicyDetail: {
+            approval: components["schemas"]["PolicyApprovalRecord"];
+            content: string;
+            /** Format: date */
+            effectiveFrom: string;
+            frozen: boolean;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            /** Format: date */
+            supersededOn: string | null;
+            title: string;
+        };
+        /** @description Complete frozen dated acknowledgement roster attached to an audit engagement. */
+        SelectedPolicyRosterDetail: {
+            /** Format: date */
+            asOfOn: string;
+            counts: components["schemas"]["PolicyRosterCounts"];
+            id: string;
+            policyId: string;
+            policyTitle: string;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            rosterDigest: string;
+            roundId: string | null;
+            /** Format: int32 */
+            roundNumber: number | null;
+            rows: components["schemas"]["PolicyRosterRow"][];
+            /** Format: date-time */
+            selectedAt: string;
+        };
+        /** @description Summary of one frozen dated acknowledgement roster attached to an audit engagement. */
+        SelectedPolicyRosterSummary: {
+            /** Format: date */
+            asOfOn: string;
+            counts: components["schemas"]["PolicyRosterCounts"];
+            id: string;
+            policyId: string;
+            policyTitle: string;
+            /** Format: int32 */
+            revision: number;
+            revisionDigest: string;
+            rosterDigest: string;
+            /** Format: int32 */
+            roundNumber: number | null;
+            /** Format: date-time */
+            selectedAt: string;
         };
         SelectedProwlerEvidence: {
             controlId: string;
@@ -21861,6 +22886,11 @@ export interface components {
         };
         SwitchRole: {
             memberId: string;
+        };
+        SyncPolicyAudiencePeople: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         Task: {
             /** Format: date-time */
@@ -22488,6 +23518,27 @@ export interface components {
             memberId: string;
             requestId: string;
             severityTiers: components["schemas"]["UpdateSeverityTierInput"][];
+            workspaceId: string;
+        };
+        UpdatePolicyDistributionSettings: {
+            /**
+             * Format: int32
+             * @description Number of calendar days after issue until acknowledgement is due (`1..=365`).
+             */
+            dueDays?: number | null;
+            /** @description When present, replaces the policy's active targeted audience groups. */
+            groupIds?: string[] | null;
+            memberId: string;
+            /** @description Optional workspace member IDs combined with `personIds` when updating direct rules. */
+            memberIds?: string[] | null;
+            /** @description When present, replaces the policy's active direct directory people. */
+            personIds?: string[] | null;
+            /**
+             * Format: int32
+             * @description Optional periodic renewal cadence in months (`1..=60`).
+             */
+            renewalIntervalMonths?: number | null;
+            requestId: string;
             workspaceId: string;
         };
         UpdatePolicyGovernance: {
@@ -25565,6 +26616,221 @@ export interface operations {
                 };
             };
             /** @description Window sample could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected policy ID */
+                policy_id: string;
+                /** @description Selected policy revision number */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved policy revision pinned to the engagement, with full body text, digest, and approval record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagementPolicyResponse"];
+                };
+            };
+            /** @description Invalid engagement ID, policy ID, or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy revision is not selected for this engagement; reviewer attempts are recorded with no policy content; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or policy revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy revision could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementPolicyRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected policy roster ID */
+                roster_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frozen dated policy acknowledgement roster attached to the engagement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagementPolicyRosterResponse"];
+                };
+            };
+            /** @description Invalid engagement ID or roster ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy roster is not selected for this engagement; reviewer attempts are recorded with no roster content; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or policy roster unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy roster could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAuditEngagementPolicyRoster: {
+        parameters: {
+            query: {
+                /** @description Output format (`csv` or `json`). */
+                format: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected policy roster ID */
+                roster_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deterministic CSV or JSON acknowledgement roster export built purely from the frozen snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid engagement ID, roster ID, or format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy roster is not selected for this engagement; reviewer attempts are recorded with no roster content; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or policy roster unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy roster export could not be generated */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -52163,6 +53429,642 @@ export interface operations {
             };
         };
     };
+    getPolicyDistribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distribution settings, audience rules, and round summaries for the policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionOverview"];
+                };
+            };
+            /** @description Invalid policy ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy distribution could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createPolicyDistributionRound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePolicyDistributionRound"];
+            };
+        };
+        responses: {
+            /** @description Existing round returned for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionRoundDetail"];
+                };
+            };
+            /** @description Distribution round issued with audience snapshot */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionRoundDetail"];
+                };
+            };
+            /** @description Missing audience, missing due date/window, or invalid fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, group, or person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy has no in-force revision, is retired, or requestId conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Distribution round could not be issued */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPolicyDistributionRound: {
+        parameters: {
+            query?: {
+                status?: "pending" | "acknowledged" | "overdue" | "excluded" | "not_required";
+                q?: string;
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Distribution round ID */
+                round_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Distribution round counts, paginated recipients, and snapshot history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionRoundDetail"];
+                };
+            };
+            /** @description Invalid policy ID, round ID, or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or round unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Distribution round could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportPolicyDistributionRound: {
+        parameters: {
+            query: {
+                format: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Distribution round ID */
+                round_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deterministic CSV or JSON export for the distribution round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid policy ID, round ID, or export format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or round unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Round export could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addPolicyDistributionRoundRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Open distribution round ID */
+                round_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPolicyRoundRecipients"];
+            };
+        };
+        responses: {
+            /** @description Additional direct recipients added to open round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionRoundDetail"];
+                };
+            };
+            /** @description Invalid IDs, empty recipient list, or past due date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, round, or person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Round is closed or policy is retired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recipients could not be added */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignPolicyDistributionRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Open distribution round ID */
+                round_id: string;
+                /** @description Open recipient row ID */
+                recipient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignPolicyRecipient"];
+            };
+        };
+        responses: {
+            /** @description Recipient due date updated or reassigned to replacement person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionRoundDetail"];
+                };
+            };
+            /** @description Invalid IDs, past due date, or inactive replacement person */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, round, recipient, or replacement person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recipient or round already closed, or replacement already acknowledged */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reassignment could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    remindPolicyDistributionRound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Open distribution round ID */
+                round_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemindPolicyRoundRequest"];
+            };
+        };
+        responses: {
+            /** @description Reminder dispatch summary for eligible open recipients in the round */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemindPolicyRoundResponse"];
+                };
+            };
+            /** @description Invalid policy ID, round ID, or request payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role, or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, round, or recipient unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Round is closed or policy is retired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reminders could not be queued */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updatePolicyDistributionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePolicyDistributionSettings"];
+            };
+        };
+        responses: {
+            /** @description Policy distribution settings and target audience rules updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDistributionOverview"];
+                };
+            };
+            /** @description Invalid due window, renewal interval, or target IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, group, or person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy is retired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Distribution settings could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     updateProgramPolicyGovernance: {
         parameters: {
             query?: never;
@@ -53022,6 +54924,176 @@ export interface operations {
             };
         };
     };
+    getProgramPolicyRevisionRoster: {
+        parameters: {
+            query?: {
+                /** @description UTC calendar date (`YYYY-MM-DD`); defaults to today UTC. Refused if earlier than `effectiveFrom`. */
+                asOf?: string;
+                /** @description Optional explicit distribution round ID belonging to this policy revision. */
+                roundId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Published revision number */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Point-in-time acknowledgement roster for the policy revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRosterResponse"];
+                };
+            };
+            /** @description Invalid policy ID, revision, round ID, or as-of date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, revision, or round unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision is not published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Roster could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportProgramPolicyRevisionRoster: {
+        parameters: {
+            query: {
+                /** @description UTC calendar date (`YYYY-MM-DD`); defaults to today UTC. Refused if earlier than `effectiveFrom`. */
+                asOf?: string;
+                /** @description Optional explicit distribution round ID belonging to this policy revision. */
+                roundId?: string;
+                /** @description Output format (`csv` or `json`). */
+                format: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Published revision number */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deterministic CSV or JSON acknowledgement roster export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid policy ID, revision, round ID, as-of date, or format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy, revision, or round unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision is not published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Roster export could not be generated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     submitProgramPolicyRevision: {
         parameters: {
             query?: never;
@@ -53113,6 +55185,868 @@ export interface operations {
                 };
             };
             /** @description Submission could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getProgramPolicyTimeline: {
+        parameters: {
+            query?: {
+                /** @description Return which version was in force on this UTC date (`YYYY-MM-DD`). Mutually exclusive with `from`/`to`. */
+                asOf?: string;
+                /** @description Start of inclusive UTC period (`YYYY-MM-DD`). Must be paired with `to`. */
+                from?: string;
+                /** @description End of inclusive UTC period (`YYYY-MM-DD`). Must be paired with `from`. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Policy versions with approval, effective-from, superseded-on dates, and query match */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTimelineResponse"];
+                };
+            };
+            /** @description Invalid policy ID or date query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy timeline could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPolicyDirectoryExclusions: {
+        parameters: {
+            query?: {
+                /** @description When provided, returns workspace-wide exclusions plus exclusions scoped to this policy. */
+                policyId?: string;
+                /** @description When true, returns only currently active (`endedAt IS NULL`) exclusions. */
+                activeOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace-wide and policy-specific directory exclusions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryExclusionsResponse"];
+                };
+            };
+            /** @description Invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exclusions unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exclusions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createPolicyDirectoryExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePolicyDirectoryExclusion"];
+            };
+        };
+        responses: {
+            /** @description Exclusion recorded and open unacknowledged round entries marked excluded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryExclusionResponse"];
+                };
+            };
+            /** @description Invalid exclusion fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person or policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Active exclusion already exists for this scope */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exclusion could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    endPolicyDirectoryExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory exclusion ID */
+                exclusion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPolicyDirectoryExclusion"];
+            };
+        };
+        responses: {
+            /** @description Exclusion ended and eligible open round recipients reopened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryExclusionResponse"];
+                };
+            };
+            /** @description Invalid exclusion ID or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exclusion unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exclusion could not be ended */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPolicyAudienceGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active audience groups with their current members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyAudienceGroupsResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audience groups unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audience groups could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createPolicyAudienceGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePolicyAudienceGroup"];
+            };
+        };
+        responses: {
+            /** @description Audience group created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyAudienceGroupResponse"];
+                };
+            };
+            /** @description Invalid group fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace or referenced person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Active group with this name already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audience group could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addPolicyAudienceGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audience group ID */
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPolicyAudienceGroupMembers"];
+            };
+        };
+        responses: {
+            /** @description Members added to group and propagated to open rounds of targeted in-force policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyAudienceGroupMembersAddedResponse"];
+                };
+            };
+            /** @description Invalid group ID or empty member list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Group or referenced person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Group members could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removePolicyAudienceGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audience group ID */
+                group_id: string;
+                /** @description Directory person ID */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member removed from group with history preserved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyAudienceGroupResponse"];
+                };
+            };
+            /** @description Invalid group or person ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin check refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Active group membership unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Group member could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPolicyAudiencePeople: {
+        parameters: {
+            query?: {
+                /** @description Filter by active status; omitted returns both active and left people. */
+                active?: boolean;
+                /** @description Case-insensitive substring filter on display name, email, department, or member ID. */
+                q?: string;
+                /** @description Use `nextBefore` from the preceding page. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 people in the policy audience directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryPeoplePage"];
+                };
+            };
+            /** @description Invalid filter or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Directory unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Directory could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createPolicyAudiencePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePolicyDirectoryPerson"];
+            };
+        };
+        responses: {
+            /** @description Directory person added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryPersonResponse"];
+                };
+            };
+            /** @description Invalid person fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Duplicate external reference */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    syncPolicyAudiencePeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncPolicyAudiencePeople"];
+            };
+        };
+        responses: {
+            /** @description Workspace members and HR roster synced into policy audience directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectorySyncResponse"];
+                };
+            };
+            /** @description Invalid sync request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Directory sync failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markPolicyAudiencePersonLeft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person ID */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkPolicyPersonLeft"];
+            };
+        };
+        responses: {
+            /** @description Person marked left and open unacknowledged rounds closed as not_required */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDirectoryLeaverResponse"];
+                };
+            };
+            /** @description Invalid leaver request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Directory person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Leaver update could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
