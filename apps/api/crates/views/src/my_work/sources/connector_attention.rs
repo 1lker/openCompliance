@@ -32,6 +32,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("render", "Render"),
     ("digitalocean", "DigitalOcean"),
     ("mongodb_atlas", "MongoDB Atlas"),
+    ("intune", "Microsoft Intune"),
+    ("jamf_pro", "Jamf Pro"),
 ];
 
 fn items() -> String {

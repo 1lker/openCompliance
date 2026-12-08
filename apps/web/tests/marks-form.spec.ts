@@ -94,6 +94,7 @@ test("a monogram, a tile and an unknown id draw as their decisions say", () => {
 test("every connector has the glyph for what it reads, only email_domain stays a tile, and none is ever a bare name", () => {
   const kinds = {
     github: "code", google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", jumpcloud: "directory",
+    intune: "directory", jamf_pro: "directory",
     google_cloud: "cloud", azure: "cloud", aws: "cloud",
     supabase: "cloud", vercel: "cloud", cloudflare: "cloud", netlify: "cloud",
     heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud",

@@ -25,7 +25,7 @@ use crate::{
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
-    heroku_connector, jumpcloud_connector, mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, render_connector, rippling,
     slack_connector::rules as slack,
@@ -538,6 +538,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     mongodb_atlas_connector::rules::CATALOG[22],
     mongodb_atlas_connector::rules::CATALOG[23],
     mongodb_atlas_connector::rules::CATALOG[24],
+    intune::rules::CATALOG[0],
+    intune::rules::CATALOG[1],
+    intune::rules::CATALOG[2],
+    jamf_pro::rules::CATALOG[0],
+    jamf_pro::rules::CATALOG[1],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -567,6 +572,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::rippling::rules::RULE_V1,
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
+    .chain(intune::rules::RULES)
+    .chain(jamf_pro::rules::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
@@ -593,6 +600,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
+        .chain(intune::rules::PARAMETERS)
+        .chain(jamf_pro::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(jumpcloud_connector::rules::PARAMETERS)
         .chain(supabase::PARAMETERS)
@@ -617,6 +626,8 @@ pub fn replay_judges() -> Vec<Judge> {
         ])
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
+        .chain(intune::rules::JUDGES)
+        .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(jumpcloud_connector::rules::JUDGES)
         .chain(supabase::JUDGES)

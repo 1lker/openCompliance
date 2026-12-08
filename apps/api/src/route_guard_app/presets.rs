@@ -370,6 +370,12 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/netlify"),
         (Method::POST, "/api/connectors/netlify/runs"),
         (Method::POST, "/api/connectors/netlify/schedule"),
+        (Method::GET, "/api/connectors/intune"),
+        (Method::POST, "/api/connectors/intune/runs"),
+        (Method::POST, "/api/connectors/intune/schedule"),
+        (Method::GET, "/api/connectors/jamf-pro"),
+        (Method::POST, "/api/connectors/jamf-pro/runs"),
+        (Method::POST, "/api/connectors/jamf-pro/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -832,6 +838,8 @@ const SUPABASE: &str = "/api/connectors/supabase";
 const VERCEL: &str = "/api/connectors/vercel";
 const CLOUDFLARE: &str = "/api/connectors/cloudflare";
 const NETLIFY: &str = "/api/connectors/netlify";
+const INTUNE: &str = "/api/connectors/intune";
+const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -848,7 +856,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 77] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 83] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -981,6 +989,14 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 77] = [
     (Preset::Administrator, "GET", NETLIFY, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", NETLIFY, Pinned::Refused),
     (Preset::Contributor, "GET", NETLIFY, Pinned::Refused),
+    // And Microsoft Intune.
+    (Preset::Administrator, "GET", INTUNE, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", INTUNE, Pinned::Refused),
+    (Preset::Contributor, "GET", INTUNE, Pinned::Refused),
+    // And Jamf Pro.
+    (Preset::Administrator, "GET", JAMF_PRO, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", JAMF_PRO, Pinned::Refused),
+    (Preset::Contributor, "GET", JAMF_PRO, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

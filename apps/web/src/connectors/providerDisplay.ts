@@ -116,6 +116,16 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Organization",
     setup: { href: workspaceHref("mongodb-atlas"), label: "Open MongoDB Atlas", guideAnchor: "mongodb-atlas-setup" },
   },
+  intune: {
+    label: "Microsoft Intune",
+    resources: "Tenant",
+    setup: { href: workspaceHref("intune"), label: "Open Microsoft Intune", guideAnchor: "microsoft-intune-setup" },
+  },
+  jamf_pro: {
+    label: "Jamf Pro",
+    resources: "Server",
+    setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

@@ -44,6 +44,8 @@ export const viewPaths = {
   render: "/render",
   digitalocean: "/digitalocean",
   "mongodb-atlas": "/mongodb-atlas",
+  intune: "/intune",
+  "jamf-pro": "/jamf-pro",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

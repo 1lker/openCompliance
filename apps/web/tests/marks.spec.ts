@@ -276,6 +276,8 @@ const connectorRows = ([
   { provider: "render", label: "Render", reads: "cloud", inventory: true },
   { provider: "digitalocean", label: "DigitalOcean", reads: "cloud", inventory: true },
   { provider: "mongodb_atlas", label: "MongoDB Atlas", reads: "cloud", inventory: true },
+  { provider: "intune", label: "Microsoft Intune", reads: "directory", inventory: true },
+  { provider: "jamf_pro", label: "Jamf Pro", reads: "directory", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));
 
 type ConnectorRow = (typeof connectorRows)[number];

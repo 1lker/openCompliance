@@ -169,6 +169,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "jumpcloud_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "intune_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "jamf_pro_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -312,6 +320,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         render: ConnectorSetup::Disabled,
         digitalocean: ConnectorSetup::Disabled,
         mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -523,6 +533,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             render: ConnectorSetup::Disabled,
             digitalocean: ConnectorSetup::Disabled,
             mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -549,6 +561,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         render: ConnectorSetup::Disabled,
         digitalocean: ConnectorSetup::Disabled,
         mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -655,4 +669,186 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     {
         assert!(!serialized.contains(line));
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, cookie.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let intune_secret = "setup-check-intune-secret-sentinel";
+    let jamf_secret = "setup-check-jamf-pro-secret-sentinel";
+    let intune_file = directory.path().join("intune-secret");
+    let jamf_file = directory.path().join("jamf-pro-secret");
+    std::fs::write(&intune_file, intune_secret).unwrap();
+    std::fs::write(&jamf_file, jamf_secret).unwrap();
+
+    let configured_target = |owner: &str| {
+        let intune_entries = [
+            ("OPEN_COMPLIANCE_INTUNE_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_INTUNE_TENANT_ID",
+                "11111111-1111-1111-1111-111111111111",
+            ),
+            (
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_ID",
+                "22222222-2222-2222-2222-222222222222",
+            ),
+            (
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+                intune_file.to_str().unwrap(),
+            ),
+        ];
+        let jamf_entries = [
+            ("OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                "https://northwind.jamfcloud.com",
+            ),
+            ("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "jamf-client"),
+            (
+                "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+                jamf_file.to_str().unwrap(),
+            ),
+        ];
+        let find = |entries: &[(&str, &str)]| {
+            let owned: Vec<(String, String)> = entries
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            move |key: &str| {
+                owned
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then(|| value.clone()))
+            }
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: live::intune::load_with(&policy, true, find(&intune_entries)),
+            jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    for id in [ProbeId::IntuneConnection, ProbeId::JamfProConnection] {
+        let find = |report: &SetupCheck| {
+            serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
+                .unwrap()
+        };
+        assert_eq!(find(&with_other), find(&without));
+    }
+    assert!(!with_other.probes.iter().any(|probe| matches!(
+        probe.id,
+        ProbeId::IntuneWorkspace | ProbeId::JamfProWorkspace
+    )));
+
+    let own_target = configured_target(&workspace);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "intune_connection"),
+        ("ok", "client_secret_configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "intune_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "jamf_pro_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "jamf_pro_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let serialized = own_json.to_string();
+    assert!(!serialized.contains(intune_secret));
+    assert!(!serialized.contains(jamf_secret));
 }
