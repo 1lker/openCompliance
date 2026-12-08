@@ -660,9 +660,11 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   // Leaving `/activity`, switching workspace elsewhere, and opening a fresh `?before=&peek=` deep link keeps both.
   await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  const switchedOverview = page.waitForResponse("**/api/overview");
   access = operator;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect.poll(() => page.evaluate(() => window.location.pathname)).toBe("/");
+  await switchedOverview;
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   const deepLinkHref = `/activity?before=${deepLinkBefore}&peek=${first.id}`;
   await page.evaluate((href) => {
     const link = document.createElement("a");

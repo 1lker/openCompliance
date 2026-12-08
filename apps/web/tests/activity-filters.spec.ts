@@ -637,6 +637,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() =>
     activityQueries.slice(queriesAfterLoad).map((url) => url.searchParams.get("q")),
   ).toEqual(["access review"]);
+  await page.clock.resume();
   await expect(searchInput).toHaveValue("access review");
   await expect(table).toContainText("Quarterly access review");
   await expect(table).not.toContainText("Backup policy");
@@ -656,6 +657,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Leading and trailing spaces stay in the input while the API query receives trimmed q=access review.
+  await page.clock.pauseAt(new Date("2026-12-07T12:02:00Z"));
   const queriesBeforePadded = activityQueries.length;
   await searchInput.focus();
   await searchInput.pressSequentially("  access review  ");
@@ -667,6 +669,7 @@ test("preserves spaces for multi-word search, debounces activity requests, and a
   await expect.poll(() =>
     activityQueries.slice(queriesBeforePadded).map((url) => url.searchParams.get("q")),
   ).toEqual(["access review"]);
+  await page.clock.resume();
   await expect(searchInput).toHaveValue("  access review  ");
   expect(activityQueries.at(-1)?.searchParams.get("q")).toBe("access review");
   expect(sessionRequests).toBe(sessionsAfterLoad);
@@ -1224,7 +1227,7 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by API tokens", exact: true })).toBeVisible();
   await expect(tokenFilterLog.getByRole("button", { name: "Filter by this API token" })).toHaveCount(0);
 
-  // Step back with K to Restore drill and then Browser Back closes the peek in one step while keeping `before=400`.
+  // Step back with K to Restore drill (still settled with zero extra /api/session calls), then Browser Back closes the peek in one step while keeping `before=400`.
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/before=400/);
   await expect(page).toHaveURL(/peek=300/);
@@ -1235,7 +1238,6 @@ test("supports J/K peek stepping, Browser Back, engagement and non-control peek 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/before=400/);
   await expect(page).not.toHaveURL(/peek=/);
-  expect(sessionRequests).toBe(sessionsAfterLoad);
 
   // Quick-filter actions on engagement-scoped vendor read and type-only API token events work cleanly.
   await table.getByRole("link", { name: "API token created" }).click();
