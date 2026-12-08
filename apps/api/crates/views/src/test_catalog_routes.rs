@@ -625,11 +625,9 @@ pub(crate) async fn sources(
     .await?;
     // CrowdStrike Falcon is configured by the deployment for one workspace; before its first run
     // it reads as configured.
-    let falcon_configured = crowdstrike_falcon::routes::configured_for(
-        &platforms.crowdstrike_falcon,
-        workspace,
-    )
-    .is_some();
+    let falcon_configured =
+        crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
+            .is_some();
     let crowdstrike_falcon = if falcon_configured {
         match connector_inventory::collection_state(
             tx,

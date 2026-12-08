@@ -548,7 +548,10 @@ fn count_kind_accepts_zero_and_positive_rejects_negative_and_replays() {
     let zero = defaults.clone().with("count", Value::Count { count: 0 });
     assert!(zero.conforms(&[COUNT]));
     assert_eq!(zero.count("count"), Some(0));
-    assert_eq!(setting_text(zero.get("count").unwrap()), "0, set by operator");
+    assert_eq!(
+        setting_text(zero.get("count").unwrap()),
+        "0, set by operator"
+    );
     assert_eq!(
         serde_json::to_value(zero.get("count").unwrap()).unwrap(),
         json!({
@@ -600,7 +603,10 @@ fn count_kind_accepts_zero_and_positive_rejects_negative_and_replays() {
     }];
     let over = result(Outcome::Failed, zero, Some(json!({"observed": 1})));
     assert_eq!(
-        bundle(&over).replay_judged([RULE], &judges).unwrap().outcome,
+        bundle(&over)
+            .replay_judged([RULE], &judges)
+            .unwrap()
+            .outcome,
         Outcome::Failed
     );
     let within = result(Outcome::Passed, positive, Some(json!({"observed": 1})));

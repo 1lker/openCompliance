@@ -545,6 +545,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             mongodb_atlas: ConnectorSetup::Disabled,
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }

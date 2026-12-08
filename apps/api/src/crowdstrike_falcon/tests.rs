@@ -1404,7 +1404,12 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
         ],
     );
     let (_dir, secret_path) = secret_file();
-    let config = Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, secret_path);
+    let config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        secret_path,
+    );
     let deployment = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 

@@ -1425,34 +1425,36 @@ async fn defender_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() 
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
     let fake = FakeDefender::start().await;
-    let recent = Utc::now() - Duration::hours(1);
+    let recent = chrono::Utc::now() - chrono::Duration::hours(1);
     let aad_id = "11223344-5566-4777-8888-999900001111";
 
     // Run 1 matches Intune's computer strictly by Entra device ID (`aadDeviceId` == Intune
     // `azureADDeviceId`, even with a different DNS suffix on `computerDnsName`).
     // Run 2 matches Jamf Pro's Mac by exact hostname (`computerDnsName` == Jamf Pro `GENERAL.name`).
-    fake.set_machines(
-        MACHINES_PATH,
+    fake.set(
+        "/api/machines?$top=10000",
         vec![
             Page::ok(machines_page(
-                vec![machine_json(
+                vec![machine(
                     "mde-intune-1",
-                    Some(aad_id),
                     Some("win-other-dns.corp.example"),
-                    Some("Windows11"),
-                    Some("Onboarded"),
-                    Some(recent),
+                    Some(aad_id),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
                 )],
                 None,
             )),
             Page::ok(machines_page(
-                vec![machine_json(
+                vec![machine(
                     "mde-jamf-1",
-                    None,
                     Some("mac-jamf-501.corp.example"),
-                    Some("macOS"),
-                    Some("Onboarded"),
-                    Some(recent),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
                 )],
                 None,
             )),

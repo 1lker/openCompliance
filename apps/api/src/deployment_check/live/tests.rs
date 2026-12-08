@@ -3202,7 +3202,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
 #[tokio::test]
 async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
-{
+ {
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
@@ -3379,7 +3379,7 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
 
 #[tokio::test]
 async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
-{
+ {
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
@@ -3579,7 +3579,8 @@ async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_un
         Status::Failed,
         "client_certificate_unreadable",
     );
-    std::fs::write(&cert_path, ec_certificate_pem()).unwrap();
+    let (_ec_key, ec_pem) = ec_certificate_pem();
+    std::fs::write(&cert_path, ec_pem).unwrap();
     assert_probe(
         &microsoft_defender_endpoint::probes(&cert_setup, Scope::Workspace("northwind")).await[0],
         ProbeId::MicrosoftDefenderEndpointConnection,
