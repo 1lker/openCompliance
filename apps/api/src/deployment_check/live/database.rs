@@ -212,6 +212,14 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let crowdstrike_falcon = match &target.crowdstrike_falcon {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let microsoft_defender_endpoint = match &target.microsoft_defender_endpoint {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -235,6 +243,11 @@ pub(super) async fn connector_workspaces(
         (ProbeId::AzureDevopsWorkspace, azure_devops),
         (ProbeId::BitbucketWorkspace, bitbucket),
         (ProbeId::GitlabWorkspace, gitlab),
+        (ProbeId::CrowdstrikeFalconWorkspace, crowdstrike_falcon),
+        (
+            ProbeId::MicrosoftDefenderEndpointWorkspace,
+            microsoft_defender_endpoint,
+        ),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);
