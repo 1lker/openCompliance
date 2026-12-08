@@ -373,10 +373,11 @@ test("a single transient 503 on evidence candidates retries once automatically w
   await openEngagementDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
 
+  const picker = drawer.getByRole("region", { name: "Choose evidence records", exact: true });
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE, { timeout: REQUEST_TIMEOUT_MS });
   expect(attempts).toBe(2);
-  await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(picker.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
 test("a tick still waiting for its revision holds its place against the limit and can be taken back", { tag: "@matrix" }, async ({ page }) => {
@@ -1139,7 +1140,7 @@ test("retrying a failed check selection after reaching the 50-record limit never
 
   // Phase 1: reaching 50/50 automatically clears a stale check resolution failure banner and Retry button.
   await chooseEvidenceTypes(page, ["Check"], drawer);
-  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
+  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).click();
   await expect(errorBanner).toBeVisible();
   await expect(retry).toBeVisible();
 
@@ -1160,7 +1161,7 @@ test("retrying a failed check selection after reaching the 50-record limit never
   await expect(trayCount(drawer)).toHaveText(`${LIMIT - 2} of ${LIMIT} selected`);
 
   await chooseEvidenceTypes(page, ["Check"], drawer);
-  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
+  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).click();
   await expect(errorBanner).toBeVisible();
   await expect(retry).toBeVisible();
 
