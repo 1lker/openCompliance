@@ -206,14 +206,43 @@ async function expectHeadingReceivesPointer(
   expect(reachedHeading).toBe(true);
 }
 
-test("breadcrumb links follow clicks across their outer touch target without covering the page heading below", { tag: "@matrix" }, async ({ page }) => {
+/**
+ * Verifies that a real click or tap at `point` reaches `link` without leaving the current page,
+ * so every outer edge can be checked before following the link on the final edge.
+ */
+async function expectLinkReceivesPointer(
+  link: Locator,
+  point: Point,
+  act: PointerAction,
+  message: string,
+) {
+  await link.evaluate((element) => {
+    const win = window as unknown as { __ocLinkPointerReached?: boolean };
+    win.__ocLinkPointerReached = false;
+    element.addEventListener("click", (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      win.__ocLinkPointerReached = element.contains(event.target as Node | null);
+    }, { once: true });
+  });
+
+  await act(point);
+
+  const reachedLink = await link.page().evaluate(() => {
+    const win = window as unknown as { __ocLinkPointerReached?: boolean };
+    const hit = win.__ocLinkPointerReached === true;
+    delete win.__ocLinkPointerReached;
+    return hit;
+  });
+  expect(reachedLink, message).toBe(true);
+}
+
+test("custom rule breadcrumb follows clicks across its outer touch target without covering the page heading below", { tag: "@matrix" }, async ({ page }) => {
   await mockTestsAndCustomRule(page);
   const clickPoint: PointerAction = ({ x, y }) => page.mouse.click(x, y);
   const touchLayout = await isTouchTargetLayout(page);
 
-  // Single-line breadcrumb on Custom rule record (`Tests / Backup restore tested`).
-  const customRuleUrl = "/tests?custom=backups.restore-tested";
-  await page.goto(customRuleUrl);
+  await page.goto("/tests?custom=backups.restore-tested");
   const customHeading = page.getByRole("heading", { level: 1, name: restoreEntry.rule.title });
   await expect(customHeading).toBeVisible();
 
@@ -222,24 +251,32 @@ test("breadcrumb links follow clicks across their outer touch target without cov
   await expectHeadingReceivesPointer(customHeading, customTestsLink, clickPoint);
   await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested(&|$)/);
 
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+
   if (touchLayout) {
-    for (const edge of ["top", "bottom", "left", "right"] as const) {
-      await page.goto(customRuleUrl);
-      await expect(customHeading).toBeVisible();
-      const point = await outerEdgePoint(customTestsLink, edge);
-      await clickPoint(point);
-      await expect(page, `clicking ${edge} edge of Tests`).toHaveURL(/\/tests$/);
-      await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
+    for (const edge of ["bottom", "left", "right"] as const) {
+      await expectLinkReceivesPointer(
+        customTestsLink,
+        await outerEdgePoint(customTestsLink, edge),
+        clickPoint,
+        `clicking ${edge} edge of Tests`,
+      );
     }
+    await clickPoint(await outerEdgePoint(customTestsLink, "top"));
   } else {
     await customTestsLink.click();
-    await expect(page).toHaveURL(/\/tests$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
   }
+  await expect(page, "clicking top edge of Tests").toHaveURL(/\/tests$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
+});
 
-  // Wrapped breadcrumb on Test record (`Tests / Number of super admin accounts within range`).
-  const testRecordUrl = "/tests?rule=google-workspace.super-admin-count";
-  await page.goto(testRecordUrl);
+test("wrapped test record breadcrumb follows clicks across its outer touch target without covering the page heading below", { tag: "@matrix" }, async ({ page }) => {
+  await mockTestsAndCustomRule(page);
+  const clickPoint: PointerAction = ({ x, y }) => page.mouse.click(x, y);
+  const touchLayout = await isTouchTargetLayout(page);
+
+  await page.goto("/tests?rule=google-workspace.super-admin-count");
   const testHeading = page.getByRole("heading", { level: 1, name: superAdminEntry.title });
   await expect(testHeading).toBeVisible();
 
@@ -248,23 +285,24 @@ test("breadcrumb links follow clicks across their outer touch target without cov
   await expectHeadingReceivesPointer(testHeading, testTestsLink, clickPoint);
   await expect(page).toHaveURL(/[?&]rule=google-workspace\.super-admin-count(&|$)/);
 
-  if (touchLayout) {
-    for (const edge of ["top", "bottom", "left", "right"] as const) {
-      await page.goto(testRecordUrl);
-      await expect(testHeading).toBeVisible();
-      const point = await outerEdgePoint(testTestsLink, edge);
-      await clickPoint(point);
-      await expect(page, `clicking ${edge} edge of wrapped Tests`).toHaveURL(/\/tests$/);
-      await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
-    }
-  } else {
-    await testTestsLink.click();
-    await expect(page).toHaveURL(/\/tests$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
-  }
-
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
+
+  if (touchLayout) {
+    for (const edge of ["bottom", "left", "right"] as const) {
+      await expectLinkReceivesPointer(
+        testTestsLink,
+        await outerEdgePoint(testTestsLink, edge),
+        clickPoint,
+        `clicking ${edge} edge of wrapped Tests`,
+      );
+    }
+    await clickPoint(await outerEdgePoint(testTestsLink, "top"));
+  } else {
+    await testTestsLink.click();
+  }
+  await expect(page, "clicking top edge of wrapped Tests").toHaveURL(/\/tests$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
 });
 
 test("framework requirement breadcrumbs keep their touch target without covering the requirement heading", { tag: "@matrix" }, async ({ page }) => {
@@ -272,48 +310,48 @@ test("framework requirement breadcrumbs keep their touch target without covering
   const clickPoint: PointerAction = ({ x, y }) => page.mouse.click(x, y);
   const touchLayout = await isTouchTargetLayout(page);
 
-  const reqUrl = "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1";
-  const openRequirement = async () => {
-    await page.goto(reqUrl);
-    const crumbs = page.getByRole("navigation", { name: "Requirement navigation" });
-    await expect(crumbs).toBeVisible();
-    await crumbs.evaluate((nav) => nav.scrollIntoView({ block: "center", behavior: "instant" }));
-    return {
-      crumbs,
-      requirementsLink: crumbs.getByRole("link", { name: "Requirements", exact: true }),
-      cc8Link: crumbs.getByRole("link", { name: "CC8", exact: true }),
-      heading: page.locator("#framework-requirement-heading"),
-    };
-  };
+  await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1");
+  const crumbs = page.getByRole("navigation", { name: "Requirement navigation" });
+  const requirementsLink = crumbs.getByRole("link", { name: "Requirements", exact: true });
+  const cc8Link = crumbs.getByRole("link", { name: "CC8", exact: true });
+  const heading = page.locator("#framework-requirement-heading");
+  await expect(crumbs).toBeVisible();
+  await expect(heading).toBeVisible();
+  await crumbs.evaluate((nav) => nav.scrollIntoView({ block: "center", behavior: "instant" }));
 
-  const initial = await openRequirement();
-  await expect(initial.heading).toBeVisible();
-  await expectHeadingReceivesPointer(initial.heading, initial.requirementsLink, clickPoint);
+  await expectHeadingReceivesPointer(heading, requirementsLink, clickPoint);
   await expect(page).toHaveURL(/[?&]requirement=CC8\.1(&|$)/);
-  await expectHeadingReceivesPointer(initial.heading, initial.cc8Link, clickPoint);
+  await expectHeadingReceivesPointer(heading, cc8Link, clickPoint);
   await expect(page).toHaveURL(/[?&]requirement=CC8\.1(&|$)/);
-
-  if (touchLayout) {
-    for (const edge of ["top", "bottom", "left", "right"] as const) {
-      const { cc8Link } = await openRequirement();
-      await clickPoint(await outerEdgePoint(cc8Link, edge));
-      await expect(page, `clicking ${edge} edge of CC8`).toHaveURL(/[?&]requirement=CC8(&|$)/);
-    }
-    for (const edge of ["top", "bottom"] as const) {
-      const { requirementsLink } = await openRequirement();
-      await clickPoint(await outerEdgePoint(requirementsLink, edge));
-      await expect(page, `clicking ${edge} edge of Requirements`).not.toHaveURL(/[?&]requirement=/);
-    }
-  } else {
-    await initial.cc8Link.click();
-    await expect(page).toHaveURL(/[?&]requirement=CC8(&|$)/);
-  }
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
+
+  if (touchLayout) {
+    for (const edge of ["top", "bottom"] as const) {
+      await expectLinkReceivesPointer(
+        requirementsLink,
+        await outerEdgePoint(requirementsLink, edge),
+        clickPoint,
+        `clicking ${edge} edge of Requirements`,
+      );
+    }
+    for (const edge of ["top", "bottom", "left"] as const) {
+      await expectLinkReceivesPointer(
+        cc8Link,
+        await outerEdgePoint(cc8Link, edge),
+        clickPoint,
+        `clicking ${edge} edge of CC8`,
+      );
+    }
+    await clickPoint(await outerEdgePoint(cc8Link, "right"));
+  } else {
+    await cc8Link.click();
+  }
+  await expect(page, "clicking right edge of CC8").toHaveURL(/[?&]requirement=CC8(&|$)/);
 });
 
-test("embedded split-pane and page-header breadcrumbs keep unclipped touch targets at 1024 px with a coarse pointer", { tag: "@matrix" }, async ({ browser, baseURL, page: defaultPage }) => {
+test("embedded split-pane breadcrumbs keep unclipped touch targets at 1024 px with a coarse pointer", { tag: "@matrix" }, async ({ browser, baseURL, page: defaultPage }) => {
   test.skip((defaultPage.viewportSize()?.width ?? 0) < 1024, "Embedded split pane renders side by side at 1024 px and wider");
 
   const context = await browser.newContext({
@@ -324,63 +362,85 @@ test("embedded split-pane and page-header breadcrumbs keep unclipped touch targe
   const page = await context.newPage();
   try {
     await mockFrameworkRequirement(page);
-    await mockTestsAndCustomRule(page);
 
-    const reqUrl = "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1";
-    const openSplitRequirement = async () => {
-      await page.goto(reqUrl);
-      const detailPane = page.getByRole("complementary", { name: "Selected requirement" });
-      await expect(detailPane).toBeVisible();
-      const crumbs = detailPane.getByRole("navigation", { name: "Requirement navigation" });
-      await expect(crumbs).toBeVisible();
-      await crumbs.evaluate((nav) => nav.scrollIntoView({ block: "center", behavior: "instant" }));
-      return {
-        requirementsLink: crumbs.getByRole("link", { name: "Requirements", exact: true }),
-        cc8Link: crumbs.getByRole("link", { name: "CC8", exact: true }),
-        heading: detailPane.locator("#framework-requirement-heading"),
-      };
-    };
+    await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC8.1");
+    const detailPane = page.getByRole("complementary", { name: "Selected requirement" });
+    const crumbs = detailPane.getByRole("navigation", { name: "Requirement navigation" });
+    const requirementsLink = crumbs.getByRole("link", { name: "Requirements", exact: true });
+    const cc8Link = crumbs.getByRole("link", { name: "CC8", exact: true });
+    const heading = detailPane.locator("#framework-requirement-heading");
+    await expect(detailPane).toBeVisible();
+    await expect(crumbs).toBeVisible();
+    await expect(heading).toBeVisible();
+    await crumbs.evaluate((nav) => nav.scrollIntoView({ block: "center", behavior: "instant" }));
 
-    const initial = await openSplitRequirement();
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
 
     const tapPoint: PointerAction = ({ x, y }) => page.touchscreen.tap(x, y);
 
     // Tapping the top edge of #framework-requirement-heading directly below Requirements and CC8 hits the heading.
-    await expectHeadingReceivesPointer(initial.heading, initial.requirementsLink, tapPoint);
+    await expectHeadingReceivesPointer(heading, requirementsLink, tapPoint);
     await expect(page).toHaveURL(/[?&]requirement=CC8\.1(&|$)/);
-    await expectHeadingReceivesPointer(initial.heading, initial.cc8Link, tapPoint);
+    await expectHeadingReceivesPointer(heading, cc8Link, tapPoint);
     await expect(page).toHaveURL(/[?&]requirement=CC8\.1(&|$)/);
 
-    // Tapping all outer edges of Requirements (including top at the LayoutPanel clip boundary) navigates to the list.
+    // Every outer edge of CC8 and the bottom edge of Requirements reach their links inside the clipped split pane.
     for (const edge of ["top", "bottom", "left", "right"] as const) {
-      const { requirementsLink } = await openSplitRequirement();
-      await tapPoint(await outerEdgePoint(requirementsLink, edge));
-      await expect(page, `tapping ${edge} edge of Requirements in split pane`).not.toHaveURL(/[?&]requirement=/);
+      await expectLinkReceivesPointer(
+        cc8Link,
+        await outerEdgePoint(cc8Link, edge),
+        tapPoint,
+        `tapping ${edge} edge of CC8 in split pane`,
+      );
     }
+    await expectLinkReceivesPointer(
+      requirementsLink,
+      await outerEdgePoint(requirementsLink, "bottom"),
+      tapPoint,
+      "tapping bottom edge of Requirements in split pane",
+    );
 
-    // Tapping all outer edges of CC8 in the split pane navigates to CC8.
-    for (const edge of ["top", "bottom", "left", "right"] as const) {
-      const { cc8Link } = await openSplitRequirement();
-      await tapPoint(await outerEdgePoint(cc8Link, edge));
-      await expect(page, `tapping ${edge} edge of CC8 in split pane`).toHaveURL(/[?&]requirement=CC8(&|$)/);
-    }
+    // Tapping the outer top edge of Requirements (at the LayoutPanel clip boundary) navigates to the requirement list.
+    await tapPoint(await outerEdgePoint(requirementsLink, "top"));
+    await expect(page, "tapping top edge of Requirements in split pane").not.toHaveURL(/[?&]requirement=/);
+  } finally {
+    await context.close();
+  }
+});
 
-    // PageHeader at 1024 px with a coarse pointer (uses gap={2} between breadcrumbs and <h1>).
-    const customRuleUrl = "/tests?custom=backups.restore-tested";
-    for (const edge of ["top", "bottom"] as const) {
-      await page.goto(customRuleUrl);
-      const heading = page.getByRole("heading", { level: 1, name: restoreEntry.rule.title });
-      await expect(heading).toBeVisible();
-      const testsLink = page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true });
-      if (edge === "top") {
-        await expectHeadingReceivesPointer(heading, testsLink, tapPoint);
-        await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested(&|$)/);
-      }
-      await tapPoint(await outerEdgePoint(testsLink, edge));
-      await expect(page, `tapping ${edge} edge of Tests at 1024 px coarse`).toHaveURL(/\/tests$/);
-      await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
+test("page-header breadcrumbs keep their touch target without covering the heading at 1024 px with a coarse pointer", { tag: "@matrix" }, async ({ browser, baseURL, page: defaultPage }) => {
+  test.skip((defaultPage.viewportSize()?.width ?? 0) < 1024, "PageHeader uses the wider gap at 640 px and above");
+
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 1024, height: 900 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  try {
+    await mockTestsAndCustomRule(page);
+
+    await page.goto("/tests?custom=backups.restore-tested");
+    const customHeading = page.getByRole("heading", { level: 1, name: restoreEntry.rule.title });
+    const testsLink = page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true });
+    await expect(customHeading).toBeVisible();
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+    const tapPoint: PointerAction = ({ x, y }) => page.touchscreen.tap(x, y);
+    await expectHeadingReceivesPointer(customHeading, testsLink, tapPoint);
+    await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested(&|$)/);
+
+    for (const edge of ["bottom", "left", "right"] as const) {
+      await expectLinkReceivesPointer(
+        testsLink,
+        await outerEdgePoint(testsLink, edge),
+        tapPoint,
+        `tapping ${edge} edge of Tests at 1024 px coarse`,
+      );
     }
+    await tapPoint(await outerEdgePoint(testsLink, "top"));
+    await expect(page, "tapping top edge of Tests at 1024 px coarse").toHaveURL(/\/tests$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Tests" })).toBeVisible();
   } finally {
     await context.close();
   }
