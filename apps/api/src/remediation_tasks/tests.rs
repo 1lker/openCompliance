@@ -29,13 +29,7 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let app = crate::app(
         AppState {
             pool: pool.clone(),

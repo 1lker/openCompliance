@@ -52,13 +52,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new(aws_account: Option<&str>) -> Self {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let workspace = access::random_token().unwrap();

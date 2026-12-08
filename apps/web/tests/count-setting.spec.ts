@@ -117,7 +117,7 @@ async function mockFalconSettings(page: Page, access: WorkspaceAccess, initialSt
   };
 }
 
-test("validates, saves 0 and positive counts, clears back to unset, and omits Confirm none for count settings", { tag: "@matrix" }, async ({ page }) => {
+test("validates, saves 0 and positive counts, clears back to unset, and omits Confirm none for count settings", async ({ page }) => {
   const api = await mockFalconSettings(page, administrator);
   await page.goto(`/?view=tests&rule=${ruleId}`);
   await expect(page.getByRole("heading", { name: falconRule.title, level: 1 })).toBeVisible();

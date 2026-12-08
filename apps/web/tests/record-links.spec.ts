@@ -581,7 +581,7 @@ test("a document link in a workspace with no documents still says the document i
   }
 });
 
-test("an empty document link shows the same selected state as any other link that names no document", { tag: "@matrix" }, async ({ page }) => {
+test("an empty document link shows the same selected state as any other link that names no document", async ({ page }) => {
   await signedIn(page);
   await routeDocuments(page, [evidenceDocument], storageLimits);
 

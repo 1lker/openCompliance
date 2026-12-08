@@ -29,6 +29,7 @@ url.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
+open-compliance-core = { workspace = true, features = ["test-support"] }
 open-compliance-migrations.workspace = true
 rcgen.workspace = true
 rustls.workspace = true

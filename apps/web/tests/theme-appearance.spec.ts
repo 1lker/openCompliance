@@ -672,7 +672,7 @@ async function measureControlStates(
   await settleAnimations(page);
 }
 
-test("applies Neutral canvas surfaces and WCAG 2.2 AA contrast on sign-in across light, dark, and live system modes", { tag: "@matrix" }, async ({ page }) => {
+test("applies Neutral canvas surfaces and WCAG 2.2 AA contrast on sign-in across light, dark, and live system modes", { tag: "@webkit" }, async ({ page }) => {
   await installContrastHelpers(page);
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
@@ -712,7 +712,7 @@ test("applies Neutral canvas surfaces and WCAG 2.2 AA contrast on sign-in across
   await expectAccessible(page);
 });
 
-test("restores legacy appearance key, ignores malformed fields, syncs storage events, and survives storage errors", { tag: "@matrix" }, async ({ page }) => {
+test("restores legacy appearance key, ignores malformed fields, syncs storage events, and survives storage errors", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -1122,7 +1122,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   }
 });
 
-test("maintains >= 3:1 field and control border contrast at rest, hover, and focus across Sign-in, Overview, Evidence, check-exceptions, and GitHub connection", { tag: "@matrix" }, async ({ page, browserName }) => {
+test("maintains >= 3:1 field and control border contrast at rest, hover, and focus across Sign-in, Overview, Evidence, check-exceptions, and GitHub connection", { tag: "@webkit" }, async ({ page, browserName }) => {
   test.setTimeout(90_000);
   await installContrastHelpers(page);
 
@@ -1269,7 +1269,7 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
 });
 
 for (const { mode, colorScheme, label: modeLabel } of themeModes) {
-  test(`exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across 8 accents in ${modeLabel} mode`, { tag: "@matrix" }, async ({ page, browserName }) => {
+  test(`exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across 8 accents in ${modeLabel} mode`, { tag: "@webkit" }, async ({ page, browserName }) => {
     test.setTimeout(120_000);
     await installContrastHelpers(page);
 
@@ -1399,7 +1399,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
 }
 
 for (const { mode, colorScheme, label: modeLabel } of themeModes) {
-  test(`exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across 8 accents in ${modeLabel} mode`, { tag: "@matrix" }, async ({ page, browserName }) => {
+  test(`exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across 8 accents in ${modeLabel} mode`, { tag: "@webkit" }, async ({ page, browserName }) => {
     test.setTimeout(120_000);
     await installContrastHelpers(page);
     await mockSignedInWorkspace(page);
