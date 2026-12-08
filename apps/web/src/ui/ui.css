@@ -372,14 +372,11 @@ html, body {
 }
 
 /* A status wraps between its words, never inside the date it carries. A date with its time may also break between the day and the time, so a narrow cell wraps it instead of cutting it. `oc-whole-times` gives the same rule to every time inside a region, such as a table's cells. */
-.oc-status-text time,
-.oc-whole-times time {
+.oc-status-text time:not(:has(.oc-date-part)),
+.oc-whole-times time:not(:has(.oc-date-part)),
+.oc-status-text time .oc-date-part,
+.oc-whole-times time .oc-date-part {
   white-space: nowrap;
-}
-
-.oc-status-text time .oc-date-break,
-.oc-whole-times time .oc-date-break {
-  white-space: normal;
 }
 
 .oc-identifier code {

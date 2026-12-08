@@ -79,7 +79,7 @@ export function Region({
   return (
     <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
       <VStack gap={1} className="oc-region-header">
-        {!narrow && descriptionNode ? (
+        {!narrow && descriptionNode && Boolean(actions) ? (
           <HStack
             gap={2}
             justify="between"
