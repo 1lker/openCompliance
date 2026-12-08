@@ -9,9 +9,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -36,7 +38,6 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   ANNEX_A_DOMAIN_LABELS,
   implementationStatusLabel,
-  TITLE_MAX,
 } from "./labels";
 import {
   invalidateSoaQueries,
@@ -51,7 +52,6 @@ import SoaEntryDrawer from "./SoaEntryDrawer";
 import {
   createIso27001SoaDraft,
   exportIso27001SoaVersion,
-  Iso27001ApiError,
   seedIso27001SoaFromAdopted,
   triggerFileDownload,
   type Iso27001SoaDetail,
@@ -127,15 +127,16 @@ function NewDraftDialog({
       );
       onCreated(created);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "iso27001_soa_draft_already_exists") {
+      const code = apiErrorCode(failure);
+      if (code === "iso27001_soa_draft_already_exists") {
         setError("An active Statement of Applicability draft already exists. Edit or approve it first.");
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+      if (code === "request_id_reused") {
         requestIdRef.current = createRequestId("soa-draft");
       }
       setError("Could not create a new Statement of Applicability draft. Try again.");
@@ -267,7 +268,7 @@ export default function SoaSection({
 
   useEffect(() => {
     const err = versionsQuery.error ?? detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    if (isAuthError(err)) {
       onAccessChange(err);
     }
   }, [versionsQuery.error, detailQuery.error, onAccessChange]);
@@ -322,13 +323,14 @@ export default function SoaSection({
       onNavigate({ section: "soa", version: created.version.id }, true);
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "iso27001_no_adopted_controls") {
+      const code = apiErrorCode(failure);
+      if (code === "iso27001_no_adopted_controls") {
         toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
-      } else if (failure instanceof Iso27001ApiError && failure.code === "iso27001_soa_draft_already_exists") {
+      } else if (code === "iso27001_soa_draft_already_exists") {
         toast.failed("An active Statement of Applicability draft already exists.");
         invalidateSoaQueries(queryClient, access);
       } else {
@@ -348,7 +350,7 @@ export default function SoaSection({
       triggerFileDownload(downloaded.blob, downloaded.filename);
       toast.done(`Statement of Applicability v${ver.versionNumber} exported.`);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }

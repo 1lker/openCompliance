@@ -4,12 +4,12 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { TEXT_MAX, TITLE_MAX } from "./labels";
 import {
-  Iso27001ApiError,
   upsertRiskAssessmentMethod,
   type RiskAssessmentMethod,
 } from "./transport";
@@ -154,11 +154,11 @@ export default function RiskMethodDrawer({
         onSaved(response.method);
       }
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "revision_changed") {
+      if (apiErrorCode(failure) === "revision_changed") {
         setRevisionConflict(true);
         setError("The risk assessment method changed since you opened it. Reload before saving again.");
         return;

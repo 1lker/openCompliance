@@ -4,7 +4,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
@@ -52,7 +53,7 @@ export default function RiskSnapshotDrawer({
 
   useEffect(() => {
     const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    if (isAuthError(err)) {
       onAccessChange(err);
     }
   }, [detailQuery.error, onAccessChange]);

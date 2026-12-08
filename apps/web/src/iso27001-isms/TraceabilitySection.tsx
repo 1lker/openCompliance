@@ -167,7 +167,7 @@ export default function TraceabilitySection({
     {
       key: "actions",
       header: "Actions",
-      width: pixel(104),
+      width: pixel(136),
       renderCell: (row) => (
         <Button
           label="Inspect"

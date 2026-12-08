@@ -1,8 +1,8 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { withRequestTimeout } from "../requestTimeout";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   listIsmsObjectives,
   listIso27001SoaVersions,

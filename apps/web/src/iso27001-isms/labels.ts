@@ -10,11 +10,6 @@ import type {
   RiskTreatmentStrategy,
 } from "./transport";
 
-export const TITLE_MAX = 160;
-export const TEXT_MAX = 2000;
-export const RATIONALE_MAX = 1000;
-export const MAX_LINKED_CONTROLS = 30;
-
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function todayUtcDate(): string {

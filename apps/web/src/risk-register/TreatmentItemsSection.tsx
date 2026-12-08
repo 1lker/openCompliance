@@ -10,12 +10,15 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import { ControlApiError, isControlDate, listControls, type Control } from "../controls/transport";
+import { isControlDate, listControls, type Control } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { trimProgramText } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Actions, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -40,7 +43,6 @@ import {
   type RiskTreatmentItemInput,
   type RiskTreatmentItemStatus,
 } from "./transport";
-import { riskRequestId } from "./useRiskRegister";
 
 type ItemField = "title" | "description" | "owner" | "dueOn";
 
@@ -60,7 +62,7 @@ async function drainWorkspaceControls(access: WorkspaceAccess, signal: AbortSign
   const all: Control[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_CONTROL_DRAIN_PAGES; page += 1) {
-    const result = await listControls(access, cursor, bounded(signal));
+    const result = await listControls(access, cursor, withRequestTimeout(signal));
     all.push(...result.controls);
     if (!result.nextBefore || result.controls.length === 0) break;
     cursor = result.nextBefore;
@@ -147,12 +149,12 @@ function TreatmentItemDrawer({
     const currentOwner = editing?.ownerActive && editing.ownerMemberId === ownerMemberId;
     const validOwner = currentOwner || owners.has(ownerMemberId);
 
-    if (!trimmedTitle || trimmedTitle.includes("\0") || [...trimmedTitle].length > 160) {
+    if (!trimmedTitle || trimmedTitle.includes("\0") || codePointLength(trimmedTitle) > TITLE_MAX) {
       setProblem({ field: "title", message: "Enter a title of up to 160 characters." });
       setFocusInvalid((count) => count + 1);
       return;
     }
-    if (trimmedDescription.includes("\0") || [...trimmedDescription].length > 2000) {
+    if (trimmedDescription.includes("\0") || codePointLength(trimmedDescription) > TEXT_MAX) {
       setProblem({ field: "description", message: "Enter a description of up to 2,000 characters." });
       setFocusInvalid((count) => count + 1);
       return;
@@ -308,14 +310,14 @@ export default function TreatmentItemsSection({
 
   const query = useInfiniteQuery({
     queryKey: riskRegisterKeys.treatmentItems(access, risk.id),
-    queryFn: ({ pageParam, signal }) => listRiskTreatmentItems(access, risk.id, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listRiskTreatmentItems(access, risk.id, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextAfter,
   });
 
   const queryError = query.error;
   useEffect(() => {
-    if (queryError instanceof ApiError && (queryError.status === 401 || queryError.status === 403)) {
+    if (isAuthError(queryError)) {
       onAccessError(queryError);
     }
   }, [queryError, onAccessError]);
@@ -357,7 +359,7 @@ export default function TreatmentItemsSection({
     setFormError("");
 
     const key = editing ? null : JSON.stringify(input);
-    const requestId = key ? (createRequests.current.get(key) ?? riskRequestId()) : "";
+    const requestId = key ? (createRequests.current.get(key) ?? createRequestId()) : "";
     if (key) createRequests.current.set(key, requestId);
 
     try {
@@ -366,7 +368,7 @@ export default function TreatmentItemsSection({
           itemId: editing.id,
           expectedRevision: editing.revision,
           input,
-          signal: bounded(controller.signal),
+          signal: withRequestTimeout(controller.signal),
         });
         if (controller.signal.aborted) return;
         setDrawerState({ open: false });
@@ -375,7 +377,7 @@ export default function TreatmentItemsSection({
         await createMutation.mutateAsync({
           input,
           requestId,
-          signal: bounded(controller.signal),
+          signal: withRequestTimeout(controller.signal),
         });
         if (controller.signal.aborted) return;
         if (key) createRequests.current.delete(key);
@@ -384,14 +386,15 @@ export default function TreatmentItemsSection({
       }
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessError(failure);
         return;
       }
-      if (editing && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      const code = apiErrorCode(failure);
+      if (editing && code === "revision_changed") {
         setConflict(true);
         setFormError("Load the latest treatment items before saving your changes.");
-      } else if (failure instanceof ControlApiError && failure.code === "request_id_reused") {
+      } else if (code === "request_id_reused") {
         if (key) createRequests.current.delete(key);
         setFormError("This request conflicted with an earlier treatment item. Try saving again.");
       } else {
@@ -418,7 +421,7 @@ export default function TreatmentItemsSection({
         setDrawerState({ open: false });
       }
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessError(failure);
         return;
       }

@@ -9,9 +9,11 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -32,7 +34,7 @@ import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { TEXT_MAX, TITLE_MAX, todayUtcDate } from "./labels";
+import { todayUtcDate } from "./labels";
 import {
   invalidateRiskAssessmentQueries,
   riskAssessmentKeys,
@@ -45,7 +47,6 @@ import { iso27001Href, type Iso27001Route } from "./route";
 import {
   createRiskAssessmentSnapshot,
   exportRiskAssessmentSnapshot,
-  Iso27001ApiError,
   triggerFileDownload,
   type Iso27001RiskSummary,
   type RiskAssessmentSnapshot,
@@ -92,11 +93,11 @@ function FreezeSnapshotDialog({
       );
       onCreated(response.snapshot);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+      if (apiErrorCode(failure) === "request_id_reused") {
         requestIdRef.current = createRequestId("risk-snap");
       }
       setError("Could not freeze the risk assessment snapshot. Try again.");
@@ -200,7 +201,7 @@ export default function RisksSection({
 
   useEffect(() => {
     const err = methodQuery.error ?? snapshotsQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    if (isAuthError(err)) {
       onAccessChange(err);
     }
   }, [methodQuery.error, snapshotsQuery.error, onAccessChange]);
@@ -217,7 +218,7 @@ export default function RisksSection({
       triggerFileDownload(downloaded.blob, downloaded.filename);
       toast.done("Risk assessment snapshot exported.");
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }

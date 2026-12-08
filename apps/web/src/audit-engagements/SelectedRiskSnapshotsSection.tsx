@@ -6,9 +6,10 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { riskAcceptanceStateLabels } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { treatmentItemStatuses, treatmentStrategies } from "../risk-register/transport";
@@ -27,7 +28,6 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { isAuthError, isNotFoundError } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
 import {
   assuranceChoiceKeys,

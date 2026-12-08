@@ -1,15 +1,19 @@
 import {
-  ApiError,
   decodeWorkspaceAccess,
   isCheckStatus,
-  isNonNegativeSafeInteger,
-  isRecord,
   type WorkspaceAccess,
 } from "../api";
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
-import { withRequestTimeout } from "../requestTimeout";
-import { sameAccess } from "../workspace-session/selectors";
+import { sameAccess } from "../shared/access";
+import { ApiError, errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type Iso27001IsmsReadinessResponse = components["schemas"]["Iso27001IsmsReadinessResponse"];
 export type Iso27001ReadinessMetrics = components["schemas"]["Iso27001ReadinessMetrics"];
@@ -90,15 +94,12 @@ export class Iso27001ScopeError extends Error {
   }
 }
 
-export class Iso27001ApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly code?: string,
-    readonly annexACodes: readonly string[] = [],
-  ) {
-    super(status);
-    this.name = "Iso27001ApiError";
+/** Extracts offending Annex A codes returned by `400 iso27001_soa_justification_required`. */
+export function annexACodesFromError(error: unknown): string[] {
+  if (!(error instanceof ApiError) || !isRecord(error.payload) || !Array.isArray(error.payload.annexACodes)) {
+    return [];
   }
+  return error.payload.annexACodes.filter((entry): entry is string => typeof entry === "string");
 }
 
 /**
@@ -187,14 +188,6 @@ function isPositiveId(value: unknown): value is string {
   return typeof value === "string" && POSITIVE_ID.test(value);
 }
 
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function isIsoDate(value: unknown): value is string {
   return typeof value === "string" && ISO_DATE.test(value);
 }
@@ -248,16 +241,13 @@ function verifyScope(body: unknown, access: WorkspaceAccess): { record: Record<s
   return { record: body, access: responseAccess };
 }
 
-async function parseErrorResponse(response: Response): Promise<Iso27001ApiError | IndependentApproverRequiredError> {
-  const payload: unknown = await response.json().catch(() => undefined);
-  const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-  const annexACodes = isRecord(payload) && Array.isArray(payload.annexACodes)
-    ? payload.annexACodes.filter((entry): entry is string => typeof entry === "string")
-    : [];
+async function parseErrorResponse(response: Response): Promise<ApiError | IndependentApproverRequiredError> {
+  const payload = await readErrorPayload(response);
+  const code = errorCodeFromPayload(payload);
   if (response.status === 403 && code === "independent_approver_required") {
     return new IndependentApproverRequiredError();
   }
-  return new Iso27001ApiError(response.status, code, annexACodes);
+  return new ApiError(response.status, code, payload);
 }
 
 async function requestScopedJson(
@@ -331,10 +321,10 @@ export function decodeSoaHeader(value: unknown): Iso27001SoaHeader {
   if (
     !isRecord(value)
     || !isPositiveId(value.id)
-    || !isPositiveInt(value.versionNumber)
+    || !isPositiveSafeInteger(value.versionNumber)
     || typeof value.status !== "string"
     || !SOA_STATUSES.has(value.status)
-    || !isPositiveInt(value.revision)
+    || !isPositiveSafeInteger(value.revision)
     || !isTimestamp(value.createdAt)
     || !isTimestamp(value.updatedAt)
   ) {
@@ -378,7 +368,7 @@ export function decodeSoaHeader(value: unknown): Iso27001SoaHeader {
 }
 
 function decodeSoaLinkedControl(value: unknown): SoaLinkedControl {
-  if (!isRecord(value) || !isPositiveId(value.controlId) || !isPositiveInt(value.controlRevision)) {
+  if (!isRecord(value) || !isPositiveId(value.controlId) || !isPositiveSafeInteger(value.controlRevision)) {
     throw new Iso27001ScopeError("Invalid SoA linked control");
   }
   return {
@@ -405,7 +395,7 @@ function decodeSuggestedExclusion(value: unknown): SuggestedExclusion | null {
 }
 
 export function decodeSoaEntry(value: unknown): Iso27001SoaEntry {
-  if (!isRecord(value) || !isPositiveInt(value.position) || !Array.isArray(value.linkedControls)) {
+  if (!isRecord(value) || !isPositiveSafeInteger(value.position) || !Array.isArray(value.linkedControls)) {
     throw new Iso27001ScopeError("Invalid SoA entry");
   }
   const rawImpl = value.implementationStatus;
@@ -459,7 +449,7 @@ function decodeRiskScaleCriteria(value: unknown): RiskScaleCriteria {
 
 export function decodeRiskAssessmentMethod(value: unknown): RiskAssessmentMethod | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || !isPositiveInt(value.revision) || !isTimestamp(value.updatedAt)) {
+  if (!isRecord(value) || !isPositiveSafeInteger(value.revision) || !isTimestamp(value.updatedAt)) {
     throw new Iso27001ScopeError("Invalid risk assessment method");
   }
   const updatedByMemberId = asString(value.updatedByMemberId, "updatedByMemberId");
@@ -538,7 +528,7 @@ function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
   if (
     !isRecord(value)
     || !isPositiveId(value.id)
-    || !isPositiveInt(value.riskRevision)
+    || !isPositiveSafeInteger(value.riskRevision)
     || typeof value.reasonCode !== "string"
     || !ACCEPTANCE_REASONS.has(value.reasonCode)
     || !isIsoDate(value.reviewOn)
@@ -565,7 +555,7 @@ function decodeRiskAcceptance(value: unknown): RiskAcceptance | null {
 
 function decodeFrozenOwnerAcceptance(value: unknown): FrozenRiskOwnerAcceptance | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || !isPositiveInt(value.riskRevision) || !isTimestamp(value.acceptedAt)) {
+  if (!isRecord(value) || !isPositiveSafeInteger(value.riskRevision) || !isTimestamp(value.acceptedAt)) {
     throw new Iso27001ScopeError("Invalid owner acceptance");
   }
   const acceptedByMemberId = asString(value.acceptedByMemberId, "acceptedByMemberId");
@@ -622,7 +612,7 @@ function decodeFrozenLinkedControl(value: unknown): FrozenLinkedControl {
   if (
     !isRecord(value)
     || !isPositiveId(value.controlId)
-    || !isPositiveInt(value.controlRevision)
+    || !isPositiveSafeInteger(value.controlRevision)
     || !Array.isArray(value.annexACitations)
   ) {
     throw new Iso27001ScopeError("Invalid frozen linked control");
@@ -639,7 +629,7 @@ function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
   if (
     !isRecord(value)
     || !isPositiveId(value.riskId)
-    || !isPositiveInt(value.riskRevision)
+    || !isPositiveSafeInteger(value.riskRevision)
     || !Array.isArray(value.scopeEntries)
     || !Array.isArray(value.annexACodes)
     || !Array.isArray(value.treatmentItems)
@@ -738,7 +728,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
   if (
     !isRecord(value)
     || !isPositiveId(value.riskId)
-    || !isPositiveInt(value.riskRevision)
+    || !isPositiveSafeInteger(value.riskRevision)
     || !Array.isArray(value.treatmentItems)
     || !Array.isArray(value.controls)
     || !Array.isArray(value.traceGaps)
@@ -777,7 +767,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
       if (
         !isRecord(node)
         || !isPositiveId(node.controlId)
-        || !isPositiveInt(node.controlRevision)
+        || !isPositiveSafeInteger(node.controlRevision)
         || !Array.isArray(node.annexACodes)
         || !Array.isArray(node.inForcePolicies)
         || !isRecord(node.evidence)
@@ -805,7 +795,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
           };
         }),
         inForcePolicies: node.inForcePolicies.map((policy): TracePolicyVersion => {
-          if (!isRecord(policy) || !isPositiveId(policy.policyId) || !isPositiveInt(policy.revision) || !isIsoDate(policy.effectiveFrom)) {
+          if (!isRecord(policy) || !isPositiveId(policy.policyId) || !isPositiveSafeInteger(policy.revision) || !isIsoDate(policy.effectiveFrom)) {
             throw new Iso27001ScopeError("Invalid trace policy version");
           }
           return {
@@ -843,7 +833,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
             };
           }),
           documents: node.evidence.documents.map((doc): TraceDocumentEvidence => {
-            if (!isRecord(doc) || !isPositiveId(doc.documentId) || !isPositiveInt(doc.version) || !isIsoDate(doc.evidenceOn)) {
+            if (!isRecord(doc) || !isPositiveId(doc.documentId) || !isPositiveSafeInteger(doc.version) || !isIsoDate(doc.evidenceOn)) {
               throw new Iso27001ScopeError("Invalid trace document");
             }
             return {
@@ -927,7 +917,7 @@ export function decodeIsmsObjective(value: unknown): IsmsObjective {
     || typeof value.status !== "string"
     || !OBJECTIVE_STATUSES.has(value.status)
     || !Array.isArray(value.linkedControlIds)
-    || !isPositiveInt(value.revision)
+    || !isPositiveSafeInteger(value.revision)
     || !isTimestamp(value.createdAt)
     || !isTimestamp(value.updatedAt)
   ) {

@@ -5,15 +5,16 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { Facts } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { TEXT_MAX } from "./labels";
 import {
+  annexACodesFromError,
   approveIso27001SoaVersion,
   IndependentApproverRequiredError,
-  Iso27001ApiError,
   type Iso27001SoaDetail,
   type Iso27001SoaHeader,
 } from "./transport";
@@ -76,34 +77,32 @@ export default function SoaApproveDialog({
         );
         return;
       }
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError) {
-        if (failure.code === "iso27001_soa_justification_required") {
-          resetRequestId();
-          const list = failure.annexACodes.length > 0
-            ? ` (${failure.annexACodes.join(", ")})`
-            : "";
-          setError(`Every excluded Annex A control requires a justification before approval${list}.`);
-          return;
-        }
-        if (failure.code === "revision_changed") {
-          resetRequestId();
-          setRevisionConflict(true);
-          setError("This draft changed since you opened it. Reload the draft before approving.");
-          return;
-        }
-        if (failure.code === "iso27001_soa_not_draft") {
-          setError("This Statement of Applicability version is already approved.");
-          return;
-        }
-        if (failure.code === "request_id_reused") {
-          resetRequestId();
-          setError("This approval request conflicted with a previous attempt. Review the details and try again.");
-          return;
-        }
+      const code = apiErrorCode(failure);
+      if (code === "iso27001_soa_justification_required") {
+        resetRequestId();
+        const codes = annexACodesFromError(failure);
+        const list = codes.length > 0 ? ` (${codes.join(", ")})` : "";
+        setError(`Every excluded Annex A control requires a justification before approval${list}.`);
+        return;
+      }
+      if (code === "revision_changed") {
+        resetRequestId();
+        setRevisionConflict(true);
+        setError("This draft changed since you opened it. Reload the draft before approving.");
+        return;
+      }
+      if (code === "iso27001_soa_not_draft") {
+        setError("This Statement of Applicability version is already approved.");
+        return;
+      }
+      if (code === "request_id_reused") {
+        resetRequestId();
+        setError("This approval request conflicted with a previous attempt. Review the details and try again.");
+        return;
       }
       setError("Could not approve this Statement of Applicability draft. Try again.");
     } finally {

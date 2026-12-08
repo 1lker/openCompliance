@@ -1,8 +1,18 @@
-import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
-import { isMember, isNonEmptyString, isRecord, isTimestamp, isValidIsoDate, sameAccess } from "./helpers";
+import { sameAccess } from "../shared/access";
+import { readErrorCode } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { isMember, isValidIsoDate } from "./helpers";
 import {
   EngagementApiError,
   type EngagementActor,
@@ -16,30 +26,13 @@ import {
 } from "./types";
 
 async function parseIsoError(response: Response): Promise<EngagementApiError> {
-  let code: string | undefined;
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") {
-      code = body.error;
-    }
-  } catch {
-    // Response may have no JSON body.
-  }
-  return new EngagementApiError(response.status, code);
+  return new EngagementApiError(response.status, await readErrorCode(response));
 }
 
 async function fetchJsonChecked(path: string, init: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   if (!response.ok) throw await parseIsoError(response);
   return response.json();
-}
-
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function isOptionalString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
 }
 
 function isImplementationStatus(value: unknown): value is Iso27001SoaEntry["implementationStatus"] {
@@ -56,11 +49,11 @@ export function decodeIso27001SoaHeader(value: unknown): Iso27001SoaHeader {
     approvedAt, approvedByMemberId, approvedBy, singleOperator, approvalNote, contentDigest, seededFromAdopted,
   } = value;
   if (!isProgramRecordId(id)
-    || !isPositiveInt(versionNumber)
+    || !isPositiveSafeInteger(versionNumber)
     || (status !== "draft" && status !== "approved")
     || !isNonEmptyString(title)
     || !isNonEmptyString(edition)
-    || !isPositiveInt(revision)
+    || !isPositiveSafeInteger(revision)
     || ![
       applicableCount, excludedCount, missingJustificationCount,
       implementedCount, inProgressCount, notImplementedCount, unlinkedApplicableCount,
@@ -75,8 +68,8 @@ export function decodeIso27001SoaHeader(value: unknown): Iso27001SoaHeader {
     || (approvedByMemberId !== null && !isNonEmptyString(approvedByMemberId))
     || optionalPersonOf(approvedBy, typeof approvedByMemberId === "string" ? approvedByMemberId : null) === undefined
     || typeof singleOperator !== "boolean"
-    || !isOptionalString(approvalNote)
-    || !isOptionalString(contentDigest)
+    || !isNullableString(approvalNote)
+    || !isNullableString(contentDigest)
     || typeof seededFromAdopted !== "boolean") {
     throw new Error("Invalid ISO 27001 SoA header");
   }
@@ -92,13 +85,13 @@ function decodeSoaEntry(value: unknown): Iso27001SoaEntry {
   if (!isNonEmptyString(annexACode)
     || !isNonEmptyString(annexATitle)
     || !isNonEmptyString(domain)
-    || !isPositiveInt(position)
+    || !isPositiveSafeInteger(position)
     || typeof applicable !== "boolean"
-    || !isOptionalString(justification)
+    || !isNullableString(justification)
     || !isImplementationStatus(implementationStatus)
     || !Array.isArray(linkedControls)
     || !linkedControls.every((ctrl) =>
-      isRecord(ctrl) && isProgramRecordId(ctrl.controlId) && isPositiveInt(ctrl.controlRevision)
+      isRecord(ctrl) && isProgramRecordId(ctrl.controlId) && isPositiveSafeInteger(ctrl.controlRevision)
       && isNonEmptyString(ctrl.controlTitle))
     || (suggestedExclusion !== null && suggestedExclusion !== undefined && !isRecord(suggestedExclusion))) {
     throw new Error("Invalid ISO 27001 SoA entry");
@@ -113,7 +106,7 @@ export function decodeRiskSnapshotHeader(value: unknown): RiskAssessmentSnapshot
   } = value;
   if (!isProgramRecordId(id)
     || !isNonEmptyString(title)
-    || !isOptionalString(notes)
+    || !isNullableString(notes)
     || !isTimestamp(capturedAt)
     || !isValidIsoDate(capturedOn)
     || !isNonEmptyString(capturedByMemberId)
@@ -136,7 +129,7 @@ function decodeRiskMethod(value: unknown): RiskAssessmentMethod | null {
   const isScale = (scale: unknown) =>
     isRecord(scale) && typeof scale.low === "string" && typeof scale.medium === "string" && typeof scale.high === "string";
   if (!isNonEmptyString(title)
-    || !isPositiveInt(revision)
+    || !isPositiveSafeInteger(revision)
     || !isScale(likelihoodCriteria)
     || !isScale(impactCriteria)
     || typeof ratingMatrixNote !== "string"
@@ -153,7 +146,7 @@ function decodeRiskMethod(value: unknown): RiskAssessmentMethod | null {
 function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
   if (!isRecord(value)) throw new Error("Invalid frozen risk entry");
   if (!isProgramRecordId(value.riskId)
-    || !isPositiveInt(value.riskRevision)
+    || !isPositiveSafeInteger(value.riskRevision)
     || !isNonEmptyString(value.title)
     || typeof value.riskStatement !== "string"
     || !isNonEmptyString(value.ownerMemberId)

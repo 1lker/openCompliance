@@ -8,8 +8,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { LINKED_ITEMS_MAX, SHORT_REASON_MAX } from "../shared/limits";
 import {
   Actions,
   DividerRows,
@@ -25,13 +27,10 @@ import {
   ANNEX_A_DOMAIN_LABELS,
   IMPLEMENTATION_STATUS_LABELS,
   implementationStatusLabel,
-  MAX_LINKED_CONTROLS,
-  RATIONALE_MAX,
   sameIdSet,
 } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
 import {
-  Iso27001ApiError,
   updateIso27001SoaDraft,
   type ImplementationStatus,
   type Iso27001SoaDetail,
@@ -197,8 +196,8 @@ function DraftEntryFormDrawer({
 
   const trimmedJustification = justification.trim();
   const justificationMissing = !applicable && trimmedJustification.length === 0;
-  const justificationTooLong = trimmedJustification.length > RATIONALE_MAX;
-  const tooManyControls = linkedControlIds.length > MAX_LINKED_CONTROLS;
+  const justificationTooLong = trimmedJustification.length > SHORT_REASON_MAX;
+  const tooManyControls = linkedControlIds.length > LINKED_ITEMS_MAX;
 
   const isDirty = applicable !== initialRef.current.applicable
     || justification !== initialRef.current.justification
@@ -250,20 +249,19 @@ function DraftEntryFormDrawer({
       );
       onSaved(updated, `${entry.annexACode} updated in draft v${updated.version.versionNumber}.`);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError) {
-        if (failure.code === "revision_changed") {
-          setRevisionConflict(true);
-          setError("This Statement of Applicability draft changed since you opened it. Reload the draft before saving again.");
-          return;
-        }
-        if (failure.code === "iso27001_soa_not_draft") {
-          setError("This Statement of Applicability version has already been approved and cannot be edited.");
-          return;
-        }
+      const code = apiErrorCode(failure);
+      if (code === "revision_changed") {
+        setRevisionConflict(true);
+        setError("This Statement of Applicability draft changed since you opened it. Reload the draft before saving again.");
+        return;
+      }
+      if (code === "iso27001_soa_not_draft") {
+        setError("This Statement of Applicability version has already been approved and cannot be edited.");
+        return;
       }
       setError("Could not save this Statement of Applicability entry. Try again.");
     } finally {
@@ -287,9 +285,9 @@ function DraftEntryFormDrawer({
       error={revisionConflict ? undefined : error || undefined}
       disabledReason={
         justificationTooLong
-          ? `Keep the justification within ${RATIONALE_MAX} characters.`
+          ? `Keep the justification within ${SHORT_REASON_MAX} characters.`
           : tooManyControls
-            ? `Link at most ${MAX_LINKED_CONTROLS} workspace controls.`
+            ? `Link at most ${LINKED_ITEMS_MAX} workspace controls.`
             : undefined
       }
     >
@@ -378,14 +376,14 @@ function DraftEntryFormDrawer({
           setError("");
         }}
         rows={4}
-        maxLength={RATIONALE_MAX}
+        maxLength={SHORT_REASON_MAX}
         isOptional={applicable}
         isDisabled={busy}
         status={
           (submitted && justificationMissing)
             ? { type: "error", message: "Provide a justification when excluding an Annex A control." }
             : justificationTooLong
-              ? { type: "error", message: `Keep the justification within ${RATIONALE_MAX} characters.` }
+              ? { type: "error", message: `Keep the justification within ${SHORT_REASON_MAX} characters.` }
               : undefined
         }
       />
@@ -417,7 +415,7 @@ function DraftEntryFormDrawer({
         isOptional
         isLoading={controlsQuery.isLoading}
         isDisabled={busy}
-        status={tooManyControls ? { type: "error", message: `Select at most ${MAX_LINKED_CONTROLS} controls.` } : undefined}
+        status={tooManyControls ? { type: "error", message: `Select at most ${LINKED_ITEMS_MAX} controls.` } : undefined}
       />
 
       {entry.linkedControls.length > 0 && (

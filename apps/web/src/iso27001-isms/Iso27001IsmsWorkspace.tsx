@@ -3,9 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
+import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -29,7 +30,7 @@ import {
 } from "./route";
 import SoaSection from "./SoaSection";
 import TraceabilitySection from "./TraceabilitySection";
-import { Iso27001ApiError, seedIso27001SoaFromAdopted } from "./transport";
+import { seedIso27001SoaFromAdopted } from "./transport";
 
 /**
  * ISO/IEC 27001:2022 ISMS readiness workspace (`/iso-27001`).
@@ -80,7 +81,7 @@ export default function Iso27001IsmsWorkspace({
 
   useEffect(() => {
     const err = readinessQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    if (isAuthError(err)) {
       onAccessChange(err);
     }
   }, [readinessQuery.error, onAccessChange]);
@@ -104,13 +105,14 @@ export default function Iso27001IsmsWorkspace({
       navigate({ section: "soa", version: created.version.id });
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "iso27001_no_adopted_controls") {
+      const code = apiErrorCode(failure);
+      if (code === "iso27001_no_adopted_controls") {
         toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
-      } else if (failure instanceof Iso27001ApiError && failure.code === "iso27001_soa_draft_already_exists") {
+      } else if (code === "iso27001_soa_draft_already_exists") {
         toast.failed("An active Statement of Applicability draft already exists.");
         invalidateSoaQueries(queryClient, access);
         navigate({ section: "soa" });
@@ -201,9 +203,7 @@ export default function Iso27001IsmsWorkspace({
   );
 
   const pageType = route.section === "overview" ? "overview" : "register";
-  const isEngagementNotFound = readinessQuery.error instanceof ApiError
-    && readinessQuery.error.status === 404
-    && route.engagementId !== null;
+  const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
 
   return (
     <Page

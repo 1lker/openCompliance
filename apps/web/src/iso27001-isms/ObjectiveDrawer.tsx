@@ -6,25 +6,23 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   isIsoDateString,
-  MAX_LINKED_CONTROLS,
   OBJECTIVE_STATUS_LABELS,
   sameIdSet,
-  TEXT_MAX,
-  TITLE_MAX,
   toDateValue,
   todayUtcDate,
 } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
 import {
   createIsmsObjective,
-  Iso27001ApiError,
   updateIsmsObjective,
   type IsmsObjective,
   type IsmsObjectiveStatus,
@@ -109,7 +107,7 @@ export default function ObjectiveDrawer({
     if (measurementMethod.trim().length > TEXT_MAX) return `Keep the measurement method within ${TEXT_MAX} characters.`;
     if (!isIsoDateString(targetOn)) return "Choose a valid target date (UTC).";
     if (!ownerMemberId) return "Choose an owner for this objective.";
-    if (linkedControlIds.length > MAX_LINKED_CONTROLS) return `Link at most ${MAX_LINKED_CONTROLS} controls.`;
+    if (linkedControlIds.length > LINKED_ITEMS_MAX) return `Link at most ${LINKED_ITEMS_MAX} controls.`;
     return null;
   })();
 
@@ -158,16 +156,17 @@ export default function ObjectiveDrawer({
       requestIdRef.current = createRequestId("isms-obj");
       onSaved(response.objective, existing ? "ISMS objective updated." : "ISMS objective recorded.");
     } catch (failure: unknown) {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "revision_changed") {
+      const code = apiErrorCode(failure);
+      if (code === "revision_changed") {
         setRevisionConflict(true);
         setError("This ISMS objective changed since you opened it. Reload before saving again.");
         return;
       }
-      if (failure instanceof Iso27001ApiError && failure.code === "request_id_reused") {
+      if (code === "request_id_reused") {
         requestIdRef.current = createRequestId("isms-obj");
       }
       setError("Could not save the ISMS objective. Try again.");
@@ -301,8 +300,8 @@ export default function ObjectiveDrawer({
         isOptional
         isLoading={controlsQuery.isLoading}
         isDisabled={busy}
-        status={linkedControlIds.length > MAX_LINKED_CONTROLS
-          ? { type: "error", message: `Link at most ${MAX_LINKED_CONTROLS} controls.` }
+        status={linkedControlIds.length > LINKED_ITEMS_MAX
+          ? { type: "error", message: `Link at most ${LINKED_ITEMS_MAX} controls.` }
           : undefined}
       />
     </FormDrawer>

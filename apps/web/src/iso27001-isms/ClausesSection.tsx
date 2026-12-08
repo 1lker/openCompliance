@@ -6,8 +6,9 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -96,7 +97,7 @@ export default function ClausesSection({
 
   useEffect(() => {
     const err = objectivesQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    if (isAuthError(err)) {
       onAccessChange(err);
     }
   }, [objectivesQuery.error, onAccessChange]);
