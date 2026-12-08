@@ -2069,7 +2069,7 @@ Configure the three parameters for `crowdstrike-falcon-sensor-coverage@1` on the
 | Setting | Parameter name | Meaning | Default |
 | --- | --- | --- | --- |
 | Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Falcon host's `last_seen` timestamp for its sensor to count as reporting. | None (unset until an operator sets it) |
-| Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Allowed range of managed computers lacking a serial number before the join stays undecided (set `min` to `0` and `max` to the limit; `0` to `0` allows none; `min > 0` fails closed as insufficient evidence). | None (unset until an operator sets it) |
+| Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Maximum number of managed computers lacking a serial number before the join stays undecided (`0` allows none; non-negative integer count). | None (unset until an operator sets it) |
 | Excluded serial numbers | `excludedSerialNumbers` (`excluded_serial_numbers`) | Serial numbers of managed computers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
 
 ### Errors, health and replay

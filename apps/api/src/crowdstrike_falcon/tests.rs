@@ -16,7 +16,10 @@ use tower::ServiceExt;
 
 use super::{
     Config, RunError, claim_due, deadline,
-    rules::{EXCLUDED_SERIAL_NUMBERS, MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt},
+    rules::{
+        EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, Outcome,
+        RULE, Receipt,
+    },
     run_scheduled, schedule,
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeFalcon, HOSTS_FIRST_PAGE, Page, host,
@@ -1359,4 +1362,227 @@ async fn disconnected_falcon_schedule_leaves_next_due_at_unchanged_until_reconne
     assert!(after_reconnect_due > before_due);
     let (_, after_run) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
     assert_eq!(after_run["latestRun"]["trigger"], "scheduled");
+}
+
+/// `max_computers_without_serial` uses `Kind::Count`: starts unset, rejects negative values,
+/// range values and `none` with 400, accepts `0` and positive integers, evaluates serial-less
+/// computers accordingly, clears back to unset, and replays offline to the same outcome.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn max_computers_without_serial_count_setting_validates_evaluates_and_replays() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    // Seed a complete device roster containing one managed computer lacking a serial number.
+    let mut tx = pool.begin().await.unwrap();
+    open_compliance_connectors::device_roster::record(
+        &mut tx,
+        &workspace,
+        open_compliance_connectors::connector_contract::Provider::Rippling,
+        &open_compliance_connectors::device_roster::Roster {
+            as_of: Utc::now(),
+            complete: true,
+            devices: vec![
+                open_compliance_connectors::device_roster::Device {
+                    id: "dev-serial".to_owned(),
+                    serial_number: Some("SN-COUNT-1".to_owned()),
+                    hostname: Some("mac-1.corp".to_owned()),
+                    entra_device_id: None,
+                    platform: open_compliance_connectors::device_roster::Platform::Macos,
+                    source_platform: Some("MACOS".to_owned()),
+                },
+                open_compliance_connectors::device_roster::Device {
+                    id: "dev-noserial".to_owned(),
+                    serial_number: None,
+                    hostname: Some("linux-noserial.corp".to_owned()),
+                    entra_device_id: None,
+                    platform: open_compliance_connectors::device_roster::Platform::Linux,
+                    source_platform: Some("LINUX".to_owned()),
+                },
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let fake_falcon = FakeFalcon::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+    let page_body = hosts_page(
+        vec![
+            host(
+                "aid-serial",
+                Some("SN-COUNT-1"),
+                Some("mac-1.corp"),
+                Some(recent),
+            ),
+            host(
+                "aid-noserial",
+                None,
+                Some("linux-noserial.corp"),
+                Some(recent),
+            ),
+        ],
+        None,
+        None,
+        Some(2),
+        Vec::new(),
+    );
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![
+            Page::ok(page_body.clone()),
+            Page::ok(page_body.clone()),
+            Page::ok(page_body),
+        ],
+    );
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, secret_path);
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let setting_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, MAX_COMPUTERS_WITHOUT_SERIAL.key
+    );
+
+    // Inspect rule detail: kind is "count" and starts unset.
+    let (status, detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let count_setting = detail["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == MAX_COMPUTERS_WITHOUT_SERIAL.key)
+        .expect("max_computers_without_serial setting present");
+    assert_eq!(count_setting["kind"], "count");
+    assert_eq!(count_setting["current"]["state"], "unset");
+
+    // Negative integers, fractional numbers, wrong kinds, and state "none" are rejected with 400.
+    for invalid_body in [
+        json!({"state": "operator", "value": {"kind": "count", "count": -1}}),
+        json!({"state": "operator", "value": {"kind": "count", "count": 1.5}}),
+        json!({"state": "operator", "value": {"kind": "range", "min": 0, "max": 1}}),
+        json!({"state": "none"}),
+    ] {
+        let (status, body) = put(&deployment, &setting_path, &operator, invalid_body.clone()).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "expected 400 for {invalid_body}, got {body}"
+        );
+    }
+
+    // Configure last-seen window and confirm empty exclusions so only maxComputersWithoutSerial varies.
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+        ),
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(
+        &deployment,
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, EXCLUDED_SERIAL_NUMBERS.key
+        ),
+        &operator,
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1) Set count = 0 -> 1 serial-less computer exceeds limit -> insufficient_evidence + replay.
+    let (status, saved_zero) = put(
+        &deployment,
+        &setting_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "count", "count": 0}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_zero}");
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    let (_, conn_zero) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(conn_zero["parameters"]["maxComputersWithoutSerial"], 0);
+    assert_eq!(conn_zero["latestRun"]["outcome"], "insufficient_evidence");
+    let check_zero_id = conn_zero["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_zero_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // 2) Set count = 1 -> 1 serial-less computer allowed -> passed + offline replay.
+    let (status, saved_one) = put(
+        &deployment,
+        &setting_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "count", "count": 1}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_one}");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+    let (_, conn_one) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(conn_one["parameters"]["maxComputersWithoutSerial"], 1);
+    assert_eq!(conn_one["latestRun"]["outcome"], "passed");
+    let check_one_id = conn_one["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, check_one_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    // 3) Clear back to unset -> missing parameter maxComputersWithoutSerial -> insufficient_evidence.
+    let (status, cleared) = put(
+        &deployment,
+        &setting_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 3).await;
+    let (_, conn_unset) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(
+        conn_unset["parameters"]["maxComputersWithoutSerial"],
+        Value::Null
+    );
+    assert_eq!(conn_unset["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn_unset["latestRun"]["assessment"]["missingParameters"],
+        json!(["maxComputersWithoutSerial"])
+    );
 }

@@ -123,7 +123,7 @@ async fn all_computers_matched_and_recent_passes() {
     let fake = FakeFalcon::start().await;
     fake.serve_all_covered(now);
     let roster = northwind_roster(now);
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec!["sn-loaner-05"]));
+    let settings = settings_with(Some(7), Some(1), Some(vec!["sn-loaner-05"]));
 
     let collected = run_fixture(&fake, Some(roster), &settings).await;
     let receipt = &collected.receipt;
@@ -216,7 +216,7 @@ async fn northwind_mixed_fleet_gives_stated_standings_and_unmatched_lists_on_bot
     let fake = FakeFalcon::start().await;
     fake.serve_northwind(now);
     let roster = northwind_roster(now);
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-LOANER-05"]));
+    let settings = settings_with(Some(7), Some(1), Some(vec!["SN-LOANER-05"]));
 
     let collected = run_fixture(&fake, Some(roster), &settings).await;
     let receipt = &collected.receipt;
@@ -398,8 +398,8 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         [MAX_WITHOUT_SERIAL_PARAMETER]
     );
 
-    // Limit 0..=0 exceeded when without_serial == 1 -> InsufficientEvidence with explicit observation.
-    let zero_limit = settings_with(Some(7), Some((0, 0)), Some(vec![]));
+    // Limit 0 exceeded when without_serial == 1 -> InsufficientEvidence with explicit observation.
+    let zero_limit = settings_with(Some(7), Some(0), Some(vec![]));
     let over_collected = run_fixture(&fake, Some(roster_with_missing.clone()), &zero_limit).await;
     assert_eq!(
         over_collected.receipt.assessment.outcome,
@@ -424,31 +424,6 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
     );
     verify_portable(&cfg, &over_collected);
 
-    // Invalid range min > 0 fails closed as InsufficientEvidence (both when without_serial == 1
-    // and when without_serial == 0) with explicit observation stating min = 0.
-    let bad_min = settings_with(Some(7), Some((1, 5)), Some(vec![]));
-    let bad_min_1 = run_fixture(&fake, Some(roster_with_missing.clone()), &bad_min).await;
-    assert_eq!(
-        bad_min_1.receipt.assessment.outcome,
-        Outcome::InsufficientEvidence
-    );
-    let bad_min_check = rules::result(
-        WORKSPACE,
-        cfg.base_url(),
-        &cfg.target_name(),
-        &bad_min_1.receipt.inputs,
-        &bad_min_1.receipt.assessment,
-        &bad_min_1.settings,
-        bad_min_1.started_at,
-    );
-    assert!(
-        bad_min_check
-            .observations()
-            .iter()
-            .any(|obs| obs.detail.contains("min = 0"))
-    );
-    verify_portable(&cfg, &bad_min_1);
-
     let all_have_serial = complete_roster(
         Provider::Rippling,
         now,
@@ -459,22 +434,25 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
             Platform::Macos,
         )],
     );
-    let bad_min_0 = run_fixture(&fake, Some(all_have_serial.clone()), &bad_min).await;
+    // Limit 0 with without_serial == 0 -> Passed and replays offline.
+    let zero_passes_when_none =
+        run_fixture(&fake, Some(all_have_serial.clone()), &zero_limit).await;
     assert_eq!(
-        bad_min_0.receipt.assessment.outcome,
-        Outcome::InsufficientEvidence
+        zero_passes_when_none.receipt.assessment.outcome,
+        Outcome::Passed
     );
-    verify_portable(&cfg, &bad_min_0);
+    verify_portable(&cfg, &zero_passes_when_none);
 
     // Unset maxComputersWithoutSerial with without_serial == 0 passes (unset invariance).
     let zero_unset = run_fixture(&fake, Some(all_have_serial), &unset_limit).await;
     assert_eq!(zero_unset.receipt.assessment.outcome, Outcome::Passed);
     assert!(zero_unset.receipt.assessment.missing_parameters.is_empty());
 
-    // Limit 0..=1 with without_serial == 1 and exact hostname fallback -> Passed.
-    let within_limit = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    // Limit 1 with without_serial == 1 and exact hostname fallback -> Passed and replays offline.
+    let within_limit = settings_with(Some(7), Some(1), Some(vec![]));
     let passed = run_fixture(&fake, Some(roster_with_missing), &within_limit).await;
     assert_eq!(passed.receipt.assessment.outcome, Outcome::Passed);
+    verify_portable(&cfg, &passed);
 
     // Computer with neither serial nor hostname -> Standing::NoMatchKey -> InsufficientEvidence.
     let no_key_roster = complete_roster(
@@ -546,7 +524,7 @@ fn hostname_fallback_is_exact_and_refuses_serial_conflicts_and_claimed_hosts() {
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
-    let settings = settings_with(Some(7), Some((0, 5)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(5), Some(vec![]));
     let assessment = assess(&inputs, &settings);
     let standings: BTreeMap<String, Standing> = assessment
         .computers
@@ -574,7 +552,7 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
         status: Some("normal".to_owned()),
         reduced_functionality_mode: Some("no".to_owned()),
     };
-    let settings = settings_with(Some(7), Some((0, 5)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(5), Some(vec![]));
 
     // 1. Multiple Falcon hosts share one serial number.
     let dup_serial = assess(
@@ -807,7 +785,7 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
-    let unset_exclusions_allow_missing = settings_with(Some(7), Some((0, 1)), None);
+    let unset_exclusions_allow_missing = settings_with(Some(7), Some(1), None);
     let failed = assess(&failing_without_serial, &unset_exclusions_allow_missing);
     assert_eq!(failed.outcome, Outcome::Failed);
     assert!(failed.missing_parameters.is_empty());
@@ -829,7 +807,6 @@ fn all_three_parameters_have_no_default_and_unset_window_names_parameter() {
         Parameters::from_settings(&unset),
         Parameters {
             max_days_since_last_seen: None,
-            max_computers_without_serial_min: None,
             max_computers_without_serial: None,
             excluded_serial_numbers: None,
         }
@@ -876,7 +853,7 @@ async fn missing_and_incomplete_device_rosters_are_insufficient_with_verified_fa
         file,
         FAST_BACKOFF,
     );
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     // 1. Missing device roster (`None`).
     let missing = observe(&config, None, &settings, super::deadline()).await;
@@ -944,7 +921,7 @@ async fn missing_hosts_read_scope_names_hosts_read_and_degrades_health() {
         file,
         FAST_BACKOFF,
     );
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     let collected = observe(
         &config,
@@ -1008,7 +985,7 @@ async fn missing_hosts_read_scope_names_hosts_read_and_degrades_health() {
 #[tokio::test]
 async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
     let now = Utc::now();
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     // 1. 401 on /oauth2/token -> TokenRefused, HealthState::Revoked, reason: None.
     let fake = FakeFalcon::start().await;
@@ -1079,7 +1056,7 @@ async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
 #[tokio::test]
 async fn transient_token_and_api_errors_degrade_health_without_revoking() {
     let now = Utc::now();
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     for token_page in [
         Page::json_status(
@@ -1531,7 +1508,7 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
 async fn json_errors_array_classifies_401_403_429_and_other_codes() {
     let now = Utc::now();
     let roster = Some(northwind_roster(now));
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     for (code, expected_error, expected_health, expected_reason) in [
         (401, SourceError::Authentication, HealthState::Revoked, None),
@@ -1619,7 +1596,7 @@ async fn offline_receipt_replay_and_portable_verify_judged_across_outcomes_and_t
         ))],
     );
 
-    let all_set = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-LOANER-05"]));
+    let all_set = settings_with(Some(7), Some(1), Some(vec!["SN-LOANER-05"]));
     let unset = unset_settings();
     let mut seen_outcomes = BTreeSet::new();
 
@@ -1733,8 +1710,8 @@ async fn offline_receipt_replay_and_portable_verify_judged_across_outcomes_and_t
 
     // 5. excluded > 0 when excluded_serial_numbers is State::None or State::Unset -> rejected.
     for state in [
-        settings_with(Some(7), Some((0, 1)), Some(vec![])),
-        settings_with(Some(7), Some((0, 1)), None),
+        settings_with(Some(7), Some(1), Some(vec![])),
+        settings_with(Some(7), Some(1), None),
     ] {
         let mut tampered = base_record.clone();
         tampered["settings"] = serde_json::to_value(state.all()).unwrap();
@@ -1948,7 +1925,7 @@ async fn no_client_secret_token_or_secret_path_reaches_logs_debug_receipt_or_rec
         file,
         FAST_BACKOFF,
     );
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-LOANER-05"]));
+    let settings = settings_with(Some(7), Some(1), Some(vec!["SN-LOANER-05"]));
 
     let collected = observe(
         &config,
@@ -2120,9 +2097,11 @@ fn deployment_config_validates_official_cloud_origins_and_security_boundaries() 
     let (_dir, blank_file) = secret_file_with("   \n");
     assert!(ClientSecret::new(&std::fs::read_to_string(blank_file).unwrap()).is_none());
 
-    // Parameter validators accept valid test setting values.
+    // Parameter validators accept valid test setting values and refuse wrong kinds.
     assert!(MAX_DAYS_SINCE_LAST_SEEN.accepts(&SettingValue::Days { days: 7 }));
-    assert!(MAX_COMPUTERS_WITHOUT_SERIAL.accepts(&SettingValue::Range { min: 0, max: 5 }));
+    assert!(MAX_COMPUTERS_WITHOUT_SERIAL.accepts(&SettingValue::Count { count: 0 }));
+    assert!(MAX_COMPUTERS_WITHOUT_SERIAL.accepts(&SettingValue::Count { count: 5 }));
+    assert!(!MAX_COMPUTERS_WITHOUT_SERIAL.accepts(&SettingValue::Range { min: 0, max: 5 }));
     assert!(EXCLUDED_SERIAL_NUMBERS.accepts(&SettingValue::Names {
         names: vec!["SN-1".to_owned()],
     }));
@@ -2184,7 +2163,7 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
-    let excluded_settings = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-EX"]));
+    let excluded_settings = settings_with(Some(7), Some(1), Some(vec!["SN-EX"]));
     let excluded_receipt = Receipt::new(excluded_inputs, &excluded_settings);
     let excluded_map = standings_by_id(&excluded_receipt);
     assert_eq!(excluded_map["d1"], Standing::Excluded);
@@ -2211,7 +2190,7 @@ fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_d
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
-    let none_excluded = settings_with(Some(7), Some((0, 2)), Some(vec![]));
+    let none_excluded = settings_with(Some(7), Some(2), Some(vec![]));
     let ambiguous_receipt = Receipt::new(ambiguous_inputs, &none_excluded);
     let ambiguous_map = standings_by_id(&ambiguous_receipt);
     assert_eq!(ambiguous_map["d1"], Standing::Ambiguous);
@@ -2351,7 +2330,7 @@ async fn pagination_zero_offset_integer_final_page_and_duplicate_id_truncation()
 async fn blank_access_token_on_200_fails_as_token_unavailable_degraded() {
     let now = Utc::now();
     let roster = northwind_roster(now);
-    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+    let settings = settings_with(Some(7), Some(1), Some(vec![]));
 
     for raw_token in ["", "   \t\n "] {
         let fake = FakeFalcon::start().await;
@@ -2388,7 +2367,7 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     let zero_cases = [
         (
             complete_roster(Provider::Rippling, observed, Vec::new()),
-            settings_with(Some(7), Some((0, 0)), Some(vec![])),
+            settings_with(Some(7), Some(0), Some(vec![])),
             0u32,
         ),
         (
@@ -2397,7 +2376,7 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
                 observed,
                 vec![roster_device("p1", Some("SN-P1"), None, Platform::Ios)],
             ),
-            settings_with(Some(7), Some((0, 0)), Some(vec![])),
+            settings_with(Some(7), Some(0), Some(vec![])),
             0u32,
         ),
         (
@@ -2409,7 +2388,7 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
                     roster_device("e2", Some("SN-E2"), None, Platform::Windows),
                 ],
             ),
-            settings_with(Some(7), Some((0, 0)), Some(vec!["SN-E1", "SN-E2"])),
+            settings_with(Some(7), Some(0), Some(vec!["SN-E1", "SN-E2"])),
             2u32,
         ),
     ];
@@ -2447,7 +2426,7 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
-    let zero_serial_settings = settings_with(Some(7), Some((0, 0)), Some(vec![]));
+    let zero_serial_settings = settings_with(Some(7), Some(0), Some(vec![]));
     let passed = verify_inputs_portable(zero_serial_inputs, &zero_serial_settings);
     assert_eq!(passed.assessment.outcome, Outcome::Passed);
     assert_eq!(passed.assessment.without_serial, 0);
@@ -2455,7 +2434,7 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
 
     // 3. `maxDaysSinceLastSeen = 0`: `last_seen == observed` passes; 1 second older fails.
-    let zero_days_settings = settings_with(Some(0), Some((0, 0)), Some(vec![]));
+    let zero_days_settings = settings_with(Some(0), Some(0), Some(vec![]));
     let at_zero = Inputs {
         observed_at: observed,
         roster: Some(one_device.clone()),

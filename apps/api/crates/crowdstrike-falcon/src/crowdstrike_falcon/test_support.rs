@@ -144,17 +144,17 @@ pub fn unset_settings() -> Settings {
 /// Builds normalized [`Settings`] conforming to [`PARAMETERS`].
 pub fn settings_with(
     max_days: Option<u16>,
-    max_without_serial: Option<(u16, u16)>,
+    max_without_serial: Option<u32>,
     excluded_serials: Option<Vec<&str>>,
 ) -> Settings {
     let mut settings = unset_settings();
     if let Some(days) = max_days {
         settings = settings.with(MAX_DAYS_SINCE_LAST_SEEN.key, SettingValue::Days { days });
     }
-    if let Some((min, max)) = max_without_serial {
+    if let Some(count) = max_without_serial {
         settings = settings.with(
             MAX_COMPUTERS_WITHOUT_SERIAL.key,
-            SettingValue::Range { min, max },
+            SettingValue::Count { count },
         );
     }
     if let Some(serials) = excluded_serials {

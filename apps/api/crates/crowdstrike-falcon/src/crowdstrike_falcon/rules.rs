@@ -76,13 +76,13 @@ pub const MAX_DAYS_SINCE_LAST_SEEN: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Allowed range of managed computers without a serial number before the join stays undecided.
-/// Uses `Kind::Range` with fail-closed `min == 0` enforcement; starts unset.
+/// Maximum number of managed computers without a serial number allowed before the join stays
+/// undecided. Starts unset.
 pub const MAX_COMPUTERS_WITHOUT_SERIAL: Parameter = Parameter {
     key: "max_computers_without_serial",
     label: "Computers without a serial number allowed",
-    description: "Allowed range of managed computers without a serial number before the join stays undecided (set min to 0 and max to the limit; 0 to 0 allows none).",
-    kind: Kind::Range,
+    description: "Maximum number of managed computers lacking a serial number before the join stays undecided (0 allows none).",
+    kind: Kind::Count,
     default: None,
     valid_name: test_settings::any_name,
     name_hint: "",
@@ -197,9 +197,6 @@ pub struct Parameters {
     /// Longest whole number of days since `last_seen`; null while unset.
     #[schema(required = true)]
     pub max_days_since_last_seen: Option<u32>,
-    /// Minimum of `max_computers_without_serial` range; must be `0` to decide (fails closed if `> 0`).
-    #[schema(required = true)]
-    pub max_computers_without_serial_min: Option<u32>,
     /// Maximum allowed computers without a serial number; null while unset.
     #[schema(required = true)]
     pub max_computers_without_serial: Option<u32>,
@@ -211,9 +208,7 @@ pub struct Parameters {
 impl Parameters {
     pub fn from_settings(settings: &Settings) -> Self {
         let max_days_since_last_seen = settings.days(MAX_DAYS_SINCE_LAST_SEEN.key).map(u32::from);
-        let range = settings.range(MAX_COMPUTERS_WITHOUT_SERIAL.key);
-        let max_computers_without_serial_min = range.map(|(min, _)| u32::from(min));
-        let max_computers_without_serial = range.map(|(_, max)| u32::from(max));
+        let max_computers_without_serial = settings.count(MAX_COMPUTERS_WITHOUT_SERIAL.key);
         let excluded_serial_numbers = settings.names(EXCLUDED_SERIAL_NUMBERS.key).map(|names| {
             names
                 .iter()
@@ -224,15 +219,9 @@ impl Parameters {
         });
         Self {
             max_days_since_last_seen,
-            max_computers_without_serial_min,
             max_computers_without_serial,
             excluded_serial_numbers,
         }
-    }
-
-    pub fn serial_range_min_invalid(&self) -> bool {
-        self.max_computers_without_serial_min
-            .is_some_and(|min| min > 0)
     }
 }
 
@@ -505,9 +494,6 @@ impl JudgedInputs {
             return Some(ContractOutcome::InsufficientEvidence);
         };
         let window = Duration::try_days(i64::from(days))?;
-        if parameters.serial_range_min_invalid() {
-            return Some(ContractOutcome::InsufficientEvidence);
-        }
         if self.without_serial > 0 {
             let Some(max_allowed) = parameters.max_computers_without_serial else {
                 return Some(ContractOutcome::InsufficientEvidence);
@@ -1044,11 +1030,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     if judged.without_serial > 0 && parameters.max_computers_without_serial.is_none() {
         missing_parameters.push(MAX_WITHOUT_SERIAL_PARAMETER.to_owned());
     }
-    let without_serial_blocked = parameters.serial_range_min_invalid()
-        || (judged.without_serial > 0
-            && parameters
-                .max_computers_without_serial
-                .is_none_or(|max| judged.without_serial > max));
+    let without_serial_blocked = judged.without_serial > 0
+        && parameters
+            .max_computers_without_serial
+            .is_none_or(|max| judged.without_serial > max);
     if let Some(window) = window
         && !without_serial_blocked
         && parameters.excluded_serial_numbers.is_none()
@@ -1267,17 +1252,7 @@ pub fn result(
         });
     }
 
-    if parameters.serial_range_min_invalid() {
-        facts.push(Observation {
-            key: format!("parameter-{MAX_WITHOUT_SERIAL_PARAMETER}-invalid"),
-            label: "Invalid setting".to_owned(),
-            detail: format!(
-                "The operator parameter {MAX_WITHOUT_SERIAL_PARAMETER} requires min = 0 (for example 0 to 0 to allow none), so the check cannot decide."
-            ),
-            source: "Open Compliance test settings".to_owned(),
-            observed_at: finished_at,
-        });
-    } else if judged_inputs.judged
+    if judged_inputs.judged
         && assessment.without_serial > 0
         && let Some(max_allowed) = parameters.max_computers_without_serial
         && assessment.without_serial > max_allowed
