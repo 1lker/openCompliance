@@ -18,6 +18,7 @@ import {
   installationUrl,
   permissionName,
   tally,
+  type CoverageReason,
   type MissingPermission,
   type SettingsReport,
   type SettingsTest,
@@ -39,7 +40,7 @@ function withOpenTests(search: string, targetId: string | undefined): string {
   return `?${params.toString()}`;
 }
 
-const reasonText: Record<string, string> = {
+const reasonText: Record<CoverageReason, string> = {
   missing_permission: "GitHub refused the read.",
   pagination_gap: "GitHub did not return every page.",
   rate_limit: "GitHub limited requests.",

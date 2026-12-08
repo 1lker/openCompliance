@@ -11,6 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, Page } from "../ui/layout";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
@@ -37,7 +38,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const requested = useMemo(() => parseScopeRoute(search), [search]);
@@ -95,20 +96,26 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     openWorkRequest.current?.abort();
   }, []);
 
-  function navigate(next: ScopeRoute, options?: { replace?: boolean }) {
+  function navigate(next: ScopeRoute, options?: NavigateSearchOptions) {
     onNavigateSearch(buildScopeSearch(next), options);
   }
 
   function openEntry(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
     if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
-    else navigate({ filter: nextFilter, entryId: entry.id });
+    else navigate({ filter: nextFilter, entryId: entry.id }, { replace: selectedId !== null, settled: true });
+  }
+
+  function stepEntry(entryId: string) {
+    setRetiring(false);
+    openWorkRequest.current?.abort();
+    navigate({ filter, entryId }, { replace: true, settled: true });
   }
 
   function closePeek() {
     if (!selectedId) return;
     setRetiring(false);
     openWorkRequest.current?.abort();
-    navigate({ filter, entryId: null }, { replace: true });
+    navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
 
   async function write<T>(key: string, run: (requestId: string, signal: AbortSignal) => Promise<T>, done: (value: T) => void) {
@@ -205,6 +212,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const cursor = records.page?.nextBefore ?? null;
   const items = records.page?.items ?? [];
   const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
+  const peekIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
+  const previousId = peekIndex > 0 ? items[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1]?.id : undefined;
   const activeDetail: DetailState = detail.status === "ready" && detail.detail.entry.id !== selectedId
     ? { status: "loading" }
     : detail;
@@ -238,10 +248,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       {!form && (
         <ScopeEntryDetail
           isOpen={Boolean(selectedId)}
+          focusKey={selectedId}
           state={activeDetail}
           preview={preview}
           busy={busy}
           onClose={closePeek}
+          onPrevious={previousId ? () => stepEntry(previousId) : undefined}
+          onNext={nextId ? () => stepEntry(nextId) : undefined}
+          hasNavigation={peekIndex >= 0 && items.length > 1}
           onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
           onEdit={() => { setError(""); setForm("edit"); }}
           onRetire={openRetire}

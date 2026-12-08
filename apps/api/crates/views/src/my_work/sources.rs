@@ -13,7 +13,9 @@ mod missing_owners;
 mod policy_acknowledgements;
 mod policy_approvals;
 mod remediation_tasks;
+pub(super) mod review_follow_ups;
 mod risk_acceptances;
+pub(super) mod setup;
 mod vendor_certificates;
 mod vendor_reviews;
 
@@ -44,4 +46,9 @@ pub const SOURCES: &[&Source] = &[
     &governance::INTERNAL_AUDITS,
     &governance::CORRECTIVE_ACTIONS,
     &missing_owners::CORRECTIVE_ACTIONS,
+    &review_follow_ups::SOURCE,
+    &setup::EVIDENCE,
+    &setup::POLICIES,
+    &setup::PROGRAM_STEPS,
+    &setup::CONNECTOR_STEP,
 ];

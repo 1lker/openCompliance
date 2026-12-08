@@ -1434,3 +1434,37 @@ test("loading connector cells stay decorative without unnamed status live region
 
   await expect(googleCloudRow).toContainText("Not connected");
 });
+
+test("loads a not_configured inventory connector without offering a Disconnect action", async ({ page }) => {
+  const herokuNotConfigured: Connector = {
+    provider: "heroku",
+    collection: "not_configured",
+    health: "unchecked",
+    healthReason: null,
+    resources: [],
+    secretReference: { source: "file", reference: "/run/secrets/heroku_token" },
+    previousSecretReference: null,
+    rotatedAt: null,
+    disconnected: null,
+    lastAttemptAt: null,
+    lastCompleteRunAt: null,
+    lastRunCoverage: null,
+    nextRunAt: null,
+    collectedResource: null,
+    secretProblem: null,
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  };
+  await openInventory(page, [github, herokuNotConfigured]);
+  await expect(page.getByText("Connectors could not be loaded.")).toHaveCount(0);
+
+  const herokuRow = connectorRow(page, "Heroku");
+  await expect(herokuRow).toBeVisible();
+  const herokuStatus = statusOf(page, "Heroku");
+  await expect(herokuStatus).toHaveAttribute("data-status-form", "plain");
+  await expect(herokuStatus).toHaveText("Not connected");
+  await expect(herokuRow.getByText("Not checked yet")).toHaveCount(0);
+  await expect(herokuRow.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actions for Heroku" })).toHaveCount(0);
+  await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
+});

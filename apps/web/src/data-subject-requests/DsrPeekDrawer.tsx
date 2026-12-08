@@ -96,6 +96,7 @@ export function DsrPeekDrawer({
       title={title}
       subtitle={subtitle}
       isOpen
+      focusKey={requestId}
       onClose={onClose}
       hasNavigation={hasNavigation}
       onPrevious={onPrevious}

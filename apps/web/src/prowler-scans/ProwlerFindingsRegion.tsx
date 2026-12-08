@@ -154,9 +154,8 @@ export function ProwlerFindingsRegion({
   }
 
   useEffect(() => {
-    if (findingsQuery.state.kind === "ready" && onFindingsLoaded) {
-      onFindingsLoaded(findingsQuery.state.page.findings);
-    }
+    if (!onFindingsLoaded) return;
+    onFindingsLoaded(findingsQuery.state.kind === "ready" ? findingsQuery.state.page.findings : []);
   }, [findingsQuery.state, onFindingsLoaded]);
 
   const checkOptions = useMemo(() => {

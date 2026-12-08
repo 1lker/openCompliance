@@ -33,6 +33,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   BreachClockText,
   INCIDENT_KIND_LABELS,
@@ -117,7 +118,7 @@ export default function IncidentsRegister({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
@@ -174,10 +175,10 @@ export default function IncidentsRegister({
   );
   const peekDetail = loadedDetail && loadedDetail.id === route.peekId ? loadedDetail : null;
   const peekIndex = route.peekId ? incidents.findIndex((item) => item.id === route.peekId) : -1;
-  const hasPrevious = peekIndex > 0;
-  const hasNext = peekIndex >= 0 && peekIndex < incidents.length - 1;
+  const previousIncident = peekIndex > 0 ? incidents[peekIndex - 1] : undefined;
+  const nextIncident = peekIndex >= 0 && peekIndex < incidents.length - 1 ? incidents[peekIndex + 1] : undefined;
 
-  function updateRoute(patch: Partial<IncidentsRegisterRoute>, options?: { replace?: boolean }) {
+  function updateRoute(patch: Partial<IncidentsRegisterRoute>, options?: NavigateSearchOptions) {
     const next: IncidentsRegisterRoute = { ...route, ...patch, openCreate: false };
     onNavigateSearch(buildIncidentsRegisterSearch(next), options);
   }
@@ -192,13 +193,13 @@ export default function IncidentsRegister({
     updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true });
   }
 
-  function openPeek(id: string, replace = false) {
+  function openPeek(id: string, replace = route.peekId !== null) {
     setDrawer(null);
-    updateRoute({ peekId: id }, { replace });
+    updateRoute({ peekId: id }, { replace, settled: true });
   }
 
   function closePeek() {
-    updateRoute({ peekId: null }, { replace: false });
+    updateRoute({ peekId: null }, { unwindPeek: true, settled: true });
   }
 
   function goToPage(targetPage: number) {
@@ -234,7 +235,7 @@ export default function IncidentsRegister({
     // DESIGN.md 1.6: after create, open the saved record in the peek (switching mode if needed).
     if (wasCreate) {
       const nextMode: IncidentsListMode = saved.isExercise ? "exercises" : "incidents";
-      updateRoute({ mode: nextMode, before: null, peekId: saved.id }, { replace: false });
+      updateRoute({ mode: nextMode, before: null, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
     }
   }
 
@@ -291,7 +292,7 @@ export default function IncidentsRegister({
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             event.preventDefault();
-            openPeek(incident.id, false);
+            openPeek(incident.id, route.peekId !== null);
           }}
         >
           {incident.title}
@@ -315,7 +316,9 @@ export default function IncidentsRegister({
       return (
         <ItemLines>
           <InlineRow justify="between" vAlign="start">
-            <Link href={detailHref}>{incident.title}</Link>
+            <Link href={detailHref} aria-current={route.peekId === incident.id ? "true" : undefined}>
+              {incident.title}
+            </Link>
             <MoreMenu
               label={`More actions for ${incident.title}`}
               alignment="end"
@@ -437,20 +440,9 @@ export default function IncidentsRegister({
         notFound={detailQuery.notFound}
         canManage={canManage}
         returnQuery={returnQuery}
-        hasPrevious={hasPrevious}
-        hasNext={hasNext}
-        onPrevious={() => {
-          if (hasPrevious) {
-            const target = incidents[peekIndex - 1];
-            if (target) openPeek(target.id, true);
-          }
-        }}
-        onNext={() => {
-          if (hasNext) {
-            const target = incidents[peekIndex + 1];
-            if (target) openPeek(target.id, true);
-          }
-        }}
+        hasNavigation={Boolean(previousIncident || nextIncident)}
+        onPrevious={previousIncident ? () => openPeek(previousIncident.id, true) : undefined}
+        onNext={nextIncident ? () => openPeek(nextIncident.id, true) : undefined}
         onClose={closePeek}
         onRetry={detailQuery.retry}
         onEdit={(incident) => setDrawer({ kind: "edit", incident })}

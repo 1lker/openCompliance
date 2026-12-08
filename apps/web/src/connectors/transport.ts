@@ -4,6 +4,7 @@ import type { components } from "../generated/schema";
 import { isNullableString, isNullableTimestamp, isRecord, isStringArray } from "../shared/decoders";
 
 export type Connector = components["schemas"]["ConnectorInventoryItem"];
+export type ConnectorCollectionState = components["schemas"]["ConnectorCollectionState"];
 export type ConnectorProvider = components["schemas"]["ConnectorProvider"];
 export type ConnectorHealth = components["schemas"]["ConnectorInventoryHealth"];
 export type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
@@ -46,6 +47,11 @@ export function reconnectsOnOwnScreen(provider: ConnectorProvider): boolean {
   return RECONNECT_ON_OWN_SCREEN.has(provider);
 }
 
+const collectionStates: Record<ConnectorCollectionState, true> = {
+  not_configured: true,
+  connected: true,
+  disconnected: true,
+};
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
@@ -53,10 +59,14 @@ const healthReasons: readonly HealthReason[] = [
   "out_of_licence", "unconfirmed_roster", "setting_not_set",
 ];
 
+function isCollectionState(value: unknown): value is ConnectorCollectionState {
+  return typeof value === "string" && Object.hasOwn(collectionStates, value);
+}
+
 function isConnector(value: unknown): value is Connector {
   return isRecord(value)
     && typeof value.provider === "string" && isInventoryProvider(value.provider as ConnectorProvider)
-    && (value.collection === "connected" || value.collection === "disconnected")
+    && isCollectionState(value.collection)
     && healthStates.includes(value.health as ConnectorHealth)
     && (value.healthReason === null || healthReasons.includes(value.healthReason as HealthReason))
     && isStringArray(value.resources)

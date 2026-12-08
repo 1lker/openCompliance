@@ -15,6 +15,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, MachineText, Page, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ProwlerExpectedScopeRegion } from "./ProwlerExpectedScopeRegion";
 import { ProwlerFindingsRegion } from "./ProwlerFindingsRegion";
 import { ProwlerFindingVerificationDrawer } from "./ProwlerFindingVerificationDrawer";
@@ -36,7 +37,7 @@ export type ProwlerScanRecordPageProps = {
   access: WorkspaceAccess;
   scanId: string;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -131,9 +132,11 @@ export function ProwlerScanRecordPage({
   const [knownFindings, setKnownFindings] = useState<ReadonlyMap<string, ProwlerFindingView>>(
     () => new Map(),
   );
+  const [pageFindings, setPageFindings] = useState<readonly ProwlerFindingView[]>([]);
 
   useEffect(() => {
     setKnownFindings(new Map());
+    setPageFindings([]);
   }, [scanId, access.workspaceId, access.memberId, access.role]);
 
   const loadedDetail = record.state.kind === "ready" ? record.state.detail : null;
@@ -142,13 +145,19 @@ export function ProwlerScanRecordPage({
   useEffect(() => {
     if (!loadedDetail) {
       setKnownFindings(new Map());
+      setPageFindings([]);
     }
   }, [loadedDetail]);
 
   useRecordTitle(loadedDetail ? loadedDetail.import.fileName : undefined);
 
+  const hasOpenFindingPeekRef = useRef(route.findingId !== null);
+  hasOpenFindingPeekRef.current = route.findingId !== null;
+
   useEffect(() => {
-    if (loadedScanId) headingRef.current?.focus();
+    if (loadedScanId && !hasOpenFindingPeekRef.current) {
+      headingRef.current?.focus();
+    }
   }, [loadedScanId]);
 
   const registerHref = prowlerScansRegisterHref(route.from);
@@ -206,7 +215,22 @@ export function ProwlerScanRecordPage({
       });
       onNavigateSearch(
         buildScanRecordSearch(scanId, search, { findingId: finding.id }),
-        { replace: false },
+        { replace: route.findingId !== null, settled: true },
+      );
+    },
+    [onNavigateSearch, route.findingId, scanId, search],
+  );
+
+  const handleStepFinding = useCallback(
+    (finding: ProwlerFindingView) => {
+      setKnownFindings((prev) => {
+        const next = new Map(prev);
+        next.set(finding.id, finding);
+        return next;
+      });
+      onNavigateSearch(
+        buildScanRecordSearch(scanId, search, { findingId: finding.id }),
+        { replace: true, settled: true },
       );
     },
     [onNavigateSearch, scanId, search],
@@ -215,11 +239,17 @@ export function ProwlerScanRecordPage({
   const handleCloseFinding = useCallback(() => {
     onNavigateSearch(
       buildScanRecordSearch(scanId, search, { findingId: null }),
-      { replace: true },
+      { unwindPeek: true, settled: true },
     );
   }, [onNavigateSearch, scanId, search]);
 
   const handleFindingsLoaded = useCallback((loaded: readonly ProwlerFindingView[]) => {
+    setPageFindings((prev) => (
+      prev.length === loaded.length && prev.every((item, index) => item === loaded[index])
+        ? prev
+        : loaded
+    ));
+    if (loaded.length === 0) return;
     setKnownFindings((prev) => {
       let changed = false;
       for (const item of loaded) {
@@ -315,6 +345,13 @@ export function ProwlerScanRecordPage({
   const { detail } = record.state;
   const scan = detail.import;
   const selectedFinding = route.findingId ? (knownFindings.get(route.findingId) ?? null) : null;
+  const findingIndex = route.findingId
+    ? pageFindings.findIndex((item) => item.id === route.findingId)
+    : -1;
+  const previousFinding = findingIndex > 0 ? pageFindings[findingIndex - 1] : undefined;
+  const nextFinding = findingIndex >= 0 && findingIndex < pageFindings.length - 1
+    ? pageFindings[findingIndex + 1]
+    : undefined;
 
   const headerStatus = scan.isLatestByObservationTime
     ? <LifecycleText kind="record" state="active" />
@@ -368,6 +405,9 @@ export function ProwlerScanRecordPage({
           findingId={route.findingId}
           finding={selectedFinding}
           onClose={handleCloseFinding}
+          onPrevious={previousFinding ? () => handleStepFinding(previousFinding) : undefined}
+          onNext={nextFinding ? () => handleStepFinding(nextFinding) : undefined}
+          hasNavigation={findingIndex >= 0 && pageFindings.length > 1}
           onAccessChange={onAccessChange}
         />
       )}

@@ -1,20 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { Actions, ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { ContentStack, Facts, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -41,14 +36,8 @@ export type PeekAction =
   | "retire"
   | "reactivate";
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-}
-
 /**
- * Heavy-record peek for a processing activity (DESIGN.md 1.2 & 1.3), composed from `InfoDrawer`.
+ * Heavy-record peek for a processing activity (DESIGN.md 1.2 & 1.3), composed from `PeekPanel`.
  * Shows lifecycle/review status, at most 6 summary facts, purpose, tab links, Prev/Next (J/K),
  * MoreMenu single-fact actions, and footer `Open full record` + primary action.
  */
@@ -57,9 +46,7 @@ export default function ProcessingActivityPeek({
   activityId,
   listedActivity,
   returnQuery,
-  hasPrevious,
-  hasNext,
-  shortcutsEnabled = true,
+  hasNavigation,
   onPrevious,
   onNext,
   onClose,
@@ -70,11 +57,9 @@ export default function ProcessingActivityPeek({
   activityId: string;
   listedActivity?: ProcessingActivity;
   returnQuery: string;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  shortcutsEnabled?: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
+  hasNavigation?: boolean;
+  onPrevious?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onAction: (action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -85,27 +70,6 @@ export default function ProcessingActivityPeek({
     onAccessChange,
   );
   const activity = detail?.activity ?? listedActivity;
-
-  useEffect(() => {
-    if (!shortcutsEnabled) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isEditableTarget(event.target)) return;
-      if (event.key === "j" || event.key === "J") {
-        if (hasNext) {
-          event.preventDefault();
-          onNext();
-        }
-      } else if (event.key === "k" || event.key === "K") {
-        if (hasPrevious) {
-          event.preventDefault();
-          onPrevious();
-        }
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasNext, hasPrevious, onNext, onPrevious, shortcutsEnabled]);
 
   const fullRecordHref = buildRecordHref(activityId, { from: returnQuery || undefined });
   const dpiaTabHref = buildRecordHref(activityId, { tab: "dpia", from: returnQuery || undefined });
@@ -149,59 +113,55 @@ export default function ProcessingActivityPeek({
   ) : undefined;
 
   return (
-    <InfoDrawer title={title} subtitle={subtitle} isOpen onClose={onClose} footer={footer}>
-      <ContentStack>
-        <InlineRow justify={activity ? "between" : "end"}>
-          {activity && <ActivityLifecycleText status={activity.status} />}
-          <Actions align="end">
-            <Tooltip content="Previous activity (K)" placement="below">
-              <IconButton
-                label="Previous activity"
-                icon={<Icon icon="chevronLeft" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasPrevious}
-                onClick={onPrevious}
+    <PeekPanel
+      title={title}
+      subtitle={subtitle}
+      isOpen
+      onClose={onClose}
+      onPrevious={onPrevious}
+      onNext={onNext}
+      hasNavigation={hasNavigation}
+      headerEndContent={activity && menuItems.length > 0 ? (
+        <MoreMenu
+          label={`More actions for ${activity.name}`}
+          alignment="end"
+          items={menuItems}
+        />
+      ) : undefined}
+      footer={footer}
+      focusKey={activityId}
+    >
+      {notFound ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="Processing activity not found"
+          description="It may not exist in this workspace or may have been removed from view."
+        />
+      ) : !activity && isLoading ? (
+        <PeekSkeleton label="Loading processing activity" />
+      ) : !activity && isError ? (
+        <Banner
+          status="error"
+          role="alert"
+          collapsible={false}
+          title="Could not refresh processing activity."
+          endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
+        />
+      ) : activity ? (
+        <>
+          <ContentStack>
+            <ActivityLifecycleText status={activity.status} />
+            {isError && (
+              <Banner
+                status="error"
+                role="alert"
+                collapsible={false}
+                title="Could not refresh processing activity."
+                description="Showing the last loaded summary."
+                endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
               />
-            </Tooltip>
-            <Tooltip content="Next activity (J)" placement="below">
-              <IconButton
-                label="Next activity"
-                icon={<Icon icon="chevronRight" size="sm" />}
-                variant="ghost"
-                size="sm"
-                isDisabled={!hasNext}
-                onClick={onNext}
-              />
-            </Tooltip>
-            {activity && menuItems.length > 0 && (
-              <MoreMenu label={`More actions for ${activity.name}`} size="sm" alignment="end" items={menuItems} />
             )}
-          </Actions>
-        </InlineRow>
-
-        {isError && (
-          <Banner
-            status="error"
-            role="alert"
-            collapsible={false}
-            title="Could not refresh processing activity."
-            description={activity ? "Showing the last loaded summary." : undefined}
-            endContent={<Button label="Retry" variant="secondary" onClick={refetch} />}
-          />
-        )}
-
-        {notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title="Processing activity not found"
-            description="It may not exist in this workspace or may have been removed from view."
-          />
-        ) : !activity && isLoading ? (
-          <PeekSkeleton label="Loading processing activity" />
-        ) : activity ? (
-          <>
             <Facts placement="peek">
               <MetadataListItem label="Owner">
                 <Person person={activity.ownerActive ? activity.owner : null} />
@@ -226,52 +186,48 @@ export default function ProcessingActivityPeek({
                   : <Text color="secondary">Not recorded</Text>}
               </MetadataListItem>
             </Facts>
+          </ContentStack>
 
-            <Divider />
+          <PeekBlock title="Purpose">
+            <WrittenText>{activity.purpose}</WrittenText>
+          </PeekBlock>
 
-            <PeekBlock title="Purpose">
-              <WrittenText>{activity.purpose}</WrittenText>
-            </PeekBlock>
-
-            <Divider />
-
-            <PeekBlock title="Record sections">
-              <Rows aria-label="Record sections">
-                <ListItem
-                  label={<Link href={fullRecordHref}>Details</Link>}
-                  endContent={(
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      {activity.processors.length + activity.securityMeasures.length + activity.systems.length} linked
-                    </Text>
-                  )}
-                />
-                <ListItem
-                  label={<Link href={dpiaTabHref}>DPIA</Link>}
-                  endContent={(
-                    <Text type="supporting" color="secondary">
-                      {currentDpia
-                        ? `Version ${currentDpia.version}`
-                        : dpiaStatusLabels[activity.dpiaStatus]}
-                    </Text>
-                  )}
-                />
-                <ListItem
-                  label={<Link href={revisionsTabHref}>Revisions</Link>}
-                  endContent={(
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      {activity.revision}
-                    </Text>
-                  )}
-                />
-                <ListItem
-                  label={<Link href={activityTabHref}>Activity</Link>}
-                  endContent={<Text type="supporting" color="secondary">History</Text>}
-                />
-              </Rows>
-            </PeekBlock>
-          </>
-        ) : null}
-      </ContentStack>
-    </InfoDrawer>
+          <PeekBlock title="Record sections">
+            <Rows aria-label="Record sections">
+              <ListItem
+                label={<Link href={fullRecordHref}>Details</Link>}
+                endContent={(
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {activity.processors.length + activity.securityMeasures.length + activity.systems.length} linked
+                  </Text>
+                )}
+              />
+              <ListItem
+                label={<Link href={dpiaTabHref}>DPIA</Link>}
+                endContent={(
+                  <Text type="supporting" color="secondary">
+                    {currentDpia
+                      ? `Version ${currentDpia.version}`
+                      : dpiaStatusLabels[activity.dpiaStatus]}
+                  </Text>
+                )}
+              />
+              <ListItem
+                label={<Link href={revisionsTabHref}>Revisions</Link>}
+                endContent={(
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {activity.revision}
+                  </Text>
+                )}
+              />
+              <ListItem
+                label={<Link href={activityTabHref}>Activity</Link>}
+                endContent={<Text type="supporting" color="secondary">History</Text>}
+              />
+            </Rows>
+          </PeekBlock>
+        </>
+      ) : null}
+    </PeekPanel>
   );
 }
