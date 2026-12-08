@@ -249,6 +249,14 @@ impl FileVaultParameters {
         missing
     }
 
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.max_days_since_inventory_report.is_none() {
+            missing.push(MAX_DAYS_SINCE_INVENTORY_REPORT.key);
+        }
+        missing
+    }
+
     pub fn decided(&self) -> bool {
         self.max_days_since_inventory_report.is_some()
     }
@@ -299,6 +307,21 @@ impl AntimalwareParameters {
             .is_none_or(<[String]>::is_empty)
         {
             missing.push(APPROVED_APPS_PARAMETER.to_owned());
+        }
+        missing
+    }
+
+    pub fn missing_keys(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.max_days_since_inventory_report.is_none() {
+            missing.push(MAX_DAYS_SINCE_INVENTORY_REPORT.key);
+        }
+        if self
+            .approved_applications
+            .as_deref()
+            .is_none_or(<[String]>::is_empty)
+        {
+            missing.push(APPROVED_ANTIMALWARE_APPLICATIONS.key);
         }
         missing
     }
@@ -1594,6 +1617,7 @@ pub fn filevault_result(
     let judged = FileVaultJudged::of(inputs)
         .and_then(|value| serde_json::to_value(value).ok())
         .unwrap_or_default();
+    let blocking_settings = inputs.filevault_parameters.missing_keys();
     let mut listed: Vec<&FileVaultComputerResult> = assessment
         .computers
         .iter()
@@ -1649,6 +1673,7 @@ pub fn filevault_result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
     fit_check(workspace, listed.len(), keeping)
 }
@@ -1685,6 +1710,7 @@ pub fn antimalware_result(
     let judged = AntimalwareJudged::of(inputs)
         .and_then(|value| serde_json::to_value(value).ok())
         .unwrap_or_default();
+    let blocking_settings = inputs.antimalware_parameters.missing_keys();
     let mut listed: Vec<&AntimalwareComputerResult> = assessment
         .computers
         .iter()
@@ -1740,6 +1766,7 @@ pub fn antimalware_result(
         )
         .with_judged(judged.clone())
         .with_settings(settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
     fit_check(workspace, listed.len(), keeping)
 }

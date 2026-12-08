@@ -1813,3 +1813,167 @@ async fn fetch_page_does_not_retry_5xx_responses() {
         assert_eq!(fake.inventory_hits(), 1, "must not retry {status}");
     }
 }
+
+#[tokio::test]
+async fn unset_settings_record_setting_not_set_and_keep_run_complete() {
+    let fake = FakeJamfPro::start().await;
+    fake.all_passing();
+
+    // 1. Fresh-workspace unset defaults record SettingNotSet with exact required keys (never
+    // optional excluded_computer_group_ids) and keep the healthy run complete.
+    let collected = collect_with(
+        &fake,
+        &FileVaultParameters::default(),
+        &AntimalwareParameters::default(),
+    )
+    .await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.antimalware.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.filevault.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        collected.receipt.antimalware.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+
+    let fv_check = rules::filevault_result(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.receipt.filevault,
+        &collected.filevault_settings,
+        collected.started_at,
+    );
+    let am_check = rules::antimalware_result(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.receipt.antimalware,
+        &collected.antimalware_settings,
+        collected.started_at,
+    );
+    for check in [&fv_check, &am_check] {
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster)
+        );
+        assert!(
+            !check
+                .blocking_settings()
+                .iter()
+                .any(|key| key == EXCLUDED_COMPUTER_GROUP_IDS.key)
+        );
+        let verified = portable::export(WORKSPACE, check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap();
+        assert_eq!(verified.outcome, check.outcome());
+    }
+    assert_eq!(
+        fv_check.blocking_settings(),
+        [MAX_DAYS_SINCE_INVENTORY_REPORT.key]
+    );
+    assert_eq!(
+        am_check.blocking_settings(),
+        [
+            MAX_DAYS_SINCE_INVENTORY_REPORT.key,
+            APPROVED_ANTIMALWARE_APPLICATIONS.key,
+        ]
+    );
+    assert!(super::run_complete(&collected, &fv_check, &am_check));
+
+    // 2. Confirmed-empty optional excluded_computer_group_ids is never blamed alongside
+    // confirmed-empty required approved_antimalware_applications.
+    let (_dir, file) = secret_file();
+    let config = Config::fixture(WORKSPACE, fake.origin.clone(), file);
+    let fv_settings = Settings::defaults(FILEVAULT_PARAMETERS.parameters)
+        .with(
+            EXCLUDED_COMPUTER_GROUP_IDS.key,
+            SettingValue::Names { names: Vec::new() },
+        )
+        .with(
+            MAX_DAYS_SINCE_INVENTORY_REPORT.key,
+            SettingValue::Days { days: 7 },
+        );
+    let am_settings = Settings::defaults(ANTIMALWARE_PARAMETERS.parameters)
+        .with(
+            EXCLUDED_COMPUTER_GROUP_IDS.key,
+            SettingValue::Names { names: Vec::new() },
+        )
+        .with(
+            MAX_DAYS_SINCE_INVENTORY_REPORT.key,
+            SettingValue::Days { days: 7 },
+        )
+        .with(
+            APPROVED_ANTIMALWARE_APPLICATIONS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+    let confirmed_empty = observe(&config, &fv_settings, &am_settings, super::deadline()).await;
+    let fv_confirmed = rules::filevault_result(
+        WORKSPACE,
+        &confirmed_empty.receipt.inputs,
+        &confirmed_empty.receipt.filevault,
+        &confirmed_empty.filevault_settings,
+        confirmed_empty.started_at,
+    );
+    let am_confirmed = rules::antimalware_result(
+        WORKSPACE,
+        &confirmed_empty.receipt.inputs,
+        &confirmed_empty.receipt.antimalware,
+        &confirmed_empty.antimalware_settings,
+        confirmed_empty.started_at,
+    );
+    assert_eq!(
+        am_confirmed.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        am_confirmed.blocking_settings(),
+        [APPROVED_ANTIMALWARE_APPLICATIONS.key]
+    );
+    assert!(super::run_complete(
+        &confirmed_empty,
+        &fv_confirmed,
+        &am_confirmed
+    ));
+
+    // 3. A real provider failure keeps the run incomplete even with unset settings.
+    let failing = FakeJamfPro::start().await;
+    failing.set_page(0, vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)]);
+    let failed = collect_with(
+        &failing,
+        &FileVaultParameters::default(),
+        &AntimalwareParameters::default(),
+    )
+    .await;
+    let failed_fv = rules::filevault_result(
+        WORKSPACE,
+        &failed.receipt.inputs,
+        &failed.receipt.filevault,
+        &failed.filevault_settings,
+        failed.started_at,
+    );
+    let failed_am = rules::antimalware_result(
+        WORKSPACE,
+        &failed.receipt.inputs,
+        &failed.receipt.antimalware,
+        &failed.antimalware_settings,
+        failed.started_at,
+    );
+    assert!(!super::run_complete(&failed, &failed_fv, &failed_am));
+}

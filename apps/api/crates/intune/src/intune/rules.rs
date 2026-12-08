@@ -371,12 +371,23 @@ impl Receipt {
         )
     }
 
-    /// Whether every Microsoft Graph listing across all three checks finished with complete
-    /// coverage.
+    /// Whether every Microsoft Graph listing across all three checks finished without a provider
+    /// or connection gap (an unset operator setting does not mark a run incomplete).
     pub fn coverage_complete(&self) -> bool {
-        self.disk_encryption.coverage == CoverageState::Complete
-            && self.antimalware_policy.coverage == CoverageState::Complete
-            && self.defender_protection_state.coverage == CoverageState::Complete
+        let complete = |state: CoverageState, reasons: &[CoverageReason]| {
+            state == CoverageState::Complete
+                || (!reasons.is_empty() && reasons.iter().all(|r| !r.is_connection_gap()))
+        };
+        complete(
+            self.disk_encryption.coverage,
+            &self.disk_encryption.coverage_reasons,
+        ) && complete(
+            self.antimalware_policy.coverage,
+            &self.antimalware_policy.coverage_reasons,
+        ) && complete(
+            self.defender_protection_state.coverage,
+            &self.defender_protection_state.coverage_reasons,
+        )
     }
 
     /// Replays the receipt offline: recomputes all three rule assessments solely from the stored
