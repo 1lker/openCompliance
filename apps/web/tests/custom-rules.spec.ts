@@ -212,8 +212,11 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
 
   await reportedRow.getByRole("link", { name: restore.title }).click();
   await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested\b/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const heading = page.getByRole("heading", { name: restore.title, level: 1 });
   await expect(heading).toBeFocused();
+  const crumbs = page.getByRole("navigation", { name: "Test navigation" });
+  await expect(crumbs.getByRole("link", { name: "Tests", exact: true })).toHaveAttribute("href", "/tests");
   const results = page.getByRole("region", { name: "Results" }).getByRole("table");
   const incomplete = results.getByRole("row").filter({ hasText: "billing-db" });
   await expect(incomplete.getByText("Insufficient evidence", { exact: true })).toBeVisible();
@@ -245,6 +248,7 @@ test("a reviewer reads the custom rules behind their selections, defines none an
   await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
   await region.getByRole("link", { name: restore.title }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: restore.title, level: 1 })).toBeVisible();
   const results = page.getByRole("region", { name: "Results" });
   await expect(results.getByRole("row").filter({ hasText: "orders-db" })).toBeVisible();
@@ -266,8 +270,27 @@ test("a rule the workspace does not have, or the reviewer may not read, opens as
   await signIn(page, reviewer);
   await mockCatalog(page, reviewer, []);
   await page.goto("/?view=tests&custom=keys.rotation");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Custom rule unavailable" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
+});
+
+test("a custom rule's page has one page title with its breadcrumb back to Tests", async ({ page }) => {
+  await signIn(page, operator);
+  await mockCatalog(page, operator, [reported]);
+  await page.goto(`/?view=tests&custom=${restore.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(restore.title);
+
+  const crumbs = page.getByRole("navigation", { name: "Test navigation" });
+  const testsLink = crumbs.getByRole("link", { name: "Tests", exact: true });
+  await expect(testsLink).toHaveAttribute("href", "/tests");
+  await expect(crumbs.getByText(restore.title, { exact: true })).toHaveAttribute("aria-current", "page");
+
+  await testsLink.click();
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tests");
 });
 
 test("the catalog reads custom rules a page at a time, and the search reads them from the first page", async ({ page }) => {
