@@ -1291,14 +1291,20 @@ async fn transient_http_429_over_tls_honors_retry_after_and_recovers_to_passed()
         collected.health.state,
         crate::connector_contract::health::HealthState::Verified
     );
-    let managed_device_gets = microsoft
-        .requests
-        .lock()
-        .unwrap()
+    let requests = microsoft.requests.lock().unwrap().clone();
+    let managed_device_list_gets = requests
         .iter()
-        .filter(|req| req.starts_with("GET /v1.0/deviceManagement/managedDevices"))
+        .filter(|req| req.starts_with("GET /v1.0/deviceManagement/managedDevices?"))
         .count();
-    assert_eq!(managed_device_gets, 2);
+    let protection_prefix = format!(
+        "GET /v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState"
+    );
+    let protection_state_gets = requests
+        .iter()
+        .filter(|req| req.starts_with(&protection_prefix))
+        .count();
+    assert_eq!(managed_device_list_gets, 2);
+    assert_eq!(protection_state_gets, 1);
 }
 
 #[tokio::test]
