@@ -43,8 +43,12 @@ function issueAccessCode(workspace: string, member: string, role: Role): string 
   if (!apiBin || !databaseUrl) {
     throw new Error("Real server harness environment variables are required");
   }
-  const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: databaseUrl };
-  delete env.DATABASE_URL_FILE;
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    TMPDIR: process.env.TMPDIR,
+    DATABASE_URL: databaseUrl,
+  };
   const code = execFileSync(apiBin, ["issue-access", workspace, member, role], {
     encoding: "utf8",
     env,
@@ -134,6 +138,8 @@ async function clickStageAction(page: Page, stageTitle: string, expectedUrl: Reg
   const row = stageRow(page, stageTitle);
   const links = row.getByRole("link");
   await expect(links, `${stageTitle} should offer one action link`).toHaveCount(1);
+  // Wait for React to commit the refreshed checklist's href before clicking, not a stale cached link.
+  await expect(links.first(), `${stageTitle} action link should point to ${expectedUrl}`).toHaveAttribute("href", expectedUrl);
   await links.first().click();
   await expect(page).toHaveURL(expectedUrl);
 }
@@ -452,6 +458,10 @@ test(
       await participantPage.getByRole("button", { name: "Acknowledge revision", exact: true }).click();
       await participantPage.getByRole("button", { name: "Confirm acknowledgement", exact: true }).click();
       await expect(participantPage.getByRole("button", { name: "Acknowledge revision", exact: true })).toHaveCount(0);
+      // Role boundary against the real server: participants cannot read or see the setup checklist.
+      await expect(checklistRegion(participantPage)).toHaveCount(0);
+      const participantChecklistResponse = await participantContext.request.get("/api/workspace/setup-checklist");
+      expect(participantChecklistResponse.status()).toBe(403);
 
       const afterAck = await goHomeAndReadChecklist(page);
       expect(stepOf(afterAck, "policies_acknowledged").state).toBe("done");
@@ -586,7 +596,13 @@ test(
       await clickStageAction(page, "Systems", /\/connectors$/);
       await page.getByRole("link", { name: "Email domains", exact: true }).click();
       await expect(page).toHaveURL(/\/email-domains$/);
+      const runStarted = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/email-domains/run"
+          && response.request().method() === "POST",
+      );
       await page.getByRole("button", { name: "Run now", exact: true }).click();
+      expect((await runStarted).status()).toBe(202);
       await expect.poll(async () => {
         const res = await operatorContext.request.get("/api/email-domains");
         if (res.status() !== 200) return false;
@@ -608,10 +624,17 @@ test(
       const completed = await goHomeAndReadChecklist(page);
       expect(completed.complete).toBe(true);
       await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
       await expect(checklistRegion(page)).toHaveCount(0);
-      await page.reload();
+      await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+      // Reload Home and wait for the server's setup-checklist read to finish again; the checklist stays absent.
+      const afterReload = await goHomeAndReadChecklist(page);
+      expect(afterReload.complete).toBe(true);
       await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
       await expect(checklistRegion(page)).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     } finally {
       await Promise.allSettled([
         operatorContext.close(),

@@ -44,18 +44,31 @@ case "$prefix" in
 esac
 
 psql_command=${PSQL:-psql}
+caller_pwd=$(pwd)
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$repo_root"
 
-resolve_path() {
-    case "$1" in
-        /*) printf '%s\n' "$1" ;;
-        *) printf '%s/%s\n' "$repo_root" "$1" ;;
+resolve_from() {
+    case "$2" in
+        /*) printf '%s\n' "$2" ;;
+        *) printf '%s/%s\n' "$1" "$2" ;;
     esac
 }
 
-binary=$(resolve_path "${BINARY:-${CARGO_TARGET_DIR:-target}/debug/open-compliance-api}")
-web_dist=$(resolve_path "${WEB_DIST:-apps/web/dist}")
+if [ -n "${BINARY:-}" ]; then
+    binary=$(resolve_from "$caller_pwd" "$BINARY")
+else
+    binary=$(resolve_from "$repo_root" "${CARGO_TARGET_DIR:-target}/debug/open-compliance-api")
+fi
+if [ -n "${WEB_DIST:-}" ]; then
+    web_dist=$(resolve_from "$caller_pwd" "$WEB_DIST")
+else
+    web_dist="$repo_root/apps/web/dist"
+fi
+pw_output_dir=
+if [ -n "${PW_OUTPUT_DIR:-}" ]; then
+    pw_output_dir=$(resolve_from "$caller_pwd" "$PW_OUTPUT_DIR")
+fi
 
 if [ ! -x "$binary" ]; then
     echo "open-compliance-api binary not found or not executable: $binary" >&2
@@ -83,9 +96,19 @@ case "$port" in
         ;;
 esac
 
-server_url=${admin_url%/*}
+case "$admin_url" in
+    *\?*)
+        admin_base=${admin_url%%\?*}
+        admin_query="?${admin_url#*\?}"
+        ;;
+    *)
+        admin_base=$admin_url
+        admin_query=""
+        ;;
+esac
+server_url=${admin_base%/*}
 db_name="${prefix}_first_engagement"
-db_url="$server_url/$db_name"
+db_url="$server_url/$db_name$admin_query"
 origin="http://127.0.0.1:$port"
 
 sql() {
@@ -97,21 +120,39 @@ evidence_dir="$tmp_dir/evidence"
 secret_file="$tmp_dir/encryption_secret"
 server_log="$tmp_dir/server.log"
 server_pid=
+db_created=0
+server_log_dumped=0
 
 cleanup() {
     result=$?
     trap - EXIT
-    if [ -n "$server_pid" ] && kill -0 "$server_pid" 2>/dev/null; then
-        kill "$server_pid" 2>/dev/null || true
-        i=0
-        while [ "$i" -lt 30 ] && kill -0 "$server_pid" 2>/dev/null; do
-            sleep 0.1
-            i=$((i + 1))
-        done
-        kill -9 "$server_pid" 2>/dev/null || true
+    server_died=0
+    if [ -n "$server_pid" ]; then
+        if kill -0 "$server_pid" 2>/dev/null; then
+            kill "$server_pid" 2>/dev/null || true
+            i=0
+            while [ "$i" -lt 30 ] && kill -0 "$server_pid" 2>/dev/null; do
+                sleep 0.1
+                i=$((i + 1))
+            done
+            kill -9 "$server_pid" 2>/dev/null || true
+        else
+            server_died=1
+        fi
+    fi
+    if [ "$result" -ne 0 ] && [ -s "$server_log" ]; then
+        if [ -n "$pw_output_dir" ] && [ -d "$pw_output_dir" ]; then
+            cp "$server_log" "$pw_output_dir/server.log" 2>/dev/null || true
+        fi
+        if [ "$server_died" -eq 1 ] && [ "$server_log_dumped" -eq 0 ]; then
+            echo "--- open-compliance-api exited unexpectedly (last 30 lines) ---" >&2
+            tail -n 30 "$server_log" >&2 || true
+        fi
     fi
     rm -rf "$tmp_dir"
-    sql "DROP DATABASE IF EXISTS $db_name WITH (FORCE)" || result=1
+    if [ "$db_created" -eq 1 ]; then
+        sql "DROP DATABASE IF EXISTS $db_name WITH (FORCE)" || result=1
+    fi
     exit "$result"
 }
 trap cleanup EXIT
@@ -125,18 +166,29 @@ chmod 0600 "$secret_file"
 
 sql "DROP DATABASE IF EXISTS $db_name WITH (FORCE)"
 sql "CREATE DATABASE $db_name"
+db_created=1
 
-env -u DATABASE_URL_FILE \
-    APP_BIND="127.0.0.1:$port" \
-    APP_ORIGIN="$origin" \
-    WEB_DIST="$web_dist" \
-    DATABASE_URL="$db_url" \
-    OPEN_COMPLIANCE_EVIDENCE_DIRECTORY="$evidence_dir" \
-    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE="$secret_file" \
-    DEMO_DATA=false \
-    PUBLIC_DEMO=false \
-    OPEN_COMPLIANCE_AUTH_MODE=preview \
-    "$binary" >"$server_log" 2>&1 &
+(
+    set -- \
+        PATH="$PATH" \
+        HOME="${HOME:-/tmp}" \
+        TMPDIR="${TMPDIR:-/tmp}" \
+        APP_BIND="127.0.0.1:$port" \
+        APP_ORIGIN="$origin" \
+        WEB_DIST="$web_dist" \
+        DATABASE_URL="$db_url" \
+        OPEN_COMPLIANCE_EVIDENCE_DIRECTORY="$evidence_dir" \
+        OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE="$secret_file" \
+        DEMO_DATA=false \
+        PUBLIC_DEMO=false \
+        APPROVAL_EXAMPLE=false \
+        OPEN_COMPLIANCE_AUTH_MODE=preview
+    [ -n "${SSL_CERT_FILE:-}" ] && set -- "$@" "SSL_CERT_FILE=$SSL_CERT_FILE"
+    [ -n "${SSL_CERT_DIR:-}" ] && set -- "$@" "SSL_CERT_DIR=$SSL_CERT_DIR"
+    [ -n "${RES_OPTIONS:-}" ] && set -- "$@" "RES_OPTIONS=$RES_OPTIONS"
+    [ -n "${RUST_LOG:-}" ] && set -- "$@" "RUST_LOG=$RUST_LOG"
+    exec env -i "$@" "$binary"
+) >"$server_log" 2>&1 &
 server_pid=$!
 
 ready=0
@@ -144,6 +196,7 @@ i=0
 while [ "$i" -lt 60 ]; do
     if ! kill -0 "$server_pid" 2>/dev/null; then
         echo "open-compliance-api exited before becoming healthy:" >&2
+        server_log_dumped=1
         tail -n 30 "$server_log" >&2 || true
         exit 1
     fi
@@ -157,6 +210,7 @@ done
 
 if [ "$ready" -ne 1 ]; then
     echo "open-compliance-api did not become healthy on $origin:" >&2
+    server_log_dumped=1
     tail -n 30 "$server_log" >&2 || true
     exit 1
 fi
@@ -172,8 +226,8 @@ cd "$repo_root/apps/web"
 if [ "$has_project" -eq 0 ]; then
     set -- --project=chromium-1440 --project=chromium-360 "$@"
 fi
-if [ -n "${PW_OUTPUT_DIR:-}" ]; then
-    set -- --output="$PW_OUTPUT_DIR" "$@"
+if [ -n "$pw_output_dir" ]; then
+    set -- --output="$pw_output_dir" "$@"
 fi
 
 if [ -x ./node_modules/.bin/playwright ]; then
