@@ -1,4 +1,5 @@
 import type { components } from "../generated/schema";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 export type TrustCenterOverview = components["schemas"]["TrustCenterOverview"];
 export type TrustCenterSettings = components["schemas"]["TrustCenterSettings"];
@@ -28,5 +29,5 @@ export interface UpdateSettingsInput {
   summary?: string | null;
 }
 
-export const TRUST_CENTER_TITLE_MAX_CHARS = 160;
-export const TRUST_CENTER_SUMMARY_MAX_CHARS = 2000;
+export const TRUST_CENTER_TITLE_MAX_CHARS = TITLE_MAX;
+export const TRUST_CENTER_SUMMARY_MAX_CHARS = TEXT_MAX;

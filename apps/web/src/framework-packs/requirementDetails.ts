@@ -1,4 +1,5 @@
 import { isControlDate } from "../controls/transport";
+import { isRecord } from "../shared/decoders";
 import { formatDate } from "../ui/format";
 import type { Requirement } from "./transport";
 
@@ -59,9 +60,7 @@ const TOKEN_LABELS: Record<string, string> = {
 
 function detailsRecord(requirement: Pick<Requirement, "details">): Record<string, unknown> {
   const value: unknown = requirement.details;
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return isRecord(value) ? value : {};
 }
 
 function cleanString(value: unknown): string | null {

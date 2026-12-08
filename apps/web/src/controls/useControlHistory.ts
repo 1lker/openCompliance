@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { withRequestTimeout } from "../shared/timeouts";
 import { listControlRevisions, type ControlRevision } from "./transport";
 
 type State =
@@ -24,7 +25,7 @@ export function useControlHistory(
     setState({ kind: "loading" });
     pending.current = false;
     setPaging("idle");
-    void listControlRevisions(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)])).then(
+    void listControlRevisions(access, controlId, null, withRequestTimeout(signal)).then(
       (page) => {
         if (!signal.aborted) setState({ kind: "ready", revisions: page.revisions, nextBefore: page.nextBefore });
       },
@@ -42,7 +43,7 @@ export function useControlHistory(
     pending.current = true;
     setPaging("loading");
     try {
-      const page = await listControlRevisions(access, controlId, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const page = await listControlRevisions(access, controlId, state.nextBefore, withRequestTimeout(signal));
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;

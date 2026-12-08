@@ -1,6 +1,7 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { ControlApiError, ControlScopeError, isControlDate, requestControlResponse, requestWorkspaceRoleResponse } from "../controls/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
+import { ControlScopeError, isControlDate, requestControlResponse, requestWorkspaceRoleResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
@@ -14,7 +15,19 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
-import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { readApiError } from "../shared/apiError";
+import {
+  codePointLength,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+  trimProgramText,
+} from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
 type Assign = paths["/api/program/policies/{id}/revisions/{revision}/acknowledgements"]["post"]["requestBody"]["content"]["application/json"];
@@ -100,12 +113,8 @@ const ROLES: ReadonlySet<string> = new Set<Schemas["Role"]>([
 ]);
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function isPositiveInt(value: unknown): value is number {
@@ -159,21 +168,10 @@ function decodeAssignment(value: unknown): Assignment {
   } = raw;
   const people = peopleOf(raw, { recipient: "recipientMemberId" });
   if (!people) throw new ControlScopeError();
-  if (
-    !isProgramRecordId(id) ||
-    !isProgramRecordId(policyId) ||
-    !isPositiveInt(revision) ||
-    typeof title !== "string" ||
-    !title ||
-    title !== trimProgramText(title) ||
-    [...title].length > 160 ||
-    /\p{Cc}/u.test(title) ||
-    !timestamp(publishedAt) ||
-    !isValidMemberId(recipientMemberId) ||
-    !timestamp(assignedAt) ||
-    typeof active !== "boolean" ||
-    (acknowledgedAt !== null && !timestamp(acknowledgedAt))
-  ) {
+  if (!isProgramRecordId(id) || !isProgramRecordId(policyId) || !isRevisionNumber(revision)
+    || typeof title !== "string" || !title || title !== trimProgramText(title)
+    || codePointLength(title) > TITLE_MAX || /\p{Cc}/u.test(title) || !isTimestamp(publishedAt) || !isValidMemberId(recipientMemberId)
+    || !isTimestamp(assignedAt) || typeof active !== "boolean" || !isNullableTimestamp(acknowledgedAt)) {
     throw new ControlScopeError();
   }
   if (dueOn !== undefined && !isNullableDate(dueOn)) throw new ControlScopeError();

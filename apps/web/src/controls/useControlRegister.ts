@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import { matchesEvidenceTypeFilter } from "./evidenceType";
 import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import {
-  CONTROL_REQUEST_TIMEOUT_MS,
   ControlScopeError,
   createControl,
   listControlRevisions,
@@ -147,7 +148,7 @@ export function useControlRegister(
     setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
     setFiltering(sameScope);
     setStaleSince(undefined);
-    void listControlsPage(currentAccess, activeFilters, AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])).then(
+    void listControlsPage(currentAccess, activeFilters, withRequestTimeout(controller.signal)).then(
       (result) => {
         if (controller.signal.aborted) return;
         readAt.current = new Date().toISOString();
@@ -239,7 +240,7 @@ export function useControlRegister(
       const result = await listControlsPage(
         access,
         activeFilters,
-        AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       readAt.current = new Date().toISOString();
@@ -315,7 +316,7 @@ export function useControlRegister(
   }, [handleAccessError, recheckScope]);
 
   async function readLatest(controlId: string, signal: AbortSignal): Promise<Control> {
-    const result = await listControlRevisions(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+    const result = await listControlRevisions(access, controlId, null, withRequestTimeout(signal));
     const latest = result.revisions[0];
     if (!latest) throw new Error("Latest revision unavailable");
     return latest;
@@ -325,7 +326,7 @@ export function useControlRegister(
     const onLost = (failure: unknown) => { if (!handleHistoryError(failure)) recheckScope(); };
     return controlId
       ? confirmWriteScope((readSignal) => readLatest(controlId, readSignal), signal, { onRead: rememberControl, onLost })
-      : confirmWriteScope((readSignal) => listControlsPage(access, {}, AbortSignal.any([readSignal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])), signal, { onLost });
+      : confirmWriteScope((readSignal) => listControlsPage(access, {}, withRequestTimeout(readSignal)), signal, { onLost });
   }
 
   async function persist(
@@ -336,7 +337,7 @@ export function useControlRegister(
     const signal = operationSignal(callerSignal);
     if (!signal || signal.aborted) return;
     try {
-      const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+      const result = await operation(withRequestTimeout(signal));
       if (signal.aborted) return;
       if (result.status === 201) rememberControl(result.control, { insert: controlId === undefined });
       return result;
@@ -453,7 +454,7 @@ export function usePeekedControl(
       accessRef.current,
       peekId,
       null,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (result) => {
         if (controller.signal.aborted) return;

@@ -36,8 +36,8 @@ import {
 } from "./labels";
 import { FindingsTable, PreservedRecordsTable } from "./MigrationTables";
 import { migrationHref } from "./route";
+import { apiErrorCode } from "../shared/apiError";
 import {
-  MigrationApiError,
   type MigrationOptions,
   type MigrationPreviewResponse,
   type MigrationReportResponse,
@@ -195,7 +195,7 @@ export default function MigrationRehearsal({
       setPreview(result);
     } catch (failure) {
       if (isAbortFailure(failure)) return;
-      const code = failure instanceof MigrationApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       setServerError(migrationErrorMessage(code, "preview", sourcePlatform));
     }
   }
@@ -218,7 +218,7 @@ export default function MigrationRehearsal({
       onCompleted(report);
     } catch (failure) {
       if (isAbortFailure(failure)) return;
-      const code = failure instanceof MigrationApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       setServerError(migrationErrorMessage(code, "import", sourcePlatform));
     }
   }

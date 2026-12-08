@@ -1,11 +1,8 @@
-import { isRecord, type WorkspaceAccess } from "../api";
-import {
-  defaultLookupTimeoutMs,
-  defaultMutationTimeoutMs,
-  readErrorCode,
-  RemediationApiError,
-  withRequestTimeout,
-} from "../remediation/transport";
+import type { WorkspaceAccess } from "../api";
+import { withRequestTimeout } from "../remediation/transport";
+import { ApiError, readApiError } from "../shared/apiError";
+import { isOptionalString, isRecord } from "../shared/decoders";
+import { REMEDIATION_LOOKUP_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 
 export type RemediationSourceKind =
@@ -107,7 +104,7 @@ function isSeverity(value: unknown): value is Severity {
 }
 
 async function json(response: Response): Promise<unknown> {
-  if (!response.ok) throw new RemediationApiError(response.status, await readErrorCode(response));
+  if (!response.ok) throw await readApiError(response);
   return response.json();
 }
 
@@ -124,11 +121,11 @@ function decodeFixDocument(value: unknown): FixDocument | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value) || typeof value.id !== "string"
     || typeof value.version !== "number" || typeof value.title !== "string") {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   const { uploadedThrough } = value;
   if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   return {
     id: value.id,
@@ -138,18 +135,14 @@ function decodeFixDocument(value: unknown): FixDocument | null {
   };
 }
 
-function isOptionalText(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
-}
-
 function decodeHistoryEntry(value: unknown): RemediationHistoryEntry {
   if (!isRecord(value)
     || (value.kind !== "assigned" && value.kind !== "fixed" && value.kind !== "returned"
       && value.kind !== "verified" && value.kind !== "closed_without_proof")
     || !isOptionalPerson(value.actor) || !isOptionalPerson(value.owner) || typeof value.recordedAt !== "string"
     || (value.severity !== undefined && !isSeverity(value.severity))
-    || !isOptionalText(value.note)) {
-    throw new RemediationApiError(500);
+    || !isOptionalString(value.note)) {
+    throw new ApiError(500);
   }
   return {
     kind: value.kind,
@@ -178,13 +171,13 @@ function decodeTask(value: unknown): RemediationTask {
       && value.status !== "closed_without_proof")
     || typeof value.unowned !== "boolean" || typeof value.failedAt !== "string" || !isOptionalPerson(value.owner)
     || !isOptionalPerson(value.verifiedBy) || !isOptionalPerson(value.fixedBy) || (value.history != null && !Array.isArray(value.history))) {
-    throw new RemediationApiError(500);
+    throw new ApiError(500);
   }
   const { connectorDisconnected, connectorDisconnectedAt, closedConnectorDisconnectedAt } = value;
   if ((connectorDisconnected !== undefined && typeof connectorDisconnected !== "boolean")
-    || !isOptionalText(connectorDisconnectedAt)
-    || !isOptionalText(closedConnectorDisconnectedAt)) {
-    throw new RemediationApiError(500);
+    || !isOptionalString(connectorDisconnectedAt)
+    || !isOptionalString(closedConnectorDisconnectedAt)) {
+    throw new ApiError(500);
   }
   const history = ((value.history ?? []) as unknown[]).map(decodeHistoryEntry);
   const text = (field: unknown) => (typeof field === "string" ? field : null);
@@ -230,11 +223,11 @@ function decodeTask(value: unknown): RemediationTask {
  * failing run of the same rule and target shows the same task as the run it was assigned on.
  */
 export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Promise<RemediationTask[]> {
-  return withRequestTimeout(signal, defaultLookupTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REMEDIATION_LOOKUP_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}?${new URLSearchParams({ checkId })}`, {
       signal: fetchSignal, cache: "no-store",
     }));
-    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new RemediationApiError(500);
+    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new ApiError(500);
     return body.tasks.map(decodeTask);
   });
 }
@@ -243,11 +236,11 @@ export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Pro
 export async function loadSourceTasks(
   sourceKind: RemediationSourceKind, sourceId: string, signal?: AbortSignal,
 ): Promise<RemediationTask[]> {
-  return withRequestTimeout(signal, defaultLookupTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REMEDIATION_LOOKUP_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}?${new URLSearchParams({ sourceKind, sourceId })}`, {
       signal: fetchSignal, cache: "no-store",
     }));
-    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new RemediationApiError(500);
+    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new ApiError(500);
     return body.tasks.map(decodeTask);
   });
 }
@@ -256,7 +249,7 @@ export async function loadSourceTasks(
 export async function loadDueDates(
   sourceKind: RemediationSourceKind, sourceId: string, signal?: AbortSignal,
 ): Promise<DueDateDefaults> {
-  return withRequestTimeout(signal, defaultLookupTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REMEDIATION_LOOKUP_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${dueDatesPath}?${new URLSearchParams({ sourceKind, sourceId })}`, {
       signal: fetchSignal, cache: "no-store",
     }));
@@ -264,7 +257,7 @@ export async function loadDueDates(
       || !isoDay.test(body.today) || !Array.isArray(body.defaults)
       || !body.defaults.every((item) => isRecord(item) && isSeverity(item.severity)
         && typeof item.dueOn === "string" && isoDay.test(item.dueOn))) {
-      throw new RemediationApiError(500);
+      throw new ApiError(500);
     }
     return body as DueDateDefaults;
   });
@@ -283,7 +276,7 @@ export function assignTask(
   },
   signal?: AbortSignal,
 ): Promise<RemediationTask> {
-  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(tasksPath, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -298,7 +291,7 @@ export function assignTask(
 export function closeTask(
   access: WorkspaceAccess, taskId: string, note: string, signal?: AbortSignal,
 ): Promise<RemediationTask> {
-  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/close`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -311,7 +304,7 @@ export function closeTask(
 
 /** Verifies the fix a task's assignee recorded, which closes the task; a replay on a verified task answers with it. */
 export function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal?: AbortSignal): Promise<RemediationTask> {
-  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -326,7 +319,7 @@ export function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal?: 
 export function sendBackTaskFix(
   access: WorkspaceAccess, taskId: string, reason: string, signal?: AbortSignal,
 ): Promise<RemediationTask> {
-  return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {
+  return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
     const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/send-back`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

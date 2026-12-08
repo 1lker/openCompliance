@@ -7,12 +7,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
-  GITLAB_REASON_LIMIT,
   normalizeProjectDecision,
   projectGroupPath,
   type GitlabDecideProjectRequest,
@@ -217,14 +218,14 @@ export function GitlabProjectDecisionDrawer({
 
   const trimmedBranch = productionBranch.trim();
   const trimmedReason = reason.trim();
-  const reasonLength = [...trimmedReason].length;
+  const reasonLength = codePointLength(trimmedReason);
 
   const disabledReason = decision === ""
     ? "Choose whether this project is selected or out of scope."
     : decision === "out_of_scope" && reasonLength === 0
       ? "Enter a reason for marking this project out of scope."
-      : decision === "out_of_scope" && reasonLength > GITLAB_REASON_LIMIT
-        ? `Use ${GITLAB_REASON_LIMIT.toLocaleString("en-US")} characters or fewer.`
+      : decision === "out_of_scope" && reasonLength > TEXT_MAX
+        ? `Use ${TEXT_MAX.toLocaleString("en-US")} characters or fewer.`
         : undefined;
 
   const isDirty = decision !== initialChoice
@@ -313,11 +314,11 @@ export function GitlabProjectDecisionDrawer({
       {decision === "out_of_scope" && (
         <TextArea
           label="Out-of-scope reason"
-          description={`Up to ${GITLAB_REASON_LIMIT.toLocaleString("en-US")} characters.`}
+          description={`Up to ${TEXT_MAX.toLocaleString("en-US")} characters.`}
           value={reason}
           onChange={setReason}
           rows={3}
-          maxLength={GITLAB_REASON_LIMIT}
+          maxLength={TEXT_MAX}
           isDisabled={busy}
           status={submitted && disabledReason ? { type: "error", message: disabledReason } : undefined}
         />

@@ -1,7 +1,17 @@
-import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import type { components } from "../generated/schema";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { readApiError } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
+import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { meets } from "../workspace-session/capabilities";
 import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
 
@@ -27,8 +37,6 @@ export type ProwlerSupportedRelease = components["schemas"]["ProwlerSupportedRel
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
 export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
-export const REQUEST_TIMEOUT_MS = 15_000;
-
 /**
  * Capability requirement matching `route_guard::READ_PROWLER_IMPORTS` in `apps/api/crates/core/src/route_guard.rs`
  * for reading full Prowler scan records, findings, verification receipts, catalog, and source downloads.
@@ -41,14 +49,6 @@ export function canReadProwlerImports(access: WorkspaceAccess): boolean {
   return access.role === "operator"
     && access.workspaceId !== "demo"
     && meets(access, READ_PROWLER_IMPORTS_REQUIRES);
-}
-
-/** API error carrying the server's structured error code when present. */
-export class ProwlerRecordApiError extends ApiError {
-  constructor(status: number, readonly code?: string, readonly detail?: string) {
-    super(status);
-    this.name = "ProwlerRecordApiError";
-  }
 }
 
 export type ProwlerFindingsFilters = {
@@ -92,51 +92,13 @@ const VALID_REPORTED_VERDICTS = new Set<string>(["pass", "fail", "insufficient_e
 const VALID_CHECK_SCOPES = new Set<string>(["global", "regional"]);
 
 function assertSameScope(actual: WorkspaceAccess, expected: WorkspaceAccess) {
-  if (
-    actual.workspaceId !== expected.workspaceId
-    || actual.memberId !== expected.memberId
-    || actual.role !== expected.role
-  ) {
+  if (!sameMemberScope(actual, expected)) {
     throw new ControlScopeError("Prowler response did not match the signed-in workspace session.");
   }
 }
 
 function isString(value: unknown): value is string {
   return typeof value === "string";
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(isString);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function timedSignal(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-}
-
-async function readApiFailure(response: Response): Promise<ProwlerRecordApiError> {
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body)) {
-      const code = typeof body.error === "string" ? body.error : undefined;
-      const detail = typeof body.detail === "string" ? body.detail : undefined;
-      return new ProwlerRecordApiError(response.status, code, detail);
-    }
-  } catch {
-    // Non-JSON error body; keep status alone.
-  }
-  return new ProwlerRecordApiError(response.status);
 }
 
 function decodeScanImportSummary(raw: unknown): ProwlerScanImportSummary {
@@ -485,9 +447,9 @@ export async function readProwlerScanImport(
 ): Promise<ProwlerScanImportDetailResponse> {
   const response = await fetch(`/api/prowler-imports/${encodeURIComponent(scanId)}`, {
     cache: "no-store",
-    signal: timedSignal(signal),
+    signal: withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
   });
-  if (!response.ok) throw await readApiFailure(response);
+  if (!response.ok) throw await readApiError(response);
   return decodeProwlerScanImportDetailResponse(await response.json(), access);
 }
 
@@ -517,9 +479,9 @@ export async function listProwlerScanFindings(
   const query = params.size > 0 ? `?${params}` : "";
   const response = await fetch(`/api/prowler-imports/${encodeURIComponent(scanId)}/findings${query}`, {
     cache: "no-store",
-    signal: timedSignal(signal),
+    signal: withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
   });
-  if (!response.ok) throw await readApiFailure(response);
+  if (!response.ok) throw await readApiError(response);
   return decodeProwlerFindingsPage(await response.json(), access);
 }
 
@@ -532,10 +494,10 @@ export async function getProwlerFindingVerification(
     `/api/prowler-imports/${encodeURIComponent(scanId)}/findings/${encodeURIComponent(findingId)}/verification`,
     {
       cache: "no-store",
-      signal: timedSignal(signal),
+      signal: withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
     },
   );
-  if (!response.ok) throw await readApiFailure(response);
+  if (!response.ok) throw await readApiError(response);
   return decodeFindingVerificationReceipt(await response.json());
 }
 
@@ -547,9 +509,9 @@ export async function listProwlerCatalog(
   const query = version ? `?${new URLSearchParams({ version })}` : "";
   const response = await fetch(`/api/prowler-imports/catalog${query}`, {
     cache: "no-store",
-    signal: timedSignal(signal),
+    signal: withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
   });
-  if (!response.ok) throw await readApiFailure(response);
+  if (!response.ok) throw await readApiError(response);
   return decodeProwlerCatalogResponse(await response.json(), access);
 }
 
@@ -597,7 +559,7 @@ export async function downloadProwlerScanSource(
     cache: "no-store",
     signal,
   });
-  if (!response.ok) throw await readApiFailure(response);
+  if (!response.ok) throw await readApiError(response);
 
   const bytes = await response.arrayBuffer();
   const serverDigest = response.headers.get("x-content-sha256")?.trim() || null;

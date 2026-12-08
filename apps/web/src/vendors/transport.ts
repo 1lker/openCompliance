@@ -1,6 +1,7 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { readApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type Vendor = components["schemas"]["Vendor"];
 export type VendorOwnerRef = components["schemas"]["PersonRef"];
@@ -76,28 +77,9 @@ export const changeLabels: Record<VendorChange, string> = {
   ended: "Offboarded",
 };
 
-/** API failure with the server's reason code, such as dpa_reference_required. */
-export class VendorApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
-    super(status);
-    this.name = "VendorApiError";
-  }
-}
-
 async function readJson<T>(response: Response): Promise<T> {
   if (response.ok) return await response.json() as T;
-  let reason: string | undefined;
-  try {
-    const body: unknown = await response.json();
-    if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") reason = body.error;
-  } catch {
-    reason = undefined;
-  }
-  throw new VendorApiError(response.status, reason);
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+  throw await readApiError(response);
 }
 
 export interface VendorQuery {
@@ -119,25 +101,25 @@ export async function listVendors(query: VendorQuery, before: string | null, sig
   if (query.catalogVendorId?.trim()) params.set("catalogVendorId", query.catalogVendorId.trim().toLowerCase());
   if (before) params.set("before", before);
   const suffix = params.size > 0 ? `?${params}` : "";
-  return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: timed(signal) }));
+  return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
 }
 
 /** The starter catalog of common vendors that ships with the server: one response, never paged. */
 export async function readVendorCatalog(signal: AbortSignal): Promise<VendorCatalog> {
-  const catalog = await readJson<VendorCatalog>(await fetch("/api/vendors/catalog", { cache: "no-store", signal: timed(signal) }));
+  const catalog = await readJson<VendorCatalog>(await fetch("/api/vendors/catalog", { cache: "no-store", signal: withRequestTimeout(signal) }));
   // An answer without its list of vendors is a failed read, which the picker offers to read again.
   if (!Array.isArray((catalog as Partial<VendorCatalog> | null)?.vendors)) throw new Error("The vendor catalog has no list of vendors.");
   return catalog;
 }
 
 export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {
-  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: timed(signal) }));
+  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
 }
 
 /** One page of older revisions; `before` is the vendor's `revisionsNextBefore` or the previous page's `nextBefore`. */
 export async function listRevisions(id: string, before: string, signal: AbortSignal): Promise<VendorRevisionPage> {
   const params = new URLSearchParams({ before });
-  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: timed(signal) }));
+  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: withRequestTimeout(signal) }));
 }
 
 /** The write actions on one vendor, each a new revision. */
@@ -149,7 +131,7 @@ async function post<T>(path: string, body: Record<string, unknown>, signal: Abor
     cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: timed(signal),
+    signal: withRequestTimeout(signal),
   }));
 }
 

@@ -7,8 +7,9 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -19,7 +20,6 @@ import {
   DPIA_SCREENING_OUTCOMES,
   DPIA_SCREENING_QUESTION_KEYS,
   DpiaApproverRefusal,
-  ProcessingActivityApiError,
   TEXT_MAX,
   dpiaScreeningOutcomeLabels,
   dpiaScreeningQuestionLabels,
@@ -297,12 +297,12 @@ export function DpiaScreeningDrawer({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ProcessingActivityApiError && failure.code === "request_id_reused") {
+      if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
       if (
         failure instanceof DpiaApproverRefusal
-        || (failure instanceof ProcessingActivityApiError && failure.code === "independent_approver_required")
+        || (failure instanceof ApiError && failure.code === "independent_approver_required")
       ) {
         setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
         setFocusInvalidCount((count) => count + 1);

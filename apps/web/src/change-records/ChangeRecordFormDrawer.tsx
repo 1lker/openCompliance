@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormRow } from "../ui/layout";
@@ -30,7 +31,6 @@ import {
   ChangeApiError,
   ChangeScopeError,
   createChangeRecord,
-  newChangeRequestId,
   updateChangeRecord,
 } from "./transport";
 import type {
@@ -267,7 +267,7 @@ export function ChangeRecordFormDrawer({
   const [busyMode, setBusyMode] = useState<"idle" | "save" | "submit">("idle");
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const requestIdRef = useRef<string>(newChangeRequestId());
+  const requestIdRef = useRef<string>(createRequestId());
   const controllerRef = useRef<AbortController | null>(null);
   const committedDateRef = useRef<{ value: string; rejected: boolean }>({ value: "", rejected: false });
 
@@ -286,7 +286,7 @@ export function ChangeRecordFormDrawer({
     setProblem(null);
     setErrorText("");
     setBusyMode("idle");
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }, [isOpen, record]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -324,7 +324,7 @@ export function ChangeRecordFormDrawer({
 
   function updateField<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
-    requestIdRef.current = newChangeRequestId();
+    requestIdRef.current = createRequestId();
   }
 
   function validateOnBlur(field: FormField, override?: Partial<FormValues>, overrideDateRejected?: boolean) {
@@ -386,7 +386,7 @@ export function ChangeRecordFormDrawer({
           controller.signal,
         );
       if (controller.signal.aborted) return;
-      requestIdRef.current = newChangeRequestId();
+      requestIdRef.current = createRequestId();
       const message = record
         ? `${saved.title} updated.`
         : submitForApproval
@@ -407,7 +407,7 @@ export function ChangeRecordFormDrawer({
       }
       if (failure instanceof ChangeApiError) {
         if (failure.code === "request_id_reused") {
-          requestIdRef.current = newChangeRequestId();
+          requestIdRef.current = createRequestId();
         }
         setErrorText(errorMessageForCode(failure));
       } else {

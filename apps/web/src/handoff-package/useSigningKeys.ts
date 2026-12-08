@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
-import { ControlApiError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import type { WorkspaceAccess } from "../api";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { loadSigningKeys, rotateSigningKey, type SigningKeys } from "./transport";
 
 const refusals: Record<string, string> = {
@@ -55,10 +55,10 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
     } catch (err) {
       if (isScopeFailure(err)) {
         withdraw();
-        if (isAuthFailure(err)) onAccessChange(err);
+        if (isAuthError(err)) onAccessChange(err);
         return "";
       }
-      const code = err instanceof ControlApiError ? err.code : undefined;
+      const code = apiErrorCode(err);
       return (code && refusals[code]) || GENERIC;
     } finally {
       setBusy(false);

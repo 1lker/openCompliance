@@ -2,9 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
 import { listRisks } from "../risk-register/transport";
+import { type ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { Actions, TightStack } from "../ui/layout";
 
 export type RiskChoice = { id: string; title: string };
@@ -30,7 +31,7 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
     lifetime.current = controller;
     setStatus("loading");
     try {
-      const page = await listRisks(access, before, bounded(controller.signal));
+      const page = await listRisks(access, before, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       const loaded = page.items.map(({ id, title }) => ({ id, title }));
       setRisks((current) => (before === null ? loaded : [...current, ...loaded.filter((risk) => !current.some((item) => item.id === risk.id))]));
@@ -38,7 +39,7 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
       setStatus("ready");
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessError(failure);
         return;
       }

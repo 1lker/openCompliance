@@ -7,7 +7,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { isProgramRecordId } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -17,7 +18,7 @@ import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { DsrApiError, dsrKeys, getDataSubjectRequest } from "./api";
+import { dsrKeys, getDataSubjectRequest } from "./api";
 import {
   AnonymiseRequestDialog,
   ChangeOwnerDialog,
@@ -107,7 +108,7 @@ export function DataSubjectRequestDetailPage({
   }, [loadedId]);
 
   useEffect(() => {
-    if (query.error instanceof DsrApiError && (query.error.status === 401 || query.error.status === 403)) {
+    if (isAuthError(query.error)) {
       onAccessChange(query.error);
     }
   }, [query.error, onAccessChange]);
@@ -129,7 +130,7 @@ export function DataSubjectRequestDetailPage({
   );
 
   const isMissing = !validId
-    || (query.error instanceof DsrApiError && (query.error.status === 404 || query.error.status === 400));
+    || (query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 400));
 
   if (isMissing) {
     return (

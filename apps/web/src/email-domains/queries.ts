@@ -1,9 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { loadEmailDomains } from "./transport";
 
 /** Query keys of the email domains, all scoped to the signed-in session. */
@@ -14,14 +15,14 @@ export const emailDomainKeys = {
 
 /** A failure that means the caller may not read the domains: never retried, the list is withdrawn. */
 export function isAccessFailure(failure: unknown) {
-  return failure instanceof ControlScopeError || (failure instanceof ApiError && [401, 403].includes(failure.status));
+  return failure instanceof ControlScopeError || isAuthError(failure);
 }
 
 /** The listed domains with their latest results and the schedule, read again while a run is in progress. */
 export function emailDomainsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: emailDomainKeys.list(access),
-    queryFn: ({ signal }) => loadEmailDomains(access, bounded(signal)),
+    queryFn: ({ signal }) => loadEmailDomains(access, withRequestTimeout(signal)),
     refetchInterval: (query) => (query.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
   });
 }

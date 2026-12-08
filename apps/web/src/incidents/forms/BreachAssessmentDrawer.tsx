@@ -47,7 +47,7 @@ import {
   focusFirstInvalid,
   formatTagList,
   isValidOptionalText,
-  isValidText,
+  isValidIncidentText,
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
@@ -351,7 +351,7 @@ export function BreachAssessmentDrawer({
 
   function validateAuthorityReasoning(): FieldProblem<BreachField> | null {
     if (draft.authorityNotificationDecision === "pending") return null;
-    return isValidText(draft.authorityDecisionReasoning, MAX_TEXT_CHARS)
+    return isValidIncidentText(draft.authorityDecisionReasoning, MAX_TEXT_CHARS)
       ? null
       : {
         field: "authorityDecisionReasoning",
@@ -361,7 +361,7 @@ export function BreachAssessmentDrawer({
 
   function validateDelayReason(): FieldProblem<BreachField> | null {
     if (isNotifiedLate) {
-      return isValidText(draft.delayReason, MAX_TEXT_CHARS)
+      return isValidIncidentText(draft.delayReason, MAX_TEXT_CHARS)
         ? null
         : {
           field: "delayReason",
@@ -378,7 +378,7 @@ export function BreachAssessmentDrawer({
 
   function validateDataSubjectsReasoning(): FieldProblem<BreachField> | null {
     if (draft.dataSubjectsNotificationDecision === "pending") return null;
-    return isValidText(draft.dataSubjectsDecisionReasoning, MAX_TEXT_CHARS)
+    return isValidIncidentText(draft.dataSubjectsDecisionReasoning, MAX_TEXT_CHARS)
       ? null
       : {
         field: "dataSubjectsDecisionReasoning",

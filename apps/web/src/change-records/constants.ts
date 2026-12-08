@@ -1,3 +1,4 @@
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type {
   ChangeCategory,
   ChangeHistoryAction,
@@ -16,10 +17,10 @@ export const CHANGES_VIEW_DESCRIPTION =
 export const EMERGENCY_WINDOW_MIN_HOURS = 1;
 
 /** Field length limits mirroring main's `control_register::TITLE_MAX` and `TEXT_MAX`. */
-export const CHANGE_TITLE_MAX = 160;
-export const CHANGE_TEXT_MAX = 2000;
-export const CHANGE_TICKET_MAX = CHANGE_TITLE_MAX;
-export const CHANGE_SOURCE_NAME_MAX = CHANGE_TITLE_MAX;
+export const CHANGE_TITLE_MAX = TITLE_MAX;
+export const CHANGE_TEXT_MAX = TEXT_MAX;
+export const CHANGE_TICKET_MAX = TITLE_MAX;
+export const CHANGE_SOURCE_NAME_MAX = TITLE_MAX;
 
 export const CHANGE_TYPES: readonly ChangeType[] = ["standard", "normal", "emergency"];
 

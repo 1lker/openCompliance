@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { ScopePage } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { acknowledgePolicy, listAssignedPolicies, readAssignedPolicy, type AssignedPolicy, type Assignment } from "./transport";
 
@@ -64,32 +66,24 @@ export function useAssignedPolicies(
     [stop],
   );
 
-  const rejectScope = useCallback(
-    (failure: unknown) => {
-      if (!(failure instanceof ControlScopeError) && !(failure instanceof ApiError && [401, 403].includes(failure.status))) {
-        return false;
-      }
-      stop();
-      target.current = undefined;
-      request.current = undefined;
-      depth.current = 1;
-      oldest.current = undefined;
-      setScreen({ kind: "unavailable" });
-      setSaving(false);
-      onAccessChange(failure instanceof ApiError ? failure : undefined);
-      return true;
-    },
-    [stop, onAccessChange],
-  );
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
+    stop();
+    target.current = undefined;
+    request.current = undefined;
+    depth.current = 1;
+    oldest.current = undefined;
+    setScreen({ kind: "unavailable" });
+    setSaving(false);
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    return true;
+  }, [stop, onAccessChange]);
 
-  const read = useCallback(
-    async (chosen: Target, signal: AbortSignal) => {
-      const detail = await readAssignedPolicy(access, chosen.assignment, bounded(signal));
-      if (chosen.digest && detail.policy.revisionDigest !== chosen.digest) throw new ControlScopeError();
-      return detail;
-    },
-    [access],
-  );
+  const read = useCallback(async (chosen: Target, signal: AbortSignal) => {
+    const detail = await readAssignedPolicy(access, chosen.assignment, withRequestTimeout(signal));
+    if (chosen.digest && detail.policy.revisionDigest !== chosen.digest) throw new ControlScopeError();
+    return detail;
+  }, [access]);
 
   const show = useCallback((page: Page, detail: AssignedPolicy) => {
     target.current = { assignment: detail.assignment, digest: detail.policy.revisionDigest };
@@ -98,7 +92,7 @@ export function useAssignedPolicies(
 
   const readPages = useCallback(
     async (signal: AbortSignal, findAssignmentId?: string | null): Promise<Page> => {
-      const pageSignal = bounded(signal);
+      const pageSignal = withRequestTimeout(signal);
       const minimum = depth.current;
       const boundary = oldest.current;
       const items: Assignment[] = [];
@@ -353,14 +347,14 @@ export function useAssignedPolicies(
     const id = detail.assignment.id;
     const digest = detail.policy.revisionDigest;
     if (request.current?.id !== id || request.current.digest !== digest) {
-      request.current = { id, digest, nonce: crypto.randomUUID() };
+      request.current = { id, digest, nonce: createRequestId() };
     }
     const { nonce } = request.current;
     setSaving(true);
     setError("");
     run(
       async (signal) => {
-        const assignment = await acknowledgePolicy(access, detail, nonce, bounded(signal));
+        const assignment = await acknowledgePolicy(access, detail, nonce, withRequestTimeout(signal));
         if (signal.aborted) return;
         request.current = undefined;
         setSaving(false);
@@ -373,8 +367,8 @@ export function useAssignedPolicies(
       (failure) => {
         setSaving(false);
         if (rejectScope(failure)) return;
-        if (failure instanceof ApiError && failure.status === 404) unavailable();
-        else if (failure instanceof ControlApiError && failure.status === 409) {
+        if (isNotFoundError(failure)) unavailable();
+        else if (failure instanceof ApiError && failure.status === 409) {
           refresh("This policy revision changed or was already acknowledged. Showing the current record.");
         } else setError("Could not acknowledge the revision. Try again.");
       },

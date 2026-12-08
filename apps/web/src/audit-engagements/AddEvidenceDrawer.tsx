@@ -6,7 +6,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
 import type { QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import {
   listInternalAudits,
@@ -16,6 +16,8 @@ import {
 import { listPolicies } from "../policies/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { listRisks } from "../risk-register/transport";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
@@ -29,8 +31,6 @@ import PolicyRosterPicker, {
 import {
   canonicalizePolicyRosterSelections,
   canonicalizePolicyVersionSelections,
-  isAuthError,
-  isNotFoundError,
   policyRosterSelectionKey,
   policyVersionSelectionKey,
 } from "./helpers";
@@ -291,7 +291,7 @@ export default function AddEvidenceDrawer({
         ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
         ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
         documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
-      }, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+      }, withRequestTimeout(controller.signal));
       if (!controller.signal.aborted) onAdded(added);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

@@ -1,4 +1,4 @@
-import { isNonNegativeSafeInteger, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
@@ -11,6 +11,18 @@ import {
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { SELECTION_LIST_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { decodeSelectedRisks } from "./riskTransport";
 import type {
@@ -34,15 +46,11 @@ import {
   isExternalFinding,
   isExternalReport,
   isMember,
-  isNonEmptyString,
-  isRecord,
   isRecordPeriod,
   isRole,
-  isTimestamp,
   isValidIsoDate,
   isValidSha256,
   prowlerRecordKey,
-  sameAccess,
 } from "./helpers";
 import {
   EngagementApiError,
@@ -63,7 +71,6 @@ import {
   type ExternalFindingPage,
   type ManualEvidenceSelection,
   type PinnedManualEvidenceSelection,
-  type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
   type ReviewSummary,
@@ -76,7 +83,7 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.documentId === "string" && id.test(value.documentId)
     && typeof value.controlId === "string" && id.test(value.controlId)
     && typeof value.pinId === "string" && id.test(value.pinId)
-    && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && isPositiveSafeInteger(value.version)
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
@@ -128,20 +135,20 @@ function isPolicyApprovalRecord(value: unknown): value is PolicyApprovalRecord {
 function isSelectedPolicy(value: unknown): value is SelectedPolicy {
   return isRecord(value)
     && typeof value.policyId === "string" && /^[1-9][0-9]*$/.test(value.policyId)
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isPositiveSafeInteger(value.revision)
     && isNonEmptyString(value.title)
     && isValidIsoDate(value.effectiveFrom)
     && (value.supersededOn === undefined || value.supersededOn === null || isValidIsoDate(value.supersededOn))
     && (value.revisionDigest === undefined || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
     && (value.approval === undefined || isPolicyApprovalRecord(value.approval))
     && (value.frozen === undefined || typeof value.frozen === "boolean")
-    && (value.content === undefined || value.content === null || typeof value.content === "string");
+    && (value.content === undefined || isNullableString(value.content));
 }
 
 function isSelectedPolicyDetail(value: unknown): value is SelectedPolicyDetail {
   return isRecord(value)
     && isProgramRecordId(value.policyId)
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isPositiveSafeInteger(value.revision)
     && isNonEmptyString(value.title)
     && typeof value.content === "string"
     && isValidIsoDate(value.effectiveFrom)
@@ -167,15 +174,15 @@ function isPolicyRosterRow(value: unknown): value is PolicyRosterRow {
     && isNonEmptyString(value.personId)
     && (value.memberId === null || isNonEmptyString(value.memberId))
     && isNonEmptyString(value.displayName)
-    && (value.email === null || typeof value.email === "string")
+    && isNullableString(value.email)
     && (value.sourceKind === "group" || value.sourceKind === "direct")
-    && (value.sourceGroupName === null || typeof value.sourceGroupName === "string")
+    && isNullableString(value.sourceGroupName)
     && isTimestamp(value.addedAt)
     && (value.dueOn === null || isValidIsoDate(value.dueOn))
     && typeof value.state === "string" && POLICY_RECIPIENT_STATES.has(value.state)
-    && (value.acknowledgedAt === null || isTimestamp(value.acknowledgedAt))
+    && isNullableTimestamp(value.acknowledgedAt)
     && (value.revisionDigest === null || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
-    && (value.reason === null || typeof value.reason === "string");
+    && isNullableString(value.reason);
 }
 
 function isSelectedPolicyRosterSummary(value: unknown): value is SelectedPolicyRosterSummary {
@@ -183,17 +190,13 @@ function isSelectedPolicyRosterSummary(value: unknown): value is SelectedPolicyR
     && isProgramRecordId(value.id)
     && isProgramRecordId(value.policyId)
     && isNonEmptyString(value.policyTitle)
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
-    && (value.roundNumber === null || (typeof value.roundNumber === "number" && Number.isSafeInteger(value.roundNumber) && value.roundNumber > 0))
+    && isPositiveSafeInteger(value.revision)
+    && (value.roundNumber === null || isPositiveSafeInteger(value.roundNumber))
     && isValidIsoDate(value.asOfOn)
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
     && typeof value.rosterDigest === "string" && isValidSha256(value.rosterDigest)
     && isPolicyRosterCounts(value.counts)
     && isTimestamp(value.selectedAt);
-}
-
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function isSelectedPolicyRosterDetail(value: unknown): value is SelectedPolicyRosterDetail {
@@ -207,12 +210,12 @@ function isSelectedPolicyRosterDetail(value: unknown): value is SelectedPolicyRo
 
 function isPolicyTimelineVersion(value: unknown): value is PolicyTimelineVersion {
   return isRecord(value)
-    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isPositiveSafeInteger(value.revision)
     && isNonEmptyString(value.title)
     && typeof value.state === "string" && POLICY_LIFECYCLE_STATES.has(value.state)
     && (value.change === null || (isRecord(value.change)
       && (value.change.class === "material" || value.change.class === "minor")
-      && (value.change.reason === null || typeof value.change.reason === "string")))
+      && isNullableString(value.change.reason)))
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
     && (value.effectiveFrom === null || isValidIsoDate(value.effectiveFrom))
     && (value.supersededOn === null || isValidIsoDate(value.supersededOn))
@@ -249,7 +252,7 @@ function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSe
     && typeof value.controlId === "string" && id.test(value.controlId)
     && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId)
     && typeof value.title === "string" && typeof value.controlTitle === "string"
-    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+    && isPositiveSafeInteger(value.controlRevision);
 }
 
 type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
@@ -266,23 +269,14 @@ function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
 }
 
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
-  let code: string | undefined;
-  let refused: RecordPeriod[] = [];
-  let refusedScopeEntries: EngagementScopeEntry[] = [];
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") {
-      code = body.error;
-    }
-    if (isRecord(body) && Array.isArray(body.refused)) {
-      refused = body.refused.filter(isRecordPeriod);
-    }
-    if (isRecord(body) && Array.isArray(body.scopeEntries)) {
-      refusedScopeEntries = body.scopeEntries.filter(isRefusedScopeEntry);
-    }
-  } catch {
-    // Response may have no JSON body.
-  }
+  const body = await readErrorPayload(response);
+  const code = errorCodeFromPayload(body);
+  const refused = isRecord(body) && Array.isArray(body.refused)
+    ? body.refused.filter(isRecordPeriod)
+    : [];
+  const refusedScopeEntries = isRecord(body) && Array.isArray(body.scopeEntries)
+    ? body.scopeEntries.filter(isRefusedScopeEntry)
+    : [];
   return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
 }
 
@@ -356,7 +350,7 @@ export async function getAuditEngagement(
     || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
-        || payload.selections.length + payload.manualEvidenceSelections.length > 50
+        || payload.selections.length + payload.manualEvidenceSelections.length > SELECTION_LIST_MAX
         || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
@@ -394,7 +388,7 @@ export async function getAuditEngagement(
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
-    + (documentVersions?.length ?? 0) > 50) throw new ControlScopeError();
+    + (documentVersions?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
@@ -440,7 +434,7 @@ export async function readAuditStatement(
   } catch {
     throw new ControlScopeError();
   }
-  if (response.status !== 200 || !isRecord(payload) || !isMember(payload.access) || !sameAccess(payload.access, access)) {
+  if (response.status !== 200 || !isRecord(payload) || !isMember(payload.access) || !sameMemberScope(payload.access, access)) {
     throw new ControlScopeError();
   }
   return decodeStatementControlPage(payload, statement, before, acceptedBefore);

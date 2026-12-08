@@ -1,20 +1,23 @@
 import {
-  ApiError,
   decodeWorkspaceAccess,
   isCheckStatus,
   isConnectorHealth,
   isCoverageReasons,
-  isRecord,
   type WorkspaceAccess,
 } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-
-const MAX_SCHEDULE_INTERVAL_HOURS = 168;
-
-function isScheduleInterval(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_SCHEDULE_INTERVAL_HOURS;
-}
+import { isInterval } from "../github-schedule/ScheduleDrawer";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload, isAuthError } from "../shared/apiError";
+import {
+  isNullableString,
+  isNullableTimestamp,
+  isPositiveSafeInteger,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 type Schemas = components["schemas"];
 
@@ -38,7 +41,6 @@ export type GitlabProjectDecisionState = "undecided" | "selected" | "out_of_scop
 export const GITLAB_PATH = "/api/connectors/gitlab";
 export const DEFAULT_GITLAB_BASE_URL = "https://gitlab.com";
 export const MAX_TOKEN_EXPIRY_WARNING_DAYS = 400;
-export const GITLAB_REASON_LIMIT = 2000;
 
 export const MERGED_MR_RULE_ID = "gitlab-merged-mr-approved";
 export const APPROVAL_RULE_ID = "gitlab-approval-rule-on-production-branch";
@@ -59,22 +61,6 @@ export const GITLAB_SHIPPED_RULES = [
 const VALID_COVERAGE: ReadonlySet<string> = new Set(["complete", "partial", "unknown"]);
 const VALID_PROJECT_DECISIONS: ReadonlySet<string> = new Set(["undecided", "selected", "out_of_scope"]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
 function isSafeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);
 }
@@ -94,7 +80,7 @@ function isWarningDays(value: unknown): value is number {
 function isTokenExpiryWarning(value: unknown): value is GitlabTokenExpiryWarning {
   return isRecord(value)
     && isSafeInt(value.daysRemaining)
-    && isTime(value.expiresAt)
+    && isTimestamp(value.expiresAt)
     && typeof value.expiresBeforeNextRun === "boolean"
     && typeof value.message === "string"
     && (value.warningThresholdDays === null || isWarningDays(value.warningThresholdDays));
@@ -106,22 +92,21 @@ function isConnectionDetails(value: unknown): value is GitlabConnectionDetails {
     && value.baseUrl.length > 0
     && typeof value.hasPrivateCa === "boolean"
     && isNullableString(value.tokenName)
-    && isStrings(value.tokenScopes)
-    && isNullableTime(value.tokenExpiresAt)
+    && isStringArray(value.tokenScopes)
+    && isNullableTimestamp(value.tokenExpiresAt)
     && (value.tokenExpiryWarningDays === null || isWarningDays(value.tokenExpiryWarningDays))
     && (value.tokenExpiryWarning === null || isTokenExpiryWarning(value.tokenExpiryWarning))
-    && (value.intervalHours === null || isScheduleInterval(value.intervalHours))
+    && (value.intervalHours === null || isInterval(value.intervalHours))
     && typeof value.scheduleEnabled === "boolean"
-    && isNullableTime(value.nextRunAt)
-    && isTime(value.connectedAt)
-    && isNullableTime(value.disconnectedAt)
+    && isNullableTimestamp(value.nextRunAt)
+    && isTimestamp(value.connectedAt)
+    && isNullableTimestamp(value.disconnectedAt)
     && isPersonRef(value.connectedBy);
 }
 
 function isProjectRecord(value: unknown): value is GitlabProjectRecord {
   return isRecord(value)
-    && isSafeInt(value.projectId)
-    && value.projectId > 0
+    && isPositiveSafeInteger(value.projectId)
     && typeof value.pathWithNamespace === "string"
     && value.pathWithNamespace.length > 0
     && isNullableString(value.defaultBranch)
@@ -131,8 +116,8 @@ function isProjectRecord(value: unknown): value is GitlabProjectRecord {
     && VALID_PROJECT_DECISIONS.has(value.decision)
     && isNullableString(value.outOfScopeReason)
     && isNullableString(value.decidedByMemberId)
-    && isNullableTime(value.decidedAt)
-    && isTime(value.lastSeenAt);
+    && isNullableTimestamp(value.decidedAt)
+    && isTimestamp(value.lastSeenAt);
 }
 
 function isRecordedCheck(value: unknown): value is GitlabRecordedCheck {
@@ -153,8 +138,8 @@ function isRunSummary(value: unknown): value is GitlabRunSummary {
     && typeof value.baseUrl === "string"
     && typeof value.trigger === "string"
     && isNullableString(value.requestedByMemberId)
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && typeof value.complete === "boolean"
     && isNullableString(value.failure)
     && Array.isArray(value.checks)
@@ -169,12 +154,7 @@ function verifyStatusScope(payload: Record<string, unknown>, access: WorkspaceAc
   } catch {
     throw new ControlScopeError();
   }
-  if (
-    access.role !== "operator"
-    || returned.role !== "operator"
-    || returned.workspaceId !== access.workspaceId
-    || returned.memberId !== access.memberId
-  ) {
+  if (access.role !== "operator" || !sameMemberScope(returned, access)) {
     throw new ControlScopeError();
   }
 }
@@ -185,7 +165,7 @@ export function decodeGitlabStatus(payload: unknown, access: WorkspaceAccess): G
   if (
     typeof payload.configured !== "boolean"
     || typeof payload.connected !== "boolean"
-    || !isStrings(payload.requiredScopes)
+    || !isStringArray(payload.requiredScopes)
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || !Array.isArray(payload.projects)
     || !payload.projects.every(isProjectRecord)
@@ -218,7 +198,7 @@ export function decodeProjectDecisionResponse(payload: unknown): GitlabProjectDe
 export function decodeRetrospectiveApprovalReceipt(payload: unknown): GitlabRetrospectiveApprovalReceipt {
   if (
     !isRecord(payload)
-    || !isTime(payload.approvedAt)
+    || !isTimestamp(payload.approvedAt)
     || !isNullableString(payload.approverEmail)
     || !isNullableString(payload.approverGitlabUsername)
     || typeof payload.approverMemberId !== "string"
@@ -254,12 +234,12 @@ export function normalizeProjectDecision(decision: string): GitlabProjectDecisio
 }
 
 export function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 /** Extracts a typed `409 gitlab_target_conflict` payload when connecting a different GitLab base URL while connected. */
 export function extractTargetConflict(error: unknown): GitlabTargetConflictError | null {
-  if (!(error instanceof ControlApiError) || error.status !== 409) return null;
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
   const payload = error.payload;
   if (
     isRecord(payload)
@@ -275,7 +255,7 @@ export function extractTargetConflict(error: unknown): GitlabTargetConflictError
 
 /** Extracts a typed `400` retrospective approver refusal naming the rejected GitLab username. */
 export function extractRetroApproverError(error: unknown): GitlabRetrospectiveApproverError | null {
-  if (!(error instanceof ControlApiError) || error.status !== 400) return null;
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
   const payload = error.payload;
   if (
     isRecord(payload)
@@ -294,7 +274,7 @@ export function describeConnectError(error: unknown): string {
   if (conflict) {
     return `Already connected to ${conflict.currentBaseUrl}. Disconnect before connecting to ${conflict.requestedBaseUrl}.`;
   }
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "gitlab_base_url_forbidden":
         return "That GitLab URL resolves to a forbidden local or link-local address.";
@@ -330,7 +310,7 @@ export function describeConnectError(error: unknown): string {
 }
 
 export function describeRunError(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "gitlab_run_in_progress":
         return "A GitLab collection run is already in progress.";
@@ -348,7 +328,7 @@ export function describeRunError(error: unknown): string {
 }
 
 export function describeScheduleError(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_schedule_interval":
         return "Schedule interval must be a whole number from 1 to 168 hours.";
@@ -364,7 +344,7 @@ export function describeScheduleError(error: unknown): string {
 }
 
 export function describeProjectDecisionError(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "out_of_scope_reason_required":
         return "Enter a reason before marking a project out of scope.";
@@ -389,7 +369,7 @@ export function describeProjectDecisionError(error: unknown): string {
 export function describeRetroApprovalError(error: unknown): string {
   const approverError = extractRetroApproverError(error);
   if (approverError) return approverError.message;
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_retrospective_approval":
         return "Check the project, merge request IID, approver username, and reason.";
@@ -407,11 +387,7 @@ async function requestGitlab(path: string, access: WorkspaceAccess, options: Req
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(
-      response.status,
-      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
-      payload,
-    );
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   return payload;
 }

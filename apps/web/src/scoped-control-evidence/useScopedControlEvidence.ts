@@ -1,8 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listScopeEntries, type ScopeEntry, type ScopePage } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   clearScopedDrillDownState,
   peekScopedDrillDown,
@@ -144,7 +145,7 @@ export function useScopedControlEvidence(
     setLoadedAt(undefined);
     setScopeStatus("unavailable");
     setScopePaging("idle");
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+    if (isAuthError(failure)) {
       onAccessChange(failure);
     }
   }, [onAccessChange]);
@@ -163,7 +164,7 @@ export function useScopedControlEvidence(
       setLoadedAt(undefined);
     }
 
-    void listScopedControlEvidence(access, scopeId, null, bounded(signal)).then((next) => {
+    void listScopedControlEvidence(access, scopeId, null, withRequestTimeout(signal)).then((next) => {
       if (signal.aborted) return;
       controlPagesLoadedRef.current = 1;
       setReadinessPage(next);
@@ -176,7 +177,7 @@ export function useScopedControlEvidence(
         setReadinessPage(undefined);
         setLoadedAt(undefined);
         setReadinessStatus("unavailable");
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           onAccessChange(failure);
         }
       } else {
@@ -209,7 +210,7 @@ export function useScopedControlEvidence(
     setReadinessPage(undefined);
     setLoadedAt(undefined);
 
-    void listScopeEntries(access, null, bounded(signal)).then((next) => {
+    void listScopeEntries(access, null, withRequestTimeout(signal)).then((next) => {
       if (signal.aborted) return;
       scopePagesLoadedRef.current = 1;
       setScopePage(next);
@@ -270,14 +271,14 @@ export function useScopedControlEvidence(
       let catalog: ScopePage<ScopeEntry>;
       let catalogPages = 1;
       try {
-        catalog = await listScopeEntries(access, null, bounded(signal));
+        catalog = await listScopeEntries(access, null, withRequestTimeout(signal));
         while (
           !stale()
           && !catalog.items.some((entry) => entry.id === restoreTarget.scopeEntryId)
           && catalog.nextBefore !== null
           && catalogPages < restoreTarget.scopePageDepth + 1
         ) {
-          const older = await listScopeEntries(access, catalog.nextBefore, bounded(signal));
+          const older = await listScopeEntries(access, catalog.nextBefore, withRequestTimeout(signal));
           if (stale()) return;
           catalog = { ...older, items: mergeScopeEntries(catalog.items, older.items) };
           catalogPages += 1;
@@ -286,7 +287,7 @@ export function useScopedControlEvidence(
         if (stale()) return;
         clearScopedDrillDownState();
         if (isUnavailableError(failure, [401, 403, 404])) {
-          const authFailure = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
+          const authFailure = isAuthError(failure);
           if (!authFailure) {
             pendingBackFocus.current = { kind: "heading", skipIfMoved: userMovedFocus };
           }
@@ -329,7 +330,7 @@ export function useScopedControlEvidence(
           access,
           restoreTarget.scopeEntryId,
           null,
-          bounded(readinessSignal),
+          withRequestTimeout(readinessSignal),
         );
         if (isReadinessStale()) return;
         let pages = 1;
@@ -339,7 +340,7 @@ export function useScopedControlEvidence(
             access,
             restoreTarget.scopeEntryId,
             current.nextBefore,
-            bounded(readinessSignal),
+            withRequestTimeout(readinessSignal),
           );
           if (isReadinessStale()) return;
           const merged = [...current.controls, ...next.controls];
@@ -350,7 +351,7 @@ export function useScopedControlEvidence(
               access,
               restoreTarget.scopeEntryId,
               null,
-              bounded(readinessSignal),
+              withRequestTimeout(readinessSignal),
             );
             if (isReadinessStale()) return;
             pages = 1;
@@ -382,7 +383,7 @@ export function useScopedControlEvidence(
         setLoadedAt(undefined);
         if (isUnavailableError(failure, [401, 403, 404, 400])) {
           setReadinessStatus("unavailable");
-          if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+          if (isAuthError(failure)) {
             onAccessChange(failure);
           } else {
             pendingBackFocus.current = { kind: "heading", skipIfMoved: userMovedFocus };
@@ -438,7 +439,7 @@ export function useScopedControlEvidence(
     scopePagingPending.current = true;
     setScopePaging("loading");
 
-    void listScopeEntries(access, before, bounded(signal)).then((next) => {
+    void listScopeEntries(access, before, withRequestTimeout(signal)).then((next) => {
       if (signal.aborted) return;
       scopePagesLoadedRef.current = Math.max(scopePagesLoadedRef.current, 1) + 1;
       if (next.nextBefore === null && trigger && document.activeElement === trigger) {
@@ -498,7 +499,7 @@ export function useScopedControlEvidence(
     const controller = new AbortController();
     readinessController.current = controller;
     const signal = controller.signal;
-    const pageSignal = bounded(signal);
+    const pageSignal = withRequestTimeout(signal);
 
     setReadinessStatus("loading");
     setReadinessErrorKind("more");
@@ -537,7 +538,7 @@ export function useScopedControlEvidence(
         setReadinessPage(undefined);
         setLoadedAt(undefined);
         setReadinessStatus("unavailable");
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        if (isAuthError(failure)) {
           onAccessChange(failure);
         }
       } else {

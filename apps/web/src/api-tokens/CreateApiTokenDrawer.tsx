@@ -9,8 +9,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listCustomRules } from "../custom-rules/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -18,7 +20,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
-  API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, listUploadControls, listUploadEvidenceRequests,
+  apiTokenScopes, listUploadControls, listUploadEvidenceRequests,
   type ApiTokenScope, type ExpiryChoice, type NewApiToken,
 } from "./transport";
 import { noUploadTargetToChoose, UploadTargetChoices, useUploadTargets } from "./UploadTargetChoices";
@@ -31,8 +33,8 @@ const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
 
 function nameProblem(name: string): FieldProblem<Field> | null {
   const trimmed = name.trim();
-  return !trimmed || [...trimmed].length > API_TOKEN_NAME_MAX_CHARS || /\p{Cc}/u.test(trimmed)
-    ? { field: "name", message: `Enter a name of up to ${API_TOKEN_NAME_MAX_CHARS} characters.` }
+  return !trimmed || [...trimmed].length > TITLE_MAX || /\p{Cc}/u.test(trimmed)
+    ? { field: "name", message: `Enter a name of up to ${TITLE_MAX} characters.` }
     : null;
 }
 
@@ -79,7 +81,7 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const [rulesUnavailable, setRulesUnavailable] = useState(false);
   const rules = useInfiniteQuery({
     queryKey: rulesKey,
-    queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
     enabled: pushes && !rulesUnavailable,

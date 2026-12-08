@@ -2,15 +2,15 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
+import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { ApiError } from "../shared/apiError";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   acceptedFiles,
   classificationLabels,
   declaredContentType,
-  DocumentApiError,
   formatBytes,
   uploadDocument,
   type Classification,
@@ -117,11 +117,11 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         ? `${result.document.title} uploaded.`
         : `Version ${result.version.version} of ${result.document.title} uploaded.`);
     } catch (failure) {
-      if (failure instanceof DocumentApiError && failure.status === 401) {
+      if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange(failure);
         return;
       }
-      const reason = failure instanceof DocumentApiError ? failure.reason : undefined;
+      const reason = failure instanceof ApiError ? failure.reason : undefined;
       if (reason === STORAGE_UNAVAILABLE) {
         onStorageUnavailable();
         return;

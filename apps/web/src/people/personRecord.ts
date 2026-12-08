@@ -1,10 +1,11 @@
+import { isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 
 /** Whether `value` is the person object a response sends for member `memberId`. */
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const { id, displayName, active } = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const { id, displayName, active } = value;
   return id === memberId && typeof displayName === "string" && (active === undefined || typeof active === "boolean");
 }
 

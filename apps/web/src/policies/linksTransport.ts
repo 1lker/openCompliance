@@ -1,9 +1,12 @@
 import type { WorkspaceAccess } from "../api";
 import { listPolicies, type Policy } from "./transport";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isNonEmptyString, isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 type Schemas = components["schemas"];
 export type RequiredPolicy = Schemas["RequiredPolicy"];
@@ -25,40 +28,20 @@ const states: readonly PolicyStanding["state"][] = [
   "draft", "in_review", "changes_requested", "approved", "in_force", "superseded", "retired",
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isId(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
 function isRequirement(value: unknown): value is LinkedRequirement {
-  return isRecord(value) && isText(value.framework) && isText(value.edition) && isText(value.packName)
-    && isText(value.identifier) && typeof value.title === "string";
+  return isRecord(value) && isNonEmptyString(value.framework) && isNonEmptyString(value.edition) && isNonEmptyString(value.packName)
+    && isNonEmptyString(value.identifier) && typeof value.title === "string";
 }
 
 function isNeed(value: unknown): value is RequiredPolicyNeed {
-  return isRecord(value) && isText(value.framework) && isText(value.edition) && isText(value.packName)
+  return isRecord(value) && isNonEmptyString(value.framework) && isNonEmptyString(value.edition) && isNonEmptyString(value.packName)
     && needs.includes(value.need as PolicyNeed);
 }
 
 function isStanding(value: unknown): value is PolicyStanding {
-  return isRecord(value) && isId(value.policyId) && isText(value.title)
-    && states.includes(value.state as PolicyStanding["state"]) && isRevision(value.currentRevision)
-    && (value.inForceRevision === null || isRevision(value.inForceRevision))
+  return isRecord(value) && isProgramRecordId(value.policyId) && isNonEmptyString(value.title)
+    && states.includes(value.state as PolicyStanding["state"]) && isRevisionNumber(value.currentRevision)
+    && (value.inForceRevision === null || isRevisionNumber(value.inForceRevision))
     && (value.nextReviewOn === null || (typeof value.nextReviewOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.nextReviewOn)))
     && typeof value.reviewDue === "boolean";
 }
@@ -66,48 +49,44 @@ function isStanding(value: unknown): value is PolicyStanding {
 function isLink(value: unknown): value is PolicyControlLink {
   if (!isRecord(value)) return false;
   const ended = value.unlinkedAt !== null;
-  return isId(value.id) && isStanding(value.policy) && isId(value.controlId) && isText(value.controlTitle)
-    && isRevision(value.policyRevision) && isRevision(value.controlRevision) && isTime(value.linkedAt)
+  return isProgramRecordId(value.id) && isStanding(value.policy) && isProgramRecordId(value.controlId) && isNonEmptyString(value.controlTitle)
+    && isRevisionNumber(value.policyRevision) && isRevisionNumber(value.controlRevision) && isTimestamp(value.linkedAt)
     && isValidMemberId(value.linkedByMemberId) && isPersonOf(value.linkedBy, value.linkedByMemberId)
-    && (ended ? isTime(value.unlinkedAt) && isValidMemberId(value.unlinkedByMemberId)
+    && (ended ? isTimestamp(value.unlinkedAt) && isValidMemberId(value.unlinkedByMemberId)
       && isPersonOf(value.unlinkedBy, value.unlinkedByMemberId)
       : value.unlinkedByMemberId === null && value.unlinkedBy === null)
     && Array.isArray(value.requirements) && value.requirements.every(isRequirement)
     && typeof value.current === "boolean" && (!value.current || !ended);
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 /** Counts exist exactly while a revision is in force, and nobody acknowledges more than is assigned. */
 function isAcknowledgements(value: unknown, inForceRevision: number | null) {
   if (inForceRevision === null) return value === null;
-  return isRecord(value) && isCount(value.assigned) && isCount(value.acknowledged) && value.acknowledged <= value.assigned;
+  return isRecord(value) && isNonNegativeSafeInteger(value.assigned) && isNonNegativeSafeInteger(value.acknowledged) && value.acknowledged <= value.assigned;
 }
 
 function isRequired(value: unknown): value is RequiredPolicy {
-  return isRecord(value) && isText(value.title) && Array.isArray(value.needs) && value.needs.length > 0
-    && value.needs.every(isNeed) && isId(value.controlId) && isText(value.controlTitle) && isRevision(value.controlRevision)
+  return isRecord(value) && isNonEmptyString(value.title) && Array.isArray(value.needs) && value.needs.length > 0
+    && value.needs.every(isNeed) && isProgramRecordId(value.controlId) && isNonEmptyString(value.controlTitle) && isRevisionNumber(value.controlRevision)
     && statuses.includes(value.status as RequiredPolicyStatus)
     && Array.isArray(value.requirements) && value.requirements.every(isRequirement)
-    && Array.isArray(value.policies) && value.policies.every((link) => isRecord(link) && isId(link.linkId)
-      && isTime(link.linkedAt) && isValidMemberId(link.linkedByMemberId) && isPersonOf(link.linkedBy, link.linkedByMemberId)
+    && Array.isArray(value.policies) && value.policies.every((link) => isRecord(link) && isProgramRecordId(link.linkId)
+      && isTimestamp(link.linkedAt) && isValidMemberId(link.linkedByMemberId) && isPersonOf(link.linkedBy, link.linkedByMemberId)
       && isStanding(link.policy) && isAcknowledgements(link.acknowledgements, link.policy.inForceRevision));
 }
 
 function isUnadopted(value: unknown): value is UnadoptedRequiredPolicy {
-  return isRecord(value) && isText(value.title) && isText(value.starterEntryId)
+  return isRecord(value) && isNonEmptyString(value.title) && isNonEmptyString(value.starterEntryId)
     && Array.isArray(value.needs) && value.needs.length > 0 && value.needs.every(isNeed)
     && Array.isArray(value.requirements) && value.requirements.every(isRequirement);
 }
 
 function cursorAfter(value: unknown, previous: string | null): value is string | null {
-  return value === null || (isId(value) && (previous === null || BigInt(value) > BigInt(previous)));
+  return value === null || (isProgramRecordId(value) && (previous === null || BigInt(value) > BigInt(previous)));
 }
 
 function cursorBefore(value: unknown, previous: string | null): value is string | null {
-  return value === null || (isId(value) && (previous === null || BigInt(value) < BigInt(previous)));
+  return value === null || (isProgramRecordId(value) && (previous === null || BigInt(value) < BigInt(previous)));
 }
 
 /**
