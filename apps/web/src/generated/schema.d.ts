@@ -9909,6 +9909,11 @@ export interface components {
             title: string;
         };
         /**
+         * @description The kind of scope a connector test reads.
+         * @enum {string}
+         */
+        ConnectorCoverageViewScopeKind: "subscription" | "project" | "repository" | "domain" | "organization" | "workspace" | "account" | "tenant" | "org" | "company" | "team" | "server";
+        /**
          * @description Where a connector stands for the workspace. A connector that is not set up, has never run or is
          *     failing has no test that counts as coverage; a degraded one still counts each test whose own
          *     latest result read its whole scope.
@@ -9944,6 +9949,41 @@ export interface components {
             /** @description Starter controls that name the test and that the workspace has not adopted. */
             starterControls: components["schemas"]["TestStarterControl"][];
             title: string;
+            /**
+             * @description The configured scopes of this test that were not read whole in their latest run, or that
+             *     no run has read yet while another configured scope has. Empty when every configured scope
+             *     was read whole, or when the connector is not set up or has not run the test yet.
+             */
+            unreadScopes: components["schemas"]["ConnectorCoverageViewUnreadScope"][];
+        };
+        /**
+         * @description One configured scope of a test whose latest run did not read it whole, or that no run has read
+         *     yet while another configured scope of the test has.
+         */
+        ConnectorCoverageViewUnreadScope: {
+            /**
+             * @description Whether the connector has recorded any run for this scope. False when the scope is
+             *     configured now and no run has read it yet.
+             */
+            hasRun: boolean;
+            /** @description What kind of scope this is. */
+            kind: components["schemas"]["ConnectorCoverageViewScopeKind"];
+            /**
+             * @description Why the latest run of this scope read only part of it. Empty when no run has read it yet,
+             *     or when no reason was recorded.
+             */
+            reasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description The GitHub schedule's own reason for a partial run of this scope, when it recorded one. */
+            runReason: string | null;
+            /** @description The scope's stable identifier, as the connector records it. */
+            targetId: string;
+            /**
+             * @description The scope's display name (such as a repository full name, subscription name, project name
+             *     or domain).
+             */
+            targetName: string;
+            /** @description Labels of test settings recorded as not set when `setting_not_set` is among `reasons`. */
+            unsetSettings?: string[];
         };
         ConnectorDisconnection: {
             /** Format: date-time */
