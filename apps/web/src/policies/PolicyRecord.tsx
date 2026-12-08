@@ -1,16 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
+import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
+import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
+import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Page, PageHeaderMenu, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
 import { PolicyDate } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
@@ -19,38 +21,81 @@ import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionFor
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyHistory from "./PolicyHistory";
 import PolicyRevisionView from "./PolicyRevisionView";
+import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
-import { policyExportPath, type PolicyDetail } from "./transport";
+import PolicyTimeline from "./PolicyTimeline";
+import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
 import type { PolicyAction, usePolicyLibrary } from "./usePolicyLibrary";
 
 type ViewModel = ReturnType<typeof usePolicyLibrary>;
-type Section = "revision" | "controls" | "acknowledgements" | "history";
+export type PolicyRecordTab = "revision" | "acknowledgements" | "timeline" | "controls" | "history";
 type Main = { label: string; action: PolicyAction | "submit" | "revise" };
+
+type RosterTarget = {
+  revision: number;
+  effectiveFrom: string;
+  initialAsOf?: string;
+};
 
 function mainAction(detail: PolicyDetail): Main {
   const { currentRevision } = detail;
   if (currentRevision.state === "in_review") return { label: "Review revision", action: "review" };
   if (currentRevision.state === "draft") return { label: "Submit for review", action: "submit" };
-  if (currentRevision.state === "approved" && !currentRevision.publication) return { label: "Schedule revision", action: "publish" };
+  if (currentRevision.state === "approved" && !currentRevision.publication) {
+    return { label: "Schedule revision", action: "publish" };
+  }
   return { label: "New draft revision", action: "revise" };
 }
 
-export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccessChange, notice }: {
+export default function PolicyRecord({
+  access,
+  detail,
+  vm,
+  breadcrumbs,
+  initialTab = "revision",
+  initialStatus,
+  onRouteChange,
+  onAccessChange,
+  notice,
+}: {
   access: WorkspaceAccess;
   detail: PolicyDetail;
   vm: ViewModel;
   breadcrumbs: ReactNode;
+  initialTab?: PolicyRecordTab;
+  initialStatus?: PolicyRecipientState;
+  onRouteChange?: (next: { tab: PolicyRecordTab; status?: PolicyRecipientState }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
-  const [tab, setTab] = useState<Section>("revision");
+  const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
+  const [statusFilter, setStatusFilter] = useState<PolicyRecipientState | undefined>(initialStatus);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
+  const [distributionVersion, setDistributionVersion] = useState(0);
+  const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const prior = useRef<PolicyAction | undefined>(undefined);
-  useLayoutEffect(() => { heading.current?.focus(); }, [detail]);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setStatusFilter(initialStatus);
+  }, [initialStatus]);
+
+  useLayoutEffect(() => {
+    heading.current?.focus();
+  }, [detail]);
+
   useLayoutEffect(() => {
     // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
     if (!action && prior.current) (opener.current?.isConnected ? opener.current : heading.current)?.focus();
@@ -62,6 +107,13 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
 
+  function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
+    setTab(next);
+    const resolvedStatus = next === "acknowledgements" ? nextStatus : undefined;
+    setStatusFilter(resolvedStatus);
+    onRouteChange?.({ tab: next, status: resolvedStatus });
+  }
+
   function run(next: Main["action"], event?: { currentTarget: HTMLElement }) {
     opener.current = event?.currentTarget ?? opener.current;
     if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
@@ -69,13 +121,19 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
   }
 
   const items: DropdownMenuOption[] = [];
-  if (main.action !== "review" && (currentRevision.state === "draft")) {
+  if (main.action !== "review" && currentRevision.state === "draft") {
     items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
   }
   if (main.action !== "revise") {
     items.push({ label: "New draft revision", isDisabled: disabled || retired, onClick: () => run("revise") });
   }
-  if (approved) items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
+  if (approved) {
+    items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
+  }
+  items.push(
+    { label: "Distribution settings", isDisabled: disabled || retired, onClick: () => setSettingsOpen(true) },
+    { label: "Audience directory & exclusions", isDisabled: disabled, onClick: () => setDirectoryOpen(true) },
+  );
 
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
   const facts = (
@@ -87,9 +145,16 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
           { label: "Owner", value: <MemberPerson person={policy.owner} /> },
           {
             label: sameAsInForce ? "Effective from" : "In force",
-            value: policy.inForceRevision === null ? "Nothing in force yet"
-              : sameAsInForce ? <PolicyDate value={policy.effectiveFrom} missing="" />
-              : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>,
+            value:
+              policy.inForceRevision === null ? (
+                "Nothing in force yet"
+              ) : sameAsInForce ? (
+                <PolicyDate value={policy.effectiveFrom} missing="" />
+              ) : (
+                <>
+                  Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" />
+                </>
+              ),
           },
           {
             label: "Next review",
@@ -97,7 +162,10 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
               <>
                 <PolicyNextReview policy={policy} />
                 {policy.reviewIntervalMonths !== null && (
-                  <Text as="span" type="supporting" color="secondary"> · every {policy.reviewIntervalMonths} months</Text>
+                  <Text as="span" type="supporting" color="secondary">
+                    {" "}
+                    · every {policy.reviewIntervalMonths} months
+                  </Text>
                 )}
               </>
             ),
@@ -106,7 +174,8 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
             label: "Latest revision",
             value: (
               <Text as="span" hasTabularNumbers>
-                Revision {currentRevision.revision} by <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
+                Revision {currentRevision.revision} by{" "}
+                <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
                 <DateText value={currentRevision.createdAt} withTime />
               </Text>
             ),
@@ -117,25 +186,113 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
   );
 
   const tabs = (
-    <TabList value={tab} onChange={(value) => setTab(value as Section)} aria-label="Policy sections">
+    <TabList
+      value={tab}
+      onChange={(value) => selectTab(value as PolicyRecordTab, value === "acknowledgements" ? statusFilter : undefined)}
+      aria-label="Policy sections"
+    >
       <Tab value="revision" label="Revision" />
-      <Tab value="controls" label="Controls" />
       <Tab value="acknowledgements" label="Acknowledgements" />
+      <Tab value="timeline" label="Timeline" />
+      <Tab value="controls" label="Controls" />
       <Tab value="history" label="History" />
     </TabList>
   );
 
-  const pageNotice = !action && (error || vm.refusal || notice) ? (
+  const pageNotice =
+    !action && (error || vm.refusal || notice) ? (
+      <>
+        {error && <Banner status="error" role="alert" title={error} />}
+        {notice && !error && !vm.refusal && notice}
+        {vm.refusal && (
+          <PlaceholderRefusal
+            placeholders={vm.refusal}
+            subject="draft"
+            isOpen
+            description="It cannot be submitted for review until each one is replaced in a new draft revision."
+            endContent={
+              <Button
+                label="New draft revision"
+                variant="secondary"
+                isDisabled={disabled || retired}
+                onClick={(event) => run("revise", event)}
+              />
+            }
+          />
+        )}
+      </>
+    ) : undefined;
+
+  const secondaryHeaderActions = (
     <>
-      {error && <Banner status="error" role="alert" title={error} />}
-      {notice && !error && !vm.refusal && notice}
-      {vm.refusal && (
-        <PlaceholderRefusal placeholders={vm.refusal} subject="draft" isOpen
-          description="It cannot be submitted for review until each one is replaced in a new draft revision."
-          endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />} />
+      {inForceRevision && !retired && (
+        <Button
+          label="Assign"
+          variant="secondary"
+          isDisabled={disabled}
+          onClick={() => setAssignOpen(true)}
+        />
+      )}
+      {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
+    </>
+  );
+
+  const overlays = (
+    <>
+      <PolicyFormDrawers access={access} detail={detail} vm={vm} />
+      {inForceRevision && assignOpen && (
+        <PolicyAssignDrawer
+          access={access}
+          policy={policy}
+          inForceRevision={inForceRevision}
+          isOpen={assignOpen}
+          onClose={() => setAssignOpen(false)}
+          onAssigned={(roundId) => {
+            setAssignOpen(false);
+            setPreferredRoundId(roundId);
+            setDistributionVersion((version) => version + 1);
+            selectTab("acknowledgements");
+          }}
+          onScopeError={vm.rejectScope}
+        />
+      )}
+      {settingsOpen && (
+        <PolicyDistributionSettingsDialog
+          access={access}
+          policyId={policy.id}
+          policyTitle={policy.title}
+          isOpen={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => setDistributionVersion((version) => version + 1)}
+          onScopeError={vm.rejectScope}
+        />
+      )}
+      {directoryOpen && (
+        <AudienceDirectoryDrawer
+          access={access}
+          policyId={policy.id}
+          policyTitle={policy.title}
+          isOpen={directoryOpen}
+          onClose={() => setDirectoryOpen(false)}
+          onChanged={() => setDistributionVersion((version) => version + 1)}
+          onScopeError={vm.rejectScope}
+        />
+      )}
+      {rosterTarget && (
+        <PolicyRosterDrawer
+          access={access}
+          policyId={policy.id}
+          policyTitle={policy.title}
+          revision={rosterTarget.revision}
+          effectiveFrom={rosterTarget.effectiveFrom}
+          initialAsOf={rosterTarget.initialAsOf}
+          isOpen
+          onClose={() => setRosterTarget(null)}
+          onScopeError={vm.rejectScope}
+        />
       )}
     </>
-  ) : undefined;
+  );
 
   return (
     <Page
@@ -143,41 +300,73 @@ export default function PolicyRecord({ access, detail, vm, breadcrumbs, onAccess
       breadcrumbs={breadcrumbs}
       title={policy.title}
       headingRef={heading}
-      primaryAction={(
-        <Button label={main.label} variant="primary" isDisabled={disabled || (main.action === "revise" && retired)}
-          onClick={(event) => run(main.action, event)} />
-      )}
-      secondaryActions={items.length > 0 ? <PageHeaderMenu label="More policy actions" items={items} /> : undefined}
+      primaryAction={
+        <Button
+          label={main.label}
+          variant="primary"
+          isDisabled={disabled || (main.action === "revise" && retired)}
+          onClick={(event) => run(main.action, event)}
+        />
+      }
+      secondaryActions={secondaryHeaderActions}
       tabs={tabs}
       facts={facts}
       notice={pageNotice}
-      overlays={<PolicyFormDrawers access={access} detail={detail} vm={vm} />}
+      overlays={overlays}
     >
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
           <PolicyRevisionView revision={currentRevision} headingLevel={2} showStatus={false} />
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
-            <PolicyComparison access={access} policyId={policy.id} from={inForceRevision.revision} to={currentRevision.revision}
-              onScopeError={vm.rejectScope} />
+            <PolicyComparison
+              access={access}
+              policyId={policy.id}
+              from={inForceRevision.revision}
+              to={currentRevision.revision}
+              onScopeError={vm.rejectScope}
+            />
           )}
         </ContentStack>
+      )}
+      {tab === "acknowledgements" && (
+        <PolicyAcknowledgements
+          access={access}
+          policy={policy}
+          inForceRevision={inForceRevision}
+          lastPublishedRevision={lastPublishedRevision}
+          initialStatus={statusFilter}
+          onStatusChange={(nextStatus) => {
+            setStatusFilter(nextStatus);
+            onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenDirectory={() => setDirectoryOpen(true)}
+          refreshKey={distributionVersion}
+          preferredRoundId={preferredRoundId}
+          onScopeError={vm.rejectScope}
+        />
+      )}
+      {tab === "timeline" && (
+        <PolicyTimeline
+          access={access}
+          policy={policy}
+          onOpenRoster={(revision, effectiveFrom, initialAsOf) =>
+            setRosterTarget({ revision, effectiveFrom, initialAsOf })
+          }
+          onScopeError={vm.rejectScope}
+        />
       )}
       {tab === "controls" && (
         <PolicyControls access={access} policy={policy} canWrite={!disabled} onAccessChange={onAccessChange} />
       )}
-      {tab === "acknowledgements" && (
-        <Region title="Acknowledgements" headingId="policy-acknowledgements-heading">
-          {lastPublishedRevision ? (
-            <PolicyAcknowledgements key={lastPublishedRevision.revision} access={access} revision={lastPublishedRevision} onScopeError={vm.rejectScope} />
-          ) : (
-            <EmptyState title="No acknowledgements yet" headingLevel={3} isCompact
-              description="Acknowledgements open once a revision is approved with an effective date." />
-          )}
-        </Region>
-      )}
       {tab === "history" && (
-        <PolicyHistory access={access} policyId={policy.id} latestPublishedRevision={lastPublishedRevision?.revision}
-          onAccessError={vm.rejectScope} />
+        <PolicyHistory
+          access={access}
+          policyId={policy.id}
+          onOpenAcknowledgements={() => selectTab("acknowledgements")}
+          onOpenTimeline={() => selectTab("timeline")}
+          onAccessError={vm.rejectScope}
+        />
       )}
     </Page>
   );
@@ -187,16 +376,39 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
   const { currentRevision } = detail;
   const { action, error, writing } = vm;
   if (action === "revise") {
-    return <PolicyDraftForm initial={currentRevision} busy={writing} error={error} onCancel={vm.cancel}
-      onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })} />;
+    return (
+      <PolicyDraftForm
+        initial={currentRevision}
+        busy={writing}
+        error={error}
+        onCancel={vm.cancel}
+        onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })}
+      />
+    );
   }
   if (action === "review") {
-    return <PolicyReviewForm revision={currentRevision} busy={writing} error={error} refusal={vm.refusal} onCancel={vm.cancel} memberId={access.memberId}
-      onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })} />;
+    return (
+      <PolicyReviewForm
+        revision={currentRevision}
+        busy={writing}
+        error={error}
+        refusal={vm.refusal}
+        onCancel={vm.cancel}
+        memberId={access.memberId}
+        onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })}
+      />
+    );
   }
   if (action === "publish") {
-    return <PolicyPublishConfirmation revision={currentRevision} busy={writing} error={error} onCancel={vm.cancel}
-      onPublish={() => vm.submit({ kind: "publish", base: currentRevision })} />;
+    return (
+      <PolicyPublishConfirmation
+        revision={currentRevision}
+        busy={writing}
+        error={error}
+        onCancel={vm.cancel}
+        onPublish={() => vm.submit({ kind: "publish", base: currentRevision })}
+      />
+    );
   }
   return null;
 }

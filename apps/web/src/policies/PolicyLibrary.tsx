@@ -4,9 +4,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
@@ -18,27 +19,81 @@ import { ContentStack, Page, Region, Rows, TightStack } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
-import PolicyRecord from "./PolicyRecord";
+import PolicyRecord, { type PolicyRecordTab } from "./PolicyRecord";
 import PolicyRegister from "./PolicyRegister";
 import { policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer, { type TemplateDraft } from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import type { PolicyDetail } from "./transport";
+import {
+  isPolicyRecipientState,
+  readPolicy,
+  type Policy,
+  type PolicyDetail,
+  type PolicyRecipientState,
+} from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
-export default function PolicyLibrary({ access, search, onNavigateSearch, onAccessChange }: {
+const VALID_TABS: ReadonlySet<string> = new Set<PolicyRecordTab>([
+  "revision",
+  "acknowledgements",
+  "timeline",
+  "controls",
+  "history",
+]);
+
+function parsePolicySearch(search: string): {
+  policyId: string | null;
+  tab: PolicyRecordTab;
+  status: PolicyRecipientState | undefined;
+} {
+  const params = new URLSearchParams(search);
+  const rawPolicy = params.get("policy");
+  const policyId = rawPolicy && rawPolicy.trim().length > 0 ? rawPolicy.trim() : null;
+  const rawTab = params.get("tab");
+  const tab: PolicyRecordTab = rawTab && VALID_TABS.has(rawTab) ? (rawTab as PolicyRecordTab) : "revision";
+  const rawStatus = params.get("status");
+  const status = rawStatus && isPolicyRecipientState(rawStatus) ? rawStatus : undefined;
+  return { policyId, tab, status };
+}
+
+function buildPolicySearch(route: {
+  policyId?: string | null;
+  tab?: PolicyRecordTab;
+  status?: PolicyRecipientState;
+}): string {
+  const params = new URLSearchParams({ view: "policies" });
+  if (route.policyId) {
+    params.set("policy", route.policyId);
+    if (route.tab && route.tab !== "revision") {
+      params.set("tab", route.tab);
+    }
+    if (route.tab === "acknowledgements" && route.status) {
+      params.set("status", route.status);
+    }
+  }
+  return `?${params}`;
+}
+
+export default function PolicyLibrary({
+  access,
+  search,
+  onNavigateSearch,
+  onAccessChange,
+}: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = usePolicyLibrary(access, onAccessChange);
   const { panel, records } = vm;
+  const route = useMemo(() => parsePolicySearch(search), [search]);
   const onRequiredError = useMemo(() => reportAccessError(onAccessChange), [onAccessChange]);
   const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal), onRequiredError);
   const canUseTemplates = reachesSection(access, "policyTemplates");
@@ -57,6 +112,11 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   const rows = useRef(new Map<string, HTMLButtonElement | null>());
   const opened = useRef<string | undefined>(undefined);
   const prior = useRef(panel.kind);
+  const appliedPolicyParam = useRef<string | null>(null);
+  const vmRef = useRef(vm);
+  vmRef.current = vm;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const cursor = records.page?.nextBefore ?? null;
   const openId = panel.kind === "ready" ? panel.detail.policy.id : "id" in panel ? panel.id : undefined;
   const receipt = "receipt" in panel ? panel.receipt : undefined;
@@ -74,6 +134,62 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     }
     prior.current = panel.kind;
   }, [panel.kind]);
+
+  const readyToOpenDeepLink = vm.canChoose && records.page !== undefined;
+  // Honor URL deep-links (`/policies?policy=<id>&tab=<tab>&status=<status>`) once the library is ready.
+  useEffect(() => {
+    const requestedId = route.policyId;
+    if (!requestedId) {
+      appliedPolicyParam.current = null;
+      return undefined;
+    }
+    if (!readyToOpenDeepLink) return undefined;
+    if (appliedPolicyParam.current === requestedId) return undefined;
+    appliedPolicyParam.current = requestedId;
+
+    const listed = vmRef.current.records.page?.items.find((item) => item.id === requestedId);
+    if (listed) {
+      vmRef.current.select(listed);
+      return undefined;
+    }
+
+    let completed = false;
+    const controller = new AbortController();
+    void readPolicy(access, requestedId, bounded(controller.signal)).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        completed = true;
+        vmRef.current.select(detail.policy);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        completed = true;
+        if (isScopeFailure(failure)) {
+          vmRef.current.rejectScope(failure);
+          return;
+        }
+        appliedPolicyParam.current = null;
+        toastRef.current.failed("Could not open the linked policy.");
+        onNavigateSearch(buildPolicySearch({}), { replace: true, settled: true });
+      },
+    );
+    return () => {
+      controller.abort();
+      if (!completed && appliedPolicyParam.current === requestedId) appliedPolicyParam.current = null;
+    };
+  }, [access, onNavigateSearch, readyToOpenDeepLink, route.policyId]);
+
+  // Keep URL aligned when a brand-new policy finishes saving and opens directly into its record view.
+  useEffect(() => {
+    if (panel.kind !== "ready") return;
+    const activeId = panel.detail.policy.id;
+    if (route.policyId === activeId) return;
+    appliedPolicyParam.current = activeId;
+    onNavigateSearch(
+      buildPolicySearch({ policyId: activeId, tab: route.tab, status: route.status }),
+      { replace: true, settled: true },
+    );
+  }, [onNavigateSearch, panel, route.policyId, route.status, route.tab]);
 
   const hasPolicies = (records.page?.items.length ?? 0) > 0;
   const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
@@ -93,9 +209,16 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     toast.clearFailures();
     setTemplateStart({ id });
   };
+  const selectPolicy = (policy: Policy) => {
+    appliedPolicyParam.current = policy.id;
+    onNavigateSearch(buildPolicySearch({ policyId: policy.id }), { replace: true, settled: true });
+    vm.select(policy);
+  };
   const closeRecord = () => {
     if (vm.writing) return;
     setTemplateDraft(undefined);
+    appliedPolicyParam.current = null;
+    onNavigateSearch(buildPolicySearch({}), { replace: true, settled: true });
     vm.close();
   };
 
@@ -161,6 +284,14 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         access={access}
         vm={vm}
         breadcrumbs={crumbs}
+        initialTab={route.tab}
+        initialStatus={route.status}
+        onRouteChange={({ tab, status }) => {
+          onNavigateSearch(
+            buildPolicySearch({ policyId: panel.detail.policy.id, tab, status }),
+            { replace: true, settled: true },
+          );
+        }}
         onAccessChange={onAccessChange}
         notice={templateDraft && startsFrom(templateDraft, panel.detail) ? <TemplateDraftNotice draft={templateDraft} /> : undefined}
       />
@@ -233,7 +364,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       {requiredState.status !== "loading" && (
         <Region title="All policies" headingId="all-policies-heading">
           {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={vm.select} rowRef={rowRef} />
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={selectPolicy} rowRef={rowRef} />
           )}
           <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
             disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
