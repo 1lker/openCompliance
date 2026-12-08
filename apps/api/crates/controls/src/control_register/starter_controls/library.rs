@@ -689,9 +689,9 @@ mod tests {
     fn the_turkish_and_australian_packs_keep_their_reviewed_links_and_gaps() {
         let library = parse(SHIPPED).unwrap();
         for (framework, edition, covered, total, links) in [
-            ("tr-kvkk", "6698-2024", 42, 61, 67),
-            ("tr-big-rehberi", "1.1-2026-03", 486, 661, 641),
-            ("au-essential-eight", "2023-11-ism-2026.09.4", 71, 126, 90),
+            ("tr-kvkk", "6698-2024", 59, 61, 84),
+            ("tr-big-rehberi", "1.1-2026-03", 661, 661, 816),
+            ("au-essential-eight", "2023-11-ism-2026.09.4", 126, 126, 145),
         ] {
             let pack = catalogue::find(framework, edition).unwrap();
             let linked: usize = library
@@ -705,6 +705,24 @@ mod tests {
                 "{framework}"
             );
         }
+        let kvkk = catalogue::find("tr-kvkk", "6698-2024").unwrap();
+        let kvkk_covered: HashSet<&str> = library
+            .entries
+            .iter()
+            .flat_map(|entry| entry.codes("tr-kvkk", "6698-2024"))
+            .map(String::as_str)
+            .collect();
+        let mut kvkk_unmapped: Vec<&str> = kvkk
+            .mappable()
+            .into_iter()
+            .filter(|code| !kvkk_covered.contains(code))
+            .collect();
+        kvkk_unmapped.sort_unstable();
+        assert_eq!(
+            kvkk_unmapped,
+            ["MADDE-11-GH", "MADDE-14"],
+            "tr-kvkk unmapped requirements"
+        );
         for (entry, code) in [
             ("privacy-notices", "4.1.7.5"),
             ("leavers-and-movers", "5.1.1.18"),
@@ -722,6 +740,166 @@ mod tests {
             let found = library.entries.iter().find(|item| item.id == entry);
             let codes = found.unwrap().codes("tr-big-rehberi", "1.1-2026-03");
             assert!(!codes.iter().any(|c| c == code), "{entry}: {code}");
+        }
+    }
+
+    #[test]
+    fn ian_201_starter_library_gap_closures_keep_their_contracts() {
+        let library = parse(SHIPPED).unwrap();
+        assert!(
+            library.version >= 38,
+            "expected starter library version >= 38, got {}",
+            library.version
+        );
+        assert_eq!(library.entries.len(), 171);
+
+        const NEW_ENTRIES: [&str; 35] = [
+            "documented-information-control",
+            "secrets-management",
+            "non-human-identities",
+            "oauth-and-shadow-saas-governance",
+            "software-supply-chain-integrity",
+            "non-code-change-management",
+            "tenant-isolation",
+            "api-and-ddos-protection",
+            "web-application-and-server-hardening",
+            "domain-dns-and-certificates",
+            "email-domain-and-mail-security",
+            "ai-governance-and-acceptable-use",
+            "whistleblowing-and-fraud-reporting",
+            "key-person-and-break-glass-continuity",
+            "authority-and-legal-data-requests",
+            "special-category-data-security",
+            "data-storage-and-disposal-governance",
+            "verbis-registry-and-representative",
+            "cross-border-transfer-authority-filings",
+            "application-control",
+            "office-macro-controls",
+            "user-application-hardening",
+            "privileged-operating-environments",
+            "phishing-resistant-and-customer-mfa",
+            "network-access-and-device-hardening",
+            "centralised-identity-and-session-controls",
+            "virtualisation-and-hypervisor-hardening",
+            "video-conferencing-and-messaging-security",
+            "os-and-database-server-hardening",
+            "iot-and-embedded-device-security",
+            "cryptographic-module-and-key-custody",
+            "tempest-electromagnetic-security",
+            "national-sovereignty-and-localisation",
+            "energy-sector-ot-security",
+            "telecom-sector-infrastructure-security",
+        ];
+        for id in NEW_ENTRIES {
+            assert!(
+                library.entry(id).is_some(),
+                "missing IAN-201 starter control {id}"
+            );
+        }
+
+        let assert_maps = |entry_id: &str, framework: &str, edition: &str, code: &str| {
+            let entry = library
+                .entry(entry_id)
+                .unwrap_or_else(|| panic!("missing starter control {entry_id}"));
+            assert!(
+                entry.codes(framework, edition).iter().any(|c| c == code),
+                "{entry_id} must map {framework}/{edition} {code}"
+            );
+        };
+
+        assert_maps("documented-information-control", "iso-iec-27001", "2022", "7");
+        assert_maps(
+            "documented-information-control",
+            "aicpa-soc2-security",
+            "2017",
+            "CC5.3",
+        );
+        assert_maps("background-checks", "eu-gdpr", "2016-679", "ART-10");
+        assert_maps(
+            "background-checks",
+            "uk-gdpr",
+            "2016-679-uk-2026-09-30",
+            "ART-10",
+        );
+        assert_maps(
+            "background-checks",
+            "tr-big-rehberi",
+            "1.1-2026-03",
+            "3.5.1.1",
+        );
+        assert_maps(
+            "coordinated-vulnerability-disclosure",
+            "aicpa-soc2-security",
+            "2017",
+            "CC2.3",
+        );
+        assert_maps(
+            "coordinated-vulnerability-disclosure",
+            "iso-iec-27001",
+            "2022",
+            "A.8.8",
+        );
+        assert_maps("endpoint-management", "iso-iec-27001", "2022", "A.7.7");
+        assert_maps("endpoint-management", "iso-iec-27001", "2022", "A.7.9");
+        assert_maps(
+            "network-security",
+            "tr-big-rehberi",
+            "1.1-2026-03",
+            "3.2.11.10",
+        );
+        assert_maps(
+            "tenant-isolation",
+            "tr-big-rehberi",
+            "1.1-2026-03",
+            "4.3.1.14",
+        );
+
+        for entry_id in ["customer-communication", "privacy-notices"] {
+            let entry = library
+                .entry(entry_id)
+                .unwrap_or_else(|| panic!("missing starter control {entry_id}"));
+            assert_eq!(
+                entry.evidence_type,
+                EvidenceType::Record,
+                "{entry_id} must have record evidence type"
+            );
+        }
+
+        let cc1_5_owners: Vec<&str> = library
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .codes("aicpa-soc2-security", "2017")
+                    .iter()
+                    .any(|code| code == "CC1.5")
+            })
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(
+            cc1_5_owners,
+            ["roles-and-responsibilities"],
+            "roles-and-responsibilities must remain the sole starter control mapping CC1.5"
+        );
+
+        for (framework, edition, misspelt) in [
+            ("tr-kvkk", "6698-2024", "MADDE-999"),
+            ("au-essential-eight", "2023-11-ism-2026.09.4", "ISM-9999"),
+            ("iso-iec-27001", "2022", "A.99.9"),
+        ] {
+            let mut broken = library.clone();
+            broken.entries[0].mappings = vec![EntryMapping {
+                framework: framework.into(),
+                edition: edition.into(),
+                requirements: vec![misspelt.into()],
+            }];
+            let problems = validate(broken, catalogue::all())
+                .expect_err("misspelt requirement code must fail validation");
+            let message = problems.join("; ");
+            assert!(
+                message.contains(misspelt) && message.contains("is not a mappable requirement"),
+                "{framework}/{edition} {misspelt}: {message}"
+            );
         }
     }
 
