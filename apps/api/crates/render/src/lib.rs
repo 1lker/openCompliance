@@ -1,0 +1,11 @@
+//! The Render connector: strictly non-secret read-only scoped API key collection across workspace
+//! access, audit logs, services, datastores, environments and disks, with 29 compliance rules and
+//! offline-replayable receipts. It uses `core` and `connectors`.
+
+pub mod render_connector;
+
+use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_provider, people,
+    server_secret, valid_id,
+};

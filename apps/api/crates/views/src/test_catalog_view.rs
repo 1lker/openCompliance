@@ -64,6 +64,18 @@ pub struct Sources {
     pub vercel_interval_hours: Option<i32>,
     pub cloudflare_interval_hours: Option<i32>,
     pub netlify_interval_hours: Option<i32>,
+    /// The interval of the Heroku schedule, when the connector is connected and an operator
+    /// turned the schedule on.
+    pub heroku_interval_hours: Option<i32>,
+    /// The interval of the Render schedule, when the connector is connected and an operator
+    /// turned the schedule on.
+    pub render_interval_hours: Option<i32>,
+    /// The interval of the DigitalOcean schedule, when the connector is connected and an
+    /// operator turned the schedule on.
+    pub digitalocean_interval_hours: Option<i32>,
+    /// The interval of the MongoDB Atlas schedule, when the connector is connected and an
+    /// operator turned the schedule on.
+    pub mongodb_atlas_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -533,6 +545,10 @@ fn entry(
         Provider::Vercel => sources.vercel_interval_hours,
         Provider::Cloudflare => sources.cloudflare_interval_hours,
         Provider::Netlify => sources.netlify_interval_hours,
+        Provider::Heroku => sources.heroku_interval_hours,
+        Provider::Render => sources.render_interval_hours,
+        Provider::Digitalocean => sources.digitalocean_interval_hours,
+        Provider::MongodbAtlas => sources.mongodb_atlas_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

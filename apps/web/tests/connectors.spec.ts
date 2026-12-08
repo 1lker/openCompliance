@@ -632,6 +632,10 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/vercel", "Vercel"],
     ["/cloudflare", "Cloudflare"],
     ["/netlify", "Netlify"],
+    ["/heroku", "Heroku"],
+    ["/render", "Render"],
+    ["/digitalocean", "DigitalOcean"],
+    ["/mongodb-atlas", "MongoDB Atlas"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);
@@ -975,5 +979,65 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   expect(privateReads).toBe(0);
   const rail = await openNavigation(page);
   await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the inventory with their links, targets, secret references and disconnect/reconnect actions", { tag: "@matrix" }, async ({ page }) => {
+  const platformConnectors: Connector[] = [
+    { ...rippling, provider: "heroku", resources: ["northwind-heroku"], secretReference: { source: "file", reference: "/run/secrets/heroku_token" } },
+    { ...rippling, provider: "render", resources: ["tea-northwind"], secretReference: { source: "file", reference: "/run/secrets/render_token" } },
+    { ...rippling, provider: "digitalocean", resources: ["team-northwind"], secretReference: { source: "file", reference: "/run/secrets/digitalocean_token" } },
+    { ...rippling, provider: "mongodb_atlas", resources: ["507f1f77bcf86cd799439011"], secretReference: { source: "file", reference: "/run/secrets/mongodb_atlas_secret" } },
+  ];
+  await openInventory(page, [github, ...platformConnectors]);
+
+  const cases = [
+    { label: "Heroku", href: "/heroku", resourceText: "1 account", secretFile: "…/heroku_token" },
+    { label: "Render", href: "/render", resourceText: "1 workspace", secretFile: "…/render_token" },
+    { label: "DigitalOcean", href: "/digitalocean", resourceText: "1 team", secretFile: "…/digitalocean_token" },
+    { label: "MongoDB Atlas", href: "/mongodb-atlas", resourceText: "1 organization", secretFile: "…/mongodb_atlas_secret" },
+  ] as const;
+
+  for (const item of cases) {
+    const row = connectorRow(page, item.label);
+    await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
+    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "on");
+    await expect(row).toContainText(item.resourceText);
+    await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
+    if (hasColumns(page, 640)) {
+      const cell = await secretCell(page, item.label);
+      await expect(cell).toHaveText(item.secretFile);
+      await expect(cell.getByRole("link")).toHaveCount(0);
+    }
+  }
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/mongodb_atlas\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const base = platformConnectors[3]!;
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : base;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+  await openMenu(page, "MongoDB Atlas");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect MongoDB Atlas?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["/api/connectors/inventory/mongodb_atlas/disconnect"]);
+
+  await openMenu(page, "MongoDB Atlas");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/mongodb_atlas/disconnect",
+    "/api/connectors/inventory/mongodb_atlas/reconnect",
+  ]);
+  await expect(statusOf(page, "MongoDB Atlas")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });

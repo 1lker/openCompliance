@@ -771,6 +771,7 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
         "PlaceholdersNotFilled",
         "InvalidControlList",
         "InvalidPack",
+        "DigitaloceanConflictError",
     ] {
         assert_eq!(
             schemas[schema_name]["properties"]["error"]["$ref"].as_str(),
@@ -1097,7 +1098,31 @@ impl TestHarness {
         )))
         .layer(Extension(crate::rippling::Config::fixture(
             &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::heroku_connector::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::render_connector::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+            None,
+            None,
+        )))
+        .layer(Extension(crate::digitalocean_connector::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::mongodb_atlas_connector::Config::fixture(
+            &workspace,
             synthetic_origin,
+            Some("507f1f77bcf86cd799439011"),
+            Some("fixture-atlas-client"),
             secret_path,
         )));
 
@@ -2007,6 +2032,92 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
+    // 28a-d. heroku, render, digitalocean, mongodb_atlas: client-input schedule writes return 400.
+    sqlx::query(
+        "INSERT INTO heroku_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'acc-constraint', 'Northwind Heroku', 'teams', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO render_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'tea-constraint', 'Northwind Render', 'pro', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO digitalocean_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'team-constraint', 'Northwind DO', 'standard', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO mongodb_atlas_connections
+             (workspace_id, target_id, target_name, client_id, sealed_client_secret, connected_by_member_id)
+         VALUES ($1, '507f1f77bcf86cd799439011', 'Northwind Atlas', 'client-constraint', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    for (module, table, path) in [
+        (
+            "heroku",
+            "heroku_check_schedules",
+            "/api/connectors/heroku/schedule",
+        ),
+        (
+            "render",
+            "render_check_schedules",
+            "/api/connectors/render/schedule",
+        ),
+        (
+            "digitalocean",
+            "digitalocean_check_schedules",
+            "/api/connectors/digitalocean/schedule",
+        ),
+        (
+            "mongodb_atlas",
+            "mongodb_atlas_check_schedules",
+            "/api/connectors/mongodb-atlas/schedule",
+        ),
+    ] {
+        assert_check_constraint_returns_400(
+            pool,
+            workspace,
+            app,
+            operator,
+            ConstraintCase {
+                module,
+                table,
+                method: Method::POST,
+                path,
+                body: json!({
+                    "intervalHours": 24,
+                    "enabled": false
+                }),
+            },
+        )
+        .await;
+    }
+
     // 29. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
     {
         let tag = &workspace[..12];
@@ -2849,6 +2960,91 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
         },
     )
     .await;
+
+    // 19a-d. heroku, render, digitalocean, mongodb_atlas: `claim_now` leases return 500 and log.
+    sqlx::query(
+        "INSERT INTO heroku_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'acc-500', 'Northwind Heroku', 'teams', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO render_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'tea-500', 'Northwind Render', 'pro', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO digitalocean_connections
+             (workspace_id, target_id, target_name, plan, sealed_token, connected_by_member_id)
+         VALUES ($1, 'team-500', 'Northwind DO', 'standard', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO mongodb_atlas_connections
+             (workspace_id, target_id, target_name, client_id, sealed_client_secret, connected_by_member_id)
+         VALUES ($1, '507f1f77bcf86cd799439011', 'Northwind Atlas', 'client-500', $2, 'priya')
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&b"fixture-sealed"[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    for (label, table, path) in [
+        (
+            "heroku_claim_now",
+            "heroku_check_schedules",
+            "/api/connectors/heroku/runs",
+        ),
+        (
+            "render_claim_now",
+            "render_check_schedules",
+            "/api/connectors/render/runs",
+        ),
+        (
+            "digitalocean_claim_now",
+            "digitalocean_check_schedules",
+            "/api/connectors/digitalocean/runs",
+        ),
+        (
+            "mongodb_atlas_claim_now",
+            "mongodb_atlas_check_schedules",
+            "/api/connectors/mongodb-atlas/runs",
+        ),
+    ] {
+        assert_constraint_returns_500_and_logs(
+            pool,
+            workspace,
+            app,
+            InternalConstraintCase {
+                label,
+                table,
+                check_expr: ws_reject.clone(),
+                method: Method::POST,
+                path,
+                cookie: operator,
+                body: Value::Null,
+                expected_code: "access_unavailable",
+            },
+        )
+        .await;
+    }
 
     // 20. check_drafts: server-computed `store::close` uses module fallback `draft_unavailable`.
     let draft_id: i64 = sqlx::query_scalar(

@@ -10,7 +10,7 @@ use crate::{
 
 #[derive(sqlx::FromRow)]
 pub struct Row {
-    pub(crate) resources: Vec<String>,
+    pub resources: Vec<String>,
     pub secret_reference: Option<String>,
     pub(crate) previous_secret_reference: Option<String>,
     pub(crate) rotated_at: Option<DateTime<Utc>>,
@@ -356,6 +356,50 @@ pub(crate) async fn run_times(
                  WHERE workspace_id = $1 AND target = ANY($2)
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 (SELECT next_due_at FROM netlify_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Heroku => {
+            "SELECT
+                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM heroku_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM heroku_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM heroku_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Render => {
+            "SELECT
+                (SELECT max(finished_at) FROM render_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM render_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM render_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM render_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Digitalocean => {
+            "SELECT
+                (SELECT max(finished_at) FROM digitalocean_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM digitalocean_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM digitalocean_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM digitalocean_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::MongodbAtlas => {
+            "SELECT
+                (SELECT max(finished_at) FROM mongodb_atlas_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM mongodb_atlas_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM mongodb_atlas_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM mongodb_atlas_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
     };

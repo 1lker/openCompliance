@@ -96,6 +96,8 @@ for (const mode of modes) {
         ["/jumpcloud", "JumpCloud", "jumpcloud"],
         ["/supabase", "Supabase", "supabase"], ["/vercel", "Vercel", "vercel"],
         ["/cloudflare", "Cloudflare", "cloudflare"], ["/netlify", "Netlify", "netlify"],
+        ["/heroku", "Heroku", "heroku"], ["/render", "Render", "render"], ["/digitalocean", "DigitalOcean", "digitalocean"],
+        ["/mongodb-atlas", "MongoDB Atlas", "mongodb_atlas"],
       ] as const;
       for (const [path, title, provider] of others) {
         await page.goto(path);
