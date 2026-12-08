@@ -12,10 +12,32 @@ function trimTrailingSlash(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+const MULTI_VALUE_PARAMS: Partial<Record<string, readonly string[]>> = {
+  vendors: ["status", "tier", "owner"],
+  tests: ["provider", "status", "framework"],
+  incidents: ["kind", "severity", "state"],
+  findings: ["status"],
+};
+
 function deleteDefaultParam(params: URLSearchParams, key: string, defaultValue: string): void {
   const values = params.getAll(key);
   if (values.length === 1 && values[0] === defaultValue) {
     params.delete(key);
+  }
+}
+
+function normalizeMultiValueParam(params: URLSearchParams, key: string): void {
+  if (!params.has(key)) return;
+  const seen = new Set<string>();
+  for (const raw of params.getAll(key)) {
+    for (const part of raw.split(",")) {
+      const value = part.trim();
+      if (value.length > 0) seen.add(value);
+    }
+  }
+  params.delete(key);
+  for (const value of [...seen].sort()) {
+    params.append(key, value);
   }
 }
 
@@ -82,8 +104,10 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
  * Produces a deterministic comparison key for a list search string: strips default-equivalent
  * query parameters (`show=active` on `program-scope`, `page=1` on paginated registers,
  * `status=all` on `trust-center`, `status=active` on `processing-activities`,
- * `section=audits` on `internal-audits`, `list=all` on `vendors`) and sorts `[key, value]`
- * pairs lexicographically so parameter order never breaks peek origin matching.
+ * `section=audits` on `internal-audits`, `list=all` on `vendors`, `mode=incidents` on
+ * `incidents`, `sort=newest` on `controls`), normalizes comma-separated vs repeated multi-value
+ * facet parameters, and sorts `[key, value]` pairs lexicographically so parameter encoding or
+ * order never breaks peek origin matching.
  */
 export function normalizedSearchKey(search: string): string {
   const canonical = canonicalViewSearch(search);
@@ -95,6 +119,8 @@ export function normalizedSearchKey(search: string): string {
   if (view === "processing-activities") deleteDefaultParam(params, "status", "active");
   if (view === "internal-audits") deleteDefaultParam(params, "section", "audits");
   if (view === "vendors") deleteDefaultParam(params, "list", "all");
+  if (view === "incidents") deleteDefaultParam(params, "mode", "incidents");
+  if (view === "controls") deleteDefaultParam(params, "sort", "newest");
   if (
     view === "tests"
     || view === "controls"
@@ -104,6 +130,11 @@ export function normalizedSearchKey(search: string): string {
     || view === "internal-audits"
   ) {
     deleteDefaultParam(params, "page", "1");
+  }
+
+  const multiKeys = MULTI_VALUE_PARAMS[view];
+  if (multiKeys) {
+    for (const key of multiKeys) normalizeMultiValueParam(params, key);
   }
 
   const entries = [...params.entries()].sort((a, b) => {

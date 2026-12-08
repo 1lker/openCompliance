@@ -192,6 +192,7 @@ export default function InternalAuditsSection({
   access,
   route,
   operator,
+  hasOpenDrawer,
   onNavigate,
   onPlanAudit,
   onReviseAudit,
@@ -200,6 +201,7 @@ export default function InternalAuditsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
+  hasOpenDrawer: boolean;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onPlanAudit: () => void;
   onReviseAudit: (id: string) => void;
@@ -461,7 +463,7 @@ export default function InternalAuditsSection({
         </>
       )}
 
-      {peekId && (
+      {peekId && !hasOpenDrawer && (
         <AuditPeek
           access={access}
           auditId={peekId}

@@ -109,7 +109,12 @@ export function FindingsList({
       width: proportional(1),
       renderCell: (finding) => (
         <TightStack>
-          <Link href={recordHref(finding.id)}>{finding.title}</Link>
+          <Link
+            href={recordHref(finding.id)}
+            aria-current={finding.id === selectedPeekId ? "true" : undefined}
+          >
+            {finding.title}
+          </Link>
           <InlineFacts
             items={[
               people(finding.tester ?? finding.testerMemberId, "Tester"),

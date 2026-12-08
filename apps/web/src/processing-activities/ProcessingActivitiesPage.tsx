@@ -271,7 +271,10 @@ export default function ProcessingActivitiesPage({
       width: proportional(1, { minWidth: 0 }),
       renderCell: (activity) => (
         <ItemLines>
-          <Link href={buildRecordHref(activity.id, { from: returnQuery || undefined })}>
+          <Link
+            href={buildRecordHref(activity.id, { from: returnQuery || undefined })}
+            aria-current={route.peekId === activity.id ? "true" : undefined}
+          >
             {activity.name}
           </Link>
           <Text type="supporting" color="secondary">

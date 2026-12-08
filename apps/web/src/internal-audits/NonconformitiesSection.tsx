@@ -199,6 +199,7 @@ export default function NonconformitiesSection({
   route,
   canManageProgram,
   canReadProgramRecords,
+  hasOpenDrawer,
   onNavigate,
   onRecordNonconformity,
   onReviewEffectiveness,
@@ -208,6 +209,7 @@ export default function NonconformitiesSection({
   route: GovernanceRoute;
   canManageProgram: boolean;
   canReadProgramRecords: boolean;
+  hasOpenDrawer: boolean;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onRecordNonconformity: () => void;
   onReviewEffectiveness: (id: string) => void;
@@ -466,7 +468,7 @@ export default function NonconformitiesSection({
         </>
       )}
 
-      {peekId && (
+      {peekId && !hasOpenDrawer && (
         <NonconformityPeek
           access={access}
           nonconformityId={peekId}

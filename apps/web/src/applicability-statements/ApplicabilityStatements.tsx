@@ -153,6 +153,7 @@ export default function ApplicabilityStatements({
           <Link
             href={statementPageHref(statement.id)}
             hasUnderline
+            aria-current={peekId === statement.id ? "true" : undefined}
             onClick={(event) => {
               if (!isPlainLeftClick(event)) return;
               event.preventDefault();

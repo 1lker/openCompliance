@@ -19,12 +19,16 @@ function ownerFact(risk: Risk): string {
  * Below 640 px a register row stacks into three layers (DESIGN.md 4.3, DESIGN-GATE check 5):
  * title link straight to the full risk record page, one supporting line of separated facts, and status.
  */
-function NarrowRiskRow({ risk }: { risk: Risk }) {
+function NarrowRiskRow({ risk, isCurrent }: { risk: Risk; isCurrent: boolean }) {
   const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   return (
     <ItemLines
-      lead={<Link href={riskRecordHref(risk.id)}>{risk.title}</Link>}
+      lead={(
+        <Link href={riskRecordHref(risk.id)} aria-current={isCurrent ? "true" : undefined}>
+          {risk.title}
+        </Link>
+      )}
       supporting={<InlineFacts items={[ownerFact(risk), rating, treatment]} />}
     >
       <RiskStatusCell risk={risk} />
@@ -46,7 +50,7 @@ export default function RiskRegisterTable({ risks, currentId, pagination }: {
     key: "risk",
     header: "Risk",
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (risk) => <NarrowRiskRow risk={risk} />,
+    renderCell: (risk) => <NarrowRiskRow risk={risk} isCurrent={currentId === risk.id} />,
   }];
 
   const columns: TableColumn<Risk>[] = [

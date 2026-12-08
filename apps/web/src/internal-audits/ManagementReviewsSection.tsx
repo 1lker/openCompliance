@@ -181,6 +181,7 @@ export default function ManagementReviewsSection({
   access,
   route,
   operator,
+  hasOpenDrawer,
   onNavigate,
   onCreateReview,
   onEditReview,
@@ -189,6 +190,7 @@ export default function ManagementReviewsSection({
   access: WorkspaceAccess;
   route: GovernanceRoute;
   operator: boolean;
+  hasOpenDrawer: boolean;
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onCreateReview: () => void;
   onEditReview: (id: string) => void;
@@ -441,7 +443,7 @@ export default function ManagementReviewsSection({
         </>
       )}
 
-      {peekId && (
+      {peekId && !hasOpenDrawer && (
         <ReviewPeek
           access={access}
           reviewId={peekId}

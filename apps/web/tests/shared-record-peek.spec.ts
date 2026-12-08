@@ -2165,6 +2165,202 @@ test.describe("IAN-450 shared record peek contract", () => {
     await expect(secondPeek).toBeVisible();
     expect(new URL(page.url()).searchParams.get("document")).toBe(secondPublished.id);
   });
+
+  test(
+    "opening a peek from a row MoreMenu (View details) restores focus to the row link on Escape",
+    { tag: "@matrix" },
+    async ({ page }) => {
+      await mockSession(page);
+      await mockTrustCenter(page);
+
+      await page.goto("/trust-center");
+      const table = page.getByRole("table", { name: "Trust Center documents", exact: true });
+      const rowLink = table.getByRole("link", { name: publishedDoc1.publicTitle, exact: true });
+      await expect(rowLink).toBeVisible();
+
+      // Open the peek via the row MoreMenu -> "View details" (triggering menu unmount on activation).
+      await page.getByRole("button", { name: `Actions for ${publishedDoc1.publicTitle}`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "View details", exact: true }).click();
+      const peek = page.getByRole("dialog", { name: publishedDoc1.publicTitle });
+      await expect(peek).toBeVisible();
+      await expect(rowLink).toHaveAttribute("aria-current", "true");
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(rowLink).toBeFocused();
+    },
+  );
+
+  test(
+    "opening a peek before RegisterTable mounts or returning from a full record still restores focus to the row link on Escape",
+    { tag: "@matrix" },
+    async ({ page }) => {
+      test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
+      await mockSession(page);
+
+      let releaseList = () => {};
+      const listGate = new Promise<void>((resolve) => {
+        releaseList = resolve;
+      });
+      let holdFirstList = true;
+
+      const changes = [change1, change2];
+      await page.route(/\/api\/changes(?:\?|$)/, async (route) => {
+        if (holdFirstList) {
+          holdFirstList = false;
+          await listGate;
+        }
+        await route.fulfill({
+          json: { access: operator, changes, total: changes.length, nextAfter: null, settings: changeSettings },
+        });
+      });
+      await page.route(/\/api\/changes\/(\d+)(?:\?|$)/, (route) => {
+        const id = /\/api\/changes\/(\d+)/.exec(route.request().url())?.[1];
+        const match = changes.find((item) => item.id === id);
+        if (!match) return route.fulfill({ status: 404, json: { error: "not_found" } });
+        return route.fulfill({
+          json: { access: operator, change: match, evidenceDocuments: [], history: [], nextHistoryBefore: null },
+        });
+      });
+
+      // 1. Direct deep-link while GET /api/changes is delayed: PeekPanel mounts before RegisterTable exists.
+      await page.goto("/changes?peek=change%3A102");
+      const peek = page.getByRole("dialog", { name: change1.title });
+      const table = page.getByRole("table", { name: "Change records", exact: true });
+      await expect(peek).toBeVisible();
+      await expect(table).toHaveCount(0);
+
+      // Release the list request so RegisterTable mounts behind the already-open peek, then press Escape.
+      releaseList();
+      const firstLink = table.getByRole("link", { name: change1.title, exact: true });
+      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toHaveAttribute("aria-current", "true");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(firstLink).toBeFocused();
+
+      // 2. Post-full-record Back return: open peek -> Open full record -> Back -> Escape restores focus to row link.
+      await firstLink.click();
+      await expect(peek).toBeVisible();
+      await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+      await expect(page).toHaveURL(/\/changes\/102/);
+      await expect(page.getByRole("heading", { name: change1.title, level: 1 })).toBeVisible();
+
+      await page.goBack();
+      await expect(peek).toBeVisible();
+      await expect(firstLink).toBeVisible();
+      await expect(firstLink).toHaveAttribute("aria-current", "true");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(firstLink).toBeFocused();
+    },
+  );
+
+  test(
+    "closing a peek whose opening row was removed from the register moves focus to a remaining row link instead of document.body",
+    { tag: "@matrix" },
+    async ({ page }) => {
+      test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
+      await mockSession(page);
+
+      // 1. Real UI withdrawal on /trust-center?status=published removes Row 1 from the table while the peek stays open.
+      const secondPublished: TrustCenterDocument = {
+        ...publishedDoc2,
+        status: "published",
+        withdrawnAt: null,
+        withdrawnBy: null,
+      };
+      let docs: TrustCenterDocument[] = [publishedDoc1, secondPublished];
+      await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+        route.fulfill({
+          json: {
+            access: operator,
+            documentStorageAvailable: true,
+            settings: {
+              slug: operator.workspaceId,
+              title: "Trust Center",
+              summary: null,
+              subprocessorsEnabled: false,
+              updatedAt: null,
+              updatedBy: null,
+            },
+            documents: docs,
+            publishedCount: docs.filter((doc) => doc.status === "published").length,
+            withdrawnCount: docs.filter((doc) => doc.status === "withdrawn").length,
+            subprocessors: [],
+          } satisfies TrustCenterOverview,
+        }));
+      await page.route(`**/api/trust-center/documents/${publishedDoc1.id}/withdraw`, (route) => {
+        const withdrawn: TrustCenterDocument = {
+          ...publishedDoc1,
+          status: "withdrawn",
+          withdrawnAt: "2026-12-06T12:00:00Z",
+          withdrawnBy: priya,
+        };
+        docs = [withdrawn, secondPublished];
+        return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
+      });
+
+      await page.goto("/trust-center?status=published");
+      const trustTable = page.getByRole("table", { name: "Trust Center documents", exact: true });
+      const firstDocLink = trustTable.getByRole("link", { name: publishedDoc1.publicTitle, exact: true });
+      const secondDocLink = trustTable.getByRole("link", { name: secondPublished.publicTitle, exact: true });
+      await expect(firstDocLink).toBeVisible();
+      await expect(secondDocLink).toBeVisible();
+
+      await firstDocLink.click();
+      const docPeek = page.getByRole("dialog", { name: publishedDoc1.publicTitle });
+      await expect(docPeek).toBeVisible();
+      await docPeek.getByRole("button", { name: `More actions for ${publishedDoc1.publicTitle}`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "Withdraw document", exact: true }).click();
+      const withdrawDialog = page.getByRole("alertdialog", { name: `Withdraw ${publishedDoc1.publicTitle}?` });
+      await withdrawDialog.getByRole("button", { name: "Withdraw document", exact: true }).click();
+      await expect(withdrawDialog).toHaveCount(0);
+      await expect(docPeek).toBeVisible();
+      await expect(firstDocLink).toHaveCount(0);
+      await expect(secondDocLink).toBeVisible();
+
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(secondDocLink).toBeFocused();
+
+      // 2. Background list refresh on /changes removing Row 1 while ChangeRecordPeek stays open falls back to Row 2 on Close.
+      let changeRows: ChangeRecord[] = [change1, change2];
+      await page.route(/\/api\/changes(?:\?|$)/, (route) =>
+        route.fulfill({
+          json: { access: operator, changes: changeRows, total: changeRows.length, nextAfter: null, settings: changeSettings },
+        }));
+      await page.route(/\/api\/changes\/(\d+)(?:\?|$)/, (route) => {
+        const id = /\/api\/changes\/(\d+)/.exec(route.request().url())?.[1];
+        const match = [change1, change2].find((item) => item.id === id);
+        if (!match) return route.fulfill({ status: 404, json: { error: "not_found" } });
+        return route.fulfill({
+          json: { access: operator, change: match, evidenceDocuments: [], history: [], nextHistoryBefore: null },
+        });
+      });
+
+      await page.goto("/changes");
+      const changeTable = page.getByRole("table", { name: "Change records", exact: true });
+      const firstChangeLink = changeTable.getByRole("link", { name: change1.title, exact: true });
+      const secondChangeLink = changeTable.getByRole("link", { name: change2.title, exact: true });
+      await expect(firstChangeLink).toBeVisible();
+      await expect(secondChangeLink).toBeVisible();
+
+      await firstChangeLink.click();
+      const changePeek = page.getByRole("dialog", { name: change1.title });
+      await expect(changePeek).toBeVisible();
+
+      changeRows = [change2];
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(firstChangeLink).toHaveCount(0);
+      await expect(secondChangeLink).toBeVisible();
+      await expect(changePeek).toBeVisible();
+
+      await changePeek.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(secondChangeLink).toBeFocused();
+    },
+  );
 });
 
 // ===========================================================================
@@ -2783,6 +2979,65 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       await page.goBack();
       await expect(page, `${item.label}: 1 Back leaves filtered register for prior view`).toHaveURL(/\/connector-coverage$/);
+    }
+  });
+
+  test("default-equivalent params and multi-value filter encodings unwind cleanly in one Back to Overview", async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
+    await mockSession(page);
+    await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+    await mockIncidents(page);
+    await mockControls(page);
+    await mockVendors(page);
+    await mockTestCatalog(page);
+
+    const cases = [
+      {
+        label: "incidents-default-mode",
+        url: "/incidents?mode=incidents",
+        tableName: "Incidents",
+        title: incident1.title,
+      },
+      {
+        label: "controls-default-sort",
+        url: "/controls?sort=newest",
+        tableName: "Control definitions",
+        title: control1.title,
+      },
+      {
+        label: "vendors-repeated-status",
+        url: "/vendors?status=proposed&status=approved",
+        tableName: "Vendors",
+        title: vendor1.name,
+      },
+      {
+        label: "tests-comma-providers",
+        url: "/tests?provider=aws,github",
+        tableName: "Tests",
+        title: "Change approval",
+      },
+    ] as const;
+
+    for (const item of cases) {
+      await page.goto("/overview");
+      await expect(page).toHaveURL(/\/$/);
+
+      await page.goto(item.url);
+      const table = page.getByRole("table", { name: item.tableName, exact: true });
+      const rowLink = table.getByRole("link", { name: item.title, exact: true });
+      await expect(rowLink, `${item.label}: row link visible`).toBeVisible();
+      await markMounted(table, `default-multi-${item.label}`);
+
+      await rowLink.click();
+      await expect(page.getByRole("dialog", { name: item.title }), `${item.label}: peek open`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog"), `${item.label}: peek closed`).toHaveCount(0);
+      await expect.poll(() => readMountToken(table), { message: `${item.label}: list stayed mounted` }).toBe(`default-multi-${item.label}`);
+      await expect(rowLink, `${item.label}: focus returned to opening row link`).toBeFocused();
+
+      await page.goBack();
+      await expect(page, `${item.label}: 1 Back returns to Overview`).toHaveURL(/\/$/);
     }
   });
 });

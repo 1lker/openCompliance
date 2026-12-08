@@ -316,7 +316,9 @@ export default function IncidentsRegister({
       return (
         <ItemLines>
           <InlineRow justify="between" vAlign="start">
-            <Link href={detailHref}>{incident.title}</Link>
+            <Link href={detailHref} aria-current={route.peekId === incident.id ? "true" : undefined}>
+              {incident.title}
+            </Link>
             <MoreMenu
               label={`More actions for ${incident.title}`}
               alignment="end"

@@ -524,6 +524,7 @@ export default function InternalAuditsView({
           access={access}
           route={route}
           operator={canManageProgram}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
           onReviseAudit={(id) => void openReviseAuditById(id)}
@@ -536,6 +537,7 @@ export default function InternalAuditsView({
           access={access}
           route={route}
           operator={canManageProgram}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onCreateReview={() => setDrawer({ kind: "create-review" })}
           onEditReview={(id) => void openEditReviewById(id)}
@@ -549,6 +551,7 @@ export default function InternalAuditsView({
           route={route}
           canManageProgram={canManageProgram}
           canReadProgramRecords={canReadProgramRecords}
+          hasOpenDrawer={drawer !== null}
           onNavigate={navigate}
           onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
           onReviewEffectiveness={(id) => void openEffectivenessById(id)}

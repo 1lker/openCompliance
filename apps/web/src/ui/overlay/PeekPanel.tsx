@@ -73,31 +73,47 @@ export function PeekPanel({
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
+  const openerTableRef = useRef<HTMLElement | null>(null);
+
+  const captureCurrentRowOpener = useCallback(() => {
+    if (openerRef.current !== null || typeof document === "undefined") return;
+    const candidate = document.querySelector<HTMLElement>(
+      '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)',
+    );
+    if (candidate && !candidate.closest("dialog")) {
+      openerRef.current = candidate;
+      openerTableRef.current = candidate.closest<HTMLElement>(".oc-register-table");
+    }
+  }, []);
 
   // Capture the opening control synchronously before child `<Drawer>`'s layout effect runs
   // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
-  // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`).
+  // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`)
+  // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
   if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
     const active = document.activeElement;
     if (
       active instanceof HTMLElement
       && active !== document.body
       && active !== document.documentElement
-      && !active.closest("dialog")
+      && !active.closest('dialog, [role="menu"], [role="listbox"]')
     ) {
       openerRef.current = active;
+      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
     }
   }
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
     const opener = openerRef.current;
+    const openerTable = openerTableRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
+    openerTableRef.current = null;
     if (!mountedRef.current || !dialog?.isConnected) {
       dialogElRef.current = null;
     }
-    if (!opener || !opener.isConnected) return;
+    if (!opener) return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).
     if (document.querySelector('dialog[aria-modal="true"][open]')) return;
@@ -108,7 +124,19 @@ export function PeekPanel({
       || active === document.documentElement
       || Boolean(dialog?.contains(active));
     if (!focusIsOrphaned) return;
-    opener.focus({ preventScroll: true });
+    if (opener.isConnected) {
+      opener.focus({ preventScroll: true });
+      return;
+    }
+    // If the opened row was deleted, retired, or withdrawn while the peek was open, keep focus in
+    // the same register by moving to its first remaining row link (DESIGN.md §1.5); if the register
+    // itself unmounted (e.g. Open full record), leave focus alone.
+    if (openerTable?.isConnected) {
+      const fallbackRowLink = openerTable.querySelector<HTMLElement>("tbody a[href]");
+      if (fallbackRowLink && !fallbackRowLink.closest("dialog")) {
+        fallbackRowLink.focus({ preventScroll: true });
+      }
+    }
   }, []);
 
   // StrictMode-safe mount/unmount guard: React `<StrictMode>` remounts synchronously before
@@ -134,17 +162,13 @@ export function PeekPanel({
     wasOpenRef.current = isOpen;
   }, [isOpen, restore]);
 
-  // WebKit mouse clicks leave `activeElement` on `document.body`, and returning from a closing
-  // sibling drawer leaves focus inside that dialog. Recover the active register row link once open.
+  // WebKit mouse clicks leave `activeElement` on `document.body`, row `MoreMenu` items unmount on
+  // click, returning from a closing sibling drawer leaves focus inside that dialog, and a register
+  // may finish loading rows after `PeekPanel` mounted. Recover the active row link once available.
   useEffect(() => {
     if (!isOpen || openerRef.current !== null) return;
-    const candidate = document.querySelector<HTMLElement>(
-      '.oc-register-table [aria-current="true"]:not(.oc-row-trigger)',
-    );
-    if (candidate && !candidate.closest("dialog")) {
-      openerRef.current = candidate;
-    }
-  }, [isOpen, focusKey]);
+    captureCurrentRowOpener();
+  });
 
   useEffect(() => {
     if (!isOpen || isBusy || (!onPrevious && !onNext)) return;
@@ -165,7 +189,12 @@ export function PeekPanel({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isBusy, isOpen, onNext, onPrevious]);
 
-  const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
+  const close = (open: boolean) => {
+    if (!open && !isBusy) {
+      captureCurrentRowOpener();
+      onClose();
+    }
+  };
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before `Drawer`'s non-modal
   // `showPopover()` runs so focus lands on the heading directly (not an inner span or close button
   // whose tooltip would absorb the next Escape keypress).

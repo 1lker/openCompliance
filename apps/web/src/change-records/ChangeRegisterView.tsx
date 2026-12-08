@@ -314,7 +314,9 @@ export default function ChangeRegisterView({
         const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
         return (
           <ItemLines>
-            <Link href={href} hasUnderline>{record.title}</Link>
+            <Link href={href} hasUnderline aria-current={route.peekId === record.id ? "true" : undefined}>
+              {record.title}
+            </Link>
             <InlineFacts>
               <InlineFact>{CHANGE_TYPE_LABELS[record.changeType]}</InlineFact>
               <InlineFact>{requester}</InlineFact>

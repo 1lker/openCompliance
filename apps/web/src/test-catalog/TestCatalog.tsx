@@ -285,7 +285,11 @@ function CatalogList({
         <ItemLines
           lead={(
             <Mark kind="connector" id={entry.provider}>
-              <Link href={testRecordHref(entry.ruleId, "runs", filters)} hasUnderline>
+              <Link
+                href={testRecordHref(entry.ruleId, "runs", filters)}
+                hasUnderline
+                aria-current={peekRuleId === entry.ruleId ? "true" : undefined}
+              >
                 {entry.title}
               </Link>
             </Mark>
