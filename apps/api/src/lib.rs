@@ -237,6 +237,24 @@ mod jamf_pro {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_azure_devops::azure_devops`, with router tests for Azure DevOps routes.
+mod azure_devops {
+    pub(crate) use open_compliance_azure_devops::azure_devops::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_bitbucket::bitbucket`, with router tests for Bitbucket Cloud routes.
+mod bitbucket {
+    pub(crate) use open_compliance_bitbucket::bitbucket::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_gitlab::gitlab`, with router tests for GitLab routes.
+mod gitlab {
+    pub(crate) use open_compliance_gitlab::gitlab::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -937,6 +955,28 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         jamf_pro::routes::read,
         jamf_pro::routes::run_now,
         jamf_pro::routes::configure_schedule,
+        azure_devops::routes::read,
+        azure_devops::routes::connect,
+        azure_devops::routes::disconnect,
+        azure_devops::routes::run_now,
+        azure_devops::routes::configure_schedule,
+        azure_devops::routes::decide_repository,
+        azure_devops::routes::record_retrospective_approval,
+        bitbucket::routes::read,
+        bitbucket::routes::connect,
+        bitbucket::routes::disconnect,
+        bitbucket::routes::run_now,
+        bitbucket::routes::configure_schedule,
+        bitbucket::routes::decide_repository,
+        bitbucket::routes::record_retrospective_approval,
+        bitbucket::routes::record_manual_evidence,
+        gitlab::routes::read,
+        gitlab::routes::connect,
+        gitlab::routes::disconnect,
+        gitlab::routes::run_now,
+        gitlab::routes::configure_schedule,
+        gitlab::routes::decide_project,
+        gitlab::routes::record_retrospective_approval,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1520,6 +1560,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let jamf_pro_schedule = jamf_pro
         .clone()
         .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
+    let azure_devops = azure_devops::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_devops_schedule = azure_devops
+        .clone()
+        .map(|config| tokio::spawn(azure_devops::schedule(state.pool.clone(), config)));
+    let bitbucket = bitbucket::Config::load(&state.access, state.oidc.is_some())?;
+    let bitbucket_schedule = bitbucket
+        .clone()
+        .map(|config| tokio::spawn(bitbucket::schedule(state.pool.clone(), config)));
+    let gitlab = gitlab::Config::load(&state.access, state.oidc.is_some())?;
+    let gitlab_schedule = gitlab
+        .clone()
+        .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1629,6 +1681,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = jamf_pro {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = azure_devops {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = bitbucket {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = gitlab {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1723,6 +1784,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = jamf_pro_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = azure_devops_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = bitbucket_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = gitlab_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2385,6 +2458,109 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/jamf-pro/schedule",
             route_guard::post(Members(ADMINISTER), jamf_pro::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/azure-devops",
+            route_guard::get(Members(ADMINISTER), azure_devops::routes::read),
+        )
+        .route(
+            "/connectors/azure-devops/connect",
+            route_guard::post_collecting(Members(ADMINISTER), azure_devops::routes::connect),
+        )
+        .route(
+            "/connectors/azure-devops/disconnect",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::disconnect),
+        )
+        .route(
+            "/connectors/azure-devops/runs",
+            route_guard::post_collecting(Members(ADMINISTER), azure_devops::routes::run_now),
+        )
+        .route(
+            "/connectors/azure-devops/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/azure-devops/repositories/{repositoryId}",
+            route_guard::post(Members(ADMINISTER), azure_devops::routes::decide_repository),
+        )
+        .route(
+            "/connectors/azure-devops/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                azure_devops::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket",
+            route_guard::get(Members(ADMINISTER), bitbucket::routes::read),
+        )
+        .route(
+            "/connectors/bitbucket/connect",
+            route_guard::post_collecting(Members(ADMINISTER), bitbucket::routes::connect),
+        )
+        .route(
+            "/connectors/bitbucket/disconnect",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::disconnect),
+        )
+        .route(
+            "/connectors/bitbucket/runs",
+            route_guard::post_collecting(Members(ADMINISTER), bitbucket::routes::run_now),
+        )
+        .route(
+            "/connectors/bitbucket/schedule",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/bitbucket/repositories/{repositoryUuid}",
+            route_guard::post(Members(ADMINISTER), bitbucket::routes::decide_repository),
+        )
+        .route(
+            "/connectors/bitbucket/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_retrospective_approval,
+            ),
+        )
+        .route(
+            "/connectors/bitbucket/manual-evidence",
+            route_guard::post(
+                Members(ADMINISTER),
+                bitbucket::routes::record_manual_evidence,
+            ),
+        )
+        .route(
+            "/connectors/gitlab",
+            route_guard::get(Members(ADMINISTER), gitlab::routes::read),
+        )
+        .route(
+            "/connectors/gitlab/connect",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::connect),
+        )
+        .route(
+            "/connectors/gitlab/disconnect",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::disconnect),
+        )
+        .route(
+            "/connectors/gitlab/runs",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::run_now),
+        )
+        .route(
+            "/connectors/gitlab/schedule",
+            route_guard::post(Members(ADMINISTER), gitlab::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/gitlab/projects/{projectId}",
+            route_guard::post_collecting(Members(ADMINISTER), gitlab::routes::decide_project),
+        )
+        .route(
+            "/connectors/gitlab/retrospective-approvals",
+            route_guard::post(
+                Members(ADMINISTER),
+                gitlab::routes::record_retrospective_approval,
+            ),
         )
         .route(
             "/connectors/inventory",

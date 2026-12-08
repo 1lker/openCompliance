@@ -22,12 +22,15 @@ use crate::{
 
 mod aws;
 mod azure;
+pub(crate) mod azure_devops;
+pub(crate) mod bitbucket;
 pub(crate) mod cloudflare;
 mod database;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
 mod github;
+pub(crate) mod gitlab;
 mod google;
 mod google_cloud;
 pub(crate) mod heroku;
@@ -102,6 +105,12 @@ pub(crate) enum ProbeId {
     IntuneWorkspace,
     JamfProConnection,
     JamfProWorkspace,
+    AzureDevopsConnection,
+    AzureDevopsWorkspace,
+    BitbucketConnection,
+    BitbucketWorkspace,
+    GitlabConnection,
+    GitlabWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -301,6 +310,9 @@ pub(crate) struct Target {
         ConnectorSetup<Arc<crate::mongodb_atlas_connector::Config>, mongodb_atlas::Issue>,
     pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
+    pub(crate) azure_devops: ConnectorSetup<Arc<crate::azure_devops::Config>, azure_devops::Issue>,
+    pub(crate) bitbucket: ConnectorSetup<Arc<crate::bitbucket::Config>, bitbucket::Issue>,
+    pub(crate) gitlab: ConnectorSetup<Arc<crate::gitlab::Config>, gitlab::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -336,6 +348,9 @@ impl Target {
             mongodb_atlas: mongodb_atlas::load(policy, shared_oidc),
             intune: intune::load(policy, shared_oidc),
             jamf_pro: jamf_pro::load(policy, shared_oidc),
+            azure_devops: azure_devops::load(policy, shared_oidc),
+            bitbucket: bitbucket::load(policy, shared_oidc),
+            gitlab: gitlab::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -388,6 +403,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         mongodb_atlas,
         intune,
         jamf_pro,
+        azure_devops,
+        bitbucket,
+        gitlab,
         tls,
         evidence,
         clock,
@@ -424,6 +442,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         mongodb_atlas::probes(&target.mongodb_atlas, scope, paused),
         intune::probes(&target.intune, scope),
         jamf_pro::probes(&target.jamf_pro, scope),
+        azure_devops::probes(&target.azure_devops, scope),
+        bitbucket::probes(&target.bitbucket, scope),
+        gitlab::probes(&target.gitlab, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -455,6 +476,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(mongodb_atlas);
     probes.extend(intune);
     probes.extend(jamf_pro);
+    probes.extend(azure_devops);
+    probes.extend(bitbucket);
+    probes.extend(gitlab);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

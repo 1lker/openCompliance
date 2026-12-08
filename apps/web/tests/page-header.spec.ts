@@ -228,6 +228,31 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Jamf Pro connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
   },
+  {
+    name: "Azure DevOps, connected", path: viewPaths["azure-devops"], title: "Azure DevOps",
+    actions: ["Run again", "Azure DevOps connection actions"], described: true, capped: true,
+    mock: async (page) => {
+      await page.route(connections.azureDevOps.path, (route) => route.fulfill({ json: connections.azureDevOps.connected }));
+      await page.route(connections.azureDevOps.rulePath, (route) => route.fulfill({ json: connections.azureDevOps.emergencyRule }));
+    },
+  },
+  {
+    name: "Bitbucket Cloud, connected", path: viewPaths.bitbucket, title: "Bitbucket Cloud",
+    actions: ["Run again", "Bitbucket Cloud connection actions"], described: true, capped: true,
+    mock: async (page) => {
+      await page.route(connections.bitbucket.path, (route) => route.fulfill({ json: connections.bitbucket.connected }));
+      await page.route(connections.bitbucket.rulePath, (route) => route.fulfill({ json: connections.bitbucket.emergencyRule }));
+    },
+  },
+  {
+    name: "GitLab, connected", path: viewPaths.gitlab, title: "GitLab",
+    actions: ["Run again", "GitLab connection actions"], described: true, capped: true,
+    mock: async (page) => {
+      await page.route(connections.gitlab.path, (route) => route.fulfill({ json: connections.gitlab.connected }));
+      await page.route(connections.gitlab.mergedMrRulePath, (route) => route.fulfill({ json: connections.gitlab.mergedMrRule }));
+      await page.route(connections.gitlab.approvalRulePath, (route) => route.fulfill({ json: connections.gitlab.approvalRule }));
+    },
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
     name: "Changes",

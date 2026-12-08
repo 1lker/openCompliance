@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 35,
+  "version": 36,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -902,7 +902,15 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "github.required-approving-reviews@1",
-        "github.code-owner-review-required@1"
+        "github.code-owner-review-required@1",
+        "ado-merged-pr-approved@1",
+        "ado-min-reviewers-policy@1",
+        "ado-creator-vote-not-counted@1",
+        "bitbucket-merged-pr-approved@1",
+        "bitbucket-approvals-required-to-merge@1",
+        "gitlab-merged-mr-approved@1",
+        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-author-and-committers-cannot-approve@1"
       ],
       "mappings": [
         {
@@ -1394,7 +1402,9 @@
         "render-leavers-removed@1",
         "digitalocean-ssh-keys-approved-inventory@1",
         "mongodb-atlas-leavers-removed@1",
-        "mongodb-atlas-inactive-users-and-stale-invites@1"
+        "mongodb-atlas-inactive-users-and-stale-invites@1",
+        "ado-users-linked-to-current-people@1",
+        "bitbucket-accounts-linked-to-current-people@1"
       ],
       "mappings": [
         {
@@ -2117,7 +2127,9 @@
         "digitalocean-spaces-keys-least-privilege@1",
         "mongodb-atlas-org-owners-bounded@1",
         "mongodb-atlas-database-users-least-privilege@1",
-        "mongodb-atlas-service-account-secret-hygiene@1"
+        "mongodb-atlas-service-account-secret-hygiene@1",
+        "ado-collection-admins-approved@1",
+        "bitbucket-workspace-admins-approved@1"
       ],
       "mappings": [
         {
@@ -2305,7 +2317,9 @@
         "cloudflare-admins-2fa@1",
         "heroku-admins-mfa-or-sso@1",
         "render-admins-mfa@1",
-        "mongodb-atlas-org-mfa-required@1"
+        "mongodb-atlas-org-mfa-required@1",
+        "bitbucket-workspace-2fa-required@1",
+        "bitbucket-members-2fa@1"
       ],
       "mappings": [
         {
@@ -2428,7 +2442,10 @@
         "mongodb-atlas-org-mfa-required@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "mongodb-atlas-database-users-auth-method@1",
-        "mongodb-atlas-org-session-timeouts-and-support-access@1"
+        "mongodb-atlas-org-session-timeouts-and-support-access@1",
+        "ado-advsec-secret-alerts-resolved@1",
+        "bitbucket-workspace-2fa-required@1",
+        "bitbucket-members-2fa@1"
       ],
       "mappings": [
         {
@@ -2633,7 +2650,11 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "github.repository-visibility-approved@1"
+        "github.repository-visibility-approved@1",
+        "ado-users-linked-to-current-people@1",
+        "ado-public-projects-approved@1",
+        "bitbucket-production-branch-restricted@1",
+        "bitbucket-repository-visibility-approved@1"
       ],
       "mappings": [
         {
@@ -2682,7 +2703,17 @@
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
         "github.code-owner-review-required@1",
-        "vercel-git-fork-protection@1"
+        "vercel-git-fork-protection@1",
+        "ado-merged-pr-approved@1",
+        "ado-min-reviewers-policy@1",
+        "ado-creator-vote-not-counted@1",
+        "bitbucket-merged-pr-approved@1",
+        "bitbucket-production-branch-restricted@1",
+        "bitbucket-approvals-required-to-merge@1",
+        "gitlab-merged-mr-approved@1",
+        "gitlab-approval-rule-on-production-branch@1",
+        "gitlab-author-and-committers-cannot-approve@1",
+        "gitlab-approvals-reset-on-push@1"
       ],
       "mappings": [
         {
@@ -2949,7 +2980,9 @@
         "github.code-scanning-enabled@1",
         "github.code-scanning-critical-high-within-sla@1",
         "github.default-code-security-configuration@1",
-        "render-services-deploy-after-ci-or-manual@1"
+        "render-services-deploy-after-ci-or-manual@1",
+        "ado-advsec-scanning-enabled@1",
+        "ado-advsec-critical-high-within-sla@1"
       ],
       "mappings": [
         {
@@ -3228,7 +3261,9 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "aws-config-recorder-enabled@1",
-        "render-public-services-approved@1"
+        "render-public-services-approved@1",
+        "ado-in-scope-repositories-covered@1",
+        "bitbucket-in-scope-repositories-covered@1"
       ],
       "mappings": [
         {
@@ -3851,7 +3886,10 @@
         "digitalocean-doks-supported-version-and-auto-upgrade@1",
         "digitalocean-cspm-recent-scan-completed@1",
         "digitalocean-cspm-no-critical-high-findings@1",
-        "mongodb-atlas-supported-mongodb-version@1"
+        "mongodb-atlas-supported-mongodb-version@1",
+        "ado-advsec-scanning-enabled@1",
+        "ado-advsec-critical-high-within-sla@1",
+        "ado-advsec-secret-alerts-resolved@1"
       ],
       "mappings": [
         {
@@ -4936,7 +4974,10 @@
         "github.default-code-security-configuration@1",
         "digitalocean-app-platform-secrets-encrypted@1",
         "mongodb-atlas-cluster-hardening-process-args@1",
-        "mongodb-atlas-project-ai-and-data-explorer-settings@1"
+        "mongodb-atlas-project-ai-and-data-explorer-settings@1",
+        "ado-public-projects-approved@1",
+        "ado-advsec-scanning-enabled@1",
+        "bitbucket-repository-visibility-approved@1"
       ],
       "mappings": [
         {
@@ -5357,7 +5398,8 @@
         "digitalocean-database-logsink-and-audit-logging@1",
         "digitalocean-monitoring-alert-policies-active@1",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
-        "mongodb-atlas-security-alerts-configured-and-addressed@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1",
+        "ado-auditing-on@1"
       ],
       "mappings": [
         {

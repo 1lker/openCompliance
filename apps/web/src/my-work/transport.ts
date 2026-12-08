@@ -109,6 +109,9 @@ const connectionViews = {
   mongodb_atlas: "mongodb-atlas",
   intune: "intune",
   jamf_pro: "jamf-pro",
+  azure_devops: "azure-devops",
+  bitbucket: "bitbucket",
+  gitlab: "gitlab",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

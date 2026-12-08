@@ -13,15 +13,16 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, cloudflare,
+    aws_connector, azure, azure_devops, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    digitalocean_connector, errors, github_inventory as github, google_cloud, heroku_connector,
-    intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector, netlify, okta_connector,
+    digitalocean_connector, errors, github_inventory as github, gitlab, google_cloud,
+    heroku_connector, intune, jamf_pro, jumpcloud_connector, mongodb_atlas_connector, netlify,
+    okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -56,9 +57,12 @@ pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
+pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
+pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
+pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 
-/// Deployment configurations of the platform and device connectors bundled into one extractor so
-/// handlers stay within Axum's extractor limit.
+/// Deployment configurations of the platform, device, and code-host connectors bundled into one
+/// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
     pub supabase: SupabaseConfig,
@@ -71,6 +75,9 @@ pub struct PlatformConfigs {
     pub mongodb_atlas: MongodbAtlasConfig,
     pub intune: IntuneConfig,
     pub jamf_pro: JamfProConfig,
+    pub azure_devops: AzureDevopsConfig,
+    pub bitbucket: BitbucketConfig,
+    pub gitlab: GitlabConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -126,6 +133,21 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             jamf_pro: parts
                 .extensions
                 .get::<Arc<jamf_pro::Config>>()
+                .cloned()
+                .map(Extension),
+            azure_devops: parts
+                .extensions
+                .get::<Arc<azure_devops::Config>>()
+                .cloned()
+                .map(Extension),
+            bitbucket: parts
+                .extensions
+                .get::<Arc<bitbucket::Config>>()
+                .cloned()
+                .map(Extension),
+            gitlab: parts
+                .extensions
+                .get::<Arc<gitlab::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -607,6 +629,113 @@ pub(crate) async fn sources(
         "jamf_pro_check_schedules",
     )
     .await?;
+    let azure_devops_row =
+        if azure_devops::routes::configured_for(&platforms.azure_devops, workspace).is_some() {
+            sqlx::query_as::<_, (Option<i32>, bool)>(
+                "SELECT interval_hours, schedule_enabled FROM azure_devops_connections
+                 WHERE workspace_id = $1 AND disconnected_at IS NULL",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?
+        } else {
+            None
+        };
+    let (azure_devops, azure_devops_interval_hours) = match azure_devops_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::AzureDevops, true)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::AzureDevops)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
+    let bitbucket_row =
+        if bitbucket::routes::configured_for(&platforms.bitbucket, workspace).is_some() {
+            sqlx::query_as::<_, (Option<i32>, bool)>(
+                "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
+                 WHERE workspace_id = $1 AND disconnected_at IS NULL",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?
+        } else {
+            None
+        };
+    let (bitbucket, bitbucket_interval_hours) = match bitbucket_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Bitbucket, true)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::Bitbucket)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
+    let gitlab_row = if gitlab::routes::configured_for(&platforms.gitlab, workspace).is_some() {
+        sqlx::query_as::<_, (Option<i32>, bool)>(
+            "SELECT interval_hours, schedule_enabled FROM gitlab_connections
+             WHERE workspace_id = $1 AND disconnected_at IS NULL",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    let (gitlab, gitlab_interval_hours) = match gitlab_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Gitlab, true)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::Gitlab)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -630,6 +759,9 @@ pub(crate) async fn sources(
             (Provider::MongodbAtlas, mongodb_atlas),
             (Provider::Intune, intune),
             (Provider::JamfPro, jamf_pro),
+            (Provider::AzureDevops, azure_devops),
+            (Provider::Bitbucket, bitbucket),
+            (Provider::Gitlab, gitlab),
         ],
         github_installation,
         github_interval_hours,
@@ -651,6 +783,9 @@ pub(crate) async fn sources(
         mongodb_atlas_interval_hours,
         intune_interval_hours,
         jamf_pro_interval_hours,
+        azure_devops_interval_hours,
+        bitbucket_interval_hours,
+        gitlab_interval_hours,
     })
 }
 

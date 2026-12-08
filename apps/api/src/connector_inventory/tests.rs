@@ -1951,3 +1951,457 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
 
     server.abort();
 }
+
+struct CodeHostFixture {
+    pool: sqlx::PgPool,
+    router: Router,
+    workspace: String,
+    operator: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn code_host_fixture() -> CodeHostFixture {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let secret_path = dir.path().join("code-host-secret");
+    std::fs::write(&secret_path, "synthetic-code-host-token\n").unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let router = crate::app(state, Path::new("unused"))
+        .layer(Extension(crate::azure_devops::Config::fixture_file(
+            workspace.clone(),
+            crate::azure_devops::auth::AuthKind::Pat,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::bitbucket::Config::fixture(
+            &workspace,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::gitlab::Config::fixture(
+            workspace.clone(),
+            secret_path,
+        )));
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    CodeHostFixture {
+        pool,
+        router,
+        workspace,
+        operator,
+        _dir: dir,
+    }
+}
+
+fn provider_row(inventory: &Value, provider: &str) -> Option<Value> {
+    inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == provider)
+        .cloned()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn code_host_connectors_appear_only_after_connect_and_refuse_inventory_reconnect() {
+    let test = code_host_fixture().await;
+
+    // 325-53 (pre-connect bootstrap): deployment config alone must NOT emit inventory entries
+    // before any `*_connections` row exists.
+    let (status, inv_before) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{inv_before}");
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        assert!(
+            provider_row(&inv_before, provider).is_none(),
+            "{provider} must not appear in inventory before initial /connect"
+        );
+        let (reconnect_status, _) = json_call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            &format!("/api/connectors/inventory/{provider}/reconnect"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            reconnect_status,
+            StatusCode::NOT_FOUND,
+            "{provider} pre-connect inventory reconnect must return 404"
+        );
+    }
+
+    // Seed active connections for all three code-host providers.
+    let sealed_placeholder: &[u8] = &[1u8];
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, sealed_secret, connected_by_member_id)
+         VALUES ($1, 'northwind', 'pat', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_connections
+             (workspace_id, bb_workspace, sealed_token, connected_by_member_id)
+         VALUES ($1, 'nw-bb', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_connections
+             (workspace_id, base_url, sealed_token, connected_by_member_id)
+         VALUES ($1, 'https://gitlab.northwind.example', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+
+    let (status, inv_connected) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{inv_connected}");
+    for (provider, resource) in [
+        ("azure_devops", "northwind"),
+        ("bitbucket", "nw-bb"),
+        ("gitlab", "https://gitlab.northwind.example"),
+    ] {
+        let row = provider_row(&inv_connected, provider)
+            .unwrap_or_else(|| panic!("{provider} should appear after connect"));
+        assert_eq!(row["collection"], "connected", "{provider}");
+        assert_eq!(row["resources"], json!([resource]), "{provider}");
+    }
+
+    // Disconnect each via inventory, verify disconnected rows stay visible, and verify inventory
+    // /reconnect is refused with 409 unsupported_for_provider without clearing disconnected_at.
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        let (disc_status, disc_body) = json_call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            &format!("/api/connectors/inventory/{provider}/disconnect"),
+            None,
+        )
+        .await;
+        assert_eq!(disc_status, StatusCode::OK, "{provider}: {disc_body}");
+        assert_eq!(disc_body["connector"]["collection"], "disconnected");
+
+        let (reconn_status, reconn_body) = json_call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            &format!("/api/connectors/inventory/{provider}/reconnect"),
+            None,
+        )
+        .await;
+        assert_eq!(
+            reconn_status,
+            StatusCode::CONFLICT,
+            "{provider} inventory reconnect must return 409: {reconn_body}"
+        );
+        assert_eq!(
+            reconn_body["error"], "unsupported_for_provider",
+            "{provider}: {reconn_body}"
+        );
+
+        let db_disconnected_at: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("SELECT connector_disconnected_at($1, $2)")
+                .bind(&test.workspace)
+                .bind(provider)
+                .fetch_one(&test.pool)
+                .await
+                .unwrap();
+        assert!(
+            db_disconnected_at.is_some(),
+            "{provider} connector_disconnected_at must stay non-NULL after refused reconnect"
+        );
+    }
+
+    let (status, inv_after) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        let row = provider_row(&inv_after, provider)
+            .unwrap_or_else(|| panic!("{provider} disconnected row must stay visible"));
+        assert_eq!(row["collection"], "disconnected", "{provider}");
+        assert_eq!(row["health"], "disconnected", "{provider}");
+    }
+
+    let reconnected_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'connector_reconnected'",
+    )
+    .bind(&test.workspace)
+    .fetch_one(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(reconnected_events, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn code_host_inventory_run_times_scope_to_active_target_after_switch() {
+    let test = code_host_fixture().await;
+
+    let sealed_placeholder: &[u8] = &[1u8];
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, sealed_secret, connected_by_member_id)
+         VALUES ($1, 'northwind', 'pat', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_connections
+             (workspace_id, bb_workspace, sealed_token, connected_by_member_id)
+         VALUES ($1, 'nw-old', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_connections
+             (workspace_id, base_url, sealed_token, connected_by_member_id)
+         VALUES ($1, 'https://gitlab-old.example', $2, 'priya')",
+    )
+    .bind(&test.workspace)
+    .bind(sealed_placeholder)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+
+    // Seed complete historical runs for the initial targets.
+    sqlx::query(
+        "INSERT INTO azure_devops_runs
+             (workspace_id, organization, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'northwind', 'scheduled', '2026-11-01T00:00:00Z', '2026-11-01T00:01:00Z', true, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_runs
+             (workspace_id, bb_workspace, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'nw-old', 'scheduled', '2026-11-01T00:00:00Z', '2026-11-01T00:01:00Z', true, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_runs
+             (workspace_id, base_url, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'https://gitlab-old.example', 'scheduled', '2026-11-01T00:00:00Z', '2026-11-01T00:01:00Z', true, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+
+    let (_, inv_old) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        let row = provider_row(&inv_old, provider).unwrap();
+        assert!(row["lastAttemptAt"].is_string(), "{provider}");
+        assert!(row["lastCompleteRunAt"].is_string(), "{provider}");
+        assert_eq!(row["lastRunCoverage"], "complete", "{provider}");
+    }
+
+    // Switch each connector to a new target while keeping the old target's runs in PostgreSQL.
+    sqlx::query(
+        "UPDATE azure_devops_connections SET organization = 'Fabrikam' WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE bitbucket_connections SET bb_workspace = 'nw-new' WHERE workspace_id = $1")
+        .bind(&test.workspace)
+        .execute(&test.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE gitlab_connections SET base_url = 'https://gitlab-new.example' WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+
+    let (_, inv_switched) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        let row = provider_row(&inv_switched, provider).unwrap();
+        assert_eq!(
+            row["lastAttemptAt"],
+            Value::Null,
+            "{provider} must not show prior target's lastAttemptAt after target switch"
+        );
+        assert_eq!(
+            row["lastCompleteRunAt"],
+            Value::Null,
+            "{provider} must not show prior target's lastCompleteRunAt after target switch"
+        );
+        assert_eq!(
+            row["lastRunCoverage"],
+            Value::Null,
+            "{provider} must not show prior target's lastRunCoverage after target switch"
+        );
+    }
+
+    // Record an incomplete run for the new targets (verifying case-insensitive ADO match too).
+    sqlx::query(
+        "INSERT INTO azure_devops_runs
+             (workspace_id, organization, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'fabrikam', 'scheduled', '2026-11-02T00:00:00Z', '2026-11-02T00:01:00Z', false, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bitbucket_runs
+             (workspace_id, bb_workspace, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'nw-new', 'scheduled', '2026-11-02T00:00:00Z', '2026-11-02T00:01:00Z', false, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_runs
+             (workspace_id, base_url, trigger, started_at, finished_at, complete, checks, receipt)
+         VALUES ($1, 'https://gitlab-new.example', 'scheduled', '2026-11-02T00:00:00Z', '2026-11-02T00:01:00Z', false, '[]'::jsonb, '{}'::jsonb)",
+    )
+    .bind(&test.workspace)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+
+    let (_, inv_new_run) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    for provider in ["azure_devops", "bitbucket", "gitlab"] {
+        let row = provider_row(&inv_new_run, provider).unwrap();
+        assert!(row["lastAttemptAt"].is_string(), "{provider}");
+        assert_eq!(row["lastCompleteRunAt"], Value::Null, "{provider}");
+        assert_eq!(row["lastRunCoverage"], "incomplete", "{provider}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn lock_if_unchanged_detects_concurrent_inventory_mutation() {
+    let test = code_host_fixture().await;
+    let provider = crate::connector_contract::Provider::AzureDevops;
+    let resources = vec!["northwind".to_owned()];
+
+    // Initially absent -> lock_if_unchanged with None creates and locks the row.
+    let mut tx = test.pool.begin().await.unwrap();
+    let created = store::lock_if_unchanged(
+        &mut tx,
+        &test.workspace,
+        provider,
+        &resources,
+        "priya",
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(created.is_some());
+    tx.commit().await.unwrap();
+
+    // Capture current updated_at, then verify matching lock succeeds.
+    let mut conn = test.pool.acquire().await.unwrap();
+    let before = changed_at(&mut conn, &test.workspace, provider)
+        .await
+        .unwrap();
+    assert!(before.is_some());
+
+    let mut tx = test.pool.begin().await.unwrap();
+    let unchanged = store::lock_if_unchanged(
+        &mut tx,
+        &test.workspace,
+        provider,
+        &resources,
+        "priya",
+        before,
+    )
+    .await
+    .unwrap();
+    assert!(unchanged.is_some());
+    tx.commit().await.unwrap();
+
+    // Simulate a concurrent disconnect updating updated_at -> stale expected_updated_at returns None.
+    let mut tx = test.pool.begin().await.unwrap();
+    store::set_connected(&mut tx, &test.workspace, provider, false, "priya")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut tx = test.pool.begin().await.unwrap();
+    let stale = store::lock_if_unchanged(
+        &mut tx,
+        &test.workspace,
+        provider,
+        &resources,
+        "priya",
+        before,
+    )
+    .await
+    .unwrap();
+    assert!(stale.is_none());
+    tx.rollback().await.unwrap();
+}

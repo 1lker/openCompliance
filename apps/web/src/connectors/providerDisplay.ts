@@ -126,6 +126,21 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Server",
     setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
   },
+  azure_devops: {
+    label: "Azure DevOps",
+    resources: "Organisation and repositories",
+    setup: { href: workspaceHref("azure-devops"), label: "Open Azure DevOps", guideAnchor: "azure-devops-services-setup" },
+  },
+  bitbucket: {
+    label: "Bitbucket Cloud",
+    resources: "Workspace and repositories",
+    setup: { href: workspaceHref("bitbucket"), label: "Open Bitbucket Cloud", guideAnchor: "bitbucket-cloud-setup" },
+  },
+  gitlab: {
+    label: "GitLab",
+    resources: "Instance and projects",
+    setup: { href: workspaceHref("gitlab"), label: "Open GitLab", guideAnchor: "gitlab-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

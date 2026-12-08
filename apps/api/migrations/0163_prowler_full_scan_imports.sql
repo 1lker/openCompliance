@@ -132,7 +132,7 @@ CREATE TABLE prowler_framework_tag_suggestions (
     FOREIGN KEY (workspace_id, confirmed_requirement_id) REFERENCES framework_pack_requirements (workspace_id, id)
 );
 
--- Restate access_events_kind_check (from 0161) with every kind on main plus full Prowler scan
+-- Restate access_events_kind_check (from 0162) with every kind on main plus full Prowler scan
 -- import events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -217,5 +217,13 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'mongodb_atlas_schedule_configured',
     'intune_collected', 'intune_schedule_configured',
     'jamf_pro_collected', 'jamf_pro_schedule_configured',
+    'azure_devops_connected', 'azure_devops_disconnected', 'azure_devops_collected',
+    'azure_devops_schedule_configured', 'azure_devops_repository_decided',
+    'azure_devops_retrospective_approved',
+    'bitbucket_connected', 'bitbucket_disconnected', 'bitbucket_collected',
+    'bitbucket_schedule_configured', 'bitbucket_repository_decided',
+    'bitbucket_retrospective_approved', 'bitbucket_manual_evidence_recorded',
+    'gitlab_connected', 'gitlab_disconnected', 'gitlab_collected',
+    'gitlab_schedule_configured', 'gitlab_project_decided', 'gitlab_retrospective_approved',
     'prowler_scan_imported', 'prowler_import_settings_updated',
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded'));
