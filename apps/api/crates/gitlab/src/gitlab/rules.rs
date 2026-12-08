@@ -1605,7 +1605,8 @@ pub(crate) fn evaluate_merged_mr_approved(
     mr_entries.sort_by_key(|(priority, iid, _, _)| (*priority, *iid));
 
     let evaluated = judged.outcome().unwrap_or(Outcome::InsufficientEvidence);
-    if evaluated == Outcome::InsufficientEvidence && judged.insufficient_emergency_setting_unset > 0 {
+    if evaluated == Outcome::InsufficientEvidence && judged.insufficient_emergency_setting_unset > 0
+    {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     let branch_display = production_branch.as_deref().unwrap_or("(unset)");
