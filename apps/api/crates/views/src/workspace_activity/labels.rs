@@ -508,6 +508,22 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "prowler_scan_source_downloaded",
         "Prowler scan source downloaded",
     ),
+    (
+        "crowdstrike_falcon_collected",
+        "CrowdStrike Falcon check run",
+    ),
+    (
+        "crowdstrike_falcon_schedule_configured",
+        "CrowdStrike Falcon schedule updated",
+    ),
+    (
+        "microsoft_defender_endpoint_collected",
+        "Microsoft Defender for Endpoint check run",
+    ),
+    (
+        "microsoft_defender_endpoint_schedule_configured",
+        "Microsoft Defender for Endpoint schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -552,7 +568,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0163_prowler_full_scan_imports.sql");
+        let migration = include_str!("../../../../migrations/0164_edr_device_coverage.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

@@ -56,6 +56,8 @@ export type WorkspaceView =
   | "azure-devops"
   | "bitbucket"
   | "gitlab"
+  | "crowdstrike-falcon"
+  | "microsoft-defender-endpoint"
   | "setup-check"
   | "migrations"
   | "connectors"
