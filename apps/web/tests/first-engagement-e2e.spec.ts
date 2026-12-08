@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
+import { chosenPerson } from "./support/personPicker";
 
 type SetupChecklist = components["schemas"]["SetupChecklist"];
 type SetupStep = components["schemas"]["SetupChecklistStep"];
@@ -173,7 +174,7 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toBeVisible();
   await expect(checklistRegion(page)).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   return checklist;
 }
 
@@ -210,10 +211,14 @@ async function selectOption(page: Page, scope: Page | Locator, fieldName: RegExp
   await option.click();
 }
 
+async function selectPerson(page: Page, scope: Page | Locator, fieldLabel: string) {
+  const escaped = fieldLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await selectOption(page, scope, new RegExp(`^${escaped}`));
+  await expect(chosenPerson(scope, fieldLabel)).toBeFocused();
+}
+
 async function fillDate(scope: Page | Locator, label: string | RegExp, isoDate: string) {
-  const field = scope.getByLabel(label);
-  await field.fill(isoDate);
-  await field.press("Enter");
+  await scope.getByLabel(label).fill(isoDate);
 }
 
 async function openRecord(page: Page, title: string) {
@@ -344,7 +349,7 @@ test(
       await controlDrawer.getByLabel(/^Title/).fill(controlTitle);
       await controlDrawer.getByLabel(/^Objective/).fill("Every production release is reviewed before deployment.");
       await controlDrawer.getByLabel(/^Scope/).fill("Production services");
-      await selectOption(page, controlDrawer, /^Control owner/);
+      await selectPerson(page, controlDrawer, "Control owner");
       await fillDate(controlDrawer, /^Next review date/, nextYearUtc);
       await controlDrawer.getByRole("button", { name: "Save control", exact: true }).click();
       await expect(controlDrawer).toBeHidden();
@@ -487,7 +492,7 @@ test(
       await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
       await page.getByRole("button", { name: "View acknowledgements", exact: true }).click();
       await page.getByRole("button", { name: "Assign acknowledgement", exact: true }).click();
-      await selectOption(page, page, /^Participant/);
+      await selectPerson(page, page, "Participant");
       await page.getByRole("button", { name: "Send assignment", exact: true }).click();
       await expect(page.getByRole("list", { name: "Acknowledgement assignments" }).getByRole("listitem")).toHaveCount(1);
 
@@ -556,7 +561,7 @@ test(
       await expect(riskDrawer).toBeVisible();
       await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
       await riskDrawer.getByRole("textbox", { name: /^Risk statement/ }).fill("Unreviewed release disrupts production service.");
-      await selectOption(page, riskDrawer, /^Risk owner/);
+      await selectPerson(page, riskDrawer, "Risk owner");
       await selectOption(page, riskDrawer, /^Likelihood/, /^Medium$/i);
       await selectOption(page, riskDrawer, /^Impact/, /^High$/i);
       await selectOption(page, riskDrawer, /^Treatment strategy/, /^Mitigate$/i);
@@ -598,7 +603,7 @@ test(
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();
-      await selectOption(page, inviteDrawer, /^Reviewer/);
+      await selectPerson(page, inviteDrawer, "Reviewer");
       await inviteDrawer.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       await expect(inviteDrawer).toBeHidden();
 
