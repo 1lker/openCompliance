@@ -566,7 +566,7 @@ pub fn passing_inputs(now: DateTime<Utc>) -> Inputs {
         uuid: "ins-alert-1".to_owned(),
         name: "Insights CPU".to_owned(),
         status: "ALERT_RULE_STATUS_ACTIVE".to_owned(),
-        alert_type: "v1/insights/droplet/cpu".to_owned(),
+        alert_type: "do.droplets.cpu_utilization".to_owned(),
         resource_urns: vec!["do:droplet:201".to_owned()],
         tags: vec![],
         has_notification_channel: true,
@@ -812,7 +812,7 @@ impl FakeDigitalocean {
         self.set(
             "/v2/droplets/201/backups?per_page=200&page=1",
             vec![Page::ok(json!({
-                "backups": [{ "id": 9001, "created_at": recent }],
+                "backups": [{ "id": 9001, "type": "backup", "created_at": recent }],
                 "meta": { "total": 1 }
             }))],
         );

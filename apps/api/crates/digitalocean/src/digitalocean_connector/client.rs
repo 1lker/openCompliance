@@ -303,16 +303,15 @@ impl DigitaloceanClient {
                 Ok(val) => return Ok(val),
                 Err(Refusal {
                     error: SourceError::RateLimited,
-                    retry_after: Some(named),
+                    retry_after,
                 }) => {
                     rate_limited = true;
                     if attempts >= MAX_RATE_LIMIT_RETRIES {
                         return Err(SourceError::RateLimited);
                     }
-                    let wait = if named.is_zero() {
-                        self.backoff_unit.saturating_mul(1_u32 << attempts)
-                    } else {
-                        named
+                    let wait = match retry_after {
+                        Some(named) if !named.is_zero() => named,
+                        _ => self.backoff_unit.saturating_mul(1_u32 << attempts),
                     };
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
@@ -454,6 +453,111 @@ impl DigitaloceanClient {
                             Some(url) => next_url = url,
                             None => return (items, Some(SourceError::PaginationGap)),
                         },
+                    }
+                }
+                Err(err) => {
+                    let classified = if pages_read > 0
+                        && !matches!(
+                            err,
+                            SourceError::Authentication
+                                | SourceError::PermissionDenied
+                                | SourceError::RateLimited
+                        ) {
+                        SourceError::PaginationGap
+                    } else {
+                        err
+                    };
+                    return (items, Some(classified));
+                }
+            }
+        }
+    }
+
+    /// Page-based pagination for DigitalOcean endpoints that accept `page` and `per_page` but
+    /// omit `links` and `meta` (such as `/v2/security/scans/latest` and
+    /// `/v2/security/scans/{scan_id}/findings/{finding_uuid}/affected_resources`).
+    ///
+    /// Follows `links.pages.next` with same-origin validation when present; otherwise increments
+    /// `page` whenever a full page (`>= MAX_PER_PAGE`) is returned, guarding against servers that
+    /// ignore `page` via page-item fingerprinting.
+    async fn paged_links_or_increment_segments<P: LinkPage>(
+        &self,
+        segments: &[&str],
+        base_query: &[(&str, &str)],
+        key_fn: impl Fn(&P::Item) -> String,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> (Vec<P::Item>, Option<SourceError>) {
+        let per_page_str = MAX_PER_PAGE.to_string();
+        let build_page_url = |page_num: usize| -> Result<Url, SourceError> {
+            let page_str = page_num.to_string();
+            let mut query: Vec<(&str, &str)> = Vec::with_capacity(base_query.len() + 2);
+            query.extend_from_slice(base_query);
+            query.push(("per_page", &per_page_str));
+            query.push(("page", &page_str));
+            self.build_url(segments, &query)
+        };
+
+        let mut page_num = 1_usize;
+        let mut next_url = match build_page_url(page_num) {
+            Ok(url) => url,
+            Err(err) => return (Vec::new(), Some(err)),
+        };
+        let mut items = Vec::new();
+        let mut visited: BTreeSet<String> = BTreeSet::new();
+        let mut seen_fingerprints: BTreeSet<Vec<String>> = BTreeSet::new();
+        let mut pages_read = 0_usize;
+        let mut expected_total: Option<usize> = None;
+
+        loop {
+            if pages_read >= MAX_PAGES {
+                return (items, Some(SourceError::PaginationGap));
+            }
+            if !visited.insert(next_url.as_str().to_owned()) {
+                return (items, Some(SourceError::PaginationGap));
+            }
+            match self.get_json::<P>(next_url.clone(), token, deadline).await {
+                Ok(page) => {
+                    pages_read = pages_read.saturating_add(1);
+                    let (page_items, next_link, meta_total) = page.split();
+                    let page_len = page_items.len();
+                    if !page_items.is_empty() {
+                        let fingerprint: Vec<String> = page_items.iter().map(&key_fn).collect();
+                        if !seen_fingerprints.insert(fingerprint) {
+                            return (items, Some(SourceError::PaginationGap));
+                        }
+                    }
+                    items.extend(page_items);
+                    if let Some(total) = meta_total {
+                        expected_total = Some(total);
+                    }
+                    match next_link
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        Some(raw_next) => match self.resolve_next(raw_next) {
+                            Some(url) => {
+                                page_num = page_num.saturating_add(1);
+                                next_url = url;
+                            }
+                            None => return (items, Some(SourceError::PaginationGap)),
+                        },
+                        None => {
+                            if page_len >= usize::from(MAX_PER_PAGE)
+                                && expected_total.is_none_or(|total| items.len() < total)
+                            {
+                                page_num = page_num.saturating_add(1);
+                                match build_page_url(page_num) {
+                                    Ok(url) => next_url = url,
+                                    Err(err) => return (items, Some(err)),
+                                }
+                            } else if expected_total.is_some_and(|total| items.len() < total) {
+                                return (items, Some(SourceError::PaginationGap));
+                            } else {
+                                return (items, None);
+                            }
+                        }
                     }
                 }
                 Err(err) => {
@@ -809,7 +913,15 @@ impl DigitaloceanClient {
                 {
                     inputs.droplet_backups_error = Some(berr);
                 }
-                droplet.latest_backup_at = backups.into_iter().filter_map(|b| b.created_at).max();
+                droplet.latest_backup_at = backups
+                    .into_iter()
+                    .filter(|b| {
+                        b.backup_type
+                            .as_deref()
+                            .is_none_or(|t| t.trim().eq_ignore_ascii_case("backup"))
+                    })
+                    .filter_map(|b| b.created_at)
+                    .max();
             }
         }
 
@@ -936,28 +1048,39 @@ impl DigitaloceanClient {
                         Err(e) => (None, Some(e)),
                     };
 
-                    let (backups, backups_error) = match self
-                        .get_segments::<DatabaseBackupsEnvelope>(
-                            &["v2", "databases", &raw.id, "backups"],
-                            token,
-                            deadline,
-                        )
-                        .await
-                    {
-                        Ok(b) => (
-                            Some(
-                                b.backups
-                                    .into_iter()
-                                    .map(|item| DatabaseBackup {
-                                        created_at: item.created_at,
-                                        size_gigabytes: item.size_gigabytes.map(|v| v.to_string()),
-                                    })
-                                    .collect(),
-                            ),
-                            None,
-                        ),
-                        Err(e) => (None, Some(e)),
-                    };
+                    let engine_lower = raw.engine.trim().to_ascii_lowercase();
+                    let (backups, backups_error) =
+                        if matches!(engine_lower.as_str(), "valkey" | "redis" | "kafka") {
+                            // Managed Database `/backups` is not supported for Caching (`redis`),
+                            // Valkey (`valkey`), or Kafka (`kafka`) clusters.
+                            // Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
+                            (None, None)
+                        } else {
+                            match self
+                                .get_segments::<DatabaseBackupsEnvelope>(
+                                    &["v2", "databases", &raw.id, "backups"],
+                                    token,
+                                    deadline,
+                                )
+                                .await
+                            {
+                                Ok(b) => (
+                                    Some(
+                                        b.backups
+                                            .into_iter()
+                                            .map(|item| DatabaseBackup {
+                                                created_at: item.created_at,
+                                                size_gigabytes: item
+                                                    .size_gigabytes
+                                                    .map(|v| v.to_string()),
+                                            })
+                                            .collect(),
+                                    ),
+                                    None,
+                                ),
+                                Err(e) => (None, Some(e)),
+                            }
+                        };
 
                     let (logsinks, logsink_error) = match self
                         .get_segments::<DatabaseLogsinksEnvelope>(
@@ -1548,20 +1671,26 @@ impl DigitaloceanClient {
                             created_at: s.created_at,
                         });
                 } else if status.eq_ignore_ascii_case("COMPLETED") {
+                    let finding_key = |f: &RawCspmFinding| {
+                        format!(
+                            "{}\0{}\0{}\0{}\0{:?}",
+                            f.rule_uuid, f.name, f.severity, f.affected_resources_count, f.found_at
+                        )
+                    };
                     let (crit, cerr) = self
-                        .paged_links::<CspmLatestFindingsPage>(
-                            &format!(
-                                "v2/security/scans/latest?severity=CRITICAL&per_page={MAX_PER_PAGE}&page=1"
-                            ),
+                        .paged_links_or_increment_segments::<CspmLatestFindingsPage>(
+                            &["v2", "security", "scans", "latest"],
+                            &[("severity", "CRITICAL")],
+                            finding_key,
                             token,
                             deadline,
                         )
                         .await;
                     let (high, herr) = self
-                        .paged_links::<CspmLatestFindingsPage>(
-                            &format!(
-                                "v2/security/scans/latest?severity=HIGH&per_page={MAX_PER_PAGE}&page=1"
-                            ),
+                        .paged_links_or_increment_segments::<CspmLatestFindingsPage>(
+                            &["v2", "security", "scans", "latest"],
+                            &[("severity", "HIGH")],
+                            finding_key,
                             token,
                             deadline,
                         )
@@ -1569,17 +1698,12 @@ impl DigitaloceanClient {
                     inputs.cspm_findings_error = cerr.or(herr);
                     let mut seen_findings: BTreeSet<String> = BTreeSet::new();
                     for finding in crit.into_iter().chain(high) {
-                        let key = if finding.uuid.is_empty() {
-                            finding.rule_uuid.clone()
-                        } else {
-                            finding.uuid.clone()
-                        };
-                        if !seen_findings.insert(key.clone()) {
+                        let key = finding.rule_uuid.clone();
+                        if !key.is_empty() && !seen_findings.insert(key.clone()) {
                             continue;
                         }
-                        let per_page = MAX_PER_PAGE.to_string();
                         let (resources, rerr) = if !scan_id.is_empty() && !key.is_empty() {
-                            self.paged_links_segments::<CspmAffectedResourcesPage>(
+                            self.paged_links_or_increment_segments::<CspmAffectedResourcesPage>(
                                 &[
                                     "v2",
                                     "security",
@@ -1589,7 +1713,8 @@ impl DigitaloceanClient {
                                     &key,
                                     "affected_resources",
                                 ],
-                                &[("per_page", &per_page), ("page", "1")],
+                                &[],
+                                |r: &RawCspmAffectedResource| r.urn.clone(),
                                 token,
                                 deadline,
                             )
@@ -1609,7 +1734,7 @@ impl DigitaloceanClient {
                             severity: finding.severity,
                             affected_resources_count: finding.affected_resources_count,
                             found_at: finding.found_at,
-                            suppressed: finding.suppressed,
+                            suppressed: false,
                             affected_resource_urns: resources
                                 .into_iter()
                                 .map(|r| r.urn)
@@ -2156,6 +2281,8 @@ impl LinkPage for DropletBackupPoliciesPage {
 struct RawDropletBackup {
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
+    #[serde(default, rename = "type")]
+    backup_type: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -2357,11 +2484,11 @@ struct RawDatabaseCluster {
     maintenance_window: Option<RawDbMaintWindow>,
 }
 
-/// `databases` is required per DO OpenAPI v2 `/v2/databases`.
+/// `databases` is optional (`required: []`) per DO OpenAPI v2 `/v2/databases`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabasesEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     databases: Vec<RawDatabaseCluster>,
 }
 
@@ -2373,11 +2500,11 @@ struct RawDbFirewallRule {
     value: String,
 }
 
-/// `rules` is required per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/firewall`.
+/// `rules` is optional (`required: []`) per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/firewall`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseFirewallEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     rules: Vec<RawDbFirewallRule>,
 }
 
@@ -2446,11 +2573,11 @@ struct RawDbLogsink {
     config: Option<RawDbLogsinkConfig>,
 }
 
-/// `sinks` is required per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/logsink`.
+/// `sinks` is optional (`required: []`) per DO OpenAPI v2 `/v2/databases/{database_cluster_uuid}/logsink`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DatabaseLogsinksEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawDbLogsink>,
 }
 
@@ -2571,11 +2698,11 @@ struct RawDoksOptionsBody {
     versions: Vec<RawDoksVersion>,
 }
 
-/// `options` is required per DO OpenAPI v2 `/v2/kubernetes/options`.
+/// `options` is optional (`required: []`) per DO OpenAPI v2 `/v2/kubernetes/options`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct DoksOptionsEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     options: RawDoksOptionsBody,
 }
 
@@ -2987,19 +3114,19 @@ struct RawMonitoringSink {
     resources: Vec<RawMonitoringSinkResource>,
 }
 
-/// `sinks` is required per DO OpenAPI v2 `/v2/monitoring/sinks`.
+/// `sinks` is optional (`required: []`) per DO OpenAPI v2 `/v2/monitoring/sinks`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MonitoringSinksEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     sinks: Vec<RawMonitoringSink>,
 }
 
-/// `destinations` is required per DO OpenAPI v2 `/v2/monitoring/sinks/destinations`.
+/// `destinations` is optional (`required: []`) per DO OpenAPI v2 `/v2/monitoring/sinks/destinations`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MonitoringDestinationsEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     destinations: Vec<RawMonitoringDest>,
 }
 
@@ -3170,11 +3297,11 @@ struct RawMicroVmToken {
     expires_at: Option<DateTime<Utc>>,
 }
 
-/// `access_tokens` is required per DO OpenAPI v2 `/v2/microvms/{microvm_id}/access_tokens`.
+/// `access_tokens` is optional (`required: []`) per DO OpenAPI v2 `/v2/microvms/{microvm_id}/access_tokens`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct MicroVmTokensEnvelope {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     access_tokens: Vec<RawMicroVmToken>,
 }
 
@@ -3198,11 +3325,11 @@ struct RawSecretMetadata {
     delete_requested_at: Option<DateTime<Utc>>,
 }
 
-/// `secrets` is required per DO OpenAPI v2 `/v2/security/secrets`.
+/// `secrets` is optional (`required: []`) per DO OpenAPI v2 `/v2/security/secrets`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct SecretsMetadataPage {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     secrets: Vec<RawSecretMetadata>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     unavailable_regions: Vec<String>,
@@ -3252,8 +3379,6 @@ impl LinkPage for CspmScansPage {
 #[derive(Deserialize)]
 struct RawCspmFinding {
     #[serde(default)]
-    uuid: String,
-    #[serde(default)]
     rule_uuid: String,
     #[serde(default)]
     name: String,
@@ -3263,8 +3388,6 @@ struct RawCspmFinding {
     affected_resources_count: u64,
     #[serde(default)]
     found_at: Option<DateTime<Utc>>,
-    #[serde(default)]
-    suppressed: bool,
 }
 
 #[derive(Deserialize)]
@@ -3328,12 +3451,12 @@ struct RawCspmAffectedResource {
     urn: String,
 }
 
-/// `affected_resources` is required per DO OpenAPI v2
+/// `affected_resources` is optional (`required: []`) per DO OpenAPI v2
 /// `/v2/security/scans/{scan_id}/findings/{finding_uuid}/affected_resources`.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 struct CspmAffectedResourcesPage {
-    #[serde(deserialize_with = "deserialize_null_default")]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     affected_resources: Vec<RawCspmAffectedResource>,
     #[serde(default)]
     links: Option<Links>,

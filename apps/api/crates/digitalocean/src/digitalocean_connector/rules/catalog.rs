@@ -306,11 +306,11 @@ pub(crate) const SSH_KEYS_APPROVED_INVENTORY: RuleIdentity = identity(
 // 5
 pub(crate) const LOG_EXPORT_CONFIGURED: RuleIdentity = identity(
     "digitalocean-log-export-configured",
-    "digitalocean-log-export-configured@1",
+    "digitalocean-log-export-configured@2",
     "do-log-export",
     PERMS_LOG_EXPORT,
     "Infrastructure, App Platform, and workload logs are forwarded to a retained external logging destination or sink",
-    "Active external log forwarding (Insights log export, Monitoring OpenSearch sinks, or App Platform log destinations) must be enabled and retain logs for at least the configured minimum retention period.",
+    "Active external log forwarding (Insights log export, Monitoring OpenSearch sinks, or App Platform log destinations) must be enabled, with minLogRetentionDays verified via API on Monitoring OpenSearch sinks (external SIEM destination retention is not exposed by the DigitalOcean API).",
 );
 
 // 6
@@ -406,7 +406,7 @@ pub(crate) const DATABASE_TLS_ENFORCED: RuleIdentity = identity(
 // 15
 pub(crate) const DATABASE_SUPPORTED_VERSION: RuleIdentity = identity(
     "digitalocean-database-supported-version",
-    "digitalocean-database-supported-version@1",
+    "digitalocean-database-supported-version@2",
     "do-db-version",
     PERMS_DATABASE,
     "Every Managed Database cluster runs a supported engine version",
@@ -416,7 +416,7 @@ pub(crate) const DATABASE_SUPPORTED_VERSION: RuleIdentity = identity(
 // 16
 pub(crate) const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
     "digitalocean-database-backups-present",
-    "digitalocean-database-backups-present@1",
+    "digitalocean-database-backups-present@2",
     "do-db-backups",
     PERMS_DATABASE,
     "Every backup-capable Managed Database cluster has recent automated backups",
@@ -426,17 +426,17 @@ pub(crate) const DATABASE_BACKUPS_PRESENT: RuleIdentity = identity(
 // 17
 pub(crate) const DATABASE_HIGH_AVAILABILITY: RuleIdentity = identity(
     "digitalocean-database-high-availability",
-    "digitalocean-database-high-availability@1",
+    "digitalocean-database-high-availability@2",
     "do-db-ha",
     PERMS_DATABASE_HA,
-    "Production Managed Database clusters have standby nodes for high availability",
-    "Every in-scope production Managed Database cluster on an HA-capable edition must run with standby high availability.",
+    "Production Managed Database clusters run with high-availability node counts",
+    "Every in-scope production Managed Database cluster must run with engine-appropriate high-availability node counts (2+ nodes with standby connection for PostgreSQL, Standard MySQL, Valkey, and Caching; 3+ consensus/replica nodes for Advanced MySQL, MongoDB, Kafka, and OpenSearch).",
 );
 
 // 18
 pub(crate) const DATABASE_LOGSINK_AND_AUDIT_LOGGING: RuleIdentity = identity(
     "digitalocean-database-logsink-and-audit-logging",
-    "digitalocean-database-logsink-and-audit-logging@1",
+    "digitalocean-database-logsink-and-audit-logging@2",
     "do-db-logsink",
     PERMS_DATABASE,
     "Managed Database clusters forward logs to a secure Logsink and enable engine audit logging",
@@ -446,11 +446,11 @@ pub(crate) const DATABASE_LOGSINK_AND_AUDIT_LOGGING: RuleIdentity = identity(
 // 19
 pub(crate) const DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE: RuleIdentity = identity(
     "digitalocean-doks-supported-version-and-auto-upgrade",
-    "digitalocean-doks-supported-version-and-auto-upgrade@1",
+    "digitalocean-doks-supported-version-and-auto-upgrade@2",
     "do-doks-version",
     PERMS_DOKS,
     "Every DOKS cluster runs a supported Kubernetes version with auto-upgrade enabled",
-    "Every DOKS cluster must run a supported Kubernetes version slug, have auto_upgrade enabled, and define a maintenance policy.",
+    "Every DOKS cluster must run a supported Kubernetes minor release, have auto_upgrade enabled, and define a maintenance policy.",
 );
 
 // 20
@@ -466,21 +466,21 @@ pub(crate) const DOKS_HA_AND_SURGE_UPGRADE: RuleIdentity = identity(
 // 21
 pub(crate) const DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL: RuleIdentity = identity(
     "digitalocean-doks-network-isolation-and-control-plane-firewall",
-    "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+    "digitalocean-doks-network-isolation-and-control-plane-firewall@2",
     "do-doks-net-iso",
     PERMS_DOKS_NET,
     "DOKS clusters are placed in a VPC and restrict control-plane / worker network exposure",
-    "Every DOKS cluster must reside in a VPC and, where Control Plane Firewall or Isolated Workers are available, restrict exposure without 0.0.0.0/0.",
+    "Every DOKS cluster must reside in a VPC, enable Control Plane Firewall without 0.0.0.0/0, and (where Isolated Workers are required and available) restrict worker network exposure.",
 );
 
 // 22
 pub(crate) const DOKS_SSO_ENFORCED: RuleIdentity = identity(
     "digitalocean-doks-sso-enforced",
-    "digitalocean-doks-sso-enforced@1",
+    "digitalocean-doks-sso-enforced@2",
     "do-doks-sso",
     PERMS_DOKS,
     "DOKS clusters enforce OIDC Single Sign-On for cluster authentication",
-    "Every DOKS cluster with OIDC SSO configured must require SSO authentication so static non-SSO tokens are disallowed.",
+    "Every DOKS cluster must enable and enforce OIDC Single Sign-On (free GA) so static non-SSO tokens are disallowed.",
 );
 
 // 23
@@ -516,7 +516,7 @@ pub(crate) const APP_PLATFORM_TLS_AND_THREAT_CONTROL: RuleIdentity = identity(
 // 26
 pub(crate) const DROPLET_BACKUPS_ENABLED: RuleIdentity = identity(
     "digitalocean-droplet-backups-enabled",
-    "digitalocean-droplet-backups-enabled@1",
+    "digitalocean-droplet-backups-enabled@2",
     "do-droplet-bak",
     PERMS_DROPLET_BACKUPS,
     "Every in-scope Droplet has automated backups enabled with recent backups",
@@ -536,7 +536,7 @@ pub(crate) const VOLUME_SNAPSHOTS_RECENT: RuleIdentity = identity(
 // 28
 pub(crate) const MONITORING_ALERT_POLICIES_ACTIVE: RuleIdentity = identity(
     "digitalocean-monitoring-alert-policies-active",
-    "digitalocean-monitoring-alert-policies-active@1",
+    "digitalocean-monitoring-alert-policies-active@2",
     "do-mon-alerts",
     PERMS_MONITORING_ALERTS,
     "Active monitoring alert policies cover production Droplets and Managed Databases",
@@ -576,12 +576,105 @@ pub(crate) const CSPM_RECENT_SCAN_COMPLETED: RuleIdentity = identity(
 // 32
 pub(crate) const CSPM_NO_CRITICAL_HIGH_FINDINGS: RuleIdentity = identity(
     "digitalocean-cspm-no-critical-high-findings",
-    "digitalocean-cspm-no-critical-high-findings@1",
+    "digitalocean-cspm-no-critical-high-findings@2",
     "do-cspm-findings",
     PERMS_SECURITY,
     "No unresolved Critical or High DigitalOcean CSPM findings remain open",
-    "The latest completed DigitalOcean CSPM scan must report zero unsuppressed Critical or High findings older than the configured grace period.",
+    "The latest completed DigitalOcean CSPM scan must report zero active Critical or High findings older than the configured grace period.",
 );
+
+/// Historical `@1` rule identities for the 11 DigitalOcean rules bumped to `@2`, preserved
+/// verbatim so earlier `@1` portable bundles remain replayable offline.
+pub const V1_RULES: &[RuleIdentity] = &[
+    identity(
+        "digitalocean-log-export-configured",
+        "digitalocean-log-export-configured@1",
+        "do-log-export",
+        PERMS_LOG_EXPORT,
+        "Infrastructure, App Platform, and workload logs are forwarded to a retained external logging destination or sink",
+        "Active external log forwarding (Insights log export, Monitoring OpenSearch sinks, or App Platform log destinations) must be enabled and retain logs for at least the configured minimum retention period.",
+    ),
+    identity(
+        "digitalocean-database-supported-version",
+        "digitalocean-database-supported-version@1",
+        "do-db-version",
+        PERMS_DATABASE,
+        "Every Managed Database cluster runs a supported engine version",
+        "Every Managed Database cluster must run an engine version before its end-of-life window and have a weekly maintenance window configured.",
+    ),
+    identity(
+        "digitalocean-database-backups-present",
+        "digitalocean-database-backups-present@1",
+        "do-db-backups",
+        PERMS_DATABASE,
+        "Every backup-capable Managed Database cluster has recent automated backups",
+        "Every backup-capable Managed Database cluster must have a recent automated backup within the configured maximum backup age.",
+    ),
+    identity(
+        "digitalocean-database-high-availability",
+        "digitalocean-database-high-availability@1",
+        "do-db-ha",
+        PERMS_DATABASE_HA,
+        "Production Managed Database clusters have standby nodes for high availability",
+        "Every in-scope production Managed Database cluster on an HA-capable edition must run with standby high availability.",
+    ),
+    identity(
+        "digitalocean-database-logsink-and-audit-logging",
+        "digitalocean-database-logsink-and-audit-logging@1",
+        "do-db-logsink",
+        PERMS_DATABASE,
+        "Managed Database clusters forward logs to a secure Logsink and enable engine audit logging",
+        "Managed Database clusters must enable supported engine audit logging (pgaudit / OpenSearch security audit) and forward logs through TLS-secured Logsinks.",
+    ),
+    identity(
+        "digitalocean-doks-supported-version-and-auto-upgrade",
+        "digitalocean-doks-supported-version-and-auto-upgrade@1",
+        "do-doks-version",
+        PERMS_DOKS,
+        "Every DOKS cluster runs a supported Kubernetes version with auto-upgrade enabled",
+        "Every DOKS cluster must run a supported Kubernetes version slug, have auto_upgrade enabled, and define a maintenance policy.",
+    ),
+    identity(
+        "digitalocean-doks-network-isolation-and-control-plane-firewall",
+        "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+        "do-doks-net-iso",
+        PERMS_DOKS_NET,
+        "DOKS clusters are placed in a VPC and restrict control-plane / worker network exposure",
+        "Every DOKS cluster must reside in a VPC and, where Control Plane Firewall or Isolated Workers are available, restrict exposure without 0.0.0.0/0.",
+    ),
+    identity(
+        "digitalocean-doks-sso-enforced",
+        "digitalocean-doks-sso-enforced@1",
+        "do-doks-sso",
+        PERMS_DOKS,
+        "DOKS clusters enforce OIDC Single Sign-On for cluster authentication",
+        "Every DOKS cluster with OIDC SSO configured must require SSO authentication so static non-SSO tokens are disallowed.",
+    ),
+    identity(
+        "digitalocean-droplet-backups-enabled",
+        "digitalocean-droplet-backups-enabled@1",
+        "do-droplet-bak",
+        PERMS_DROPLET_BACKUPS,
+        "Every in-scope Droplet has automated backups enabled with recent backups",
+        "Every in-scope stateful Droplet must have automated backups enabled and a recent backup within the configured age limit.",
+    ),
+    identity(
+        "digitalocean-monitoring-alert-policies-active",
+        "digitalocean-monitoring-alert-policies-active@1",
+        "do-mon-alerts",
+        PERMS_MONITORING_ALERTS,
+        "Active monitoring alert policies cover production Droplets and Managed Databases",
+        "Active monitoring or Insights alert policies with notification targets must cover in-scope active Droplets and Managed Databases.",
+    ),
+    identity(
+        "digitalocean-cspm-no-critical-high-findings",
+        "digitalocean-cspm-no-critical-high-findings@1",
+        "do-cspm-findings",
+        PERMS_SECURITY,
+        "No unresolved Critical or High DigitalOcean CSPM findings remain open",
+        "The latest completed DigitalOcean CSPM scan must report zero unsuppressed Critical or High findings older than the configured grace period.",
+    ),
+];
 
 /// All 32 automated DigitalOcean rules (excluding the 6 manual-only team/access checks).
 pub const RULES: &[RuleIdentity] = &[
@@ -673,13 +766,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: LOG_EXPORT_CONFIGURED,
         resource_scope: "Insights log export destinations/policies, Monitoring OpenSearch log sinks, and App Platform component log destinations in the team.",
         how_to_fix: "Enable an Insights OTLP/HTTP log export destination and policy (for non-HIPAA-BAA teams), or configure a Monitoring OpenSearch sink with adequate retention or App Platform external log destinations.",
-        versions: &[RuleVersion {
-            version: LOG_EXPORT_CONFIGURED.version,
-            checks: "Inspects Insights log-export destinations/policies, Monitoring OpenSearch log sinks, and App Platform component log_destinations.",
-            passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads and meets minLogRetentionDays where applicable.",
-            fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
-            insufficient_when: "No paid log forwarding destinations or sinks are provisioned (unsubscribed, HIPAA BAA restriction, or external host agents), required read scopes are missing, or minLogRetentionDays is unset when evaluating Monitoring sinks.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: LOG_EXPORT_CONFIGURED.version,
+                checks: "Inspects optional Insights log-export destinations/policies (gracefully skipping HTTP 403/404 when insights:read is omitted), Monitoring OpenSearch log sinks (verifying retention_days against minLogRetentionDays), and App Platform component log_destinations.",
+                passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads, with minLogRetentionDays verified via API on Monitoring OpenSearch sinks (external SIEM retention on Insights and App Platform destinations is not exposed by the API).",
+                fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or unhealthy, or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
+                insufficient_when: "No paid log forwarding destinations or sinks are provisioned (unsubscribed, HIPAA BAA restriction, or external host agents), required read scopes (monitoring:read, app:read) are missing, non-optional Insights errors occurred, or minLogRetentionDays is unset when evaluating Monitoring sinks.",
+            },
+            RuleVersion {
+                version: "digitalocean-log-export-configured@1",
+                checks: "Inspects Insights log-export destinations/policies, Monitoring OpenSearch log sinks, and App Platform component log_destinations.",
+                passes_when: "At least one active external log forwarding path is enabled for in-scope regions/workloads and meets minLogRetentionDays where applicable.",
+                fails_when: "Log forwarding is provisioned yet Insights policies/destinations for inScopeRegions are disabled or a Monitoring OpenSearch sink sets retention_days below minLogRetentionDays.",
+                insufficient_when: "No paid log forwarding destinations or sinks are provisioned (unsubscribed, HIPAA BAA restriction, or external host agents), required read scopes are missing, or minLogRetentionDays is unset when evaluating Monitoring sinks.",
+            },
+        ],
     },
     CatalogRule {
         rule: MICROVM_TOKENS_EXPIRE,
@@ -793,65 +895,110 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: DATABASE_SUPPORTED_VERSION,
         resource_scope: "Every Managed Database cluster in the team.",
         how_to_fix: "Upgrade Managed Database clusters approaching or past version_end_of_life to a supported major version and configure a weekly maintenance window.",
-        versions: &[RuleVersion {
-            version: DATABASE_SUPPORTED_VERSION.version,
-            checks: "Compares each cluster's version_end_of_life (and /v2/databases/options availability) against the run time plus optional eolWarningDays, and verifies maintenance_window.",
-            passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life and defines a weekly maintenance_window.",
-            fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays) or lacks a maintenance window.",
-            insufficient_when: "The token lacks database:read or companion scopes, or GET /v2/databases or /v2/databases/options failed.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DATABASE_SUPPORTED_VERSION.version,
+                checks: "Compares each cluster's version_end_of_life (falling back to /v2/databases/options when version_end_of_life is absent) against the run time plus optional eolWarningDays, treats End of Availability (EOA) options-list absence as informational when EOL is in the future, and verifies maintenance_window.",
+                passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life (even if past EOA for new clusters) and defines a weekly maintenance_window.",
+                fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays), is absent from /v2/databases/options when no EOL timestamp exists, or lacks a maintenance window.",
+                insufficient_when: "The token lacks database:read or companion scopes, eolWarningDays is out of range, neither EOL timestamp nor engine supported versions catalog is available, or GET /v2/databases or /v2/databases/options failed.",
+            },
+            RuleVersion {
+                version: "digitalocean-database-supported-version@1",
+                checks: "Compares each cluster's version_end_of_life (and /v2/databases/options availability) against the run time plus optional eolWarningDays, and verifies maintenance_window.",
+                passes_when: "Every Managed Database cluster is not past (or within eolWarningDays of) version_end_of_life and defines a weekly maintenance_window.",
+                fails_when: "At least one Managed Database cluster runs an engine version past version_end_of_life (or within eolWarningDays) or lacks a maintenance window.",
+                insufficient_when: "The token lacks database:read or companion scopes, or GET /v2/databases or /v2/databases/options failed.",
+            },
+        ],
     },
     CatalogRule {
         rule: DATABASE_BACKUPS_PRESENT,
         resource_scope: "Every backup-capable Managed Database cluster in the team.",
         how_to_fix: "Verify cluster backup health, enable RDB persistence on persistent Valkey/Caching clusters, and configure external backups for engines without native backups (such as Kafka).",
-        versions: &[RuleVersion {
-            version: DATABASE_BACKUPS_PRESENT.version,
-            checks: "Checks GET /v2/databases/{uuid}/backups (and /config persistence for Valkey/Redis) against maxBackupAgeHours.",
-            passes_when: "Every backup-capable Managed Database cluster has a backup created within maxBackupAgeHours.",
-            fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours (or persistent Valkey/Caching sets persistence off).",
-            insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, a cluster is younger than 24 hours, or the cluster engine (e.g., Kafka) has no DigitalOcean-managed backups.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DATABASE_BACKUPS_PRESENT.version,
+                checks: "Checks GET /v2/databases/{uuid}/backups against maxBackupAgeHours for PostgreSQL, MySQL, MongoDB, and OpenSearch, and checks /config persistence for Valkey and Caching (Redis) without calling /backups on Valkey, Caching, or Kafka.",
+                passes_when: "Every PostgreSQL, MySQL, MongoDB, and OpenSearch cluster has an off-cluster backup within maxBackupAgeHours, and every Valkey/Caching cluster has in-cluster RDB crash-recovery persistence enabled (persistence: rdb).",
+                fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours, or a Valkey/Caching cluster sets persistence off.",
+                insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, a backup-capable cluster is younger than 24 hours with no first backup yet, Valkey/Caching persistence is undetermined, or the engine (such as Kafka) has no DigitalOcean-managed backups.",
+            },
+            RuleVersion {
+                version: "digitalocean-database-backups-present@1",
+                checks: "Checks GET /v2/databases/{uuid}/backups (and /config persistence for Valkey/Redis) against maxBackupAgeHours.",
+                passes_when: "Every backup-capable Managed Database cluster has a backup created within maxBackupAgeHours.",
+                fails_when: "A backup-capable Managed Database cluster has no backups or its newest backup is older than maxBackupAgeHours (or persistent Valkey/Caching sets persistence off).",
+                insufficient_when: "maxBackupAgeHours is unset, the token lacks database:read, a cluster is younger than 24 hours, or the cluster engine (e.g., Kafka) has no DigitalOcean-managed backups.",
+            },
+        ],
     },
     CatalogRule {
         rule: DATABASE_HIGH_AVAILABILITY,
-        resource_scope: "Production Managed Database clusters matched by productionClusterIds, productionProjectIds, or productionTags.",
-        how_to_fix: "Add at least one standby node (or migrate production PostgreSQL/MySQL clusters to Advanced Edition with standby nodes) for automated failover.",
-        versions: &[RuleVersion {
-            version: DATABASE_HIGH_AVAILABILITY.version,
-            checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters.",
-            passes_when: "Every in-scope production Managed Database cluster has num_nodes >= 2 and standby_connection present.",
-            fails_when: "An in-scope production cluster on an HA-capable edition (e.g., advanced_pg or advanced_mysql) has num_nodes < 2.",
-            insufficient_when: "No production scope parameter is configured, required read scopes are missing, or a production cluster runs on Standard Edition / a non-HA plan tier (paid HA add-on reads insufficientEvidence, never fail).",
-        }],
+        resource_scope: "Production Managed Database clusters matched by productionDatabaseClusterIds, productionProjectIds, or productionTags.",
+        how_to_fix: "Provision engine-appropriate HA node counts on production clusters (2+ nodes with standby on Advanced PostgreSQL, Valkey, or Caching; 3+ nodes on Advanced MySQL, MongoDB, Kafka, or OpenSearch; migrate Standard PostgreSQL/MySQL to Advanced Edition for HA).",
+        versions: &[
+            RuleVersion {
+                version: DATABASE_HIGH_AVAILABILITY.version,
+                checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters using engine-specific HA minimums (2+ nodes with standby_connection for pg/advanced_pg/mysql/valkey/redis; 3+ nodes without standby_connection for advanced_mysql/mongodb/kafka/opensearch).",
+                passes_when: "Every in-scope production Managed Database cluster meets its engine's HA minimum (num_nodes >= 2 with standby_connection for pg/advanced_pg/mysql/valkey/redis; num_nodes >= 3 for advanced_mysql/mongodb/kafka/opensearch).",
+                fails_when: "An in-scope production cluster on an HA-capable Advanced Edition (advanced_pg with < 2 nodes or missing standby_connection; advanced_mysql with < 3 nodes) does not meet its HA minimum.",
+                insufficient_when: "No production scope parameter is configured, required read scopes are missing, an engine is unrecognized, or a production cluster runs on Standard Edition PG/MySQL or lacks paid multi-node HA capacity on MongoDB/Valkey/Caching/Kafka/OpenSearch (paid HA add-on reads insufficientEvidence, never fail).",
+            },
+            RuleVersion {
+                version: "digitalocean-database-high-availability@1",
+                checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters.",
+                passes_when: "Every in-scope production Managed Database cluster has num_nodes >= 2 and standby_connection present.",
+                fails_when: "An in-scope production cluster on an HA-capable edition (e.g., advanced_pg or advanced_mysql) has num_nodes < 2.",
+                insufficient_when: "No production scope parameter is configured, required read scopes are missing, or a production cluster runs on Standard Edition / a non-HA plan tier (paid HA add-on reads insufficientEvidence, never fail).",
+            },
+        ],
     },
     CatalogRule {
         rule: DATABASE_LOGSINK_AND_AUDIT_LOGGING,
         resource_scope: "Every Managed Database cluster in the team.",
         how_to_fix: "Enable pgaudit on PostgreSQL and enable_security_audit on OpenSearch, and configure TLS-enabled Logsinks forwarding logs to an external SIEM or OpenSearch cluster.",
-        versions: &[RuleVersion {
-            version: DATABASE_LOGSINK_AND_AUDIT_LOGGING.version,
-            checks: "Checks GET /v2/databases/{uuid}/config for pgaudit / enable_security_audit and GET /v2/databases/{uuid}/logsink for TLS-enabled log forwarding.",
-            passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
-            fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, or an rsyslog Logsink disables TLS.",
-            insufficient_when: "The token lacks database:read, a cluster has zero Logsinks configured (paid external/OpenSearch destination not subscribed), or the engine exposes no audit-logging flag in /config.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DATABASE_LOGSINK_AND_AUDIT_LOGGING.version,
+                checks: "Checks GET /v2/databases/{uuid}/config for pgaudit / enable_security_audit and GET /v2/databases/{uuid}/logsink for at least one configured Logsink (free GA on all Managed Databases) with TLS enabled on every rsyslog sink.",
+                passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
+                fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, a cluster has zero Logsinks configured, or an rsyslog Logsink disables TLS.",
+                insufficient_when: "The token lacks database:read, /config or /logsink could not be read, an rsyslog sink omits tls, or the engine exposes no audit-logging flag in /config.",
+            },
+            RuleVersion {
+                version: "digitalocean-database-logsink-and-audit-logging@1",
+                checks: "Checks GET /v2/databases/{uuid}/config for pgaudit / enable_security_audit and GET /v2/databases/{uuid}/logsink for TLS-enabled log forwarding.",
+                passes_when: "Every PostgreSQL cluster enables pgaudit, every OpenSearch cluster enables enable_security_audit, and every cluster has at least one Logsink with TLS enabled on every rsyslog sink.",
+                fails_when: "A PostgreSQL cluster disables pgaudit, an OpenSearch cluster disables enable_security_audit, or an rsyslog Logsink disables TLS.",
+                insufficient_when: "The token lacks database:read, a cluster has zero Logsinks configured (paid external/OpenSearch destination not subscribed), or the engine exposes no audit-logging flag in /config.",
+            },
+        ],
     },
     CatalogRule {
         rule: DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE,
         resource_scope: "Every DigitalOcean Kubernetes (DOKS) cluster in the team.",
         how_to_fix: "Enable auto_upgrade on every DOKS cluster, configure a maintenance_policy window, and upgrade clusters running unsupported Kubernetes versions.",
-        versions: &[RuleVersion {
-            version: DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE.version,
-            checks: "Compares DOKS clusters from GET /v2/kubernetes/clusters against supported slugs in GET /v2/kubernetes/options, auto_upgrade, and maintenance_policy.",
-            passes_when: "Every DOKS cluster runs a supported Kubernetes version slug, has auto_upgrade: true, and defines a maintenance_policy.",
-            fails_when: "Any DOKS cluster runs an unsupported version slug, has auto_upgrade: false, or lacks a maintenance_policy.",
-            insufficient_when: "The token lacks kubernetes:read or companion scopes, or listing clusters or options failed.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE.version,
+                checks: "Compares each DOKS cluster's Kubernetes major.minor release from GET /v2/kubernetes/clusters against active supported minor releases in GET /v2/kubernetes/options, plus auto_upgrade and maintenance_policy.",
+                passes_when: "Every DOKS cluster runs a supported Kubernetes major.minor release, has auto_upgrade: true, and defines a maintenance_policy.",
+                fails_when: "Any DOKS cluster runs an unsupported/EOL Kubernetes minor release, has auto_upgrade: false, or lacks a maintenance_policy.",
+                insufficient_when: "The token lacks kubernetes:read or companion scopes, or listing clusters or /v2/kubernetes/options failed or returned no supported versions.",
+            },
+            RuleVersion {
+                version: "digitalocean-doks-supported-version-and-auto-upgrade@1",
+                checks: "Compares DOKS clusters from GET /v2/kubernetes/clusters against supported slugs in GET /v2/kubernetes/options, auto_upgrade, and maintenance_policy.",
+                passes_when: "Every DOKS cluster runs a supported Kubernetes version slug, has auto_upgrade: true, and defines a maintenance_policy.",
+                fails_when: "Any DOKS cluster runs an unsupported version slug, has auto_upgrade: false, or lacks a maintenance_policy.",
+                insufficient_when: "The token lacks kubernetes:read or companion scopes, or listing clusters or options failed.",
+            },
+        ],
     },
     CatalogRule {
         rule: DOKS_HA_AND_SURGE_UPGRADE,
-        resource_scope: "Production DOKS clusters matched by productionClusterIds or productionTags.",
+        resource_scope: "Production DOKS clusters matched by productionDoksClusterIds or productionTags.",
         how_to_fix: "Enable Surge Upgrades (free) and High Availability Control Plane ($40/month per cluster) on production DOKS clusters.",
         versions: &[RuleVersion {
             version: DOKS_HA_AND_SURGE_UPGRADE.version,
@@ -864,26 +1011,44 @@ pub const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL,
         resource_scope: "Every DigitalOcean Kubernetes (DOKS) cluster in the team.",
-        how_to_fix: "Place every DOKS cluster in a VPC, enable Control Plane Firewall with narrow CIDRs once available, and consider Isolated Worker Nodes with a VPC NAT Gateway.",
-        versions: &[RuleVersion {
-            version: DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL.version,
-            checks: "Checks vpc_uuid (free), control_plane_firewall (invite-only early availability), and isolated_workers (requires paid VPC NAT Gateway) on DOKS clusters.",
-            passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
-            fails_when: "Any DOKS cluster lacks a vpc_uuid or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
-            insufficient_when: "kubernetes:read or vpc:read is missing, control_plane_firewall is unavailable/disabled (invite-only), or isolated_workers is false when required (paid NAT Gateway).",
-        }],
+        how_to_fix: "Place every DOKS cluster in a VPC, enable Control Plane Firewall (free GA) with narrow CIDRs, and consider Isolated Worker Nodes with a VPC NAT Gateway.",
+        versions: &[
+            RuleVersion {
+                version: DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL.version,
+                checks: "Checks vpc_uuid (free), control_plane_firewall (free GA), and isolated_workers (requires paid VPC NAT Gateway) on DOKS clusters.",
+                passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
+                fails_when: "Any DOKS cluster lacks a vpc_uuid, disables or omits control_plane_firewall, or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
+                insufficient_when: "kubernetes:read or vpc:read is missing, listing clusters/VPCs failed, or isolated_workers is false when requireIsolatedWorkers is true (paid VPC NAT Gateway).",
+            },
+            RuleVersion {
+                version: "digitalocean-doks-network-isolation-and-control-plane-firewall@1",
+                checks: "Checks vpc_uuid (free), control_plane_firewall (invite-only early availability), and isolated_workers (requires paid VPC NAT Gateway) on DOKS clusters.",
+                passes_when: "Every DOKS cluster has a non-empty vpc_uuid, control_plane_firewall enabled without 0.0.0.0/0, and isolated_workers: true when requireIsolatedWorkers is true.",
+                fails_when: "Any DOKS cluster lacks a vpc_uuid or enables control_plane_firewall with 0.0.0.0/0 in allowed_addresses.",
+                insufficient_when: "kubernetes:read or vpc:read is missing, control_plane_firewall is unavailable/disabled (invite-only), or isolated_workers is false when required (paid NAT Gateway).",
+            },
+        ],
     },
     CatalogRule {
         rule: DOKS_SSO_ENFORCED,
         resource_scope: "Every DigitalOcean Kubernetes (DOKS) cluster in the team.",
         how_to_fix: "Configure OIDC SSO on every DOKS cluster pointing to the corporate IdP and set sso.required to true to disable static token auth.",
-        versions: &[RuleVersion {
-            version: DOKS_SSO_ENFORCED.version,
-            checks: "Checks sso.enabled, sso.required, sso.issuer_url, and sso.client_id on every DOKS cluster from GET /v2/kubernetes/clusters.",
-            passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
-            fails_when: "Any DOKS cluster has sso.enabled: true with sso.required: false (static non-SSO tokens still allowed).",
-            insufficient_when: "The token lacks kubernetes:read, listing clusters failed, or sso is absent/disabled (external OIDC IdP not configured).",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DOKS_SSO_ENFORCED.version,
+                checks: "Checks sso.enabled, sso.required, sso.issuer_url, and sso.client_id on every DOKS cluster from GET /v2/kubernetes/clusters (DOKS OIDC SSO is free GA).",
+                passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
+                fails_when: "Any DOKS cluster omits OIDC SSO, has sso.enabled: false, or enables SSO without sso.required: true and valid issuer_url/client_id.",
+                insufficient_when: "The token lacks kubernetes:read or listing clusters failed.",
+            },
+            RuleVersion {
+                version: "digitalocean-doks-sso-enforced@1",
+                checks: "Checks sso.enabled, sso.required, sso.issuer_url, and sso.client_id on every DOKS cluster from GET /v2/kubernetes/clusters.",
+                passes_when: "Every DOKS cluster has sso.enabled: true, sso.required: true, and non-empty issuer_url and client_id.",
+                fails_when: "Any DOKS cluster has sso.enabled: true with sso.required: false (static non-SSO tokens still allowed).",
+                insufficient_when: "The token lacks kubernetes:read, listing clusters failed, or sso is absent/disabled (external OIDC IdP not configured).",
+            },
+        ],
     },
     CatalogRule {
         rule: CERTIFICATES_VALID_AND_NOT_EXPIRING,
@@ -925,13 +1090,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: DROPLET_BACKUPS_ENABLED,
         resource_scope: "Every in-scope stateful active Droplet (excluding k8s-worker nodes and operator exemptions).",
         how_to_fix: "Enable automated daily or weekly Droplet backups (or usage-based backup schedules) on all stateful Droplets.",
-        versions: &[RuleVersion {
-            version: DROPLET_BACKUPS_ENABLED.version,
-            checks: "Lists standard and GPU Droplets, Droplet backup policies, and recent Droplet backups against maxDropletBackupAgeDays.",
-            passes_when: "Every in-scope active Droplet has automated backups enabled and a backup within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
-            fails_when: "At least one in-scope active Droplet has automated backups disabled or no backup within maxDropletBackupAgeDays.",
-            insufficient_when: "maxDropletBackupAgeDays is unset, required read scopes (droplet:read, image:read, tag:read) are missing, or listing Droplets/policies/backups failed.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DROPLET_BACKUPS_ENABLED.version,
+                checks: "Lists standard and GPU Droplets, Droplet backup policies, and Droplet backups filtered to type == 'backup' (excluding manual snapshots) against maxDropletBackupAgeDays.",
+                passes_when: "Every in-scope active Droplet has automated backups enabled and a type == 'backup' entry within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
+                fails_when: "At least one in-scope active Droplet has automated backups disabled or no type == 'backup' entry within maxDropletBackupAgeDays.",
+                insufficient_when: "maxDropletBackupAgeDays is unset, required read scopes (droplet:read, image:read, tag:read) are missing, or listing Droplets/policies/backups failed.",
+            },
+            RuleVersion {
+                version: "digitalocean-droplet-backups-enabled@1",
+                checks: "Lists standard and GPU Droplets, Droplet backup policies, and recent Droplet backups against maxDropletBackupAgeDays.",
+                passes_when: "Every in-scope active Droplet has automated backups enabled and a backup within maxDropletBackupAgeDays (excluding newly created Droplets within that window).",
+                fails_when: "At least one in-scope active Droplet has automated backups disabled or no backup within maxDropletBackupAgeDays.",
+                insufficient_when: "maxDropletBackupAgeDays is unset, required read scopes (droplet:read, image:read, tag:read) are missing, or listing Droplets/policies/backups failed.",
+            },
+        ],
     },
     CatalogRule {
         rule: VOLUME_SNAPSHOTS_RECENT,
@@ -949,13 +1123,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: MONITORING_ALERT_POLICIES_ACTIVE,
         resource_scope: "Active Droplets and Managed Database clusters in the connected DigitalOcean team.",
         how_to_fix: "Install do-agent on Droplets and configure enabled Monitoring or Insights alert policies with email/Slack notification targets covering active Droplets and Managed Databases.",
-        versions: &[RuleVersion {
-            version: MONITORING_ALERT_POLICIES_ACTIVE.version,
-            checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases to confirm alert coverage with active notification targets.",
-            passes_when: "Every non-exempt active Droplet (with monitoring enabled or Insights rule) and Managed Database is covered by at least one enabled alert policy with a notification target.",
-            fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, or an in-scope Droplet/Database lacks enabled alert coverage.",
-            insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: MONITORING_ALERT_POLICIES_ACTIVE.version,
+                checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases, matching classic alert types (v1/insights/droplet/* or v1/droplet/* for Droplets; v1/dbaas/* for Databases) and Insights metric prefixes (do.droplets.* for Droplets; do.databases.* for Databases) while requiring the Droplet monitoring feature (do-agent) for Droplet coverage.",
+                passes_when: "Every non-exempt active Droplet (with the monitoring feature / do-agent enabled) and Managed Database is covered by at least one enabled resource-appropriate Monitoring or Insights alert policy with a notification target.",
+                fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, an active Droplet lacks the monitoring feature (do-agent), or an in-scope Droplet/Database lacks enabled resource-appropriate alert coverage.",
+                insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
+            },
+            RuleVersion {
+                version: "digitalocean-monitoring-alert-policies-active@1",
+                checks: "Reads GET /v2/monitoring/alerts (and optional GET /v2/insights/alert-rules), active Droplets, and Managed Databases to confirm alert coverage with active notification targets.",
+                passes_when: "Every non-exempt active Droplet (with monitoring enabled or Insights rule) and Managed Database is covered by at least one enabled alert policy with a notification target.",
+                fails_when: "Zero enabled alert policies exist while active Droplets/Databases exist, or an in-scope Droplet/Database lacks enabled alert coverage.",
+                insufficient_when: "monitoring:read, droplet:read, or database:read is missing, or listing alerts or resources failed.",
+            },
+        ],
     },
     CatalogRule {
         rule: APP_PLATFORM_SECRETS_ENCRYPTED,
@@ -997,12 +1180,21 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: CSPM_NO_CRITICAL_HIGH_FINDINGS,
         resource_scope: "CRITICAL and HIGH findings from the latest completed DigitalOcean CSPM scan.",
         how_to_fix: "Remediate all CRITICAL and HIGH CSPM findings following each finding's mitigation steps, then re-run a manual CSPM scan to verify resolution.",
-        versions: &[RuleVersion {
-            version: CSPM_NO_CRITICAL_HIGH_FINDINGS.version,
-            checks: "Reads CRITICAL and HIGH findings and affected resource URNs from the latest completed CSPM scan plus /v2/security/settings tier_coverage.",
-            passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays.",
-            fails_when: "The latest completed CSPM scan reports one or more unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
-            insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: CSPM_NO_CRITICAL_HIGH_FINDINGS.version,
+                checks: "Reads active CRITICAL and HIGH findings from GET /v2/security/scans/latest (paginating by page increment when links are omitted) and affected resource URNs via rule_uuid plus /v2/security/settings tier_coverage.",
+                passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero active CRITICAL or HIGH findings older than maxFindingAgeDays.",
+                fails_when: "The latest completed CSPM scan reports one or more active CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
+                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+            },
+            RuleVersion {
+                version: "digitalocean-cspm-no-critical-high-findings@1",
+                checks: "Reads CRITICAL and HIGH findings and affected resource URNs from the latest completed CSPM scan plus /v2/security/settings tier_coverage.",
+                passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays.",
+                fails_when: "The latest completed CSPM scan reports one or more unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
+                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+            },
+        ],
     },
 ];

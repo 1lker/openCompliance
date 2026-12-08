@@ -831,6 +831,32 @@ pub(super) fn volume_snapshots_recent(
     }
 }
 
+fn is_classic_droplet_alert_type(alert_type: &str) -> bool {
+    let lower = alert_type.trim().to_ascii_lowercase();
+    lower.starts_with("v1/insights/droplet/") || lower.starts_with("v1/droplet/")
+}
+
+fn is_classic_database_alert_type(alert_type: &str) -> bool {
+    alert_type
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("v1/dbaas/")
+}
+
+fn is_insights_droplet_metric(metric: &str) -> bool {
+    metric
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("do.droplets.")
+}
+
+fn is_insights_database_metric(metric: &str) -> bool {
+    metric
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("do.databases.")
+}
+
 /// Rule 28: `digitalocean-monitoring-alert-policies-active`.
 pub(super) fn monitoring_alert_policies_active(
     inputs: &Inputs,
@@ -960,21 +986,22 @@ pub(super) fn monitoring_alert_policies_active(
 
         let classic_covers = has_agent
             && active_classic.iter().any(|p| {
-                p.entities.iter().any(|e| e == &id_str)
-                    || p.tags
-                        .iter()
-                        .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
-                    || (p.entities.is_empty()
-                        && p.tags.is_empty()
-                        && !p.alert_type.to_ascii_lowercase().contains("dbaas"))
+                is_classic_droplet_alert_type(&p.alert_type)
+                    && (p.entities.iter().any(|e| e == &id_str)
+                        || p.tags
+                            .iter()
+                            .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
+                        || (p.entities.is_empty() && p.tags.is_empty()))
             });
-        let insights_covers = active_insights.iter().any(|r| {
-            (r.resource_urns.is_empty() && r.tags.is_empty())
-                || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
-                || r.tags
-                    .iter()
-                    .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase()))
-        });
+        let insights_covers = has_agent
+            && active_insights.iter().any(|r| {
+                is_insights_droplet_metric(&r.alert_type)
+                    && ((r.resource_urns.is_empty() && r.tags.is_empty())
+                        || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                        || r.tags
+                            .iter()
+                            .any(|t| droplet_tags.contains(&t.trim().to_ascii_lowercase())))
+            });
 
         let covered = classic_covers || insights_covers;
         if !covered {
@@ -1014,20 +1041,20 @@ pub(super) fn monitoring_alert_policies_active(
         let urn = format!("do:dbaas:{}", db.id);
 
         let classic_covers = active_classic.iter().any(|p| {
-            p.entities.iter().any(|e| e.eq_ignore_ascii_case(&db.id))
-                || p.tags
-                    .iter()
-                    .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
-                || (p.entities.is_empty()
-                    && p.tags.is_empty()
-                    && p.alert_type.to_ascii_lowercase().contains("dbaas"))
+            is_classic_database_alert_type(&p.alert_type)
+                && (p.entities.iter().any(|e| e.eq_ignore_ascii_case(&db.id))
+                    || p.tags
+                        .iter()
+                        .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
+                    || (p.entities.is_empty() && p.tags.is_empty()))
         });
         let insights_covers = active_insights.iter().any(|r| {
-            (r.resource_urns.is_empty() && r.tags.is_empty())
-                || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
-                || r.tags
-                    .iter()
-                    .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase()))
+            is_insights_database_metric(&r.alert_type)
+                && ((r.resource_urns.is_empty() && r.tags.is_empty())
+                    || r.resource_urns.iter().any(|u| u.eq_ignore_ascii_case(&urn))
+                    || r.tags
+                        .iter()
+                        .any(|t| db_tags.contains(&t.trim().to_ascii_lowercase())))
         });
 
         let covered = classic_covers || insights_covers;
@@ -1742,7 +1769,7 @@ pub(super) fn cspm_no_critical_high_findings(
                 settings.suppressions_count
             )
         } else {
-            "Free plan Standard rules only (IAM, access tokens, Spaces public-write, Volumes, Load Balancers, Firewalls, VPCs, DOCR); paid Basic workload rules (Droplets/DBs/DOKS) not active."
+            "Free plan Standard rules only (IAM configurations, Volumes, Load balancers, Firewalls, VPCs, DOCR repositories, access tokens, and domains); paid Basic workload rules (Droplets/DBs/DOKS) not active."
                 .to_owned()
         };
         observations.push(obs(
@@ -1841,9 +1868,9 @@ pub(super) fn cspm_no_critical_high_findings(
     let mut failing = 0_usize;
     let mut undetermined = false;
 
-    for finding in &inputs.cspm_critical_high_findings {
+    for (idx, finding) in inputs.cspm_critical_high_findings.iter().enumerate() {
         let sev = finding.severity.trim().to_ascii_uppercase();
-        if finding.suppressed || !matches!(sev.as_str(), "CRITICAL" | "HIGH") {
+        if !matches!(sev.as_str(), "CRITICAL" | "HIGH") {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
@@ -1861,8 +1888,13 @@ pub(super) fn cspm_no_critical_high_findings(
         if overdue {
             failing = failing.saturating_add(1);
         }
+        let obs_key = if finding.uuid.trim().is_empty() {
+            format!("cspm-finding-{idx}")
+        } else {
+            format!("cspm-finding-{}", finding.uuid)
+        };
         observations.push(obs(
-            format!("cspm-finding-{}", finding.uuid),
+            obs_key,
             format!("CSPM {sev}: {}", finding.name),
             format!(
                 "rule_uuid={}, affected={}, urns=[{}], found_at={} — {}.",
@@ -1898,7 +1930,7 @@ pub(super) fn cspm_no_critical_high_findings(
         failing_count: failing,
         observations,
         description: format!(
-            "Evaluated {evaluated_count} unsuppressed CRITICAL/HIGH CSPM finding(s); {failing} overdue."
+            "Evaluated {evaluated_count} active CRITICAL/HIGH CSPM finding(s); {failing} overdue."
         ),
     }
 }

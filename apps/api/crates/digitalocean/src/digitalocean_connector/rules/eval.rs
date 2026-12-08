@@ -486,14 +486,30 @@ pub(super) fn log_export_configured(
             observed_at,
         ));
     }
+    let insights_optional_omitted = matches!(
+        inputs.insights_log_export_error,
+        Some(SourceError::NotSupported | SourceError::PermissionDenied)
+    );
     if let Some(err) = inputs.insights_log_export_error {
-        observations.push(obs(
-            "insights-log-export-error",
-            "Insights log export read status",
-            err.describe(&["insights:read"]),
-            "GET /v2/insights/log-export/policies",
-            observed_at,
-        ));
+        if insights_optional_omitted {
+            observations.push(obs(
+                "insights-log-export-note",
+                "Optional Insights log export note",
+                format!(
+                    "Optional /v2/insights/log-export/* was not read ({err:?}); evaluating Monitoring sinks and App Platform log destinations."
+                ),
+                "GET /v2/insights/log-export/policies",
+                observed_at,
+            ));
+        } else {
+            observations.push(obs(
+                "insights-log-export-error",
+                "Insights log export read status",
+                err.describe(&["insights:read"]),
+                "GET /v2/insights/log-export/policies",
+                observed_at,
+            ));
+        }
     }
 
     let app_log_dest_count: usize = inputs.apps.iter().map(|a| a.log_destinations.len()).sum();
@@ -504,30 +520,40 @@ pub(super) fn log_export_configured(
     let any_provisioned = insights_provisioned || monitoring_provisioned || app_provisioned;
 
     let mut recorded_err = false;
-    for err in [
-        inputs.monitoring_sinks_error,
-        inputs.apps_error,
-        inputs.insights_log_export_error,
-    ]
-    .into_iter()
-    .flatten()
+    for err in [inputs.monitoring_sinks_error, inputs.apps_error]
+        .into_iter()
+        .flatten()
     {
         if !matches!(err, SourceError::NotSupported) {
             coverage = coverage.and(any_provisioned, err.coverage_reason());
             recorded_err = true;
         }
     }
+    if let Some(err) = inputs.insights_log_export_error
+        && !insights_optional_omitted
+    {
+        coverage = coverage.and(any_provisioned, err.coverage_reason());
+        recorded_err = true;
+    }
 
     if !any_provisioned {
         if !recorded_err {
             coverage = coverage.and(false, CoverageReason::OutOfLicence);
-            observations.push(obs(
-                "log-export-unprovisioned",
-                "External log forwarding not provisioned",
+            let detail = if insights_optional_omitted {
+                format!(
+                    "Optional Insights log export was not inspected (insights:read omitted or endpoint unavailable), and zero Monitoring OpenSearch sinks and zero App Platform log_destinations were found. Paid log forwarding ($0.10/GB Insights, OpenSearch sinks, or external SIEM; blocked under HIPAA BAA for Insights) reads insufficientEvidence rather than fail. Scopes: [{}].",
+                    PERMS_LOG_EXPORT.join(", ")
+                )
+            } else {
                 format!(
                     "Zero Insights log-export policies/destinations, zero Monitoring OpenSearch sinks, and zero App Platform log_destinations found. Paid log forwarding ($0.10/GB Insights, OpenSearch sinks, or external SIEM; blocked under HIPAA BAA for Insights) reads insufficientEvidence rather than fail. Scopes: [{}].",
                     PERMS_LOG_EXPORT.join(", ")
-                ),
+                )
+            };
+            observations.push(obs(
+                "log-export-unprovisioned",
+                "External log forwarding not provisioned",
+                detail,
                 "DigitalOcean Insights / Monitoring / Apps API",
                 observed_at,
             ));

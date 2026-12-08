@@ -35,7 +35,7 @@ pub(crate) use self::catalog::{
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, VOLUME_SNAPSHOTS_RECENT,
     VPC_CUSTOM_ISOLATION,
 };
-pub use self::catalog::{CATALOG, RULES};
+pub use self::catalog::{CATALOG, RULES, V1_RULES};
 use crate::{
     ErrorCode,
     connector_contract::{
