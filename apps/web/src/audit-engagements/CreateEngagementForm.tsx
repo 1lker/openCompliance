@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -46,6 +47,7 @@ import {
   type AuditSelection,
   type PinnedProwlerCandidate,
   type RecordPeriod,
+  type RestrictedExportClass,
   type SelectedManualEvidence,
 } from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
@@ -123,6 +125,7 @@ function CreateEngagementForm({
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
+  const [restrictedExportClasses, setRestrictedExportClasses] = useState<RestrictedExportClass[]>([]);
   const [pinned, setPinned] = useState<EngagementPins>({
     policyIds: [],
     selections: [],
@@ -304,9 +307,14 @@ function CreateEngagementForm({
     && selectionCount >= 1
     && selectionCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
+  const canonicalRestrictedClasses = useMemo(
+    () => [...restrictedExportClasses].sort(),
+    [restrictedExportClasses],
+  );
   const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeIds.length > 0 || asOfOn !== "" || periodDates.from !== ""
-    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || selectionCount > 0;
+    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
+    || selectionCount > 0;
   const missing = [
     !titleValid && "a title",
     !assuranceValid && "the audit type",
@@ -339,8 +347,9 @@ function CreateEngagementForm({
         applicabilityStatementId: statement?.id,
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
+        restrictedExportClasses: canonicalRestrictedClasses,
       }),
-    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
+    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalRestrictedClasses, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -375,6 +384,7 @@ function CreateEngagementForm({
           ...(statement ? { applicabilityStatementId: statement.id } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
+          ...(canonicalRestrictedClasses.length ? { restrictedExportClasses: canonicalRestrictedClasses } : {}),
         },
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
@@ -554,6 +564,17 @@ function CreateEngagementForm({
         isOptional
         isDisabled={submitting || reviewerOptions.length === 0}
       />
+
+      <CheckboxList
+        label="Restrict export to redacted derivatives"
+        description="Optional. When enabled, reviewers and handoff packages receive redacted derivatives only for the chosen record types."
+        value={restrictedExportClasses}
+        onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
+        isDisabled={submitting}
+      >
+        <CheckboxListItem value="document_versions" label="Uploaded documents" />
+        <CheckboxListItem value="check_receipts" label="Connector check receipts" />
+      </CheckboxList>
 
       <Divider />
 

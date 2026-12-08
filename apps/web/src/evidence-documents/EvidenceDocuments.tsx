@@ -241,6 +241,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const overlays = (
     <>
       <DocumentPeek
+        access={access}
+        limits={list.kind === "ready" ? list.value.limits : null}
         detail={vm.detail}
         isOpen={peekOpen}
         isStorageSetUp={storageSetUp !== false}
@@ -250,6 +252,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onRetry={vm.retryDetail}
         onLoadMoreVersions={() => void vm.loadMoreVersions()}
         onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
+        onAccessChange={onAccessChange}
       />
       <DocumentUploadDrawer
         access={access}

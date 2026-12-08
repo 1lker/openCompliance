@@ -35,19 +35,26 @@ import type {
   DsrAuditEvent,
   DsrClockPause,
   DsrCounts,
+  DsrErasureBlockedItem,
+  DsrErasureRetainedItem,
+  DsrErasureResultResponse,
+  DsrErasureTombstone,
   DsrEventKind,
   DsrEventPage,
+  DsrEvidenceClass,
   DsrExportRow,
   DsrListFilters,
   DsrPeriodExport,
   DsrRequesterDetails,
   DsrRequesterResponse,
+  DsrRetentionBlocker,
   DsrRetentionRunResponse,
   DsrRightType,
   DsrSettings,
   DsrSettingsResponse,
   DsrTimelinessSummary,
   DsrWorkflowSteps,
+  ExecuteDsrErasureInput,
   ExportDsrInput,
   ExtendDsrDeadlineInput,
   PauseDsrClockInput,
@@ -84,7 +91,11 @@ export const dsrKeys = {
 
 /** API error carrying the server's structured refusal code (`error`). */
 export class DsrApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
+  constructor(
+    status: number,
+    readonly reason?: string,
+    readonly blockedItems: readonly DsrErasureBlockedItem[] = [],
+  ) {
     super(status);
     this.name = "DsrApiError";
   }
@@ -113,6 +124,9 @@ export const dsrReasonMessages: Record<string, string> = {
   invalid_resume_date: "The resume date cannot be earlier than the pause date.",
   requester_ref_already_exists: "A request with this pseudonymous reference already exists.",
   dsr_export_too_large: "This period export exceeds the 8 MiB limit. Choose a shorter period and try again.",
+  dsr_not_erasure: "Evidence erasure can only be executed for requests that include the right to erasure.",
+  retention_legal_basis_required: "One or more targeted records are held. Record a legal basis for retaining each held record before submitting.",
+  evidence_tombstoned: "This record has already been deleted to a digest tombstone.",
   request_id_reused: "This request conflicts with an earlier submission. Try saving again.",
 };
 
@@ -434,6 +448,96 @@ function decodeSummary(value: unknown): DataSubjectRequestSummary {
   };
 }
 
+const EVIDENCE_CLASSES: readonly DsrEvidenceClass[] = [
+  "connector_receipts",
+  "uploaded_documents",
+  "people_records",
+  "activity_log",
+];
+
+const BLOCKER_KINDS: readonly DsrRetentionBlocker["kind"][] = [
+  "control_pin",
+  "open_engagement",
+  "trust_center_publication",
+  "legal_hold",
+  "active_member",
+];
+
+const DELETION_TRIGGERS: readonly DsrErasureTombstone["deletionTrigger"][] = [
+  "schedule",
+  "manual",
+  "dsr_erasure",
+];
+
+function decodeRetentionBlocker(value: unknown): DsrRetentionBlocker {
+  const row = requireRecord(value, "retention blocker");
+  return {
+    id: requireString(row.id, "blocker.id"),
+    kind: requireEnum(row.kind, BLOCKER_KINDS, "blocker.kind"),
+    label: requireString(row.label, "blocker.label"),
+    reason: optionalString(row.reason, "blocker.reason"),
+  };
+}
+
+function decodeErasureTombstone(value: unknown): DsrErasureTombstone {
+  const row = requireRecord(value, "erasure tombstone");
+  return {
+    id: requireString(row.id, "tombstone.id"),
+    evidenceClass: requireEnum(row.evidenceClass, EVIDENCE_CLASSES, "tombstone.evidenceClass"),
+    recordId: requireString(row.recordId, "tombstone.recordId"),
+    originalDigest: requireString(row.originalDigest, "tombstone.originalDigest"),
+    recordedAt: requireString(row.recordedAt, "tombstone.recordedAt"),
+    retentionDueAt: optionalString(row.retentionDueAt, "tombstone.retentionDueAt"),
+    deletedAt: requireString(row.deletedAt, "tombstone.deletedAt"),
+    deletedBy: decodePerson(row.deletedBy),
+    deletionTrigger: requireEnum(row.deletionTrigger, DELETION_TRIGGERS, "tombstone.deletionTrigger"),
+    deletionReason: requireString(row.deletionReason, "tombstone.deletionReason"),
+    dsrRequestId: optionalString(row.dsrRequestId, "tombstone.dsrRequestId"),
+  };
+}
+
+function decodeErasureRetainedItem(value: unknown): DsrErasureRetainedItem {
+  const row = requireRecord(value, "erasure retained item");
+  if (!Array.isArray(row.holdBlockers)) throw new Error("Invalid holdBlockers");
+  return {
+    id: requireString(row.id, "retainedItem.id"),
+    evidenceClass: requireEnum(row.evidenceClass, EVIDENCE_CLASSES, "retainedItem.evidenceClass"),
+    recordId: requireString(row.recordId, "retainedItem.recordId"),
+    originalDigest: requireString(row.originalDigest, "retainedItem.originalDigest"),
+    holdBlockers: row.holdBlockers.map(decodeRetentionBlocker),
+    legalBasis: requireString(row.legalBasis, "retainedItem.legalBasis"),
+    recordedAt: requireString(row.recordedAt, "retainedItem.recordedAt"),
+    recordedBy: decodePerson(row.recordedBy),
+  };
+}
+
+function decodeBlockedItem(value: unknown): DsrErasureBlockedItem | null {
+  try {
+    const row = requireRecord(value, "blocked item");
+    if (!Array.isArray(row.blockers)) return null;
+    return {
+      evidenceClass: requireEnum(row.evidenceClass, EVIDENCE_CLASSES, "blockedItem.evidenceClass"),
+      recordId: requireString(row.recordId, "blockedItem.recordId"),
+      blockers: row.blockers.map(decodeRetentionBlocker),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function decodeErasureResultResponse(value: unknown): DsrErasureResultResponse {
+  const row = requireRecord(value, "DSR erasure result");
+  if (!Array.isArray(row.tombstones) || !Array.isArray(row.retainedItems)) {
+    throw new Error("Invalid DSR erasure result lists");
+  }
+  return {
+    access: decodeWorkspaceAccess(row.access),
+    dsrId: requireString(row.dsrId, "dsrId"),
+    tombstones: row.tombstones.map(decodeErasureTombstone),
+    retainedItems: row.retainedItems.map(decodeErasureRetainedItem),
+  };
+}
+
 function decodeDetail(value: unknown): DataSubjectRequestDetail {
   const summary = decodeSummary(value);
   const row = requireRecord(value, "DSR detail");
@@ -455,6 +559,12 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
   const eventsTotal = row.eventsTotal === undefined || row.eventsTotal === null
     ? events.length
     : requireCount(row.eventsTotal, "eventsTotal");
+  const erasureTombstones = Array.isArray(row.erasureTombstones)
+    ? row.erasureTombstones.map(decodeErasureTombstone)
+    : [];
+  const erasureRetainedItems = Array.isArray(row.erasureRetainedItems)
+    ? row.erasureRetainedItems.map(decodeErasureRetainedItem)
+    : [];
   const hasRequesterDetails = Object.hasOwn(row, "requesterDetails") && row.requesterDetails !== undefined;
   return {
     ...summary,
@@ -484,6 +594,8 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     events,
     eventsTotal,
     eventsNextBefore,
+    erasureTombstones,
+    erasureRetainedItems,
     ...(hasRequesterDetails ? { requesterDetails: decodeRequesterDetails(row.requesterDetails) } : {}),
   };
 }
@@ -630,13 +742,19 @@ function extractFileName(disposition: string | null, fallback: string): string {
 
 async function readError(response: Response): Promise<DsrApiError> {
   let reason: string | undefined;
+  let blockedItems: DsrErasureBlockedItem[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") reason = body.error;
+    if (isRecord(body) && Array.isArray(body.blockedItems)) {
+      blockedItems = body.blockedItems
+        .map(decodeBlockedItem)
+        .filter((item): item is DsrErasureBlockedItem => item !== null);
+    }
   } catch {
     reason = undefined;
   }
-  return new DsrApiError(response.status, reason);
+  return new DsrApiError(response.status, reason, blockedItems);
 }
 
 async function requestJson<T>(
@@ -907,6 +1025,29 @@ export function removeDataSubjectRequestFromEngagement(
     `/api/data-subject-requests/${encodeURIComponent(id)}/engagements/${encodeURIComponent(engagementId)}`,
     decodeDetailResponse,
     { method: "DELETE" },
+    signal,
+  );
+}
+
+export function executeDsrErasure(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: ExecuteDsrErasureInput,
+  signal: AbortSignal,
+): Promise<DsrErasureResultResponse> {
+  return postJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/erasure/execute`,
+    {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      requestId,
+      targets: input.targets,
+      ...(input.retainedLegalBases && input.retainedLegalBases.length > 0
+        ? { retainedLegalBases: input.retainedLegalBases }
+        : {}),
+    },
+    decodeErasureResultResponse,
     signal,
   );
 }

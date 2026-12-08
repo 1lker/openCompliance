@@ -251,6 +251,19 @@ export function IncidentsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** An archive box with a clock mark: evidence retention schedules, legal holds and tombstones. */
+export function EvidenceRetentionIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v10a2 2 0 0 0 2 2h4.5" />
+      <path d="M19 8v4" />
+      <circle cx="17" cy="17" r="4" />
+      <path d="M17 15.2V17l1.2 1.2" />
+    </NavIcon>
+  );
+}
+
 /** Contrast circle for the Appearance trigger. */
 export function AppearanceGlyph() {
   return (

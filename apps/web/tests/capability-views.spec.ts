@@ -114,6 +114,13 @@ test("every view hides by the capability its route requires in the contract", ()
   // Defining a custom rule is program management; its catalog page reads like the test catalog.
   expect(contractRequirement("POST /api/custom-rules")).toBe(MANAGE_CONTROL_REQUIRES);
   expect(contractRequirement("GET /api/test-catalog/custom-rules")).toBe(viewRequirements.tests?.requires);
+  for (const route of [
+    "GET /api/retention/preview",
+    "GET /api/retention/tombstones",
+    "GET /api/retention/legal-holds",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["evidence-retention"]?.requires);
+  }
   for (const [section, requirement] of Object.entries(sectionRequirements)) {
     expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
   }
@@ -202,6 +209,27 @@ test("a member's served capabilities decide which views they see", () => {
   expect(meets(adminContributor, sectionRequirements.uploadTokenEvidenceRequests.requires)).toBe(true);
   expect(meets(adminOwner, sectionRequirements.uploadTokenControls.requires)).toBe(true);
   expect(meets(adminOwner, sectionRequirements.uploadTokenEvidenceRequests.requires)).toBe(true);
+
+  // Evidence retention & legal hold separation of duties (IAN-75).
+  expect(lacksViewCapability(controlOwner, "evidence-retention")).toBe(true);
+  expect(lacksViewCapability(contributor, "evidence-retention")).toBe(true);
+  expect(lacksViewCapability(manager, "evidence-retention")).toBe(false);
+  expect(meets(manager, sectionRequirements.configureRetention.requires)).toBe(false);
+  expect(meets(manager, sectionRequirements.manageLegalHolds.requires)).toBe(false);
+
+  const privacyOperator = member([{ capability: "privacy", reach: "workspace" }]);
+  expect(lacksViewCapability(privacyOperator, "evidence-retention")).toBe(false);
+  expect(meets(privacyOperator, sectionRequirements.configureRetention.requires)).toBe(true);
+  expect(meets(privacyOperator, sectionRequirements.runRetention.requires)).toBe(true);
+  expect(meets(privacyOperator, sectionRequirements.manageLegalHolds.requires)).toBe(false);
+  expect(meets(privacyOperator, sectionRequirements.releaseLegalHold.requires)).toBe(false);
+
+  const legalHoldAdmin = member([{ capability: "legal_hold", reach: "workspace" }]);
+  expect(lacksViewCapability(legalHoldAdmin, "evidence-retention")).toBe(false);
+  expect(meets(legalHoldAdmin, sectionRequirements.manageLegalHolds.requires)).toBe(true);
+  expect(meets(legalHoldAdmin, sectionRequirements.releaseLegalHold.requires)).toBe(true);
+  expect(meets(legalHoldAdmin, sectionRequirements.configureRetention.requires)).toBe(false);
+  expect(meets(legalHoldAdmin, sectionRequirements.runRetention.requires)).toBe(false);
 });
 
 const controlOwner: WorkspaceAccess = {

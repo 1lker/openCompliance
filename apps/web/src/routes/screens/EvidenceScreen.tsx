@@ -59,6 +59,7 @@ export default function EvidenceScreen() {
         cursor={parseEvidenceRoute(search).cursor}
         nextCursor={session.nextCursor}
         check={session.selected}
+        retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
         access={access}
         confirmedReview404={session.confirmedReview404}

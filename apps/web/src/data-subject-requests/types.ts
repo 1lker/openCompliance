@@ -20,6 +20,27 @@ export type DsrWorkflowSteps = Schemas["DsrWorkflowSteps"];
 export type DsrAffectedSystem = Schemas["DsrAffectedSystem"];
 export type DsrTimelinessSummary = Schemas["DsrTimelinessSummary"];
 export type DsrExportRow = Schemas["DsrExportRow"];
+export type DsrEvidenceClass = Schemas["EvidenceRetentionClass"];
+export type DsrRetentionBlocker = Schemas["RetentionBlocker"];
+export type DsrErasureBlockedItem = Schemas["DsrErasureBlockedItem"];
+export type DsrErasureTombstone = Omit<Schemas["RetentionTombstone"], "deletedBy"> & {
+  deletedBy: PersonRecord | null;
+};
+export type DsrErasureRetainedItem = Omit<Schemas["DsrErasureRetainedItem"], "recordedBy"> & {
+  recordedBy: PersonRecord | null;
+};
+export type DsrErasureResultResponse = Omit<
+  Schemas["DsrErasureResultResponse"],
+  "access" | "tombstones" | "retainedItems"
+> & {
+  access: WorkspaceAccess;
+  tombstones: DsrErasureTombstone[];
+  retainedItems: DsrErasureRetainedItem[];
+};
+export type ExecuteDsrErasureInput = Omit<
+  Schemas["ExecuteDsrErasureRequest"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
 export type DsrRequesterDetails = Omit<Schemas["RequesterDetails"], "updatedAt"> & {
   updatedAt?: string;
@@ -52,6 +73,8 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   | "createdBy"
   | "updatedBy"
   | "requesterDetails"
+  | "erasureTombstones"
+  | "erasureRetainedItems"
 > & {
   activePause: DsrClockPause | null;
   pauses: DsrClockPause[];
@@ -62,6 +85,8 @@ export type DataSubjectRequestDetail = DataSubjectRequestSummary & Omit<
   updatedBy: PersonRecord | null;
   /** Omitted whenever caller lacks privacy:workspace or when anonymised/empty. */
   requesterDetails?: DsrRequesterDetails | null;
+  erasureTombstones?: DsrErasureTombstone[];
+  erasureRetainedItems?: DsrErasureRetainedItem[];
 };
 
 export type DataSubjectRequestPage = Omit<Schemas["DataSubjectRequestPage"], "access" | "requests"> & {

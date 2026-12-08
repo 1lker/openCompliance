@@ -226,7 +226,8 @@ export function ActivityRecordDetails({
     || event.exceptionDecision !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
-    || event.accessChangeReason !== null;
+    || event.accessChangeReason !== null
+    || event.retentionDueAt !== null;
 
   if (!hasContent) return <>{empty}</>;
 
@@ -354,6 +355,13 @@ export function ActivityRecordDetails({
         supporting: true,
       });
     }
+    if (event.retentionDueAt !== null) {
+      trailingFacts.push({
+        key: "retention-due",
+        content: <>Retention due <DateText value={event.retentionDueAt} /></>,
+        supporting: true,
+      });
+    }
 
     // When a single person is the sole record detail, render the full Person chip directly as layer 3.
     if (
@@ -445,6 +453,11 @@ export function ActivityRecordDetails({
       )}
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />
+      )}
+      {event.retentionDueAt !== null && (
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          Retention due <DateText value={event.retentionDueAt} />
+        </Text>
       )}
     </TightStack>
   );

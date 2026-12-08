@@ -9,6 +9,7 @@ import {
   revokeAuditEngagement,
 } from "./transport";
 import {
+  EngagementApiError,
   type AuditCheckEvidence,
   type AuditEngagementDetail,
   type AuditReportEvidence,
@@ -145,6 +146,10 @@ export function useEngagementDetail({
   );
   const hasDetail = Boolean(detail);
   const activeSelectionKey = activeSelection ? selectionKey(activeSelection) : undefined;
+  const activeWithdrawnAt = activeSelection?.withdrawnAt ?? null;
+  const activeRedactionId = activeSelection?.kind === "check" ? (activeSelection.redaction?.id ?? null) : null;
+  const activeRedactionMissing = activeSelection?.kind === "check" ? Boolean(activeSelection.redactionMissing) : false;
+  const activeTombstonedAt = activeSelection?.kind === "check" ? (activeSelection.tombstonedAt ?? null) : null;
   const activeSelectionRef = useRef(activeSelection);
   activeSelectionRef.current = activeSelection;
 
@@ -154,6 +159,16 @@ export function useEngagementDetail({
     setReportEvidence(undefined);
     setEvidenceError("");
     if (!hasDetail || !currentSelection || !activeSelectionKey) {
+      setEvidenceLoading(false);
+      return;
+    }
+    // Withdrawn, missing-redaction, or tombstoned selections are rendered from selection metadata
+    // without issuing a doomed 403/409 read.
+    if (
+      currentSelection.withdrawnAt
+      || (currentSelection.kind === "check" && currentSelection.redactionMissing)
+      || (currentSelection.kind === "check" && currentSelection.tombstonedAt && !currentSelection.redacted)
+    ) {
       setEvidenceLoading(false);
       return;
     }
@@ -196,6 +211,24 @@ export function useEngagementDetail({
 
     void request.catch((failure: unknown) => {
       if (controller.signal.aborted) return;
+      if (failure instanceof EngagementApiError) {
+        if (failure.code === "audit_record_withdrawn") {
+          setEvidenceLoading(false);
+          setEvidenceError("Access to this record has been withdrawn.");
+          setLocalRefresh((v) => v + 1);
+          return;
+        }
+        if (failure.code === "unredacted_export_restricted") {
+          setEvidenceLoading(false);
+          setEvidenceError("This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet.");
+          return;
+        }
+        if (failure.code === "evidence_tombstoned") {
+          setEvidenceLoading(false);
+          setEvidenceError("The original check receipt was deleted under retention; its digest tombstone remains recorded.");
+          return;
+        }
+      }
       if (isAuthError(failure)) {
         onAuthFailureRef.current(failure);
         return;
@@ -222,7 +255,17 @@ export function useEngagementDetail({
     });
 
     return () => controller.abort();
-  }, [access, activeSelectionKey, engagementId, evidenceRetry, hasDetail]);
+  }, [
+    access,
+    activeRedactionId,
+    activeRedactionMissing,
+    activeSelectionKey,
+    activeTombstonedAt,
+    activeWithdrawnAt,
+    engagementId,
+    evidenceRetry,
+    hasDetail,
+  ]);
 
   const refreshDetail = useCallback(() => setLocalRefresh((v) => v + 1), []);
   const retryEvidence = useCallback(() => {

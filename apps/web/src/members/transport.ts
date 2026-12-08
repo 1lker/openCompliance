@@ -55,6 +55,10 @@ function isOptionalTimestamp(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
 }
 
+function isOptionalTimestampOrAbsent(value: unknown): value is string | null | undefined {
+  return value === undefined || isOptionalTimestamp(value);
+}
+
 function isOptionalText(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
@@ -76,6 +80,8 @@ function isMemberRow(value: unknown): value is MemberRow {
     && isOptionalTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
     && typeof value.identityLinked === "boolean"
     && isOptionalTimestamp(value.codeExpiresAt) && isOptionalTimestamp(value.lastSignedInAt)
+    && isOptionalTimestampOrAbsent(value.retentionDueAt)
+    && isOptionalTimestampOrAbsent(value.tombstonedAt)
     && typeof value.exampleRoster === "boolean";
 }
 

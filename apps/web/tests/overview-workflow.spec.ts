@@ -14,7 +14,7 @@ test.describe("Workflow navigation", () => {
       { title: "Your work", keys: ["my-work"] },
       {
         title: "Monitoring & evidence",
-        keys: ["overview", "evidence", "connectors", "connector-coverage", "tests", "prowler-scans"],
+        keys: ["overview", "evidence", "evidence-retention", "connectors", "connector-coverage", "tests", "prowler-scans"],
       },
       {
         title: "Controls & governance",

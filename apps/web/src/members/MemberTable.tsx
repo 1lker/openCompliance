@@ -5,6 +5,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -70,6 +71,7 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
         </InlineRow>
         {details}
         <MemberStatus member={member} detail={narrowDetail(member)} />
+        <MemberRetentionLine member={member} />
         {exampleNote}
       </ItemLines>
     );
@@ -95,6 +97,22 @@ function narrowRole(member: MemberRow) {
 /** Active is on; an ended membership is a plain word. */
 function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNode }) {
   return <LifecycleText kind="member" state={member.role ? "active" : "ended"} detail={detail} />;
+}
+
+/** Scheduled retention date or tombstone marker shown on deactivated member rows. */
+function MemberRetentionLine({ member }: { member: MemberRow }) {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <LifecycleText kind="retention" state="tombstoned" date={member.tombstonedAt} size="supporting" />;
+  }
+  if (member.retentionDueAt) {
+    return (
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        Retention due <DateText value={member.retentionDueAt} />
+      </Text>
+    );
+  }
+  return null;
 }
 
 /** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end of an ended one. */
@@ -190,6 +208,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
         <TightStack>
           <MemberStatus member={member} />
           {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}
+          <MemberRetentionLine member={member} />
         </TightStack>
       ),
     },

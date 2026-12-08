@@ -240,6 +240,15 @@ export const LIFECYCLES = {
     validation_rejected: attention("Validation rejected"),
     no_inferred_pass: plain("Provenance only"),
   },
+  retention: {
+    active_hold: attention("Active hold"),
+    released: plain("Released"),
+    redacted: on("Redacted derivative"),
+    withdrawn: plain("Withdrawn"),
+    tombstoned: plain("Tombstoned"),
+    not_set: plain("Not set"),
+    restricted_export: on("Restricted export"),
+  },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

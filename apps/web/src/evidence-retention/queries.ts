@@ -1,0 +1,200 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
+import { reachesSection } from "../workspace-session/capabilities";
+import {
+  placeLegalHold,
+  readLegalHolds,
+  readRecordRetentionStatus,
+  readRetentionOverview,
+  readRetentionPreview,
+  readRetentionTombstones,
+  releaseLegalHold,
+  runRetention,
+  updateRetentionRule,
+} from "./transport";
+import type { EvidenceRetentionClass, LegalHoldStatusFilter } from "./types";
+
+/** Stable scope string derived from `sessionScopeKey(access)` so cached queries never cross roles or capabilities. */
+export function retentionScope(access: WorkspaceAccess): string {
+  return sessionScopeKey(access).join(":");
+}
+
+export type RetentionKeyScope = string | WorkspaceAccess;
+
+function normalizeScope(scope: RetentionKeyScope): string {
+  return typeof scope === "string" ? scope : retentionScope(scope);
+}
+
+export const retentionKeys = {
+  all: (scope: RetentionKeyScope) => ["retention", normalizeScope(scope)] as const,
+  overview: (scope: RetentionKeyScope) => ["retention", normalizeScope(scope), "overview"] as const,
+  preview: (scope: RetentionKeyScope, evidenceClass?: EvidenceRetentionClass | "all") =>
+    ["retention", normalizeScope(scope), "preview", evidenceClass ?? "all"] as const,
+  holds: (scope: RetentionKeyScope, status: string, evidenceClass?: EvidenceRetentionClass | "all") =>
+    ["retention", normalizeScope(scope), "holds", status, evidenceClass ?? "all"] as const,
+  tombstones: (scope: RetentionKeyScope, evidenceClass?: EvidenceRetentionClass | "all") =>
+    ["retention", normalizeScope(scope), "tombstones", evidenceClass ?? "all"] as const,
+  recordStatus: (scope: RetentionKeyScope, evidenceClass: EvidenceRetentionClass, recordId: string) =>
+    ["retention", normalizeScope(scope), "record-status", evidenceClass, recordId] as const,
+};
+
+export function invalidateRetentionRuleQueries(queryClient: QueryClient, access: WorkspaceAccess) {
+  const scope = retentionScope(access);
+  void queryClient.invalidateQueries({ queryKey: retentionKeys.overview(scope) });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "preview"] });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "record-status"] });
+  void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
+  void queryClient.invalidateQueries({ queryKey: ["members", ...sessionScopeKey(access)] });
+}
+
+export function invalidateRetentionRunQueries(queryClient: QueryClient, access: WorkspaceAccess) {
+  const scope = retentionScope(access);
+  void queryClient.invalidateQueries({ queryKey: retentionKeys.overview(scope) });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "preview"] });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "tombstones"] });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "record-status"] });
+  void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
+  void queryClient.invalidateQueries({ queryKey: ["members", ...sessionScopeKey(access)] });
+}
+
+export function invalidateLegalHoldQueries(queryClient: QueryClient, access: WorkspaceAccess) {
+  const scope = retentionScope(access);
+  void queryClient.invalidateQueries({ queryKey: retentionKeys.overview(scope) });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "preview"] });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "holds"] });
+  void queryClient.invalidateQueries({ queryKey: ["retention", scope, "record-status"] });
+  void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
+}
+
+/** Reads scheduled retention date, tombstone marker and active holders for one evidence record. */
+export function useRecordRetentionStatus(
+  access: WorkspaceAccess | null,
+  evidenceClass: EvidenceRetentionClass,
+  recordId: string | null | undefined,
+) {
+  const scope = access ? retentionScope(access) : "";
+  const canRead = Boolean(
+    access
+    && access.role === "operator"
+    && access.workspaceId !== "demo"
+    && reachesSection(access, "recordRetentionStatus")
+    && recordId,
+  );
+  return useQuery({
+    queryKey: retentionKeys.recordStatus(scope, evidenceClass, recordId ?? ""),
+    queryFn: ({ signal }) => readRecordRetentionStatus(evidenceClass, recordId!, signal),
+    enabled: canRead,
+  });
+}
+
+export function useRetentionOverview(access: WorkspaceAccess) {
+  const scope = retentionScope(access);
+  return useQuery({
+    queryKey: retentionKeys.overview(scope),
+    queryFn: ({ signal }) => readRetentionOverview(access, signal),
+  });
+}
+
+export function useRetentionPreview(
+  access: WorkspaceAccess,
+  evidenceClass: EvidenceRetentionClass | "all",
+  enabled: boolean,
+) {
+  const scope = retentionScope(access);
+  return useQuery({
+    queryKey: retentionKeys.preview(scope, evidenceClass),
+    queryFn: ({ signal }) => readRetentionPreview(access, { evidenceClass }, signal),
+    enabled,
+  });
+}
+
+export function useLegalHolds(
+  access: WorkspaceAccess,
+  status: LegalHoldStatusFilter,
+  evidenceClass: EvidenceRetentionClass | "all",
+  enabled: boolean,
+) {
+  const scope = retentionScope(access);
+  return useInfiniteQuery({
+    queryKey: retentionKeys.holds(scope, status, evidenceClass),
+    queryFn: ({ pageParam, signal }) =>
+      readLegalHolds(access, { status, evidenceClass, before: pageParam }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled,
+  });
+}
+
+export function useRetentionTombstones(
+  access: WorkspaceAccess,
+  evidenceClass: EvidenceRetentionClass | "all",
+  enabled: boolean,
+) {
+  const scope = retentionScope(access);
+  return useInfiniteQuery({
+    queryKey: retentionKeys.tombstones(scope, evidenceClass),
+    queryFn: ({ pageParam, signal }) =>
+      readRetentionTombstones(access, { evidenceClass, before: pageParam }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled,
+  });
+}
+
+export function useUpdateRetentionRuleMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: {
+      evidenceClass: EvidenceRetentionClass;
+      retentionDays: number | null;
+      reason?: string | null;
+    }) =>
+      updateRetentionRule(
+        access,
+        variables.evidenceClass,
+        { retentionDays: variables.retentionDays, reason: variables.reason },
+      ),
+    onSuccess: () => {
+      invalidateRetentionRuleQueries(queryClient, access);
+    },
+  });
+}
+
+export function useRunRetentionMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: { evidenceClass?: EvidenceRetentionClass | "all"; reason?: string | null }) =>
+      runRetention(access, variables),
+    onSuccess: () => {
+      invalidateRetentionRunQueries(queryClient, access);
+    },
+  });
+}
+
+export function usePlaceLegalHoldMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: {
+      requestId: string;
+      evidenceClass: EvidenceRetentionClass;
+      recordId?: string | null;
+      title: string;
+      reason: string;
+    }) => placeLegalHold(access, variables),
+    onSuccess: () => {
+      invalidateLegalHoldQueries(queryClient, access);
+    },
+  });
+}
+
+export function useReleaseLegalHoldMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (variables: { holdId: string; reason: string }) =>
+      releaseLegalHold(access, variables.holdId, variables.reason),
+    onSuccess: () => {
+      invalidateLegalHoldQueries(queryClient, access);
+    },
+  });
+}

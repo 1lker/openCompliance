@@ -272,7 +272,7 @@ const ledgerDocument = {
   id: "4", title: "Ledger SOC 2 Type II report", ownerMemberId: "priya", createdByMemberId: "priya", classification: "internal",
   owner: person("priya", "Priya Shah"), createdBy: person("priya", "Priya Shah"),
   createdAt: "2026-01-10T09:00:00Z", versionCount: 2,
-  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedBy: person("priya", "Priya Shah"), uploadedAt: "2026-10-02T08:00:00Z" },
+  currentVersion: { version: 2, digest: `sha256:${"a7".repeat(32)}`, sizeBytes: 50211, contentType: "application/pdf", fileName: "soc2-2026.pdf", uploadedByMemberId: "priya", uploadedBy: person("priya", "Priya Shah"), uploadedAt: "2026-10-02T08:00:00Z", retentionDueAt: null, tombstonedAt: null },
 } satisfies components["schemas"]["Document"];
 const ledgerVersions = [
   ledgerDocument.currentVersion,

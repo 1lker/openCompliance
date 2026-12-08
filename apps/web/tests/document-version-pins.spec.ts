@@ -33,12 +33,13 @@ const engagement = {
 const selected = {
   controlId: control.id, pinId: pin.id, documentId: pin.documentId, documentTitle: pin.documentTitle, version: 1,
   digest: digestOne, fileName: pin.fileName, contentType: pin.contentType, sizeBytes: pin.sizeBytes,
-  uploadedAt: pin.uploadedAt, evidenceOn: pin.evidenceOn, withdrawnByMemberId: null, withdrawnByName: null, withdrawnAt: null,
+  uploadedAt: pin.uploadedAt, evidenceOn: pin.evidenceOn, withdrawnByMemberId: null, withdrawnByName: null,
+  withdrawnAt: null, withdrawnReason: null,
 } satisfies components["schemas"]["SelectedDocumentVersion"];
 const withdrawn = {
   ...selected, pinId: "42", documentId: "8", documentTitle: "Joiner and leaver log", fileName: "joiners-q3.csv",
   contentType: "text/csv", digest: digestTwo, withdrawnByMemberId: operator.memberId, withdrawnByName: "Priya Shah",
-  withdrawnAt: "2026-10-05T10:30:00Z",
+  withdrawnAt: "2026-10-05T10:30:00Z", withdrawnReason: "Superseded during fieldwork",
 } satisfies components["schemas"]["SelectedDocumentVersion"];
 
 async function mockSession(page: Page, access: typeof operator | typeof reviewer) {
@@ -299,8 +300,15 @@ test("the operator withdraws the reviewer's access to a selected version after c
     route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
   const withdrawals: unknown[] = [];
   await page.route("**/api/audit-engagements/audit-1/documents/7/versions/1/withdraw", (route) => {
-    withdrawals.push(route.request().postDataJSON());
-    current = { ...withdrawn, documentId: "7", documentTitle: selected.documentTitle, digest: digestOne };
+    const body = route.request().postDataJSON() as { reason?: string };
+    withdrawals.push(body);
+    current = {
+      ...withdrawn,
+      documentId: "7",
+      documentTitle: selected.documentTitle,
+      digest: digestOne,
+      withdrawnReason: body.reason ?? null,
+    };
     return route.fulfill({ json: { access: operator, selection: current } });
   });
 
@@ -308,10 +316,15 @@ test("the operator withdraws the reviewer's access to a selected version after c
   const section = page.getByRole("region", { name: "Documents", exact: true });
   await section.getByRole("button", { name: "More document actions" }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
-  const dialog = page.getByRole("alertdialog");
+  const dialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  await dialog.getByLabel("Reason").fill("Included personal data outside engagement scope");
   await dialog.getByRole("button", { name: "Withdraw access" }).click();
   await expect(section.getByText("Withdrawn", { exact: true })).toBeVisible();
-  expect(withdrawals).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
+  expect(withdrawals).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    reason: "Included personal data outside engagement scope",
+  }]);
   await expect(section.getByRole("link")).toHaveCount(0);
 });
 

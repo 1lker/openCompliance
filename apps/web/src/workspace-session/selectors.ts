@@ -9,6 +9,7 @@ import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } 
 export function parseView(search: string): WorkspaceView {
   const requestedView = new URLSearchParams(search).get("view");
   return requestedView === "evidence"
+    || requestedView === "evidence-retention"
     || requestedView === "engagements"
     || requestedView === "findings"
     || requestedView === "internal-audits"
@@ -76,7 +77,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans";
+    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -133,7 +134,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "processing-activities" || view === "prowler-scans")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -217,7 +218,7 @@ export function resolveInternalNavigationTarget(
   return { href, search };
 }
 
-function summarize(check: Check): CheckSummary {
+function summarize(check: Check, previous?: CheckSummary): CheckSummary {
   return {
     id: check.id,
     title: check.title,
@@ -225,6 +226,7 @@ function summarize(check: Check): CheckSummary {
     checkedAt: check.checkedAt,
     status: check.status,
     ...(check.source ? { provider: check.source.provider } : {}),
+    ...(previous?.retentionDueAt !== undefined ? { retentionDueAt: previous.retentionDueAt } : {}),
     ...(check.selfReported ? { selfReported: check.selfReported } : {}),
   };
 }
@@ -239,6 +241,7 @@ export function selectWorkspaceChecks(
   nextCursor: CheckCursor | null;
   requested: Check | undefined;
   selected: Check | undefined;
+  selectedRetentionDueAt: string | null;
   /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
   openingId: string | null;
   /** The detail read for the check in the URL answered 404. */
@@ -249,7 +252,7 @@ export function selectWorkspaceChecks(
   const evidence = ready?.evidence;
   const checks = (evidence?.checks ?? []).map((entry) => {
     const reviewed = reviewedByCheckId[entry.id];
-    return reviewed ? summarize(reviewed) : entry;
+    return reviewed ? summarize(reviewed, entry) : entry;
   });
   const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
   const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
@@ -257,9 +260,12 @@ export function selectWorkspaceChecks(
   // When the read of the check in the URL failed, the last detail that loaded stays beside the list.
   const readFailed = requestedId !== null && ready?.stale === true && !detailRead;
   const selected = requestedId === null || readFailed ? opened : requested;
+  const selectedRetentionDueAt = selected
+    ? (evidence?.selectedRetentionDueAt ?? checks.find((entry) => entry.id === selected.id)?.retentionDueAt ?? null)
+    : null;
   const unavailable = requestedId !== null && detailRead && opened === undefined;
   const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
-  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, openingId, unavailable };
+  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, selectedRetentionDueAt, openingId, unavailable };
 }
 
 export function resolveConfirmedReview404(

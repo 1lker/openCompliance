@@ -5,6 +5,7 @@ export {
   ConnectorCoverageIcon,
   ConnectorsIcon,
   DataSubjectRequestsIcon,
+  EvidenceRetentionIcon,
   FrameworksIcon,
   IncidentsIcon,
   InternalAuditsIcon,

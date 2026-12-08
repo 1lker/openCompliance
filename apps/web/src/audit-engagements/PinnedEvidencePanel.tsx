@@ -9,28 +9,55 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { Ref } from "react";
+import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { observationDetail } from "../evidence/observationDetail";
+import { observationIdentifierItems, ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { formatBytes } from "../evidence-documents/transport";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { Person } from "../ui/Person";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { observationDetail } from "../evidence/observationDetail";
-import { observationIdentifierItems, ObservationIdentifiers } from "../evidence/observationIdentifiers";
-import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
-import { parsePinnedCheckEvidence } from "./helpers";
+import { parsePinnedCheckEvidence, pinnedSelectionLabel } from "./helpers";
 import { PinnedException } from "./PinnedException";
-import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
+import type {
+  AuditCheckEvidence,
+  AuditReportEvidence,
+  AuditSelection,
+  PinnedSelection,
+  RedactionSummary,
+} from "./types";
+
+function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
+  return (
+    <Facts placement="stack" aria-label="Redacted derivative details">
+      <MetadataListItem label="Redacted digest">
+        <MachineText>{redaction.redactedDigest}</MachineText>
+      </MetadataListItem>
+      <MetadataListItem label="Original digest">
+        <MachineText>{redaction.originalDigest}</MachineText>
+      </MetadataListItem>
+      <MetadataListItem label="Redacted fields">
+        <Text>{redaction.redactedFields.join(", ")}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Reason">
+        <Text>{redaction.reason}</Text>
+      </MetadataListItem>
+    </Facts>
+  );
+}
 
 export function PinnedEvidencePanel({
   engagementId,
   selection,
+  pinnedSelection,
   checkEvidence,
   reportEvidence,
   loading,
@@ -43,6 +70,7 @@ export function PinnedEvidencePanel({
 }: {
   engagementId: string;
   selection?: AuditSelection;
+  pinnedSelection?: PinnedSelection;
   checkEvidence?: AuditCheckEvidence;
   reportEvidence?: AuditReportEvidence;
   loading: boolean;
@@ -77,6 +105,79 @@ export function PinnedEvidencePanel({
     );
   }
 
+  if (pinnedSelection?.withdrawnAt) {
+    return (
+      <ContentStack as="section" aria-labelledby="pinned-withdrawn-heading">
+        <TightStack>
+          <InlineRow>
+            <Heading level={2} id="pinned-withdrawn-heading" ref={headingRef} tabIndex={-1}>
+              {pinnedSelectionLabel(pinnedSelection)}
+            </Heading>
+            <LifecycleText kind="retention" state="withdrawn" />
+          </InlineRow>
+          <InlineRow>
+            {pinnedSelection.withdrawnByMemberId && (
+              <Person
+                person={{
+                  id: pinnedSelection.withdrawnByMemberId,
+                  displayName: pinnedSelection.withdrawnByName ?? "",
+                  active: true,
+                }}
+                inline
+              />
+            )}
+            <Text type="supporting" color="secondary">
+              <DateText value={pinnedSelection.withdrawnAt} withTime />
+            </Text>
+          </InlineRow>
+          {pinnedSelection.withdrawnReason && (
+            <Text color="secondary">Reason: {pinnedSelection.withdrawnReason}</Text>
+          )}
+          <Text color="secondary">
+            Reviewer access to this record has ended. Earlier exported handoff history remains immutable.
+          </Text>
+        </TightStack>
+      </ContentStack>
+    );
+  }
+
+  if (pinnedSelection?.kind === "check" && pinnedSelection.redactionMissing) {
+    return (
+      <ContentStack as="section" aria-labelledby="pinned-redaction-missing-heading">
+        <Heading level={2} id="pinned-redaction-missing-heading" ref={headingRef} tabIndex={-1}>
+          {pinnedSelection.title}
+        </Heading>
+        <Banner
+          status="warning"
+          title="Redacted derivative required"
+          description="This engagement restricts connector check receipts to redacted derivatives. A redacted copy has not yet been prepared for this check."
+        />
+      </ContentStack>
+    );
+  }
+
+  if (pinnedSelection?.kind === "check" && pinnedSelection.tombstonedAt && !pinnedSelection.redacted) {
+    return (
+      <ContentStack as="section" aria-labelledby="pinned-tombstoned-heading">
+        <InlineRow>
+          <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
+            {pinnedSelection.title}
+          </Heading>
+          <LifecycleText kind="retention" state="tombstoned" />
+        </InlineRow>
+        <Text color="secondary">
+          The original receipt was deleted under retention on <DateText value={pinnedSelection.tombstonedAt} withTime />.
+          Its immutable revision digest remains recorded below.
+        </Text>
+        <Facts placement="page">
+          <MetadataListItem label="Evidence revision">
+            <Identifier value={pinnedSelection.evidenceRevisionDigest} label="evidence revision digest" />
+          </MetadataListItem>
+        </Facts>
+      </ContentStack>
+    );
+  }
+
   if (loading) {
     return <Spinner label="Loading pinned evidence" />;
   }
@@ -93,14 +194,22 @@ export function PinnedEvidencePanel({
   }
 
   if (selection.kind === "check" && checkEvidence) {
+    const redaction = checkEvidence.redacted ? checkEvidence.redaction : null;
     const parsedCheck = parsePinnedCheckEvidence(checkEvidence.evidence);
     if (!parsedCheck) {
       return (
         <ContentStack as="section" aria-labelledby="pinned-check-heading">
-          <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-            Pinned check receipt
-          </Heading>
-          <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+          <InlineRow>
+            <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
+              Pinned check receipt
+            </Heading>
+            {redaction && <LifecycleText kind="retention" state="redacted" />}
+          </InlineRow>
+          {redaction ? (
+            <RedactionDetailsBlock redaction={redaction} />
+          ) : (
+            <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+          )}
           <WrittenText as="p">
             <MachineText>{JSON.stringify(checkEvidence.evidence, null, 2)}</MachineText>
           </WrittenText>
@@ -120,6 +229,7 @@ export function PinnedEvidencePanel({
               {parsedCheck.title}
             </Heading>
             <CheckResultBadge result={parsedCheck.status} />
+            {redaction && <LifecycleText kind="retention" state="redacted" />}
           </InlineRow>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
           {parsedProwler && (
@@ -141,6 +251,8 @@ export function PinnedEvidencePanel({
             />
           )}
         </TightStack>
+
+        {redaction && <RedactionDetailsBlock redaction={redaction} />}
 
         {parsedProwler ? (
           <Facts placement="page">

@@ -18,6 +18,10 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
   overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
   evidence: { route: "GET /api/check-summaries", requires: "contribution:assigned_work | reviewer | tester" },
+  "evidence-retention": {
+    route: "GET /api/retention/overview",
+    requires: "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace",
+  },
   github: { route: "GET /api/connectors/github", requires: "workspace_administration:workspace" },
   "google-workspace": { route: "GET /api/connectors/google-workspace/status", requires: "workspace_administration:workspace" },
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
@@ -167,6 +171,26 @@ export const sectionRequirements = {
   decideProwlerSuggestions: {
     route: "POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision",
     requires: "program_management:workspace",
+  },
+  recordRetentionStatus: {
+    route: "GET /api/retention/records/{evidence_class}/{record_id}/status",
+    requires: "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace",
+  },
+  configureRetention: {
+    route: "PUT /api/retention/rules/{evidence_class}",
+    requires: "privacy:workspace",
+  },
+  runRetention: {
+    route: "POST /api/retention/run",
+    requires: "privacy:workspace",
+  },
+  manageLegalHolds: {
+    route: "POST /api/retention/legal-holds",
+    requires: "legal_hold:workspace",
+  },
+  releaseLegalHold: {
+    route: "POST /api/retention/legal-holds/{id}/release",
+    requires: "legal_hold:workspace",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;
 

@@ -1,4 +1,10 @@
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import {
+  evidenceClassLabel,
+  formatRetentionDays,
+  SYSTEM_RETENTION_ACTOR,
+  SYSTEM_RETENTION_ACTOR_LABEL,
+} from "../evidence-retention/types";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { controlEventLabels } from "./controlEventLabels";
 import {
@@ -149,6 +155,15 @@ const labels = new Map([
   ["review_follow_up_responded", "Review follow-up response recorded"],
   ["review_follow_up_resolved", "Review follow-up resolved"],
   ["review_read", "Check review viewed"],
+  ["retention_rule_updated", "Evidence retention rule updated"],
+  ["retention_run_completed", "Evidence retention run completed"],
+  ["legal_hold_placed", "Legal hold placed"],
+  ["legal_hold_released", "Legal hold released"],
+  ["evidence_redacted", "Redacted derivative created"],
+  ["audit_export_restriction_updated", "Audit export restrictions updated"],
+  ["audit_record_withdrawn", "Shared audit record withdrawn"],
+  ["audit_record_access_denied", "Audit record access refused"],
+  ["dsr_erasure_executed", "DSR erasure executed"],
   ["signed_in", "Signed in"],
   ["signed_out", "Signed out"],
   [exampleRoleSwitched, "Example role switched"],
@@ -213,9 +228,13 @@ export function eventPerson(person: ActivityEvent["member"], memberId: string) {
 
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
-  return event.actorMemberId !== null
-    ? eventPerson(event.actor, event.actorMemberId)
-    : eventPerson(event.member, event.memberId);
+  if (event.actorMemberId !== null) {
+    return eventPerson(event.actor, event.actorMemberId);
+  }
+  if (event.memberId === SYSTEM_RETENTION_ACTOR) {
+    return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
+  }
+  return eventPerson(event.member, event.memberId);
 }
 
 /** A test setting's state as a change names it: the value, marked when it is the published default. */
@@ -276,7 +295,118 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.apiTokenRefusal !== null) {
     named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
   }
+  if (event.lifecycleEvent !== null) {
+    named.push(...lifecycleTargets(event));
+  }
   return named;
+}
+
+const RESTRICTED_EXPORT_CLASS_LABELS: Record<string, string> = {
+  document_versions: "Uploaded documents",
+  check_receipts: "Connector check receipts",
+};
+
+const DENIAL_REASON_LABELS: Record<string, string> = {
+  withdrawn: "Record was withdrawn from the engagement",
+  unredacted_export_restricted: "Engagement is restricted to redacted derivatives",
+};
+
+const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {
+  document_version: "Document version",
+  check_receipt: "Check receipt",
+  external_report: "External report",
+};
+
+function nonNegativeInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
+  const detail = event.lifecycleEvent;
+  if (!detail) return [];
+  const items: NamedTarget[] = [];
+  const { metadata } = detail;
+
+  if (detail.evidenceClass) {
+    items.push({ label: "Evidence class", value: evidenceClassLabel(detail.evidenceClass) });
+  }
+
+  if (event.kind === "retention_rule_updated") {
+    const days = metadata.retentionDays;
+    items.push({
+      label: "Retention period",
+      value: typeof days === "number" && Number.isInteger(days) && days >= 1 ? formatRetentionDays(days) : "Not set",
+      supporting: true,
+    });
+  } else if (event.kind === "retention_run_completed") {
+    const deleted = nonNegativeInt(metadata.deletedCount);
+    const held = nonNegativeInt(metadata.heldCount);
+    if (deleted !== null && held !== null) {
+      items.push({
+        label: "Result",
+        value: `${deleted.toLocaleString()} deleted to tombstones, ${held.toLocaleString()} held`,
+        supporting: true,
+      });
+    }
+  } else if (event.kind === "legal_hold_placed" || event.kind === "legal_hold_released") {
+    if (typeof metadata.title === "string" && metadata.title.trim()) {
+      items.push({ label: "Hold", value: metadata.title.trim() });
+    }
+    if (typeof metadata.recordId === "string" && metadata.recordId.trim()) {
+      items.push({ label: "Record", value: metadata.recordId.trim(), supporting: true });
+    } else if (metadata.scope === "class") {
+      items.push({ label: "Scope", value: "Entire evidence class", supporting: true });
+    }
+  } else if (event.kind === "evidence_redacted") {
+    if (detail.targetRef) {
+      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
+      items.push({ label: kindLabel, value: detail.targetRef });
+    }
+    if (Array.isArray(metadata.redactedFields)) {
+      const fields = metadata.redactedFields.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
+      if (fields.length > 0) {
+        items.push({ label: "Redacted fields", value: fields.join(", "), supporting: true });
+      }
+    }
+  } else if (event.kind === "audit_export_restriction_updated") {
+    if (Array.isArray(metadata.restrictedExportClasses)) {
+      const classes = metadata.restrictedExportClasses
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => RESTRICTED_EXPORT_CLASS_LABELS[entry] ?? entry);
+      items.push({
+        label: "Restricted exports",
+        value: classes.length > 0 ? classes.join(", ") : "None",
+        supporting: true,
+      });
+    }
+  } else if (event.kind === "audit_record_withdrawn" || event.kind === "audit_record_access_denied") {
+    if (detail.targetRef) {
+      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
+      items.push({ label: kindLabel, value: detail.targetRef });
+    }
+  } else if (event.kind === "dsr_erasure_executed") {
+    if (detail.targetRef) {
+      items.push({ label: "DSR", value: `#${detail.targetRef}` });
+    }
+    const tombstoned = nonNegativeInt(metadata.tombstonedCount);
+    const retained = nonNegativeInt(metadata.retainedCount);
+    if (tombstoned !== null && retained !== null) {
+      items.push({
+        label: "Result",
+        value: `${tombstoned.toLocaleString()} deleted to tombstones, ${retained.toLocaleString()} retained with legal basis`,
+        supporting: true,
+      });
+    }
+  }
+
+  if (detail.reason) {
+    const formattedReason = event.kind === "audit_record_access_denied"
+      ? (DENIAL_REASON_LABELS[detail.reason] ?? detail.reason)
+      : detail.reason;
+    items.push({ label: "Reason", value: formattedReason, supporting: true });
+  }
+
+  return items;
 }
 
 /**

@@ -70,11 +70,15 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/prowler-imports/settings": "workspace Prowler import settings return the fixed list of verified Prowler releases supported by this build",
   "/api/prowler-imports/catalog": "the verified Prowler AWS check catalog and services list ship with the release and have a fixed size",
   "/api/prowler-imports/{id}": "one scan's expected-scope assessments are bounded by the checks, regions and services configured for that scan",
+  "/api/retention/overview": "the workspace's retention schedule has one summary row per fixed evidence class (four classes)",
+  "/api/retention/records/{evidence_class}/{record_id}/status": "active holders blocking one evidence record's deletion are bounded by that single record's pins, open engagements, publications and holds",
 };
 
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
 const UNPAGED_PER_RECORD: Record<string, string> = {
   "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
+  "/api/documents/{id}/versions/{version}/redactions": "every immutable redacted derivative created for one document version",
+  "/api/checks/{id}/revisions/{digest}/redactions": "every immutable redacted derivative created for one check revision",
 };
 
 const shape = (path: string) => path

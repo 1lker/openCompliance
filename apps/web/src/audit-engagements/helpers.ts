@@ -23,7 +23,9 @@ import type {
   ProwlerEvidenceSelection,
   RecordPeriod,
   RecordedDisposition,
+  RedactionSummary,
   ReportOutcome,
+  RestrictedExportClass,
   SelectedManualEvidence,
 } from "./types";
 
@@ -69,11 +71,49 @@ function isReportOutcome(value: unknown): value is ReportOutcome {
     || value === "inconclusive";
 }
 
+export function isRestrictedExportClass(value: unknown): value is RestrictedExportClass {
+  return value === "document_versions" || value === "check_receipts";
+}
+
+export function restrictedExportClassLabel(value: RestrictedExportClass): string {
+  return value === "document_versions" ? "Uploaded documents" : "Connector check receipts";
+}
+
+export function isRedactionSummary(value: unknown): value is RedactionSummary {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && typeof value.originalDigest === "string" && isValidSha256(value.originalDigest)
+    && typeof value.redactedDigest === "string" && isValidSha256(value.redactedDigest)
+    && Array.isArray(value.redactedFields)
+    && value.redactedFields.every((field) => typeof field === "string")
+    && typeof value.reason === "string"
+    && isTimestamp(value.createdAt);
+}
+
+function isOptionalWithdrawalFields(record: Record<string, unknown>): boolean {
+  return (record.withdrawnAt === undefined || record.withdrawnAt === null || isTimestamp(record.withdrawnAt))
+    && (record.withdrawnByMemberId === undefined
+      || record.withdrawnByMemberId === null
+      || isNonEmptyString(record.withdrawnByMemberId))
+    && (record.withdrawnByName === undefined || record.withdrawnByName === null || typeof record.withdrawnByName === "string")
+    && (record.withdrawnReason === undefined || record.withdrawnReason === null || typeof record.withdrawnReason === "string");
+}
+
 /** A selection as the engagement detail sends it: with the title people know it by. */
 export function isPinnedSelection(value: unknown): value is PinnedSelection {
   if (!isAuditSelection(value)) return false;
-  const { title, revisionNumber, selfReported } = value as Record<string, unknown>;
-  if (value.kind === "check") return isNonEmptyString(title) && isOptionalSelfReported(selfReported);
+  const record = value as Record<string, unknown>;
+  const { title, revisionNumber, selfReported } = record;
+  if (!isOptionalWithdrawalFields(record)) return false;
+  if (value.kind === "check") {
+    return isNonEmptyString(title)
+      && isOptionalSelfReported(selfReported)
+      && (record.redacted === undefined || typeof record.redacted === "boolean")
+      && (record.redactionMissing === undefined || typeof record.redactionMissing === "boolean")
+      && (record.originalDigest === undefined || record.originalDigest === null || (typeof record.originalDigest === "string" && isValidSha256(record.originalDigest)))
+      && (record.redaction === undefined || record.redaction === null || isRedactionSummary(record.redaction))
+      && (record.tombstonedAt === undefined || record.tombstonedAt === null || isTimestamp(record.tombstonedAt));
+  }
   return isNonEmptyString(title) && Number.isInteger(revisionNumber) && Number(revisionNumber) > 0;
 }
 
@@ -200,6 +240,8 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isOptionalText(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
     && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName))
+    && (value.restrictedExportClasses === undefined
+      || (Array.isArray(value.restrictedExportClasses) && value.restrictedExportClasses.every(isRestrictedExportClass)))
     && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 

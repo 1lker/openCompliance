@@ -148,6 +148,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     uploadedAt: "2026-12-04T09:00:00Z",
     uploadedByMemberId: operator.memberId,
     uploadedBy: priya,
+    retentionDueAt: null,
+    tombstonedAt: null,
   };
   const mockDocument: components["schemas"]["Document"] = {
     id: "42",
@@ -258,6 +260,8 @@ test("blocks publishing while the selected document's versions are loading or fa
     uploadedAt: "2026-12-05T09:00:00Z",
     uploadedByMemberId: operator.memberId,
     uploadedBy: priya,
+    retentionDueAt: null,
+    tombstonedAt: null,
   };
   const approvedVersion: components["schemas"]["DocumentVersion"] = {
     version: 1,
@@ -268,6 +272,8 @@ test("blocks publishing while the selected document's versions are loading or fa
     uploadedAt: "2026-12-01T09:00:00Z",
     uploadedByMemberId: operator.memberId,
     uploadedBy: priya,
+    retentionDueAt: null,
+    tombstonedAt: null,
   };
   const mockDocument: components["schemas"]["Document"] = {
     id: "42",

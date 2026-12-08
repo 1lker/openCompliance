@@ -265,6 +265,7 @@ export function EngagementPeek({
       <HandoffExportPanel
         access={access}
         engagementId={peekId}
+        restrictedExportClasses={engagement?.restrictedExportClasses}
         isOpen={exporting}
         onClose={() => setExporting(false)}
         onMissing={() => {

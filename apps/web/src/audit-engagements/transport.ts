@@ -24,7 +24,10 @@ import {
   isNonEmptyString,
   isRecord,
   isRecordPeriod,
+  isRedactionSummary,
+  isRestrictedExportClass,
   isRole,
+  isTimestamp,
   isValidSha256,
   prowlerRecordKey,
   sameAccess,
@@ -42,14 +45,20 @@ import {
   type AuditReportEvidence,
   type CreateAuditEngagement,
   type EngagementActor,
+  type EngagementExportRestrictionsResponse,
   type ExternalFindingDetails,
   type ExternalFindingPage,
   type ManualEvidenceSelection,
+  type MissingRedaction,
   type PinnedManualEvidenceSelection,
   type RecordPeriod,
+  type RedactionSummary,
+  type RestrictedExportClass,
   type SelectedDocumentVersion,
   type ReviewResponse,
   type ReviewSummary,
+  type WithdrawnCheckResponse,
+  type WithdrawnReportResponse,
   type WriteAuditFeedback,
 } from "./types";
 
@@ -64,7 +73,13 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
     && (value.uploadedThrough === undefined || (typeof value.uploadedThrough === "string" && value.uploadedThrough.trim() !== ""))
-    && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+    && (value.withdrawnAt === null || typeof value.withdrawnAt === "string")
+    && (value.withdrawnReason === undefined || value.withdrawnReason === null || typeof value.withdrawnReason === "string")
+    && (value.redacted === undefined || typeof value.redacted === "boolean")
+    && (value.redactionMissing === undefined || typeof value.redactionMissing === "boolean")
+    && (value.originalDigest === undefined || value.originalDigest === null || (typeof value.originalDigest === "string" && isValidSha256(value.originalDigest)))
+    && (value.redaction === undefined || value.redaction === null || isRedactionSummary(value.redaction))
+    && (value.tombstonedAt === undefined || value.tombstonedAt === null || isTimestamp(value.tombstonedAt));
 }
 
 function decodeSelectedGovernanceList<T extends { id: string }>(
@@ -98,20 +113,120 @@ export function auditDocumentDownloadHref(engagementId: string, { documentId, ve
 export async function withdrawAuditDocumentVersion(
   engagementId: string,
   { documentId, version }: SelectedDocumentVersion,
-  actor: EngagementActor,
+  actor: EngagementActor & { reason?: string },
   signal?: AbortSignal,
 ): Promise<SelectedDocumentVersion> {
   const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/documents/${encodeURIComponent(documentId)}/versions/${version}/withdraw`;
+  const body = {
+    workspaceId: actor.workspaceId,
+    memberId: actor.memberId,
+    ...(actor.reason !== undefined ? { reason: actor.reason } : {}),
+  };
   const payload = await fetchJson(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(actor),
+    body: JSON.stringify(body),
     signal,
   });
   if (!isRecord(payload) || !isSelectedDocumentVersion(payload.selection) || payload.selection.withdrawnAt === null) {
     throw new Error("Invalid withdrawn document version");
   }
   return payload.selection;
+}
+
+export async function updateAuditEngagementExportRestrictions(
+  engagementId: string,
+  actor: EngagementActor,
+  restrictedExportClasses: readonly RestrictedExportClass[],
+  reason: string,
+  signal?: AbortSignal,
+): Promise<EngagementExportRestrictionsResponse> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/export-restrictions`;
+  const payload = await fetchJson(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: actor.workspaceId,
+      memberId: actor.memberId,
+      restrictedExportClasses: [...restrictedExportClasses],
+      reason,
+    }),
+    signal,
+  });
+  if (
+    !isRecord(payload)
+    || !isMember(payload.access)
+    || payload.engagementId !== engagementId
+    || !Array.isArray(payload.restrictedExportClasses)
+    || !payload.restrictedExportClasses.every(isRestrictedExportClass)
+  ) {
+    throw new Error("Invalid export restrictions response");
+  }
+  return payload as EngagementExportRestrictionsResponse;
+}
+
+export async function withdrawAuditCheckRevision(
+  engagementId: string,
+  checkId: string,
+  digest: string,
+  actor: EngagementActor,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<WithdrawnCheckResponse> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/withdraw`;
+  const payload = await fetchJson(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: actor.workspaceId,
+      memberId: actor.memberId,
+      reason,
+    }),
+    signal,
+  });
+  if (
+    !isRecord(payload)
+    || !isMember(payload.access)
+    || payload.checkId !== checkId
+    || payload.digest !== digest
+    || !isTimestamp(payload.withdrawnAt)
+    || !isNonEmptyString(payload.withdrawnByMemberId)
+  ) {
+    throw new Error("Invalid withdrawn check response");
+  }
+  return payload as WithdrawnCheckResponse;
+}
+
+export async function withdrawAuditExternalReport(
+  engagementId: string,
+  findingId: string,
+  reportId: string,
+  actor: EngagementActor,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<WithdrawnReportResponse> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(findingId)}/reports/${encodeURIComponent(reportId)}/withdraw`;
+  const payload = await fetchJson(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: actor.workspaceId,
+      memberId: actor.memberId,
+      reason,
+    }),
+    signal,
+  });
+  if (
+    !isRecord(payload)
+    || !isMember(payload.access)
+    || payload.findingId !== findingId
+    || payload.reportId !== reportId
+    || !isTimestamp(payload.withdrawnAt)
+    || !isNonEmptyString(payload.withdrawnByMemberId)
+  ) {
+    throw new Error("Invalid withdrawn report response");
+  }
+  return payload as WithdrawnReportResponse;
 }
 
 function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSelection {
@@ -136,10 +251,15 @@ function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
     && (value.inScope === undefined || (Array.isArray(value.inScope) && value.inScope.every(isInScopeDates)));
 }
 
+function isMissingRedaction(value: unknown): value is MissingRedaction {
+  return isRecord(value) && typeof value.targetKind === "string" && typeof value.recordId === "string";
+}
+
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
   let refused: RecordPeriod[] = [];
   let refusedScopeEntries: EngagementScopeEntry[] = [];
+  let missingRedactions: MissingRedaction[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") {
@@ -151,10 +271,13 @@ export async function parseErrorResponse(response: Response): Promise<Engagement
     if (isRecord(body) && Array.isArray(body.scopeEntries)) {
       refusedScopeEntries = body.scopeEntries.filter(isRefusedScopeEntry);
     }
+    if (isRecord(body) && Array.isArray(body.missing)) {
+      missingRedactions = body.missing.filter(isMissingRedaction);
+    }
   } catch {
     // Response may have no JSON body.
   }
-  return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
+  return new EngagementApiError(response.status, code, refused, refusedScopeEntries, missingRedactions);
 }
 
 export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
@@ -353,10 +476,20 @@ export async function readAuditCheckRevision(
   const payload = await fetchJson(path, { method: "GET", signal });
   if (!isRecord(payload)
     || !isMember(payload.access)
-    || payload.evidenceRevisionDigest !== digest
+    || typeof payload.evidenceRevisionDigest !== "string"
     || !isRecord(payload.evidence) || payload.evidence.id !== checkId
     || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")
+    || (payload.redacted !== undefined && typeof payload.redacted !== "boolean")
+    || (payload.redaction !== undefined && payload.redaction !== null && !isRedactionSummary(payload.redaction))
     || payload.exception === undefined || payload.coveredBy === undefined) {
+    throw new Error("Invalid pinned check evidence");
+  }
+  const redacted = payload.redacted === true;
+  const redaction: RedactionSummary | null = isRedactionSummary(payload.redaction) ? payload.redaction : null;
+  const digestMatches = redacted
+    ? (redaction !== null && redaction.originalDigest === digest && payload.evidenceRevisionDigest === redaction.redactedDigest)
+    : payload.evidenceRevisionDigest === digest;
+  if (!digestMatches) {
     throw new Error("Invalid pinned check evidence");
   }
   let exception: AuditCheckEvidence["exception"];
@@ -374,6 +507,8 @@ export async function readAuditCheckRevision(
     evidence: payload.evidence,
     exception,
     coveredBy,
+    ...(redacted ? { redacted: true } : {}),
+    ...(redaction ? { redaction } : {}),
   };
 }
 

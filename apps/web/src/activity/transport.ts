@@ -1,5 +1,6 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
@@ -13,9 +14,17 @@ type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
+export type ActivityLifecycleEvent = {
+  evidenceClass: string | null;
+  targetKind: string | null;
+  targetRef: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown>;
+};
+
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
-  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | RecordTitle | TestSettingDetail | DueDateChange
+  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | "retentionDueAt" | "lifecycleEvent" | RecordTitle | TestSettingDetail | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -71,6 +80,10 @@ export type ActivityEvent = Omit<
   riskId: string | null;
   riskTitle: string | null;
   riskAcceptance: RiskAcceptanceEventDetail | null;
+  /** Scheduled deletion date for this activity event when an `activity_log` retention rule is set. */
+  retentionDueAt: string | null;
+  /** Structured non-sensitive metadata for retention, hold, redaction, withdrawal and erasure events. */
+  lifecycleEvent: ActivityLifecycleEvent | null;
 };
 export type ExceptionDecisionDetail = {
   proposedBy: PersonRef;
@@ -184,7 +197,8 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
 }
 
 function isMemberId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value);
+  return typeof value === "string"
+    && (value === SYSTEM_RETENTION_ACTOR || /^[a-z0-9_-]{1,64}$/.test(value));
 }
 
 function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
@@ -314,6 +328,28 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeDueDateChange(value),
     exceptionDecision,
     ...risk,
+    retentionDueAt: decodeRetentionDueAt(value.retentionDueAt),
+    lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
+  };
+}
+
+function decodeRetentionDueAt(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && Number.isFinite(Date.parse(value))) return value;
+  throw new Error("Invalid activity retention date");
+}
+
+function decodeLifecycleEvent(value: unknown): ActivityLifecycleEvent | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || !isRecord(value.metadata)) {
+    throw new Error("Invalid activity lifecycle detail");
+  }
+  return {
+    evidenceClass: optionalText(value.evidenceClass),
+    targetKind: optionalText(value.targetKind),
+    targetRef: optionalText(value.targetRef),
+    reason: optionalText(value.reason),
+    metadata: value.metadata,
   };
 }
 
