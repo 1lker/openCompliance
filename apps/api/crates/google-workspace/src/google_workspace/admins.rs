@@ -220,7 +220,9 @@ impl Directory {
                 .await?;
             for member in members {
                 match member.kind.as_str() {
-                    "USER" if valid_directory_id(&member.id) => grant(&member.id, super_admin, true),
+                    "USER" if valid_directory_id(&member.id) => {
+                        grant(&member.id, super_admin, true)
+                    }
                     // Derived membership already lists the users of nested groups.
                     "GROUP" => {}
                     _ => return Err(SourceError::InvalidResponse),

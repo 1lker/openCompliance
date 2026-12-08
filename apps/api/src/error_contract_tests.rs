@@ -560,6 +560,8 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
             if trimmed.contains("api_error(") {
                 violations.push(format!("{rel}:{line_no}: raw api_error() call"));
             }
+            // Exempt non-HTTP helpers: io::Error config constructors and AWS RDS Probe::not_found
+            // (returns an AWS RDS error-code name, not an HTTP response).
             let is_non_http_helper = trimmed.contains("-> io::Error")
                 || trimmed.contains("fn not_found(self) -> Option<&'static str>");
             if !is_non_http_helper
