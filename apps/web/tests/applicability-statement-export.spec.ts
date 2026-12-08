@@ -204,5 +204,8 @@ test("shows statement export activity with a canonical target alongside legacy e
   await expect(exported).toContainText("Unknown member");
   await expect(exported).not.toContainText(operator.memberId);
   await expect(rows.filter({ hasText: "Signed in" })).not.toContainText("Statement:");
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(exported.getByRole("link", { name: statement.title })).toHaveAttribute(
+    "href",
+    `/applicability-statements?statement=${statement.id}`,
+  );
 });

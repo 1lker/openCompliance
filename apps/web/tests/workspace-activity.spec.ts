@@ -121,7 +121,6 @@ test("reads activity only after authorization and retries history by exact curso
   initialUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
 
-  const table = activityTable(page);
   const rows = activityRows(page);
   const row = rows.filter({ hasText: "Access revoked" });
   await expect(row).toContainText("Unknown member");
@@ -147,7 +146,12 @@ test("reads activity only after authorization and retries history by exact curso
   const unnamed = rows.filter({ hasText: "Recorded activity" });
   await expect(unnamed).toContainText("External finding");
   await expect(unnamed).toContainText("finding-fixture");
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(pinned.getByRole("link", { name: "Production change approval" })).toHaveAttribute(
+    "href",
+    `/evidence?check=${encodeURIComponent(longCheckId)}`,
+  );
+  await expect(pinned).toContainText("No longer exists");
+  await expect(unnamed).toContainText("No longer exists");
   await expect(page.getByText("internal_unrecognized_event")).toHaveCount(0);
   await expect(page.getByText("private event payload")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
@@ -202,7 +206,6 @@ test("shows control and policy revision targets alongside legacy activity", asyn
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const table = activityTable(page);
   const rows = activityRows(page);
   await expect(rows).toHaveCount(14);
   for (const [, label, revision] of kinds) {
@@ -225,7 +228,7 @@ test("shows control and policy revision targets alongside legacy activity", asyn
   const legacy = rows.filter({ hasText: /Access revoked|Pinned check viewed/ });
   await expect(legacy).toHaveCount(2);
   await expect(legacy.filter({ hasText: /Control:|Revision:/ })).toHaveCount(0);
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(rows.filter({ hasText: "Control created" })).toContainText("No longer exists");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -418,7 +421,8 @@ test("lists a report file download with its finding, report and file, and reject
   await expect(reviewer).toContainText("report-1");
   await expect(reviewer.getByText("41", { exact: true })).toBeVisible();
   for (const value of Object.values(privateFields)) await expect(table).not.toContainText(value);
-  await expect(table.getByRole("link")).toHaveCount(0);
+  await expect(reviewer).toContainText("No longer exists");
+  await expect(finding).toContainText("No longer exists");
 
   // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
   await nextActivityPage(page).click();
@@ -489,7 +493,6 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
   ], nextBefore: null } }));
 
   await page.goto("/?view=activity");
-  const table = activityTable(page);
   const rows = activityRows(page);
   await expect(rows).toHaveCount(3);
   for (const [index, label] of [[0, "Vendor viewed"], [1, "Vendor history viewed"]] as const) {
@@ -499,8 +502,15 @@ test("lists an audit reviewer's vendor reads with the reviewer, the engagement a
     await expect(rows.nth(index)).toContainText("Audit engagement: 2026 SOC 2 audit");
     await expect(rows.nth(index)).toContainText("Vendor: Payments processor");
     await expect(rows.nth(index)).not.toContainText("Audit item");
+    await expect(rows.nth(index).getByRole("link", { name: "2026 SOC 2 audit" })).toHaveAttribute(
+      "href",
+      "/audit-engagements?engagement=engagement-fixture",
+    );
+    await expect(rows.nth(index).getByRole("link", { name: "Payments processor" })).toHaveAttribute(
+      "href",
+      "/vendors?vendor=12",
+    );
   }
-  await expect(table.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -562,13 +572,21 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
 });
 
 test("aborts a held page on actor change and clears history on a mismatched response", async ({ page }) => {
-  const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" };
+  const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" } satisfies WorkspaceAccess;
+  const reviewer = { ...operator, memberId: "audit-reviewer", role: "reviewer" } satisfies WorkspaceAccess;
+  const deepLinkBefore = "9007199254740999";
   const held = deferred();
   const settled = deferred();
-  let access = operator;
+  let access: WorkspaceAccess = operator;
   let omitAccess = false;
   let nextStartsEmpty = false;
   await mockSession(page, () => access);
+  await page.route("**/api/overview", (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route(activityPath, async (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     if (before === first.id) {
@@ -605,11 +623,19 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
   await nextActivityPage(page).click();
   await oldRequest;
+  // Open peek while `before` is also in the URL so the in-place workspace switch proves both are stripped.
+  await activityTable(page).getByRole("link", { name: "Access revoked" }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${first.id}`));
+  await expect(page).toHaveURL(new RegExp(`peek=${first.id}`));
+  await expect(page.getByRole("dialog", { name: "Access revoked" })).toBeVisible();
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(activityTable(page)).toContainText("Signed in");
     await expect(activityTable(page)).not.toContainText("Access revoked");
+    await expect(page).not.toHaveURL(/[?&]before=/);
+    await expect(page).not.toHaveURL(/[?&]peek=/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
     held.resolve();
     await settled.promise;
@@ -631,6 +657,52 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   nextStartsEmpty = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
+
+  // Leaving `/activity`, switching workspace elsewhere, and opening a fresh `?before=&peek=` deep link keeps both.
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  const switchedOverview = page.waitForResponse("**/api/overview");
+  access = operator;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await switchedOverview;
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  const deepLinkHref = `/activity?before=${deepLinkBefore}&peek=${first.id}`;
+  await page.getByRole("main").evaluate((main, href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Open activity deep link";
+    main.appendChild(link);
+  }, deepLinkHref);
+  await page.getByRole("link", { name: "Open activity deep link", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await expect(page).toHaveURL(new RegExp(`peek=${first.id}`));
+  await expect(page.getByRole("dialog", { name: "Access revoked" })).toBeVisible();
+
+  // Unmounting ActivityScreen on `/activity` (role downgrade -> ViewUnavailable), then leaving `/activity`
+  // while unmounted, clears the active `/activity` session tracker so a fresh deep link in another workspace keeps both params.
+  access = reviewer;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
+  const otherOverview = page.waitForResponse("**/api/overview");
+  nextStartsEmpty = false;
+  access = other;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await otherOverview;
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  const otherDeepLinkHref = `/activity?before=${deepLinkBefore}&peek=3`;
+  await page.getByRole("main").evaluate((main, href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Open other workspace activity deep link";
+    main.appendChild(link);
+  }, otherDeepLinkHref);
+  await page.getByRole("link", { name: "Open other workspace activity deep link", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
+  await expect(page).toHaveURL(/peek=3/);
+  await expect(page.getByRole("dialog", { name: "Signed in" })).toBeVisible();
 });
 
 test("clears recorded activity when the next successful response is unreadable", async ({ page }) => {

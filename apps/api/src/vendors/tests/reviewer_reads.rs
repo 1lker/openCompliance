@@ -110,8 +110,14 @@ async fn recorded_for_reviewers_only(suffix: &str, kind: &str) {
     let mut expected = vec![read("auditor", kind, &first, &selected)];
     assert_reads(&fx, &expected).await;
 
-    // Workspace Activity lists it for the operator like any other reviewer read.
-    let (status, activity) = call(&fx.app, ACTIVITY, Some(&fx.operator), None).await;
+    // Workspace Activity lists it for the operator like any other reviewer read when reads are included.
+    let (status, activity) = call(
+        &fx.app,
+        &format!("{ACTIVITY}?reads=include"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{activity}");
     let listed = activity["events"]
         .as_array()
