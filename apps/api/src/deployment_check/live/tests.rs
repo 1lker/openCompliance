@@ -3365,7 +3365,7 @@ async fn code_host_connectors_validate_secret_files_managed_identity_and_workspa
 
 #[tokio::test]
 async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
-{
+ {
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
@@ -3542,7 +3542,7 @@ async fn crowdstrike_falcon_probe_reports_configured_missing_setting_unreadable_
 
 #[tokio::test]
 async fn microsoft_defender_endpoint_probe_reports_configured_missing_setting_unreadable_and_workspace_scope()
-{
+ {
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
