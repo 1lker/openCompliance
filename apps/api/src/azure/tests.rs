@@ -639,7 +639,7 @@ fn compliant() -> Recorded {
     recorded.list(
         "Microsoft.ContainerService/managedClusters",
         collect::AKS_API,
-        json!([{ "id": AKS_ID, "name": "northwind-aks", "properties": { "currentKubernetesVersion": "1.34.1" } }]),
+        json!([{ "id": AKS_ID, "name": "northwind-aks", "properties": { "currentKubernetesVersion": "1.35.1" } }]),
     );
     recorded
 }
@@ -660,7 +660,6 @@ fn essential_eight_settings() -> EssentialEightSettings {
     EssentialEightSettings::defaults()
         .with_approved_backup_admins(&[BACKUP_ADMIN])
         .with_machine_config_packages(&["e8-windows-hardening"])
-        .with_supported_vm_os_releases(&["windows server 2025"])
         .with_backup_min_retention_days(30)
         .with_backup_max_age_hours("24")
         .with_backup_restore_test_interval_days(30)
@@ -668,7 +667,6 @@ fn essential_eight_settings() -> EssentialEightSettings {
         .with_backup_required_redundancy(&["GeoRedundant"])
         .with_backup_soft_delete_min_days(14)
         .with_require_backup_mua(false)
-        .with_supported_online_runtimes(&["node|22-lts", "aks:1.34"])
 }
 
 fn config(parameters: Parameters) -> Config {

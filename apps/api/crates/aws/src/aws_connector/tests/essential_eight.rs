@@ -1220,8 +1220,8 @@ fn catalog_exports_match_essential_eight_rule_ids_and_all_array() {
     }
 
     assert_eq!(replayable_v1_rules().len(), 9);
-    assert_eq!(rule_parameters().len(), 9);
-    assert_eq!(replay_judges().len(), 9);
+    assert_eq!(rule_parameters().len(), 10);
+    assert_eq!(replay_judges().len(), 10);
     for exported in parameterized {
         assert!(
             replayable_v1_rules()
@@ -2335,7 +2335,30 @@ async fn ssm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
     assert_eq!(roll_eval.outcome, Outcome::InsufficientEvidence);
     assert!(details(&roll_eval).contains("release_currency_overrides"));
 
-    // 4. Tightening override on healthy N / N-1 fleet fails ISM-1407 without affecting ISM-1501.
+    // 4. Tightening override on healthy N / N-1 fleet fails ISM-1407 without affecting ISM-1501,
+    //    while explicit State::None (confirmed empty overrides) uses the shipped catalog and passes.
+    let no_ovr = defaults.clone().with_no_release_currency_overrides();
+    let (none_eval, none_finished) =
+        evaluated_with(&healthy(), rules::SSM_OS_RELEASE_CURRENCY, &no_ovr).await;
+    assert_eq!(none_eval.outcome, Outcome::Passed);
+    let none_check = collect::result(
+        ACCOUNT,
+        &regions(),
+        rules::SSM_OS_RELEASE_CURRENCY,
+        none_eval,
+        healthy().now_utc,
+        none_finished,
+    );
+    assert_eq!(
+        replayed(
+            serde_json::to_value(&none_check).unwrap(),
+            rules::SSM_OS_RELEASE_CURRENCY.check_prefix,
+        )
+        .unwrap()
+        .outcome,
+        Outcome::Passed
+    );
+
     let tightened = defaults.with_release_currency_overrides(&["Amazon Linux:2023=older"]);
     let (tight_eval, _) =
         evaluated_with(&healthy(), rules::SSM_OS_RELEASE_CURRENCY, &tightened).await;

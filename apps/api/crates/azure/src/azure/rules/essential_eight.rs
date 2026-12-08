@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -34,9 +34,14 @@ use crate::{
         catalog::CatalogRule,
         portable::{Judge, Judged},
     },
+    lifecycle_catalog::{
+        self, CurrencyDecision, CurrencyProvenance, CurrencyStatus, DecisionProvenance,
+        LifecycleDecision, ReleaseCurrency, SupportStatus,
+    },
     test_settings::{
-        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
-        RuleParameters, Settings, State,
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput,
+        RELEASE_CURRENCY_OVERRIDES_KEY, RuleParameterInput, RuleParameters,
+        SUPPORT_DATE_OVERRIDES_KEY, Settings, State,
     },
 };
 
@@ -158,16 +163,31 @@ pub const MONITOR_DCR_WINDOWS_EVENT_LOGGING: RuleIdentity = rule(
 
 pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
     "azure-vm-os-version-and-eol",
-    "azure-vm-os-version-and-eol@2",
+    "azure-vm-os-version-and-eol@3",
     &[VIRTUAL_MACHINES_READ, VM_INSTANCE_VIEW_READ],
-    "Azure VM OS release and support lifecycle",
-    "Every Azure VM runs a supported operating system within the latest or previous vendor release (N or N-1).",
+    "Azure VM vendor-supported operating systems",
+    "Every Azure VM runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides.",
 );
+
+pub const VM_OS_VERSION_AND_EOL_V2: RuleIdentity = RuleIdentity {
+    version: "azure-vm-os-version-and-eol@2",
+    title: "Azure VM OS release and support lifecycle",
+    statement: "Every Azure VM runs a supported operating system within the latest or previous vendor release (N or N-1).",
+    ..VM_OS_VERSION_AND_EOL
+};
 
 pub const VM_OS_VERSION_AND_EOL_V1: RuleIdentity = RuleIdentity {
     version: "azure-vm-os-version-and-eol@1",
-    ..VM_OS_VERSION_AND_EOL
+    ..VM_OS_VERSION_AND_EOL_V2
 };
+
+pub const VM_OS_RELEASE_CURRENCY: RuleIdentity = rule(
+    "azure-vm-os-release-currency",
+    "azure-vm-os-release-currency@1",
+    &[VIRTUAL_MACHINES_READ, VM_INSTANCE_VIEW_READ],
+    "Azure VM latest or previous operating system releases",
+    "Every Azure VM runs the latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides.",
+);
 
 pub const BACKUP_COVERAGE_AND_JOBS: RuleIdentity = rule(
     "azure-backup-coverage-and-jobs",
@@ -248,7 +268,7 @@ pub const BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1: RuleIdentity = RuleIdentity {
 
 pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
     "azure-unsupported-online-service-runtimes",
-    "azure-unsupported-online-service-runtimes@2",
+    "azure-unsupported-online-service-runtimes@3",
     &[
         WEB_SITES_READ,
         WEB_SITES_CONFIG_READ,
@@ -256,22 +276,29 @@ pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
         ASSESSMENTS_READ,
     ],
     "Supported online service runtimes",
-    "No Azure App Service web app or AKS cluster runs a vendor-unsupported runtime stack or Kubernetes version, and no Defender end-of-support assessment is unhealthy.",
+    "No Azure App Service web app or AKS cluster runs a runtime stack or Kubernetes version past its vendor end-of-support date in the shipped lifecycle catalog or workspace overrides, and no Defender end-of-support assessment is unhealthy.",
 );
 
-pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1: RuleIdentity = RuleIdentity {
-    version: "azure-unsupported-online-service-runtimes@1",
+pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2: RuleIdentity = RuleIdentity {
+    version: "azure-unsupported-online-service-runtimes@2",
+    statement: "No Azure App Service web app or AKS cluster runs a vendor-unsupported runtime stack or Kubernetes version, and no Defender end-of-support assessment is unhealthy.",
     ..UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
 };
 
-/// The 11 Azure Essential Eight rules in ranked order (by ISM controls covered).
-pub const RULES: [RuleIdentity; 11] = [
+pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1: RuleIdentity = RuleIdentity {
+    version: "azure-unsupported-online-service-runtimes@1",
+    ..UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2
+};
+
+/// The 12 Azure Essential Eight rules in ranked order (by ISM controls covered).
+pub const RULES: [RuleIdentity; 12] = [
     DEFENDER_VULNERABILITY_SLA,
     BACKUP_VAULT_RBAC_CONTROLS,
     MACHINE_CONFIG_WINDOWS_HARDENING,
     DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
     MONITOR_DCR_WINDOWS_EVENT_LOGGING,
     VM_OS_VERSION_AND_EOL,
+    VM_OS_RELEASE_CURRENCY,
     BACKUP_COVERAGE_AND_JOBS,
     BACKUP_RESTORE_JOBS,
     BACKUP_VAULT_IMMUTABILITY_LOCK,
@@ -290,6 +317,13 @@ pub const V1_RULES: [RuleIdentity; 8] = [
     BACKUP_VAULT_IMMUTABILITY_LOCK_V1,
     BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
+];
+
+/// Historical `@2` versions of Azure lifecycle rules replaced by `@3` shipped-catalog evaluation,
+/// kept replayable alongside [`V1_RULES`] via [`HISTORICAL_JUDGES`].
+pub const V2_RULES: [RuleIdentity; 2] = [
+    VM_OS_VERSION_AND_EOL_V2,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
 ];
 
 pub const CATALOG_DEFENDER_VULNERABILITY_SLA: CatalogRule = CatalogRule {
@@ -378,10 +412,17 @@ pub const CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING: CatalogRule = CatalogRule {
 pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
     rule: VM_OS_VERSION_AND_EOL,
     resource_scope: "Virtual machines and their guest OS instance views in each configured subscription.",
-    how_to_fix: "Upgrade or replace listed VMs running vendor-unsupported operating systems or releases older than N-1. Configure Supported VM OS releases (supported_vm_os_releases) on this test's Settings page with the currently supported N and N-1 OS releases.",
+    how_to_fix: "Upgrade or replace listed VMs running operating systems past their vendor end-of-support date, ensure running VM guest agents report OS metadata, or configure OS support-date overrides (support_date_overrides) on this test's Settings page for extended support agreements.",
     versions: &[
         version(
             VM_OS_VERSION_AND_EOL,
+            "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated, and detecting Ubuntu Pro Marketplace images) and evaluates them against the shipped vendor lifecycle catalog and optional per-workspace OS support-date overrides (support_date_overrides) on this test's Settings page, recording which source decided each VM (ISM-1501). Records the settings and judged inputs for offline replay.",
+            "Every Azure VM reports an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is on or after the run's UTC date.",
+            "At least one Azure VM runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
+            "A running VM guest agent does not report osName/osVersion, a deallocated VM has no imageReference, a VM runs an OS with no published vendor end-of-support date (such as Azure Linux 3.0 or Flatcar without an override) or an unmapped OS, or Compute reads failed.",
+        ),
+        version(
+            VM_OS_VERSION_AND_EOL_V2,
             "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated) and checks them against the workspace's Supported VM OS releases (supported_vm_os_releases) setting (ISM-1407, ISM-1501). Records the settings and judged inputs for offline replay.",
             "Every Azure VM reports an operating system matching the configured Supported VM OS releases list.",
             "At least one Azure VM reports a vendor-unsupported operating system or a release outside the configured Supported VM OS releases list.",
@@ -395,6 +436,19 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
             "The supportedVmOsReleases parameter is not set, a running VM guest agent does not report osName/osVersion with no imageReference, or Compute reads failed.",
         ),
     ],
+};
+
+pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
+    rule: VM_OS_RELEASE_CURRENCY,
+    resource_scope: "Virtual machines and their guest OS instance views in each configured subscription.",
+    how_to_fix: "Upgrade listed Azure VMs running operating system releases older than the vendor's latest or previous (N or N-1) release, ensure running VM guest agents report OS metadata, or configure OS release-currency overrides (release_currency_overrides) on this test's Settings page.",
+    versions: &[version(
+        VM_OS_RELEASE_CURRENCY,
+        "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated) and evaluates latest or previous (N or N-1) release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides (release_currency_overrides) on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so long-term support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
+        "Every Azure VM runs an operating system classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override.",
+        "At least one Azure VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
+        "A running VM guest agent does not report osName/osVersion, a deallocated VM has no imageReference, a VM runs a rolling OS without discrete N / N-1 tracks (such as Flatcar without an override) or an unmapped OS, or Compute reads failed.",
+    )],
 };
 
 pub const CATALOG_BACKUP_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
@@ -488,10 +542,17 @@ pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogRul
 pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule {
     rule: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     resource_scope: "Azure App Service active OS site configurations, Azure Kubernetes Service control planes and node pools, and online-service Defender end-of-support assessments in each configured subscription.",
-    how_to_fix: "Upgrade or decommission listed App Service apps and AKS control planes or node pools running unsupported runtimes or Kubernetes versions, and resolve unhealthy online-service Defender end-of-support assessments. Configure Supported online service runtimes (supported_online_runtimes) on this test's Settings page with the supported runtime stacks and AKS minor versions.",
+    how_to_fix: "Upgrade or decommission listed App Service apps and AKS control planes or node pools running runtimes or Kubernetes versions past their vendor end-of-support date, resolve unhealthy online-service Defender end-of-support assessments, or configure Runtime support-date overrides (support_date_overrides) on this test's Settings page for extended support channels or custom container images.",
     versions: &[
         version(
             UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            "Reads each App Service site's active OS runtime stack (`linuxFxVersion` on Linux; `windowsFxVersion`, `javaVersion`, `phpVersion`, `pythonVersion`, `nodeVersion`, `powerShellVersion`, or active `netFrameworkVersion` on Windows), AKS `currentKubernetesVersion` and every `agentPoolProfiles[].currentOrchestratorVersion`, and online-service Defender for Cloud end-of-support assessments, evaluated against the shipped vendor lifecycle catalog and optional per-workspace Runtime support-date overrides (support_date_overrides), recording which source decided each runtime (ISM-1905). Records the settings and judged inputs for offline replay.",
+            "Every App Service active runtime stack and AKS control plane and node pool version has an end-of-support date on or after the run's UTC date, and zero online-service Defender end-of-support assessments are Unhealthy.",
+            "Any App Service app, AKS control plane or AKS node pool runs a runtime stack or Kubernetes version whose end-of-support date is earlier than the run's UTC date, or an online-service Defender end-of-support assessment is Unhealthy.",
+            "An App Service uses an unmapped custom Linux or Windows container or a stack with no published end-of-support date (such as .NET Framework 4.8 or Tomcat 10.1 without an override), an App Service omits runtime metadata, an AKS cluster or node pool omits its version or runs an unmapped or TBD version, or an ARM read failed.",
+        ),
+        version(
+            UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
             "Reads each App Service site's active OS runtime stack (`linuxFxVersion` on Linux; `windowsFxVersion`, `javaVersion`, `phpVersion`, `pythonVersion`, `nodeVersion`, `powerShellVersion`, or active `netFrameworkVersion` on Windows), AKS `currentKubernetesVersion` and every `agentPoolProfiles[].currentOrchestratorVersion`, and online-service Defender for Cloud end-of-support assessments, judged against Supported online service runtimes (supported_online_runtimes) (ISM-1905). Records the settings and judged inputs for offline replay.",
             "Every App Service active runtime stack and AKS control plane and node pool version matches Supported online service runtimes and zero online-service Defender end-of-support assessments are Unhealthy.",
             "Any App Service app, AKS control plane or AKS node pool runs an unsupported runtime stack or Kubernetes version, or an online-service Defender end-of-support assessment is Unhealthy.",
@@ -507,13 +568,14 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule
     ],
 };
 
-pub const CATALOG: [CatalogRule; 11] = [
+pub const CATALOG: [CatalogRule; 12] = [
     CATALOG_DEFENDER_VULNERABILITY_SLA,
     CATALOG_BACKUP_VAULT_RBAC_CONTROLS,
     CATALOG_MACHINE_CONFIG_WINDOWS_HARDENING,
     CATALOG_DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
     CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING,
     CATALOG_VM_OS_VERSION_AND_EOL,
+    CATALOG_VM_OS_RELEASE_CURRENCY,
     CATALOG_BACKUP_COVERAGE_AND_JOBS,
     CATALOG_BACKUP_RESTORE_JOBS,
     CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK,
@@ -538,6 +600,33 @@ pub(crate) fn valid_backup_redundancy(value: &str) -> bool {
         .any(|tier| tier.eq_ignore_ascii_case(value))
 }
 
+/// Validates an Azure VM OS `support_date_overrides` entry (`<platform>:<version>=<YYYY-MM-DD>`
+/// or `<license-or-id>=<YYYY-MM-DD>`): at most one `:` and a strict 10-char ISO calendar date.
+pub(crate) fn valid_azure_vm_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    key.split(':').count() <= 2
+}
+
+/// Validates an Azure VM OS `release_currency_overrides` entry
+/// (`<platform>:<version>=<latest|previous|older>` or `<license-or-id>=<latest|previous|older>`).
+pub(crate) fn valid_azure_vm_currency_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_currency_override_entry(value) else {
+        return false;
+    };
+    key.split(':').count() <= 2
+}
+
+/// Validates an Azure online-service runtime `support_date_overrides` entry
+/// (`app-service:<stack>=<YYYY-MM-DD>`, `aks:<minor>=<YYYY-MM-DD>`, or `<stack>=<YYYY-MM-DD>`).
+pub(crate) fn valid_azure_runtime_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    !key.contains(' ')
+}
+
 pub const APPROVED_BACKUP_ADMIN_PRINCIPALS: Parameter = Parameter {
     key: "approved_backup_admin_principals",
     label: "Approved backup admin principals",
@@ -560,7 +649,8 @@ pub const REQUIRED_MACHINE_CONFIG_PACKAGES: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const SUPPORTED_VM_OS_RELEASES: Parameter = Parameter {
+/// Historical `@2` parameter kept so stored `@2` VM OS records continue to replay offline.
+const SUPPORTED_VM_OS_RELEASES_V2: Parameter = Parameter {
     key: "supported_vm_os_releases",
     label: "Supported VM OS releases",
     description: "Vendor-supported N and N-1 operating system release identifiers permitted on Azure virtual machines.",
@@ -568,6 +658,28 @@ pub const SUPPORTED_VM_OS_RELEASES: Parameter = Parameter {
     default: None,
     valid_name: test_settings::any_name,
     name_hint: "OS release identifier (for example windows server 2025, ubuntu 24.04)",
+    ignore_case: true,
+};
+
+pub const VM_OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "OS support-date overrides",
+    description: "Optional per-workspace end-of-support date overrides (<platform>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_azure_vm_override_entry,
+    name_hint: "<platform>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD> (e.g. ubuntu:20.04=2030-04-30)",
+    ignore_case: true,
+};
+
+pub const VM_OS_RELEASE_CURRENCY_OVERRIDES: Parameter = Parameter {
+    key: RELEASE_CURRENCY_OVERRIDES_KEY,
+    label: "OS release-currency overrides",
+    description: "Optional per-workspace latest or previous (N / N-1) release currency overrides (<platform>:<version>=<latest|previous|older> or <license-token>=<latest|previous|older>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_azure_vm_currency_override_entry,
+    name_hint: "<platform>:<version>=<latest|previous|older> (e.g. windows server:2019=older)",
     ignore_case: true,
 };
 
@@ -651,7 +763,8 @@ pub const BACKUP_SOFT_DELETE_MIN_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const SUPPORTED_ONLINE_RUNTIMES: Parameter = Parameter {
+/// Historical `@2` parameter kept so stored `@2` online-runtime records continue to replay offline.
+const SUPPORTED_ONLINE_RUNTIMES_V2: Parameter = Parameter {
     key: "supported_online_runtimes",
     label: "Supported online service runtimes",
     description: "Supported Azure App Service runtime stacks and AKS Kubernetes minor versions (aks:<major.minor>).",
@@ -662,7 +775,18 @@ pub const SUPPORTED_ONLINE_RUNTIMES: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const PARAMETERS: [RuleParameters; 8] = [
+pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
+    key: SUPPORT_DATE_OVERRIDES_KEY,
+    label: "Runtime support-date overrides",
+    description: "Optional per-workspace end-of-support date overrides (app-service:<stack>=<YYYY-MM-DD>, aks:<major.minor>=<YYYY-MM-DD>, or <stack>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_azure_runtime_override_entry,
+    name_hint: "aks:1.34=2027-11-30 or node|20-lts=2027-04-30 (no spaces)",
+    ignore_case: true,
+};
+
+pub const PARAMETERS: [RuleParameters; 9] = [
     RuleParameters {
         rule_id: BACKUP_VAULT_RBAC_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
@@ -673,7 +797,7 @@ pub const PARAMETERS: [RuleParameters; 8] = [
     },
     RuleParameters {
         rule_id: VM_OS_VERSION_AND_EOL.id,
-        parameters: &[SUPPORTED_VM_OS_RELEASES],
+        parameters: &[VM_OS_SUPPORT_DATE_OVERRIDES],
     },
     RuleParameters {
         rule_id: BACKUP_COVERAGE_AND_JOBS.id,
@@ -693,13 +817,26 @@ pub const PARAMETERS: [RuleParameters; 8] = [
     },
     RuleParameters {
         rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
-        parameters: &[SUPPORTED_ONLINE_RUNTIMES],
+        parameters: &[RUNTIME_SUPPORT_DATE_OVERRIDES],
+    },
+    RuleParameters {
+        rule_id: VM_OS_RELEASE_CURRENCY.id,
+        parameters: &[VM_OS_RELEASE_CURRENCY_OVERRIDES],
     },
 ];
 
 /// Input control metadata, provider-documented numeric bounds, and allowed options for Azure
 /// Essential Eight settings whose controls extend [`ParameterInput::default_for`].
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        key: VM_OS_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
     RuleParameterInput {
         rule_id: BACKUP_COVERAGE_AND_JOBS.id,
         key: BACKUP_MIN_RETENTION_DAYS.key,
@@ -775,9 +912,18 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        key: RUNTIME_SUPPORT_DATE_OVERRIDES.key,
+        input: ParameterInput {
+            control: Control::SupportDateOverrides,
+            bounds: None,
+            options: &[],
+        },
+    },
 ];
 
-pub const JUDGES: [Judge; 8] = [
+pub const JUDGES: [Judge; 9] = [
     Judge {
         rule_id: BACKUP_VAULT_RBAC_CONTROLS.id,
         rule_version: BACKUP_VAULT_RBAC_CONTROLS.version,
@@ -818,14 +964,34 @@ pub const JUDGES: [Judge; 8] = [
         rule_version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
         judge: judge_online_runtimes,
     },
+    Judge {
+        rule_id: VM_OS_RELEASE_CURRENCY.id,
+        rule_version: VM_OS_RELEASE_CURRENCY.version,
+        judge: judge_vm_os_currency,
+    },
 ];
 
-/// Resolved operator settings for the 8 parameterized Azure Essential Eight rules during one run.
+/// Offline replay judges for historical `@2` Azure lifecycle rules kept replayable after `@3`.
+pub const HISTORICAL_JUDGES: [Judge; 2] = [
+    Judge {
+        rule_id: VM_OS_VERSION_AND_EOL_V2.id,
+        rule_version: VM_OS_VERSION_AND_EOL_V2.version,
+        judge: judge_vm_os_v2,
+    },
+    Judge {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2.id,
+        rule_version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2.version,
+        judge: judge_online_runtimes_v2,
+    },
+];
+
+/// Resolved operator settings for the 9 parameterized Azure Essential Eight rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
     pub backup_vault_rbac: Settings,
     pub machine_config: Settings,
     pub vm_os: Settings,
+    pub vm_os_currency: Settings,
     pub backup_coverage: Settings,
     pub backup_restore: Settings,
     pub backup_immutability: Settings,
@@ -840,6 +1006,7 @@ impl EssentialEightSettings {
             backup_vault_rbac: Settings::defaults(PARAMETERS[0].parameters),
             machine_config: Settings::defaults(PARAMETERS[1].parameters),
             vm_os: Settings::defaults(PARAMETERS[2].parameters),
+            vm_os_currency: Settings::defaults(PARAMETERS[8].parameters),
             backup_coverage: Settings::defaults(PARAMETERS[3].parameters),
             backup_restore: Settings::defaults(PARAMETERS[4].parameters),
             backup_immutability: Settings::defaults(PARAMETERS[5].parameters),
@@ -848,7 +1015,7 @@ impl EssentialEightSettings {
         }
     }
 
-    /// Loads current stored test settings for all 8 parameterized Azure Essential Eight rules.
+    /// Loads current stored test settings for all 9 parameterized Azure Essential Eight rules.
     pub async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
@@ -859,6 +1026,8 @@ impl EssentialEightSettings {
             machine_config: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[1])
                 .await?,
             vm_os: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[2]).await?,
+            vm_os_currency: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[8])
+                .await?,
             backup_coverage: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[3])
                 .await?,
             backup_restore: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[4])
@@ -934,21 +1103,41 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_supported_vm_os_releases(mut self, releases: &[&str]) -> Self {
+    pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
         self.vm_os = self.vm_os.with_for(
             PARAMETERS[2].parameters,
-            SUPPORTED_VM_OS_RELEASES.key,
+            VM_OS_SUPPORT_DATE_OVERRIDES.key,
             SettingValue::Names {
-                names: releases.iter().map(|rel| (*rel).to_owned()).collect(),
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
             },
         );
         self
     }
 
-    pub fn with_no_supported_vm_os_releases(mut self) -> Self {
+    pub fn with_no_vm_os_support_date_overrides(mut self) -> Self {
         self.vm_os = self.vm_os.with_for(
             PARAMETERS[2].parameters,
-            SUPPORTED_VM_OS_RELEASES.key,
+            VM_OS_SUPPORT_DATE_OVERRIDES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    pub fn with_vm_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
+        self.vm_os_currency = self.vm_os_currency.with_for(
+            PARAMETERS[8].parameters,
+            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
+            SettingValue::Names {
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_vm_os_release_currency_overrides(mut self) -> Self {
+        self.vm_os_currency = self.vm_os_currency.with_for(
+            PARAMETERS[8].parameters,
+            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
             SettingValue::Names { names: Vec::new() },
         );
         self
@@ -1036,21 +1225,21 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_supported_online_runtimes(mut self, runtimes: &[&str]) -> Self {
+    pub fn with_runtime_support_date_overrides(mut self, overrides: &[&str]) -> Self {
         self.online_runtimes = self.online_runtimes.with_for(
             PARAMETERS[7].parameters,
-            SUPPORTED_ONLINE_RUNTIMES.key,
+            RUNTIME_SUPPORT_DATE_OVERRIDES.key,
             SettingValue::Names {
-                names: runtimes.iter().map(|rt| (*rt).to_owned()).collect(),
+                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
             },
         );
         self
     }
 
-    pub fn with_no_supported_online_runtimes(mut self) -> Self {
+    pub fn with_no_runtime_support_date_overrides(mut self) -> Self {
         self.online_runtimes = self.online_runtimes.with_for(
             PARAMETERS[7].parameters,
-            SUPPORTED_ONLINE_RUNTIMES.key,
+            RUNTIME_SUPPORT_DATE_OVERRIDES.key,
             SettingValue::Names { names: Vec::new() },
         );
         self
@@ -1270,7 +1459,7 @@ fn judge_machine_config(judged: &Judged<'_>) -> Option<Outcome> {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct VmOsInputs {
+struct VmOsV2Inputs {
     vms_present: bool,
     has_vm_gap: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1285,15 +1474,15 @@ struct VmOsInputs {
     rename_all = "snake_case",
     deny_unknown_fields
 )]
-enum VmOsJudged {
+enum VmOsV2Judged {
     Unreadable,
-    Evaluated(VmOsInputs),
+    Evaluated(VmOsV2Inputs),
 }
 
-impl VmOsInputs {
+impl VmOsV2Inputs {
     fn consistent(&self, settings: &Settings) -> bool {
         let configured = settings
-            .names(SUPPORTED_VM_OS_RELEASES.key)
+            .names(SUPPORTED_VM_OS_RELEASES_V2.key)
             .is_some_and(|list| !list.is_empty());
         let vm_state_valid = if self.vms_present && configured {
             !self.observed_os_sets.is_empty() || self.has_unresolved_vm
@@ -1324,14 +1513,14 @@ fn vm_os_candidates_supported(candidates: &[String], supported: &[String]) -> bo
     })
 }
 
-fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged.settings.conforms(PARAMETERS[2].parameters) {
+fn judge_vm_os_v2(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(&[SUPPORTED_VM_OS_RELEASES_V2]) {
         return None;
     }
-    let payload = serde_json::from_value::<VmOsJudged>(judged.judged.clone()).ok()?;
+    let payload = serde_json::from_value::<VmOsV2Judged>(judged.judged.clone()).ok()?;
     let inputs = match payload {
-        VmOsJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
-        VmOsJudged::Evaluated(inputs) => inputs,
+        VmOsV2Judged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        VmOsV2Judged::Evaluated(inputs) => inputs,
     };
     if !inputs.consistent(&judged.settings) {
         return None;
@@ -1345,7 +1534,7 @@ fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
     }
     let Some(supported) = judged
         .settings
-        .names(SUPPORTED_VM_OS_RELEASES.key)
+        .names(SUPPORTED_VM_OS_RELEASES_V2.key)
         .filter(|list| !list.is_empty())
     else {
         return Some(Outcome::InsufficientEvidence);
@@ -1357,6 +1546,333 @@ fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
     {
         Some(Outcome::Failed)
     } else if inputs.has_unresolved_vm || inputs.has_vm_gap {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+fn catalog_metadata_from_decision(
+    decision: &LifecycleDecision,
+) -> (Option<String>, Option<NaiveDate>, bool) {
+    match &decision.provenance {
+        DecisionProvenance::LifecycleCatalog {
+            entry_id,
+            end_of_support_date,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *end_of_support_date,
+            end_of_support_date.is_none(),
+        ),
+        DecisionProvenance::Unmapped { .. } | DecisionProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+fn catalog_currency_metadata_from_decision(
+    decision: &CurrencyDecision,
+) -> (Option<String>, Option<ReleaseCurrency>, bool) {
+    match &decision.provenance {
+        CurrencyProvenance::LifecycleCatalog {
+            entry_id,
+            release_currency,
+            ..
+        } => (
+            Some(entry_id.clone()),
+            *release_currency,
+            release_currency.is_none(),
+        ),
+        CurrencyProvenance::Unmapped { .. } | CurrencyProvenance::WorkspaceOverride { .. } => {
+            (None, None, false)
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsCatalogItem {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    os_name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    os_version: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    image_offer: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    image_sku: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    catalog_no_published_end_date: bool,
+}
+
+impl VmOsCatalogItem {
+    fn consistent(&self) -> bool {
+        let has_identity = !self.os_name.is_empty()
+            || !self.image_offer.is_empty()
+            || !self.image_sku.is_empty();
+        if !has_identity
+            || self.os_name != lifecycle_catalog::normalize_identifier(&self.os_name)
+            || self.os_version != lifecycle_catalog::normalize_identifier(&self.os_version)
+            || self.image_offer != lifecycle_catalog::normalize_identifier(&self.image_offer)
+            || self.image_sku != lifecycle_catalog::normalize_identifier(&self.image_sku)
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_end_of_support_date.is_some()
+                        != self.catalog_no_published_end_date)
+            }
+            None => {
+                self.catalog_end_of_support_date.is_none() && !self.catalog_no_published_end_date
+            }
+        }
+    }
+
+    fn status(
+        &self,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> SupportStatus {
+        if let Some(decision) = lifecycle_catalog::LifecycleCatalog::evaluate_azure_vm_override(
+            &self.os_name,
+            &self.os_version,
+            &self.image_offer,
+            &self.image_sku,
+            run_date,
+            overrides,
+        ) {
+            return decision.status;
+        }
+        if let Some(date) = self.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(date, run_date)
+        } else if self.catalog_no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsInputs {
+    catalog_version: String,
+    vms_present: bool,
+    has_vm_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<VmOsCatalogItem>,
+    has_unresolved_vm: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum VmOsJudged {
+    Unreadable,
+    Evaluated(VmOsInputs),
+}
+
+impl VmOsInputs {
+    fn consistent(&self) -> bool {
+        let vm_state_valid = if self.vms_present {
+            !self.items.is_empty() || self.has_unresolved_vm
+        } else {
+            self.items.is_empty() && !self.has_unresolved_vm
+        };
+        !self.catalog_version.is_empty()
+            && strictly_sorted_unique(&self.items)
+            && self.items.iter().all(VmOsCatalogItem::consistent)
+            && vm_state_valid
+    }
+}
+
+fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[2].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<VmOsJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        VmOsJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        VmOsJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.vms_present {
+        return Some(if inputs.has_vm_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let run_date = judged.finished_at.date_naive();
+    let overrides = test_settings::parse_override_entries(&judged.settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let mut failed = false;
+    let mut undecided = inputs.has_unresolved_vm || inputs.has_vm_gap;
+    for item in &inputs.items {
+        match item.status(run_date, &overrides) {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => failed = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsCurrencyItem {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    os_name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    os_version: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    image_offer: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    image_sku: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_release_currency: Option<ReleaseCurrency>,
+    #[serde(default)]
+    catalog_no_published_currency_rule: bool,
+}
+
+impl VmOsCurrencyItem {
+    fn consistent(&self) -> bool {
+        let has_identity = !self.os_name.is_empty()
+            || !self.image_offer.is_empty()
+            || !self.image_sku.is_empty();
+        if !has_identity
+            || self.os_name != lifecycle_catalog::normalize_identifier(&self.os_name)
+            || self.os_version != lifecycle_catalog::normalize_identifier(&self.os_version)
+            || self.image_offer != lifecycle_catalog::normalize_identifier(&self.image_offer)
+            || self.image_sku != lifecycle_catalog::normalize_identifier(&self.image_sku)
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_release_currency.is_some()
+                        != self.catalog_no_published_currency_rule)
+            }
+            None => {
+                self.catalog_release_currency.is_none() && !self.catalog_no_published_currency_rule
+            }
+        }
+    }
+
+    fn status(&self, overrides: &BTreeMap<String, ReleaseCurrency>) -> CurrencyStatus {
+        if let Some(decision) =
+            lifecycle_catalog::LifecycleCatalog::evaluate_azure_vm_currency_override(
+                &self.os_name,
+                &self.os_version,
+                &self.image_offer,
+                &self.image_sku,
+                overrides,
+            )
+        {
+            return decision.status;
+        }
+        if let Some(currency) = self.catalog_release_currency {
+            lifecycle_catalog::status_for_currency(currency)
+        } else if self.catalog_no_published_currency_rule {
+            CurrencyStatus::NoPublishedCurrencyRule
+        } else {
+            CurrencyStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsCurrencyInputs {
+    catalog_version: String,
+    vms_present: bool,
+    has_vm_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<VmOsCurrencyItem>,
+    has_unresolved_vm: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum VmOsCurrencyJudged {
+    Unreadable,
+    Evaluated(VmOsCurrencyInputs),
+}
+
+impl VmOsCurrencyInputs {
+    fn consistent(&self) -> bool {
+        let vm_state_valid = if self.vms_present {
+            !self.items.is_empty() || self.has_unresolved_vm
+        } else {
+            self.items.is_empty() && !self.has_unresolved_vm
+        };
+        !self.catalog_version.is_empty()
+            && strictly_sorted_unique(&self.items)
+            && self.items.iter().all(VmOsCurrencyItem::consistent)
+            && vm_state_valid
+    }
+}
+
+fn judge_vm_os_currency(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[8].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<VmOsCurrencyJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        VmOsCurrencyJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        VmOsCurrencyJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.vms_present {
+        return Some(if inputs.has_vm_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let overrides = test_settings::parse_currency_override_entries(
+        &judged.settings,
+        RELEASE_CURRENCY_OVERRIDES_KEY,
+    );
+    let mut failed = false;
+    let mut undecided = inputs.has_unresolved_vm || inputs.has_vm_gap;
+    for item in &inputs.items {
+        match item.status(&overrides) {
+            CurrencyStatus::Current => {}
+            CurrencyStatus::Outdated => failed = true,
+            CurrencyStatus::NoPublishedCurrencyRule | CurrencyStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
         Some(Outcome::InsufficientEvidence)
     } else {
         Some(Outcome::Passed)
@@ -1802,7 +2318,7 @@ fn judge_backup_resilience(judged: &Judged<'_>) -> Option<Outcome> {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OnlineRuntimesInputs {
+struct OnlineRuntimesV2Inputs {
     apps_or_aks_present: bool,
     has_source_gap: bool,
     has_unhealthy_eol_assessment: bool,
@@ -1820,15 +2336,15 @@ struct OnlineRuntimesInputs {
     rename_all = "snake_case",
     deny_unknown_fields
 )]
-enum OnlineRuntimesJudged {
+enum OnlineRuntimesV2Judged {
     Unreadable,
-    Evaluated(OnlineRuntimesInputs),
+    Evaluated(OnlineRuntimesV2Inputs),
 }
 
-impl OnlineRuntimesInputs {
+impl OnlineRuntimesV2Inputs {
     fn consistent(&self, settings: &Settings) -> bool {
         let configured = settings
-            .names(SUPPORTED_ONLINE_RUNTIMES.key)
+            .names(SUPPORTED_ONLINE_RUNTIMES_V2.key)
             .is_some_and(|list| !list.is_empty());
         let resource_state_valid = if self.apps_or_aks_present && configured {
             !self.app_service_runtimes.is_empty()
@@ -1853,14 +2369,14 @@ impl OnlineRuntimesInputs {
     }
 }
 
-fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged.settings.conforms(PARAMETERS[7].parameters) {
+fn judge_online_runtimes_v2(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(&[SUPPORTED_ONLINE_RUNTIMES_V2]) {
         return None;
     }
-    let payload = serde_json::from_value::<OnlineRuntimesJudged>(judged.judged.clone()).ok()?;
+    let payload = serde_json::from_value::<OnlineRuntimesV2Judged>(judged.judged.clone()).ok()?;
     let inputs = match payload {
-        OnlineRuntimesJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
-        OnlineRuntimesJudged::Evaluated(inputs) => inputs,
+        OnlineRuntimesV2Judged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        OnlineRuntimesV2Judged::Evaluated(inputs) => inputs,
     };
     if !inputs.consistent(&judged.settings) {
         return None;
@@ -1874,7 +2390,7 @@ fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
     }
     let Some(supported) = judged
         .settings
-        .names(SUPPORTED_ONLINE_RUNTIMES.key)
+        .names(SUPPORTED_ONLINE_RUNTIMES_V2.key)
         .filter(|list| !list.is_empty())
     else {
         return Some(Outcome::InsufficientEvidence);
@@ -1905,6 +2421,139 @@ fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OnlineRuntimeCatalogItem {
+    service: String,
+    runtime_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_entry_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    catalog_end_of_support_date: Option<NaiveDate>,
+    #[serde(default)]
+    catalog_no_published_end_date: bool,
+}
+
+impl OnlineRuntimeCatalogItem {
+    fn consistent(&self) -> bool {
+        if !matches!(self.service.as_str(), "app-service" | "aks")
+            || self.runtime_id.is_empty()
+            || self.runtime_id != lifecycle_catalog::normalize_identifier(&self.runtime_id)
+        {
+            return false;
+        }
+        match &self.catalog_entry_id {
+            Some(id) => {
+                !id.is_empty()
+                    && (self.catalog_end_of_support_date.is_some()
+                        != self.catalog_no_published_end_date)
+            }
+            None => {
+                self.catalog_end_of_support_date.is_none() && !self.catalog_no_published_end_date
+            }
+        }
+    }
+
+    fn status(
+        &self,
+        run_date: NaiveDate,
+        overrides: &BTreeMap<String, NaiveDate>,
+    ) -> SupportStatus {
+        if let Some(decision) =
+            lifecycle_catalog::LifecycleCatalog::evaluate_azure_runtime_override(
+                &self.service,
+                &self.runtime_id,
+                run_date,
+                overrides,
+            )
+        {
+            return decision.status;
+        }
+        if let Some(date) = self.catalog_end_of_support_date {
+            lifecycle_catalog::status_for_date(date, run_date)
+        } else if self.catalog_no_published_end_date {
+            SupportStatus::NoPublishedEndDate
+        } else {
+            SupportStatus::Unknown
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OnlineRuntimesInputs {
+    catalog_version: String,
+    apps_or_aks_present: bool,
+    has_source_gap: bool,
+    has_unhealthy_eol_assessment: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    items: Vec<OnlineRuntimeCatalogItem>,
+    has_unresolved_resource: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum OnlineRuntimesJudged {
+    Unreadable,
+    Evaluated(OnlineRuntimesInputs),
+}
+
+impl OnlineRuntimesInputs {
+    fn consistent(&self) -> bool {
+        let resource_state_valid = if self.apps_or_aks_present {
+            !self.items.is_empty() || self.has_unresolved_resource
+        } else {
+            self.items.is_empty() && !self.has_unresolved_resource
+        };
+        !self.catalog_version.is_empty()
+            && strictly_sorted_unique(&self.items)
+            && self.items.iter().all(OnlineRuntimeCatalogItem::consistent)
+            && resource_state_valid
+    }
+}
+
+fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[7].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<OnlineRuntimesJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        OnlineRuntimesJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        OnlineRuntimesJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.apps_or_aks_present && !inputs.has_unhealthy_eol_assessment && !inputs.has_source_gap
+    {
+        return Some(Outcome::NotApplicable);
+    }
+    let run_date = judged.finished_at.date_naive();
+    let overrides =
+        test_settings::parse_override_entries(&judged.settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let mut failed = inputs.has_unhealthy_eol_assessment;
+    let mut undecided = inputs.has_unresolved_resource || inputs.has_source_gap;
+    for item in &inputs.items {
+        match item.status(run_date, &overrides) {
+            SupportStatus::Supported => {}
+            SupportStatus::Unsupported => failed = true,
+            SupportStatus::NoPublishedEndDate | SupportStatus::Unknown => undecided = true,
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
 /// Settings and explicit `unreadable` judged payload for `@2` Azure Essential Eight rules when a
 /// subscription or token could not be read.
 pub(super) fn unreadable_replay(
@@ -1923,6 +2572,10 @@ pub(super) fn unreadable_replay(
         id if id == VM_OS_VERSION_AND_EOL.id => Some((
             e8_settings.vm_os.clone(),
             to_judged_value(&VmOsJudged::Unreadable),
+        )),
+        id if id == VM_OS_RELEASE_CURRENCY.id => Some((
+            e8_settings.vm_os_currency.clone(),
+            to_judged_value(&VmOsCurrencyJudged::Unreadable),
         )),
         id if id == BACKUP_COVERAGE_AND_JOBS.id => Some((
             e8_settings.backup_coverage.clone(),
@@ -4651,9 +5304,101 @@ fn normalize_image_reference(offer: &str, sku: &str) -> (String, Vec<String>) {
     (display, candidates)
 }
 
-fn vm_os_version_and_eol(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
+struct ExtractedAzureVmOs {
+    os_name: String,
+    os_version: String,
+    image_offer: String,
+    image_sku: String,
+    display_os: String,
+    is_deallocated: bool,
+}
+
+fn extract_azure_vm_os(
+    snapshot: &Snapshot,
+    vm: &Value,
+    index: usize,
+    vm_key: &str,
+    eval: &mut Evaluation,
+) -> Option<ExtractedAzureVmOs> {
+    let mut os_name = String::new();
+    let mut os_version = String::new();
+    let mut image_offer = String::new();
+    let mut image_sku = String::new();
+    let mut display_os = String::new();
+    let mut is_deallocated = false;
+
+    match snapshot.virtual_machines.instance_views.get(index) {
+        Some(Ok(view)) => {
+            is_deallocated = view["statuses"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|status| {
+                    status["code"]
+                        .as_str()
+                        .is_some_and(|code| code.eq_ignore_ascii_case("PowerState/deallocated"))
+                });
+            let raw_name = view["osName"].as_str().map(str::trim).unwrap_or_default();
+            let raw_ver = view["osVersion"].as_str().map(str::trim).unwrap_or_default();
+            if !raw_name.is_empty() {
+                os_name = raw_name.to_owned();
+                os_version = raw_ver.to_owned();
+                display_os = if !raw_ver.is_empty() {
+                    if normalize(raw_name).contains(&normalize(raw_ver)) {
+                        raw_name.to_owned()
+                    } else {
+                        format!("{raw_name} {raw_ver}")
+                    }
+                } else {
+                    raw_name.to_owned()
+                };
+            }
+        }
+        Some(Err(error)) => {
+            eval.single_gap(*error, &format!("instanceView of {vm_key}"));
+            return None;
+        }
+        None => {
+            eval.undecided();
+            return None;
+        }
+    }
+
+    let img = &properties(vm)["storageProfile"]["imageReference"];
+    let raw_offer = img["offer"].as_str().map(str::trim).unwrap_or_default();
+    let raw_sku = img["sku"].as_str().map(str::trim).unwrap_or_default();
+
+    if !os_name.is_empty() {
+        // Retain imageReference offer/sku alongside guest osName/osVersion so Ubuntu Pro
+        // Marketplace images are recognized without falling back for running VMs missing osName.
+        image_offer = raw_offer.to_owned();
+        image_sku = raw_sku.to_owned();
+    } else if is_deallocated && (!raw_offer.is_empty() || !raw_sku.is_empty()) {
+        // Only fall back to storageProfile.imageReference when the VM is genuinely deallocated.
+        image_offer = raw_offer.to_owned();
+        image_sku = raw_sku.to_owned();
+        display_os = normalize_image_reference(raw_offer, raw_sku).0;
+    }
+
+    Some(ExtractedAzureVmOs {
+        os_name,
+        os_version,
+        image_offer,
+        image_sku,
+        display_os,
+        is_deallocated,
+    })
+}
+
+fn vm_os_version_and_eol(
+    snapshot: &Snapshot,
+    settings: &Settings,
+    as_of: DateTime<Utc>,
+) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.settings = Some(settings.clone());
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = as_of.date_naive();
     let vms = &snapshot.virtual_machines.vms;
     eval.gap(vms, "virtual machines");
     let has_vm_gap = vms.gap.is_some();
@@ -4664,140 +5409,278 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, settings: &Settings) -> Evaluation
             eval.undecided();
         }
         eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
+            catalog_version: catalog.catalog_version.clone(),
             vms_present: false,
             has_vm_gap,
-            observed_os_sets: Vec::new(),
+            items: Vec::new(),
             has_unresolved_vm: false,
         })));
         return eval;
     }
 
-    let Some(supported) = settings
-        .names(SUPPORTED_VM_OS_RELEASES.key)
-        .filter(|list| !list.is_empty())
-    else {
-        eval.missing_setting_or_none(
-            &SUPPORTED_VM_OS_RELEASES,
-            is_state_none(settings, SUPPORTED_VM_OS_RELEASES.key),
-        );
-        eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
-            vms_present: true,
-            has_vm_gap,
-            observed_os_sets: Vec::new(),
-            has_unresolved_vm: false,
-        })));
-        return eval;
-    };
-
-    let mut observed_os_sets: BTreeSet<Vec<String>> = BTreeSet::new();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
+    let mut judged_items: BTreeSet<VmOsCatalogItem> = BTreeSet::new();
     let mut has_unresolved_vm = false;
 
     for (index, vm) in vms.items.iter().enumerate() {
         let vm_name = resource_name(vm);
         let vm_key = resource_key(vm, index);
-        let mut candidates = Vec::new();
-        let mut display_os = String::new();
-        let mut instance_view_ok = false;
-        let mut is_deallocated = false;
-        match snapshot.virtual_machines.instance_views.get(index) {
-            Some(Ok(view)) => {
-                instance_view_ok = true;
-                is_deallocated = view["statuses"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|status| {
-                        status["code"]
-                            .as_str()
-                            .is_some_and(|code| code.eq_ignore_ascii_case("PowerState/deallocated"))
-                    });
-                let os_name = view["osName"].as_str().map(str::trim).unwrap_or_default();
-                let os_ver = view["osVersion"]
-                    .as_str()
-                    .map(str::trim)
-                    .unwrap_or_default();
-                if !os_name.is_empty() {
-                    if !os_ver.is_empty() {
-                        candidates.push(normalize(&format!("{os_name} {os_ver}")));
-                        display_os = if normalize(os_name).contains(&normalize(os_ver)) {
-                            os_name.to_owned()
-                        } else {
-                            format!("{os_name} {os_ver}")
-                        };
-                    } else {
-                        display_os = os_name.to_owned();
-                    }
-                    candidates.push(normalize(os_name));
-                }
-            }
-            Some(Err(error)) => {
-                has_unresolved_vm = true;
-                eval.single_gap(*error, &format!("instanceView of {vm_key}"));
-            }
-            None => {
-                has_unresolved_vm = true;
-                eval.undecided();
-            }
-        }
-        // Only fall back to storageProfile.imageReference when the VM is genuinely deallocated.
-        if instance_view_ok && candidates.is_empty() && is_deallocated {
-            let img = &properties(vm)["storageProfile"]["imageReference"];
-            let offer = img["offer"].as_str().map(str::trim).unwrap_or_default();
-            let sku = img["sku"].as_str().map(str::trim).unwrap_or_default();
-            if !offer.is_empty() || !sku.is_empty() {
-                let (img_display, img_candidates) = normalize_image_reference(offer, sku);
-                display_os = img_display;
-                candidates = img_candidates;
-            }
-        }
+        let Some(extracted) = extract_azure_vm_os(snapshot, vm, index, &vm_key, &mut eval) else {
+            has_unresolved_vm = true;
+            continue;
+        };
+        let norm_name = lifecycle_catalog::normalize_identifier(&extracted.os_name);
+        let norm_ver = lifecycle_catalog::normalize_identifier(&extracted.os_version);
+        let norm_offer = lifecycle_catalog::normalize_identifier(&extracted.image_offer);
+        let norm_sku = lifecycle_catalog::normalize_identifier(&extracted.image_sku);
 
-        let canonical_candidates: Vec<String> = candidates
-            .into_iter()
-            .map(|c| normalize(&c))
-            .filter(|c| !c.is_empty())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-
-        if canonical_candidates.is_empty() {
-            if instance_view_ok {
-                has_unresolved_vm = true;
-                eval.undecided();
-                let detail = if is_deallocated {
-                    format!(
-                        "{vm_name}: deallocated VM reported no osName/osVersion and no imageReference is present."
-                    )
-                } else {
-                    format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
-                };
-                eval.trimmable_fact(format!("os-{vm_key}"), "VM OS version", detail);
-            }
+        if norm_name.is_empty() && norm_offer.is_empty() && norm_sku.is_empty() {
+            has_unresolved_vm = true;
+            eval.undecided();
+            let detail = if extracted.is_deallocated {
+                format!(
+                    "{vm_name}: deallocated VM reported no osName/osVersion and no imageReference is present."
+                )
+            } else {
+                format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
+            };
+            eval.trimmable_fact(format!("os-{vm_key}"), "VM OS version", detail);
             continue;
         }
-        let matched = vm_os_candidates_supported(&canonical_candidates, &supported);
-        observed_os_sets.insert(canonical_candidates);
-        if matched {
-            eval.trimmable_fact(
-                format!("os-{vm_key}"),
-                "VM OS version",
-                format!("{vm_name}: {display_os} is within supported N / N-1 OS releases."),
-            );
-        } else {
-            eval.fail();
-            eval.trimmable_fact(
-                format!("os-{vm_key}"),
-                "Unsupported VM OS",
-                format!("{vm_name}: {display_os} is not in the supported N / N-1 OS release list."),
-            );
+
+        let decision = catalog.evaluate_azure_vm(
+            &extracted.os_name,
+            &extracted.os_version,
+            &extracted.image_offer,
+            &extracted.image_sku,
+            run_date,
+            &overrides,
+        );
+        let provenance = decision.provenance_summary();
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
+            if matches!(
+                decision.provenance,
+                DecisionProvenance::WorkspaceOverride { .. }
+            ) {
+                let baseline = catalog.evaluate_azure_vm(
+                    &extracted.os_name,
+                    &extracted.os_version,
+                    &extracted.image_offer,
+                    &extracted.image_sku,
+                    run_date,
+                    &no_overrides,
+                );
+                catalog_metadata_from_decision(&baseline)
+            } else {
+                catalog_metadata_from_decision(&decision)
+            };
+
+        judged_items.insert(VmOsCatalogItem {
+            os_name: norm_name,
+            os_version: norm_ver,
+            image_offer: norm_offer,
+            image_sku: norm_sku,
+            catalog_entry_id,
+            catalog_end_of_support_date,
+            catalog_no_published_end_date,
+        });
+
+        let display_os = &extracted.display_os;
+        match decision.status {
+            SupportStatus::Supported => {
+                eval.trimmable_fact(
+                    format!("os-{vm_key}"),
+                    "VM OS version",
+                    format!("{vm_name}: {display_os} is vendor-supported as of {run_date}; decided by {provenance}."),
+                );
+            }
+            SupportStatus::Unsupported => {
+                eval.fail();
+                eval.trimmable_fact(
+                    format!("os-{vm_key}"),
+                    "Unsupported VM OS",
+                    format!("{vm_name}: {display_os} is unsupported as of {run_date}; decided by {provenance} (ISM-1501)."),
+                );
+            }
+            SupportStatus::NoPublishedEndDate => {
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("os-{vm_key}"),
+                    "VM OS end-of-support date not published",
+                    format!(
+                        "{vm_name}: {display_os} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page once vendor support dates are established.",
+                        VM_OS_SUPPORT_DATE_OVERRIDES.key
+                    ),
+                );
+            }
+            SupportStatus::Unknown => {
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("os-{vm_key}"),
+                    "Unmapped VM OS",
+                    format!(
+                        "{vm_name}: {display_os} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                        VM_OS_SUPPORT_DATE_OVERRIDES.key
+                    ),
+                );
+            }
         }
     }
 
     eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
+        catalog_version: catalog.catalog_version.clone(),
         vms_present: true,
         has_vm_gap,
-        observed_os_sets: observed_os_sets.into_iter().collect(),
+        items: judged_items.into_iter().collect(),
         has_unresolved_vm,
     })));
+    eval
+}
+
+fn vm_os_release_currency(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
+    let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
+    let catalog = lifecycle_catalog::shipped();
+    let vms = &snapshot.virtual_machines.vms;
+    eval.gap(vms, "virtual machines");
+    let has_vm_gap = vms.gap.is_some();
+    if vms.items.is_empty() {
+        if !has_vm_gap {
+            eval.not_applicable_when_empty(vms, "virtual machines");
+        } else {
+            eval.undecided();
+        }
+        eval.judged = Some(to_judged_value(&VmOsCurrencyJudged::Evaluated(
+            VmOsCurrencyInputs {
+                catalog_version: catalog.catalog_version.clone(),
+                vms_present: false,
+                has_vm_gap,
+                items: Vec::new(),
+                has_unresolved_vm: false,
+            },
+        )));
+        return eval;
+    }
+
+    let overrides =
+        test_settings::parse_currency_override_entries(settings, RELEASE_CURRENCY_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
+    let mut judged_items: BTreeSet<VmOsCurrencyItem> = BTreeSet::new();
+    let mut has_unresolved_vm = false;
+
+    for (index, vm) in vms.items.iter().enumerate() {
+        let vm_name = resource_name(vm);
+        let vm_key = resource_key(vm, index);
+        let Some(extracted) = extract_azure_vm_os(snapshot, vm, index, &vm_key, &mut eval) else {
+            has_unresolved_vm = true;
+            continue;
+        };
+        let norm_name = lifecycle_catalog::normalize_identifier(&extracted.os_name);
+        let norm_ver = lifecycle_catalog::normalize_identifier(&extracted.os_version);
+        let norm_offer = lifecycle_catalog::normalize_identifier(&extracted.image_offer);
+        let norm_sku = lifecycle_catalog::normalize_identifier(&extracted.image_sku);
+
+        if norm_name.is_empty() && norm_offer.is_empty() && norm_sku.is_empty() {
+            has_unresolved_vm = true;
+            eval.undecided();
+            let detail = if extracted.is_deallocated {
+                format!(
+                    "{vm_name}: deallocated VM reported no osName/osVersion and no imageReference is present."
+                )
+            } else {
+                format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
+            };
+            eval.trimmable_fact(format!("os-currency-{vm_key}"), "VM OS release currency", detail);
+            continue;
+        }
+
+        let decision = catalog.evaluate_azure_vm_currency(
+            &extracted.os_name,
+            &extracted.os_version,
+            &extracted.image_offer,
+            &extracted.image_sku,
+            &overrides,
+        );
+        let provenance = decision.provenance_summary();
+        let (catalog_entry_id, catalog_release_currency, catalog_no_published_currency_rule) =
+            if matches!(
+                decision.provenance,
+                CurrencyProvenance::WorkspaceOverride { .. }
+            ) {
+                let baseline = catalog.evaluate_azure_vm_currency(
+                    &extracted.os_name,
+                    &extracted.os_version,
+                    &extracted.image_offer,
+                    &extracted.image_sku,
+                    &no_overrides,
+                );
+                catalog_currency_metadata_from_decision(&baseline)
+            } else {
+                catalog_currency_metadata_from_decision(&decision)
+            };
+
+        judged_items.insert(VmOsCurrencyItem {
+            os_name: norm_name,
+            os_version: norm_ver,
+            image_offer: norm_offer,
+            image_sku: norm_sku,
+            catalog_entry_id,
+            catalog_release_currency,
+            catalog_no_published_currency_rule,
+        });
+
+        let display_os = &extracted.display_os;
+        match decision.status {
+            CurrencyStatus::Current => {
+                eval.trimmable_fact(
+                    format!("os-currency-{vm_key}"),
+                    "VM OS release currency",
+                    format!("{vm_name}: {display_os} is a latest or previous (N / N-1) OS release; decided by {provenance}."),
+                );
+            }
+            CurrencyStatus::Outdated => {
+                eval.fail();
+                eval.trimmable_fact(
+                    format!("os-currency-{vm_key}"),
+                    "Older VM OS release",
+                    format!("{vm_name}: {display_os} is older than the vendor's latest or previous (N / N-1) release; decided by {provenance} (ISM-1407)."),
+                );
+            }
+            CurrencyStatus::NoPublishedCurrencyRule => {
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("os-currency-{vm_key}"),
+                    "No discrete VM OS release currency rule",
+                    format!(
+                        "{vm_name}: {display_os} has no discrete N / N-1 release track ({provenance}); add an override under {} on this test's Settings page if applicable.",
+                        VM_OS_RELEASE_CURRENCY_OVERRIDES.key
+                    ),
+                );
+            }
+            CurrencyStatus::Unknown => {
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("os-currency-{vm_key}"),
+                    "Unmapped VM OS release",
+                    format!(
+                        "{vm_name}: {display_os} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                        VM_OS_RELEASE_CURRENCY_OVERRIDES.key
+                    ),
+                );
+            }
+        }
+    }
+
+    eval.judged = Some(to_judged_value(&VmOsCurrencyJudged::Evaluated(
+        VmOsCurrencyInputs {
+            catalog_version: catalog.catalog_version.clone(),
+            vms_present: true,
+            has_vm_gap,
+            items: judged_items.into_iter().collect(),
+            has_unresolved_vm,
+        },
+    )));
     eval
 }
 
@@ -6196,9 +7079,15 @@ fn aks_version_supported(version: &str, supported_set: &HashSet<String>) -> bool
         })
 }
 
-fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
+fn unsupported_online_service_runtimes(
+    snapshot: &Snapshot,
+    settings: &Settings,
+    as_of: DateTime<Utc>,
+) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.settings = Some(settings.clone());
+    let catalog = lifecycle_catalog::shipped();
+    let run_date = as_of.date_naive();
     eval.gap(&snapshot.web_apps.sites, "App Service sites");
     eval.gap(&snapshot.aks_clusters, "AKS clusters");
     eval.gap(&snapshot.security_assessments, "Defender assessments");
@@ -6241,40 +7130,20 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings)
         );
         eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
             OnlineRuntimesInputs {
+                catalog_version: catalog.catalog_version.clone(),
                 apps_or_aks_present: false,
                 has_source_gap: false,
                 has_unhealthy_eol_assessment: false,
-                app_service_runtimes: Vec::new(),
-                aks_versions: Vec::new(),
+                items: Vec::new(),
                 has_unresolved_resource: false,
             },
         )));
         return eval;
     }
 
-    let Some(supported) = settings
-        .names(SUPPORTED_ONLINE_RUNTIMES.key)
-        .filter(|list| !list.is_empty())
-    else {
-        eval.missing_setting_or_none(
-            &SUPPORTED_ONLINE_RUNTIMES,
-            is_state_none(settings, SUPPORTED_ONLINE_RUNTIMES.key),
-        );
-        eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
-            OnlineRuntimesInputs {
-                apps_or_aks_present,
-                has_source_gap,
-                has_unhealthy_eol_assessment: unhealthy_eol,
-                app_service_runtimes: Vec::new(),
-                aks_versions: Vec::new(),
-                has_unresolved_resource: false,
-            },
-        )));
-        return eval;
-    };
-    let supported_set: HashSet<String> = supported.into_iter().map(|s| normalize(&s)).collect();
-    let mut app_service_runtimes: BTreeSet<String> = BTreeSet::new();
-    let mut aks_versions: BTreeSet<String> = BTreeSet::new();
+    let overrides = test_settings::parse_override_entries(settings, SUPPORT_DATE_OVERRIDES_KEY);
+    let no_overrides = BTreeMap::new();
+    let mut judged_items: BTreeSet<OnlineRuntimeCatalogItem> = BTreeSet::new();
     let mut has_unresolved_resource = false;
 
     for (index, site) in snapshot.web_apps.sites.items.iter().enumerate() {
@@ -6345,27 +7214,79 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings)
         }
         for (rt_idx, rt) in runtimes.into_iter().enumerate() {
             let obs_key = format!("webapp-{site_key}-{rt_idx}");
-            app_service_runtimes.insert(rt.clone());
-            if supported_set.contains(&rt) {
-                eval.trimmable_fact(
-                    obs_key,
-                    "App Service runtime",
-                    format!("{name}: runtime {rt} is supported."),
-                );
-            } else if is_custom_container_runtime(&rt) {
+            let norm_rt = lifecycle_catalog::normalize_identifier(&rt);
+            if norm_rt.is_empty() {
+                has_unresolved_resource = true;
                 eval.undecided();
-                eval.trimmable_fact(
-                    obs_key,
-                    "Custom container runtime",
-                    format!("{name}: custom container {rt} is outside the runtime stack list."),
-                );
-            } else {
-                eval.fail();
-                eval.trimmable_fact(
-                    obs_key,
-                    "Unsupported App Service runtime",
-                    format!("{name}: runtime {rt} is not in supported_online_runtimes."),
-                );
+                continue;
+            }
+            let decision = catalog.evaluate_azure_runtime("app-service", &norm_rt, run_date, &overrides);
+            let provenance = decision.provenance_summary();
+            let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
+                if matches!(
+                    decision.provenance,
+                    DecisionProvenance::WorkspaceOverride { .. }
+                ) {
+                    let baseline = catalog.evaluate_azure_runtime(
+                        "app-service",
+                        &norm_rt,
+                        run_date,
+                        &no_overrides,
+                    );
+                    catalog_metadata_from_decision(&baseline)
+                } else {
+                    catalog_metadata_from_decision(&decision)
+                };
+            judged_items.insert(OnlineRuntimeCatalogItem {
+                service: "app-service".to_owned(),
+                runtime_id: norm_rt,
+                catalog_entry_id,
+                catalog_end_of_support_date,
+                catalog_no_published_end_date,
+            });
+            match decision.status {
+                SupportStatus::Supported => {
+                    eval.trimmable_fact(
+                        obs_key,
+                        "App Service runtime",
+                        format!("{name}: runtime {rt} is supported as of {run_date}; decided by {provenance}."),
+                    );
+                }
+                SupportStatus::Unsupported => {
+                    eval.fail();
+                    eval.trimmable_fact(
+                        obs_key,
+                        "Unsupported App Service runtime",
+                        format!("{name}: runtime {rt} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
+                    );
+                }
+                SupportStatus::NoPublishedEndDate => {
+                    eval.undecided();
+                    eval.trimmable_fact(
+                        obs_key,
+                        "App Service runtime end-of-support date not published",
+                        format!(
+                            "{name}: runtime {rt} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page once support dates are established.",
+                            RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                        ),
+                    );
+                }
+                SupportStatus::Unknown => {
+                    eval.undecided();
+                    let label = if is_custom_container_runtime(&rt) {
+                        "Custom container runtime"
+                    } else {
+                        "Unmapped App Service runtime"
+                    };
+                    eval.trimmable_fact(
+                        obs_key,
+                        label,
+                        format!(
+                            "{name}: runtime {rt} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                            RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                        ),
+                    );
+                }
             }
         }
     }
@@ -6389,22 +7310,65 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings)
                 );
             }
             Some(version) => {
-                aks_versions.insert(normalize(version));
-                if aks_version_supported(version, &supported_set) {
-                    eval.trimmable_fact(
-                        format!("aks-{cluster_key}"),
-                        "AKS Kubernetes version",
-                        format!("{name}: Kubernetes control plane {version} is supported."),
-                    );
-                } else {
-                    eval.fail();
-                    eval.trimmable_fact(
-                        format!("aks-{cluster_key}"),
-                        "Unsupported AKS version",
-                        format!(
-                            "{name}: Kubernetes control plane {version} is not in supported_online_runtimes."
-                        ),
-                    );
+                let norm_ver = lifecycle_catalog::normalize_identifier(version);
+                let decision = catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &overrides);
+                let provenance = decision.provenance_summary();
+                let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
+                    if matches!(
+                        decision.provenance,
+                        DecisionProvenance::WorkspaceOverride { .. }
+                    ) {
+                        let baseline =
+                            catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &no_overrides);
+                        catalog_metadata_from_decision(&baseline)
+                    } else {
+                        catalog_metadata_from_decision(&decision)
+                    };
+                judged_items.insert(OnlineRuntimeCatalogItem {
+                    service: "aks".to_owned(),
+                    runtime_id: norm_ver,
+                    catalog_entry_id,
+                    catalog_end_of_support_date,
+                    catalog_no_published_end_date,
+                });
+                match decision.status {
+                    SupportStatus::Supported => {
+                        eval.trimmable_fact(
+                            format!("aks-{cluster_key}"),
+                            "AKS Kubernetes version",
+                            format!("{name}: Kubernetes control plane {version} is supported as of {run_date}; decided by {provenance}."),
+                        );
+                    }
+                    SupportStatus::Unsupported => {
+                        eval.fail();
+                        eval.trimmable_fact(
+                            format!("aks-{cluster_key}"),
+                            "Unsupported AKS version",
+                            format!("{name}: Kubernetes control plane {version} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
+                        );
+                    }
+                    SupportStatus::NoPublishedEndDate => {
+                        eval.undecided();
+                        eval.trimmable_fact(
+                            format!("aks-{cluster_key}"),
+                            "AKS version end-of-support date not published",
+                            format!(
+                                "{name}: Kubernetes control plane {version} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page.",
+                                RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                            ),
+                        );
+                    }
+                    SupportStatus::Unknown => {
+                        eval.undecided();
+                        eval.trimmable_fact(
+                            format!("aks-{cluster_key}"),
+                            "Unmapped AKS version",
+                            format!(
+                                "{name}: Kubernetes control plane {version} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                                RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                            ),
+                        );
+                    }
                 }
             }
         }
@@ -6431,22 +7395,73 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings)
                         );
                     }
                     Some(version) => {
-                        aks_versions.insert(normalize(version));
-                        if aks_version_supported(version, &supported_set) {
-                            eval.trimmable_fact(
-                                pool_key,
-                                "AKS node pool version",
-                                format!("{name}/{pool_name}: Kubernetes {version} is supported."),
+                        let norm_ver = lifecycle_catalog::normalize_identifier(version);
+                        let decision =
+                            catalog.evaluate_azure_runtime("aks", &norm_ver, run_date, &overrides);
+                        let provenance = decision.provenance_summary();
+                        let (
+                            catalog_entry_id,
+                            catalog_end_of_support_date,
+                            catalog_no_published_end_date,
+                        ) = if matches!(
+                            decision.provenance,
+                            DecisionProvenance::WorkspaceOverride { .. }
+                        ) {
+                            let baseline = catalog.evaluate_azure_runtime(
+                                "aks",
+                                &norm_ver,
+                                run_date,
+                                &no_overrides,
                             );
+                            catalog_metadata_from_decision(&baseline)
                         } else {
-                            eval.fail();
-                            eval.trimmable_fact(
-                                pool_key,
-                                "Unsupported AKS node pool version",
-                                format!(
-                                    "{name}/{pool_name}: Kubernetes {version} is not in supported_online_runtimes."
-                                ),
-                            );
+                            catalog_metadata_from_decision(&decision)
+                        };
+                        judged_items.insert(OnlineRuntimeCatalogItem {
+                            service: "aks".to_owned(),
+                            runtime_id: norm_ver,
+                            catalog_entry_id,
+                            catalog_end_of_support_date,
+                            catalog_no_published_end_date,
+                        });
+                        match decision.status {
+                            SupportStatus::Supported => {
+                                eval.trimmable_fact(
+                                    pool_key,
+                                    "AKS node pool version",
+                                    format!("{name}/{pool_name}: Kubernetes {version} is supported as of {run_date}; decided by {provenance}."),
+                                );
+                            }
+                            SupportStatus::Unsupported => {
+                                eval.fail();
+                                eval.trimmable_fact(
+                                    pool_key,
+                                    "Unsupported AKS node pool version",
+                                    format!("{name}/{pool_name}: Kubernetes {version} is unsupported as of {run_date}; decided by {provenance} (ISM-1905)."),
+                                );
+                            }
+                            SupportStatus::NoPublishedEndDate => {
+                                eval.undecided();
+                                eval.trimmable_fact(
+                                    pool_key,
+                                    "AKS node pool end-of-support date not published",
+                                    format!(
+                                        "{name}/{pool_name}: Kubernetes {version} has no published end-of-support date ({provenance}); add an override under {} on this test's Settings page.",
+                                        RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                                    ),
+                                );
+                            }
+                            SupportStatus::Unknown => {
+                                eval.undecided();
+                                eval.trimmable_fact(
+                                    pool_key,
+                                    "Unmapped AKS node pool version",
+                                    format!(
+                                        "{name}/{pool_name}: Kubernetes {version} is not mapped in the lifecycle catalog ({provenance}); add an override under {} on this test's Settings page.",
+                                        RUNTIME_SUPPORT_DATE_OVERRIDES.key
+                                    ),
+                                );
+                            }
                         }
                     }
                 }
@@ -6456,11 +7471,11 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings)
 
     eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
         OnlineRuntimesInputs {
+            catalog_version: catalog.catalog_version.clone(),
             apps_or_aks_present,
             has_source_gap,
             has_unhealthy_eol_assessment: unhealthy_eol,
-            app_service_runtimes: app_service_runtimes.into_iter().collect(),
-            aks_versions: aks_versions.into_iter().collect(),
+            items: judged_items.into_iter().collect(),
             has_unresolved_resource,
         },
     )));
@@ -6492,8 +7507,12 @@ pub(super) fn evaluate(
             Some(monitor_dcr_windows_event_logging(snapshot))
         }
         id if id == VM_OS_VERSION_AND_EOL.id => {
-            Some(vm_os_version_and_eol(snapshot, &e8_settings.vm_os))
+            Some(vm_os_version_and_eol(snapshot, &e8_settings.vm_os, as_of))
         }
+        id if id == VM_OS_RELEASE_CURRENCY.id => Some(vm_os_release_currency(
+            snapshot,
+            &e8_settings.vm_os_currency,
+        )),
         id if id == BACKUP_COVERAGE_AND_JOBS.id => Some(backup_coverage_and_jobs(
             snapshot,
             &e8_settings.backup_coverage,
@@ -6512,7 +7531,7 @@ pub(super) fn evaluate(
             backup_vault_security_and_resilience(snapshot, &e8_settings.backup_resilience),
         ),
         id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => Some(
-            unsupported_online_service_runtimes(snapshot, &e8_settings.online_runtimes),
+            unsupported_online_service_runtimes(snapshot, &e8_settings.online_runtimes, as_of),
         ),
         _ => None,
     }

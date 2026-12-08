@@ -164,11 +164,6 @@ fn configured_params() -> EssentialEightSettings {
     EssentialEightSettings::defaults()
         .with_approved_backup_admins(&[ADMIN_PRINCIPAL])
         .with_machine_config_packages(&["e8-app-control", "e8-windows-hardening"])
-        .with_supported_vm_os_releases(&[
-            "windows server 2025",
-            "windows server 2022",
-            "ubuntu 24.04",
-        ])
         .with_backup_min_retention_days(30)
         .with_backup_max_age_hours("24")
         .with_backup_restore_test_interval_days(30)
@@ -176,7 +171,6 @@ fn configured_params() -> EssentialEightSettings {
         .with_backup_required_redundancy(&["GeoRedundant"])
         .with_backup_soft_delete_min_days(14)
         .with_require_backup_mua(false)
-        .with_supported_online_runtimes(&["node|22-lts", "aks:1.34"])
 }
 
 fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
@@ -800,7 +794,7 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
         json!([{
             "id": AKS_ID,
             "name": "nw-aks",
-            "properties": { "currentKubernetesVersion": "1.34.1" }
+            "properties": { "currentKubernetesVersion": "1.35.1" }
         }]),
     );
     mock
@@ -1117,16 +1111,33 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
 
     let vm_os_val = SettingValue::Names {
         names: vec![
-            " Ubuntu 24.04 ".into(),
-            " Windows Server 2025 ".into(),
-            "ubuntu 24.04".into(),
+            " Ubuntu:20.04=2030-04-30 ".into(),
+            " Windows Server:2019=2031-01-09 ".into(),
+            "ubuntu:20.04=2030-04-30".into(),
         ],
     };
-    assert!(essential_eight::SUPPORTED_VM_OS_RELEASES.accepts(&vm_os_val));
+    assert!(essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&vm_os_val));
     assert_eq!(
-        essential_eight::SUPPORTED_VM_OS_RELEASES.normalized(vm_os_val),
+        essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES.normalized(vm_os_val),
         SettingValue::Names {
-            names: vec!["ubuntu 24.04".into(), "windows server 2025".into()],
+            names: vec![
+                "ubuntu:20.04=2030-04-30".into(),
+                "windows server:2019=2031-01-09".into(),
+            ],
+        }
+    );
+
+    let vm_currency_val = SettingValue::Names {
+        names: vec![
+            " Ubuntu:22.04=Previous ".into(),
+            "ubuntu:22.04=previous".into(),
+        ],
+    };
+    assert!(essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&vm_currency_val));
+    assert_eq!(
+        essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES.normalized(vm_currency_val),
+        SettingValue::Names {
+            names: vec!["ubuntu:22.04=previous".into()],
         }
     );
 
@@ -1154,16 +1165,19 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
 
     let runtimes_val = SettingValue::Names {
         names: vec![
-            " NODE|22-lts ".into(),
-            "AKS:1.34".into(),
-            "node|22-lts".into(),
+            " NODE|20-lts=2027-04-30 ".into(),
+            "AKS:1.34=2027-11-30".into(),
+            "node|20-lts=2027-04-30".into(),
         ],
     };
-    assert!(essential_eight::SUPPORTED_ONLINE_RUNTIMES.accepts(&runtimes_val));
+    assert!(essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES.accepts(&runtimes_val));
     assert_eq!(
-        essential_eight::SUPPORTED_ONLINE_RUNTIMES.normalized(runtimes_val),
+        essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES.normalized(runtimes_val),
         SettingValue::Names {
-            names: vec!["aks:1.34".into(), "node|22-lts".into()],
+            names: vec![
+                "aks:1.34=2027-11-30".into(),
+                "node|20-lts=2027-04-30".into(),
+            ],
         }
     );
 
@@ -1230,18 +1244,25 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
             "control char in package",
         ),
         (
-            &essential_eight::SUPPORTED_VM_OS_RELEASES,
+            &essential_eight::VM_OS_SUPPORT_DATE_OVERRIDES,
             SettingValue::Names {
-                names: vec!["ubuntu\t24.04".into()],
+                names: vec!["ubuntu:24.04=2026-02-30".into()],
             },
-            "control char in VM OS",
+            "invalid calendar date in VM OS override",
         ),
         (
-            &essential_eight::SUPPORTED_ONLINE_RUNTIMES,
+            &essential_eight::VM_OS_RELEASE_CURRENCY_OVERRIDES,
             SettingValue::Names {
-                names: vec!["".into()],
+                names: vec!["ubuntu:24.04=current".into()],
             },
-            "blank runtime",
+            "invalid currency value in VM OS currency override",
+        ),
+        (
+            &essential_eight::RUNTIME_SUPPORT_DATE_OVERRIDES,
+            SettingValue::Names {
+                names: vec!["node|22-lts=not-a-date".into()],
+            },
+            "invalid date in runtime override",
         ),
         (
             &essential_eight::BACKUP_MIN_RETENTION_DAYS,
@@ -1356,8 +1377,8 @@ async fn all_11_essential_eight_rules_pass_on_compliant_fixture() {
     let mock = compliant_mock(now);
     let results = evaluate_all(&mock, &configured_params(), now).await;
     assert_eq!(results.len(), rules::RULES.len());
-    assert_eq!(rules::RULES.len(), 28);
-    assert_eq!(rules::CATALOG.len(), 28);
+    assert_eq!(rules::RULES.len(), 29);
+    assert_eq!(rules::CATALOG.len(), 29);
     for rule in essential_eight::RULES {
         let res = find_rule(&results, rule);
         assert_eq!(res.outcome(), Outcome::Passed, "{}", rule.id);
@@ -1854,12 +1875,12 @@ async fn test_5_monitor_dcr_windows_event_logging_pass_fail_insufficient_and_not
 async fn test_6_vm_os_version_and_eol_pass_fail_insufficient_and_not_applicable() {
     let now = fixed_now();
 
-    // INSUFFICIENT when supported_vm_os_releases is unset (default).
+    // PASS when support_date_overrides is unset (uses shipped lifecycle catalog).
     let mock = compliant_mock(now);
     let res = evaluate_all(&mock, &Parameters::default(), now).await;
     assert_eq!(
         find_rule(&res, essential_eight::VM_OS_VERSION_AND_EOL).outcome(),
-        Outcome::InsufficientEvidence
+        Outcome::Passed
     );
 
     // FAIL when a running VM reports Windows Server 2012 R2 (EOL / older than N-1).
@@ -2247,12 +2268,12 @@ async fn test_10_backup_vault_security_and_resilience_pass_fail_and_insufficient
 async fn test_11_unsupported_online_service_runtimes_pass_fail_insufficient_and_not_applicable() {
     let now = fixed_now();
 
-    // INSUFFICIENT when App Service / AKS exist and supported_online_runtimes is unset.
+    // PASS when support_date_overrides is unset (uses shipped lifecycle catalog).
     let mock = compliant_mock(now);
     let res = evaluate_all(&mock, &Parameters::default(), now).await;
     assert_eq!(
         find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
-        Outcome::InsufficientEvidence
+        Outcome::Passed
     );
 
     // FAIL when an App Service runs an unsupported runtime stack.
@@ -2270,12 +2291,12 @@ async fn test_11_unsupported_online_service_runtimes_pass_fail_insufficient_and_
         Outcome::Failed
     );
 
-    // FAIL when AKS runs an unsupported Kubernetes version.
+    // FAIL when AKS runs an unsupported Kubernetes version (1.32 ended 2026-03-31).
     let mut mock = compliant_mock(now);
     mock.list(
         "Microsoft.ContainerService/managedClusters",
         collect::AKS_API,
-        json!([{ "id": AKS_ID, "name": "nw-aks", "properties": { "currentKubernetesVersion": "1.28.9" } }]),
+        json!([{ "id": AKS_ID, "name": "nw-aks", "properties": { "currentKubernetesVersion": "1.32.9" } }]),
     );
     let res = evaluate_all(&mock, &configured_params(), now).await;
     assert_eq!(
@@ -2647,7 +2668,7 @@ async fn vm_os_instance_view_error_stays_insufficient_and_release_matching_is_bo
         [CoverageReason::MissingPermission]
     );
 
-    // Defect #5b: loose prefixes ("ubuntu 2", "22") must NOT match "Ubuntu 20.04" or "Windows Server 2022".
+    // Defect #5b: loose prefixes ("ubuntu:2") must NOT match "Ubuntu 20.04".
     let mut mock = compliant_mock(now);
     mock.set(
         format!(
@@ -2660,7 +2681,8 @@ async fn vm_os_instance_view_error_stays_insufficient_and_release_matching_is_bo
             "statuses": [{ "code": "PowerState/running" }]
         })),
     );
-    let loose_params = configured_params().with_supported_vm_os_releases(&["ubuntu 2", "22"]);
+    let loose_params =
+        configured_params().with_vm_os_support_date_overrides(&["ubuntu:2=2030-01-01"]);
     let res = evaluate_all(&mock, &loose_params, now).await;
     assert_eq!(
         find_rule(&res, essential_eight::VM_OS_VERSION_AND_EOL).outcome(),
@@ -2809,8 +2831,7 @@ async fn p1_283_1_azure_observation_keys_are_unique_across_collisions() {
         ),
         Ok(json!({ "name": "web", "properties": { "phpVersion": "8.3", "nodeVersion": "22-lts" } })),
     );
-    let multi_rt_params =
-        configured_params().with_supported_online_runtimes(&["php:8.3", "node:22-lts", "aks:1.34"]);
+    let multi_rt_params = configured_params();
     let res = evaluate_all(&mock, &multi_rt_params, now).await;
     assert_unique_observation_keys(find_rule(
         &res,
@@ -3237,9 +3258,9 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
         "Linux App Service must ignore unused default netFrameworkVersion"
     );
 
-    // 2. Windows App Service running EOL Java 8 must Fail even when dotnet:v4.0 is allowlisted.
+    // 2. Windows App Service running EOL PHP 8.0 must Fail even when dotnet:v4.0 is overridden.
     let dotnet_params =
-        configured_params().with_supported_online_runtimes(&["dotnet:v4.0", "aks:1.34"]);
+        configured_params().with_runtime_support_date_overrides(&["dotnet:v4.0=2030-01-01"]);
     let mut mock = compliant_mock(now);
     mock.list(
         "Microsoft.Web/sites",
@@ -3255,7 +3276,7 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
             "name": "web",
             "properties": {
                 "netFrameworkVersion": "v4.0",
-                "javaVersion": "1.8"
+                "phpVersion": "8.0"
             }
         })),
     );
@@ -3263,7 +3284,7 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
     assert_eq!(
         find_rule(&res, essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).outcome(),
         Outcome::Failed,
-        "Windows App Service running EOL javaVersion 1.8 must fail"
+        "Windows App Service running EOL phpVersion 8.0 must fail"
     );
 
     // 3. Windows App Service custom container (windowsFxVersion DOCKER|...) must be InsufficientEvidence.
@@ -3287,7 +3308,7 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
         "Windows custom container in windowsFxVersion must return InsufficientEvidence"
     );
 
-    // 4. AKS cluster with supported control plane 1.34.1 and EOL node pool 1.28.9 must Fail.
+    // 4. AKS cluster with supported control plane 1.35.1 and EOL node pool 1.32.9 must Fail.
     let mut mock = compliant_mock(now);
     mock.list(
         "Microsoft.ContainerService/managedClusters",
@@ -3296,10 +3317,10 @@ async fn p1_283_4_app_service_active_os_stack_and_aks_node_pools() {
             "id": AKS_ID,
             "name": "nw-aks",
             "properties": {
-                "currentKubernetesVersion": "1.34.1",
+                "currentKubernetesVersion": "1.35.1",
                 "agentPoolProfiles": [
-                    { "name": "system", "currentOrchestratorVersion": "1.34.1" },
-                    { "name": "legacy", "currentOrchestratorVersion": "1.28.9" }
+                    { "name": "system", "currentOrchestratorVersion": "1.35.1" },
+                    { "name": "legacy", "currentOrchestratorVersion": "1.32.9" }
                 ]
             }
         }]),
@@ -9572,7 +9593,7 @@ async fn b219c_312_13_entra_unavailable_error_uses_entra_specific_wording() {
 #[tokio::test]
 async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantics() {
     let now = fixed_now();
-    let v2_rules: [RuleIdentity; 8] = [
+    let parameterized_rules: [RuleIdentity; 9] = [
         essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
         essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
         essential_eight::VM_OS_VERSION_AND_EOL,
@@ -9581,22 +9602,16 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
         essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
         essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
         essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        essential_eight::VM_OS_RELEASE_CURRENCY,
     ];
 
     assert_eq!(essential_eight::V1_RULES.len(), 8);
-    assert_eq!(essential_eight::PARAMETERS.len(), 8);
-    assert_eq!(essential_eight::JUDGES.len(), 8);
+    assert_eq!(essential_eight::V2_RULES.len(), 2);
+    assert_eq!(essential_eight::PARAMETERS.len(), 9);
+    assert_eq!(essential_eight::JUDGES.len(), 9);
+    assert_eq!(essential_eight::HISTORICAL_JUDGES.len(), 2);
 
-    for (idx, rule) in v2_rules.iter().enumerate() {
-        assert!(
-            rule.version.ends_with("@2"),
-            "{} must be @2, got {}",
-            rule.id,
-            rule.version
-        );
-        let v1 = essential_eight::V1_RULES[idx];
-        assert_eq!(v1.id, rule.id);
-        assert!(v1.version.ends_with("@1"));
+    for (idx, rule) in parameterized_rules.iter().enumerate() {
         assert_eq!(essential_eight::PARAMETERS[idx].rule_id, rule.id);
         assert_eq!(essential_eight::JUDGES[idx].rule_id, rule.id);
         assert_eq!(essential_eight::JUDGES[idx].rule_version, rule.version);
@@ -9605,9 +9620,24 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
             .iter()
             .find(|entry| entry.rule.id == rule.id)
             .expect("missing catalog entry");
-        assert_eq!(catalog.versions.len(), 2, "{} must keep @2 and @1", rule.id);
         assert_eq!(catalog.versions[0].version, rule.version);
-        assert_eq!(catalog.versions[1].version, v1.version);
+        if rule.id == essential_eight::VM_OS_VERSION_AND_EOL.id
+            || rule.id == essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id
+        {
+            assert!(rule.version.ends_with("@3"));
+            assert_eq!(catalog.versions.len(), 3, "{} must keep @3, @2 and @1", rule.id);
+            assert!(catalog.versions[1].version.ends_with("@2"));
+            assert!(catalog.versions[2].version.ends_with("@1"));
+        } else if rule.id == essential_eight::VM_OS_RELEASE_CURRENCY.id {
+            assert!(rule.version.ends_with("@1"));
+            assert_eq!(catalog.versions.len(), 1);
+        } else {
+            let v1 = essential_eight::V1_RULES[idx];
+            assert!(rule.version.ends_with("@2"));
+            assert_eq!(v1.id, rule.id);
+            assert_eq!(catalog.versions.len(), 2, "{} must keep @2 and @1", rule.id);
+            assert_eq!(catalog.versions[1].version, v1.version);
+        }
         for text in [
             catalog.how_to_fix,
             catalog.versions[0].checks,
@@ -9617,18 +9647,31 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
         ] {
             assert!(
                 !text.contains("OPEN_COMPLIANCE_AZURE_"),
-                "{} @2 catalog text must not reference removed env vars: {text}",
+                "{} catalog text must not reference removed env vars: {text}",
                 rule.id
             );
         }
     }
 
-    // All 8 parameterized rules return InsufficientEvidence when unset, naming the unset
-    // parameter key and "Settings page", without any non-setting observation key colliding with
-    // `setting-`.
+    // Lifecycle-catalog rules (VM OS EOL, VM OS currency, online runtimes) pass out of the box
+    // when overrides are unset; the 6 org-specific rules remain InsufficientEvidence when unset.
     let mock = compliant_mock(now);
     let unset_res = evaluate_all(&mock, &EssentialEightSettings::defaults(), now).await;
-    let expected_keys: [(RuleIdentity, &[&str]); 8] = [
+    for rule in [
+        essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::VM_OS_RELEASE_CURRENCY,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        let check = find_rule(&unset_res, rule);
+        assert_eq!(
+            check.outcome(),
+            Outcome::Passed,
+            "{} should evaluate shipped catalog and pass when overrides are unset",
+            rule.id
+        );
+    }
+
+    let expected_keys: [(RuleIdentity, &[&str]); 6] = [
         (
             essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
             &["approved_backup_admin_principals"],
@@ -9636,10 +9679,6 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
         (
             essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
             &["required_machine_config_packages"],
-        ),
-        (
-            essential_eight::VM_OS_VERSION_AND_EOL,
-            &["supported_vm_os_releases"],
         ),
         (
             essential_eight::BACKUP_COVERAGE_AND_JOBS,
@@ -9656,10 +9695,6 @@ async fn ian_441_all_8_parameterized_e8_rules_version_catalog_and_unset_semantic
         (
             essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
             &["backup_required_redundancy", "backup_soft_delete_min_days"],
-        ),
-        (
-            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-            &["supported_online_runtimes"],
         ),
     ];
 
@@ -9804,12 +9839,14 @@ async fn ian_441_state_none_semantics_for_all_five_azure_names_parameters() {
         Outcome::Failed
     );
 
-    // 2-5. The remaining 4 Names parameters return InsufficientEvidence under State::None.
+    // 2-3. Org-specific Names parameters return InsufficientEvidence under State::None;
+    //      override-only lifecycle Names parameters confirm 0 overrides and use the shipped catalog.
     let none_others = configured_params()
         .with_no_machine_config_packages()
-        .with_no_supported_vm_os_releases()
+        .with_no_vm_os_support_date_overrides()
+        .with_no_vm_os_release_currency_overrides()
         .with_no_backup_required_redundancy()
-        .with_no_supported_online_runtimes();
+        .with_no_runtime_support_date_overrides();
     let res = evaluate_all(&compliant_mock(now), &none_others, now).await;
     for (rule, key) in [
         (
@@ -9817,16 +9854,8 @@ async fn ian_441_state_none_semantics_for_all_five_azure_names_parameters() {
             "required_machine_config_packages",
         ),
         (
-            essential_eight::VM_OS_VERSION_AND_EOL,
-            "supported_vm_os_releases",
-        ),
-        (
             essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
             "backup_required_redundancy",
-        ),
-        (
-            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-            "supported_online_runtimes",
         ),
     ] {
         let check = find_rule(&res, rule);
@@ -9854,6 +9883,27 @@ async fn ian_441_state_none_semantics_for_all_five_azure_names_parameters() {
                 .unwrap()
                 .outcome,
             Outcome::InsufficientEvidence
+        );
+    }
+    for rule in [
+        essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::VM_OS_RELEASE_CURRENCY,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        let check = find_rule(&res, rule);
+        assert_eq!(
+            check.outcome(),
+            Outcome::Passed,
+            "{} must evaluate shipped catalog and pass under State::None",
+            rule.id
+        );
+        assert_eq!(
+            portable::export("northwind", check)
+                .unwrap()
+                .replay_judged(rules::RULES, &rules::JUDGES)
+                .unwrap()
+                .outcome,
+            Outcome::Passed
         );
     }
 
@@ -9889,10 +9939,11 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
     use sha2::{Digest as _, Sha256};
 
     let now = fixed_now();
-    let v2_rules: [RuleIdentity; 8] = [
+    let v2_rules: [RuleIdentity; 9] = [
         essential_eight::BACKUP_VAULT_RBAC_CONTROLS,
         essential_eight::MACHINE_CONFIG_WINDOWS_HARDENING,
         essential_eight::VM_OS_VERSION_AND_EOL,
+        essential_eight::VM_OS_RELEASE_CURRENCY,
         essential_eight::BACKUP_COVERAGE_AND_JOBS,
         essential_eight::BACKUP_RESTORE_JOBS,
         essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
@@ -10213,21 +10264,21 @@ async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
         );
     }
 
-    // B-10: stripping observedOsSets when vmsPresent == true and supported_vm_os_releases is set
-    // must be refused by judge_vm_os, while unset still replays as InsufficientEvidence.
+    // B-10: stripping items when vmsPresent == true must be refused by judge_vm_os,
+    // while unset overrides still replay as Passed using the shipped catalog.
     let vm_rule = essential_eight::VM_OS_VERSION_AND_EOL;
     let vm_check = find_rule(&pass_res, vm_rule);
     let mut vm_bundle = portable::export("northwind", vm_check).unwrap();
     vm_bundle.record["judged"]["data"]
         .as_object_mut()
         .unwrap()
-        .remove("observedOsSets");
+        .remove("items");
     readdress_bundle(&mut vm_bundle, vm_rule);
     assert!(
         vm_bundle
             .replay_judged(rules::RULES, &rules::JUDGES)
             .is_err(),
-        "B-10: omitting observedOsSets with configured supported_vm_os_releases must fail replay"
+        "B-10: omitting items with vmsPresent=true must fail replay"
     );
 
     let unset_res = evaluate_all(
@@ -10243,24 +10294,22 @@ async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
             .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap()
             .outcome,
-        Outcome::InsufficientEvidence
+        Outcome::Passed
     );
 
-    // B-11: stripping appServiceRuntimes and aksVersions when appsOrAksPresent == true and
-    // supported_online_runtimes is set must be refused by judge_online_runtimes, while unset
-    // still replays as InsufficientEvidence.
+    // B-11: stripping items when appsOrAksPresent == true must be refused by judge_online_runtimes,
+    // while unset overrides still replay as Passed using the shipped catalog.
     let rt_rule = essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES;
     let rt_check = find_rule(&pass_res, rt_rule);
     let mut rt_bundle = portable::export("northwind", rt_check).unwrap();
     let rt_data = rt_bundle.record["judged"]["data"].as_object_mut().unwrap();
-    rt_data.remove("appServiceRuntimes");
-    rt_data.remove("aksVersions");
+    rt_data.remove("items");
     readdress_bundle(&mut rt_bundle, rt_rule);
     assert!(
         rt_bundle
             .replay_judged(rules::RULES, &rules::JUDGES)
             .is_err(),
-        "B-11: omitting appServiceRuntimes and aksVersions with configured runtimes must fail replay"
+        "B-11: omitting items with appsOrAksPresent=true must fail replay"
     );
 
     let rt_unset = find_rule(&unset_res, rt_rule);
@@ -10270,7 +10319,7 @@ async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
             .replay_judged(rules::RULES, &rules::JUDGES)
             .unwrap()
             .outcome,
-        Outcome::InsufficientEvidence
+        Outcome::Passed
     );
 
     // M-1: stripping oldestBackupTime, minObservedRetentionDays, or protectedItemsPresent when
@@ -10467,5 +10516,243 @@ async fn ian_441_gate2_future_backup_and_restore_timestamps_never_pass_b12() {
             .replay_judged(rules::RULES, &rules::JUDGES)
             .is_err(),
         "B-12: future newestRestore.timestamp must fail restore replay"
+    );
+}
+
+#[tokio::test]
+async fn ian_546_azure_lifecycle_catalog_ism_1407_split_and_v2_replay() {
+    let dec8 = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. Windows Server 2019 (EOS 2029-01-09) PASSES ISM-1501 (azure-vm-os-version-and-eol@3)
+    //    while FAILING ISM-1407 (azure-vm-os-release-currency@1), and both replay offline.
+    let mut win2019_mock = compliant_mock(dec8);
+    win2019_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_INTERNAL_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Windows Server 2019 Datacenter",
+            "osVersion": "10.0.17763.6532",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let res = evaluate_all(&win2019_mock, &defaults, dec8).await;
+    let eol = find_rule(&res, essential_eight::VM_OS_VERSION_AND_EOL);
+    let curr = find_rule(&res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(eol.outcome(), Outcome::Passed);
+    assert_eq!(curr.outcome(), Outcome::Failed);
+    assert!(
+        eol.observations()
+            .iter()
+            .any(|o| o.detail.contains("lifecycle catalog")),
+        "ISM-1501 pass must record lifecycle catalog provenance"
+    );
+    assert!(
+        curr.observations()
+            .iter()
+            .any(|o| o.detail.contains("ISM-1407") && o.detail.contains("lifecycle catalog")),
+        "ISM-1407 failure must record lifecycle catalog provenance"
+    );
+    assert_eq!(
+        portable::export("northwind", eol)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        portable::export("northwind", curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 2. Ubuntu 20.04 Standard FAILS ISM-1501 on 2026-12-08, while Ubuntu Pro 20.04 Marketplace
+    //    VM PASSES ISM-1501 (EOS 2030-05-31) yet still FAILS ISM-1407.
+    let mut ubuntu_pro_mock = compliant_mock(dec8);
+    ubuntu_pro_mock.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([{
+            "id": VM_PUBLIC_ID,
+            "name": "nw-pro-01",
+            "properties": {
+                "storageProfile": {
+                    "imageReference": {
+                        "offer": "0001-com-ubuntu-pro-focal",
+                        "sku": "pro-20_04-lts-gen2"
+                    }
+                }
+            }
+        }]),
+    );
+    ubuntu_pro_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_PUBLIC_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "ubuntu",
+            "osVersion": "20.04",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    let pro_res = evaluate_all(&ubuntu_pro_mock, &defaults, dec8).await;
+    assert_eq!(
+        find_rule(&pro_res, essential_eight::VM_OS_VERSION_AND_EOL).outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        find_rule(&pro_res, essential_eight::VM_OS_RELEASE_CURRENCY).outcome(),
+        Outcome::Failed
+    );
+
+    // release_currency_overrides allows overriding Ubuntu Pro 20.04 currency cleanly.
+    let pro_ovr = defaults
+        .clone()
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=previous"]);
+    let pro_ovr_res = evaluate_all(&ubuntu_pro_mock, &pro_ovr, dec8).await;
+    let pro_ovr_curr = find_rule(&pro_ovr_res, essential_eight::VM_OS_RELEASE_CURRENCY);
+    assert_eq!(pro_ovr_curr.outcome(), Outcome::Passed);
+    assert_eq!(
+        portable::export("northwind", pro_ovr_curr)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // 3. AKS 1.34 exact EOS boundary (2026-11-30) + workspace override (aks:1.34=2027-11-30).
+    let nov30 = Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, 0).unwrap();
+    let dec1 = Utc.with_ymd_and_hms(2026, 12, 1, 0, 1, 0).unwrap();
+    let mut aks134_mock = compliant_mock(dec1);
+    aks134_mock.list(
+        "Microsoft.ContainerService/managedClusters",
+        collect::AKS_API,
+        json!([{ "id": AKS_ID, "name": "nw-aks", "properties": { "currentKubernetesVersion": "1.34.1" } }]),
+    );
+    assert_eq!(
+        find_rule(
+            &evaluate_all(&aks134_mock, &defaults, nov30).await,
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+        )
+        .outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        find_rule(
+            &evaluate_all(&aks134_mock, &defaults, dec1).await,
+            essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+        )
+        .outcome(),
+        Outcome::Failed
+    );
+    let aks_lts = defaults
+        .clone()
+        .with_runtime_support_date_overrides(&["aks:1.34=2027-11-30"]);
+    let aks_lts_res = evaluate_all(&aks134_mock, &aks_lts, dec1).await;
+    let aks_lts_check = find_rule(
+        &aks_lts_res,
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    );
+    assert_eq!(aks_lts_check.outcome(), Outcome::Passed);
+    assert_eq!(
+        portable::export("northwind", aks_lts_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+
+    // 4. Historical @2 bundles continue to replay via V2_RULES + HISTORICAL_JUDGES.
+    use sha2::{Digest as _, Sha256};
+    let make_v2_bundle = |rule: RuleIdentity, settings: Value, judged: Value| {
+        let mut record = json!({
+            "schemaVersion": 1,
+            "ruleId": rule.id,
+            "ruleVersion": rule.version,
+            "provider": "azure",
+            "target": { "id": SUBSCRIPTION, "name": "Northwind Production" },
+            "outcome": "passed",
+            "description": format!("{} for Northwind Production.", rule.title),
+            "collection": {
+                "requestedScope": [SUBSCRIPTION],
+                "asOf": "2026-12-06T12:00:00Z",
+                "collectorVersion": "azure-resource-manager-collector@1",
+                "startedAt": "2026-12-06T12:00:00Z",
+                "finishedAt": "2026-12-06T12:00:00Z",
+                "coverage": { "state": "complete", "reasons": [] }
+            },
+            "settings": settings,
+            "judged": judged,
+            "observations": []
+        });
+        record.sort_all_objects();
+        let digest = Sha256::digest(serde_json::to_vec(&record).unwrap());
+        portable::Bundle {
+            format: portable::FORMAT.to_owned(),
+            workspace_id: "northwind".to_owned(),
+            check_id: format!("{}-{digest:x}", rule.check_prefix),
+            record,
+        }
+    };
+    let v2_vm_bundle = make_v2_bundle(
+        essential_eight::VM_OS_VERSION_AND_EOL_V2,
+        json!([{
+            "key": "supported_vm_os_releases",
+            "label": "Supported VM OS releases",
+            "state": "operator",
+            "value": { "kind": "names", "names": ["windows server 2025"] }
+        }]),
+        json!({
+            "kind": "evaluated",
+            "data": {
+                "vmsPresent": true,
+                "hasVmGap": false,
+                "observedOsSets": [["windows server 2025"]],
+                "hasUnresolvedVm": false
+            }
+        }),
+    );
+    assert_eq!(
+        v2_vm_bundle
+            .replay_judged(essential_eight::V2_RULES, &essential_eight::HISTORICAL_JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+    let v2_rt_bundle = make_v2_bundle(
+        essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V2,
+        json!([{
+            "key": "supported_online_runtimes",
+            "label": "Supported online service runtimes",
+            "state": "operator",
+            "value": { "kind": "names", "names": ["aks:1.34", "node|22-lts"] }
+        }]),
+        json!({
+            "kind": "evaluated",
+            "data": {
+                "appsOrAksPresent": true,
+                "hasSourceGap": false,
+                "hasUnhealthyEolAssessment": false,
+                "appServiceRuntimes": ["node|22-lts"],
+                "aksVersions": ["1.34.1"],
+                "hasUnresolvedResource": false
+            }
+        }),
+    );
+    assert_eq!(
+        v2_rt_bundle
+            .replay_judged(essential_eight::V2_RULES, &essential_eight::HISTORICAL_JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed
     );
 }
