@@ -27,7 +27,7 @@ pub(crate) use self::catalog::{
     SECURITY_ALERTS_CONFIGURED_AND_ADDRESSED, SERVICE_ACCOUNT_SECRET_HYGIENE, SOURCE,
     SUPPORTED_MONGODB_VERSION, TLS_MIN_VERSION_AND_CIPHERS,
 };
-pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT};
+pub use self::catalog::{CATALOG, RULES, TARGET_DEFAULT, V1_RULES};
 use crate::{
     ErrorCode,
     connector_contract::{
@@ -871,6 +871,10 @@ pub struct Cluster {
     /// Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`).
     #[serde(default)]
     pub region_names: Vec<String>,
+    /// Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`
+    /// where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
+    #[serde(default)]
+    pub primary_region_names: Vec<String>,
     #[serde(default)]
     pub backup_enabled: Option<bool>,
     #[serde(default)]
@@ -1422,6 +1426,10 @@ impl From<Outcome> for RuleOutcome {
 #[schema(as = MongodbAtlasRuleAssessment)]
 pub struct RuleAssessment {
     pub rule_id: String,
+    /// Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).
+    /// Omitted (`None`) on legacy pre-versioning `@1` receipts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_version: Option<String>,
     pub outcome: RuleOutcome,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,
@@ -1444,6 +1452,7 @@ impl Receipt {
             .iter()
             .map(|result| RuleAssessment {
                 rule_id: result.collection().rule.id.to_owned(),
+                rule_version: Some(result.collection().rule.version.to_owned()),
                 outcome: RuleOutcome::from(result.outcome()),
                 coverage: result.collection().coverage.state(),
                 coverage_reasons: result.collection().coverage.reasons().to_vec(),
@@ -1456,9 +1465,96 @@ impl Receipt {
         }
     }
 
-    /// Deterministically re-evaluates all 25 rules from the recorded inputs with no network or DB.
+    /// Deterministically re-evaluates all 25 rules from the recorded inputs with no network or DB,
+    /// honoring each assessment's recorded `rule_version` (and replaying pre-versioning `@1`
+    /// receipts whose assessments omit `rule_version` under `@1` semantics).
     pub fn replay(&self) -> Self {
-        Self::new(self.inputs.clone())
+        let is_legacy_unversioned = !self.assessments.is_empty()
+            && self
+                .assessments
+                .iter()
+                .all(|assessment| assessment.rule_version.is_none());
+        let versions = if is_legacy_unversioned {
+            EvalVersions::all_v1()
+        } else {
+            EvalVersions::from_assessments(&self.assessments)
+        };
+        let results = evaluate_all_with_versions(
+            &self.inputs,
+            self.inputs.observed_at,
+            self.inputs.observed_at,
+            versions,
+        );
+        let assessments = results
+            .iter()
+            .map(|result| RuleAssessment {
+                rule_id: result.collection().rule.id.to_owned(),
+                rule_version: if is_legacy_unversioned {
+                    None
+                } else {
+                    Some(result.collection().rule.version.to_owned())
+                },
+                outcome: RuleOutcome::from(result.outcome()),
+                coverage: result.collection().coverage.state(),
+                coverage_reasons: result.collection().coverage.reasons().to_vec(),
+                summary: result.description().to_owned(),
+            })
+            .collect();
+        Self {
+            inputs: self.inputs.clone(),
+            assessments,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct EvalVersions {
+    org_mfa_v1: bool,
+    db_auth_v1: bool,
+    org_sessions_v1: bool,
+    cloud_backups_v1: bool,
+    private_connectivity_v1: bool,
+    backup_pitr_v1: bool,
+}
+
+impl EvalVersions {
+    fn current() -> Self {
+        Self {
+            org_mfa_v1: false,
+            db_auth_v1: false,
+            org_sessions_v1: false,
+            cloud_backups_v1: false,
+            private_connectivity_v1: false,
+            backup_pitr_v1: false,
+        }
+    }
+
+    fn all_v1() -> Self {
+        Self {
+            org_mfa_v1: true,
+            db_auth_v1: true,
+            org_sessions_v1: true,
+            cloud_backups_v1: true,
+            private_connectivity_v1: true,
+            backup_pitr_v1: true,
+        }
+    }
+
+    fn from_assessments(assessments: &[RuleAssessment]) -> Self {
+        let is_v1 = |identity: RuleIdentity| {
+            assessments.iter().any(|assessment| {
+                assessment.rule_id == identity.id
+                    && assessment.rule_version.as_deref() == Some(identity.version)
+            })
+        };
+        Self {
+            org_mfa_v1: is_v1(catalog::ORG_MFA_REQUIRED_V1),
+            db_auth_v1: is_v1(catalog::DATABASE_USERS_AUTH_METHOD_V1),
+            org_sessions_v1: is_v1(catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1),
+            cloud_backups_v1: is_v1(catalog::CLOUD_BACKUPS_ENABLED_V1),
+            private_connectivity_v1: is_v1(catalog::PRIVATE_CONNECTIVITY_V1),
+            backup_pitr_v1: is_v1(catalog::BACKUP_PITR_AND_RETENTION_V1),
+        }
     }
 }
 
@@ -1467,6 +1563,24 @@ pub(crate) fn evaluate_all(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    evaluate_all_with_versions(inputs, started_at, finished_at, EvalVersions::current())
+}
+
+#[cfg(test)]
+pub(crate) fn evaluate_all_v1_for_test(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    evaluate_all_with_versions(inputs, started_at, finished_at, EvalVersions::all_v1())
+}
+
+fn evaluate_all_with_versions(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    versions: EvalVersions,
 ) -> Vec<CheckResult> {
     let params = inputs.parameters.normalized();
     let started_at = started_at.min(finished_at);
@@ -1477,7 +1591,7 @@ pub(crate) fn evaluate_all(
         finished_at,
     };
     vec![
-        access_rules::eval_org_mfa_required(&ctx),
+        access_rules::eval_org_mfa_required(&ctx, versions.org_mfa_v1),
         access_rules::eval_org_owners_bounded(&ctx),
         access_rules::eval_leavers_removed(&ctx),
         access_rules::eval_org_api_access_list_required(&ctx),
@@ -1485,16 +1599,16 @@ pub(crate) fn evaluate_all(
         access_rules::eval_org_users_allowed_domains(&ctx),
         access_rules::eval_inactive_users_and_stale_invites(&ctx),
         access_rules::eval_service_account_secret_hygiene(&ctx),
-        access_rules::eval_database_users_auth_method(&ctx),
-        access_rules::eval_org_session_timeouts_and_support_access(&ctx),
+        access_rules::eval_database_users_auth_method(&ctx, versions.db_auth_v1),
+        access_rules::eval_org_session_timeouts_and_support_access(&ctx, versions.org_sessions_v1),
         access_rules::eval_control_plane_events(&ctx),
         platform_rules::eval_ip_access_list_no_wildcard(&ctx),
         platform_rules::eval_tls_min_version_and_ciphers(&ctx),
-        platform_rules::eval_cloud_backups_enabled(&ctx),
+        platform_rules::eval_cloud_backups_enabled(&ctx, versions.cloud_backups_v1),
         platform_rules::eval_supported_mongodb_version(&ctx),
-        platform_rules::eval_private_connectivity(&ctx),
+        platform_rules::eval_private_connectivity(&ctx, versions.private_connectivity_v1),
         platform_rules::eval_cmk_encryption_at_rest(&ctx),
-        platform_rules::eval_backup_pitr_and_retention(&ctx),
+        platform_rules::eval_backup_pitr_and_retention(&ctx, versions.backup_pitr_v1),
         platform_rules::eval_resource_policy_compliance(&ctx),
         platform_rules::eval_security_alerts(&ctx),
         platform_rules::eval_cluster_termination_protection(&ctx),

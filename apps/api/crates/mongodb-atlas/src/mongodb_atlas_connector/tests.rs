@@ -29,7 +29,7 @@ use super::{
     deadline, observe_with_secret, routes,
     rules::{
         self, CATALOG, Inputs, Parameters, RULES, Receipt, RestoreScopeLevel, SourceError,
-        evaluate_all,
+        V1_RULES, evaluate_all, evaluate_all_v1_for_test,
     },
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, CLUSTER_NAME, FLEX_NAME, FakeMongodbAtlas,
@@ -123,13 +123,25 @@ fn catalog_and_rules_ship_exact_25_read_only_rules_and_exclude_elevated_write_ru
         "mongodb-atlas-backup-compliance-policy",
     ];
 
+    let v2_ids: BTreeSet<&str> = V1_RULES.iter().map(|rule| rule.id).collect();
+    assert_eq!(V1_RULES.len(), 6);
+
     let mut ids = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
     for (rule, entry) in RULES.iter().zip(CATALOG.iter()) {
         assert_eq!(rule.id, entry.rule.id);
         assert_eq!(rule.provider, Provider::MongodbAtlas);
         assert!(rule.record_addressed);
-        assert_eq!(rule.version, format!("{}@1", rule.id));
+        let expected_version = if v2_ids.contains(rule.id) {
+            format!("{}@2", rule.id)
+        } else {
+            format!("{}@1", rule.id)
+        };
+        assert_eq!(rule.version, expected_version);
+        if v2_ids.contains(rule.id) {
+            assert_eq!(entry.versions.len(), 2);
+            assert!(entry.knows_version(&format!("{}@1", rule.id)));
+        }
         assert!(ids.insert(rule.id), "duplicate rule id: {}", rule.id);
         assert!(
             prefixes.insert(rule.check_prefix),
@@ -3278,7 +3290,9 @@ async fn f19_org_owners_records_programmatic_group_owners_and_project_errors_wit
 
 #[tokio::test]
 async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_out_of_licence() {
-    // 1. Wire deserialization collects sorted unique non-empty region_names from replicationSpecs.
+    // 1. Multi-region cluster: US_EAST_1 (primary, priority 7) + EU_WEST_1 (secondary, priority 6).
+    //    Atlas's built-in "Automatically Sync Copy Regions with Cluster Regions" copies snapshots
+    //    and PITR oplogs from the primary region to the secondary cluster region (EU_WEST_1).
     let fake = FakeMongodbAtlas::start().await;
     fake.set_ok(
         &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
@@ -3301,35 +3315,132 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
                     {
                         "providerName": "AWS",
                         "regionName": "US_EAST_1",
-                        "electableSpecs": { "instanceSize": "M30" }
+                        "priority": 7,
+                        "electableSpecs": { "instanceSize": "M30", "nodeCount": 3 }
                     },
                     {
                         "providerName": "AWS",
                         "regionName": "eu_west_1",
-                        "electableSpecs": { "instanceSize": "M30" }
+                        "priority": 6,
+                        "electableSpecs": { "instanceSize": "M30", "nodeCount": 2 }
                     },
                     {
                         "providerName": "AWS",
                         "regionName": "US_EAST_1",
+                        "priority": 7,
+                        "electableSpecs": { "instanceSize": "M30", "nodeCount": 2 }
+                    }
+                ]
+            }]
+        })]),
+    );
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters/{CLUSTER_NAME}/backup/schedule"),
+        json!({
+            "restoreWindowDays": 14,
+            "policies": [{
+                "policyItems": [{
+                    "frequencyType": "daily",
+                    "frequencyInterval": 1,
+                    "retentionUnit": "days",
+                    "retentionValue": 35
+                }]
+            }],
+            "copySettings": [{
+                "cloudProvider": "AWS",
+                "regionName": "EU_WEST_1",
+                "shouldCopyOplogs": true
+            }]
+        }),
+    );
+    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    let multi_cluster = &collected.receipt.inputs.groups[0].clusters[0];
+    assert_eq!(
+        multi_cluster.region_names,
+        vec!["EU_WEST_1".to_owned(), "US_EAST_1".to_owned()]
+    );
+    assert_eq!(
+        multi_cluster.primary_region_names,
+        vec!["US_EAST_1".to_owned()]
+    );
+    let multi_secondary_res = find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(
+        multi_secondary_res.outcome(),
+        Outcome::Passed,
+        "copying from primary US_EAST_1 to secondary EU_WEST_1 with shouldCopyOplogs=true must pass"
+    );
+    assert_eq!(
+        multi_secondary_res.collection().coverage.state(),
+        CoverageState::Complete
+    );
+
+    // 1b. Same multi-region cluster copying ONLY to its primary region US_EAST_1 -> Failed!
+    let mut multi_primary_copy = collected.receipt.inputs.clone();
+    multi_primary_copy.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "US_EAST_1".to_owned(),
+        should_copy_oplogs: Some(true),
+    }];
+    assert_eq!(
+        eval_single(&multi_primary_copy, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
+        Outcome::Failed
+    );
+
+    // 1c. Multi-region cluster omitting priority on electable regionConfigs -> ambiguous primary
+    //     region metadata -> fails closed with SourceUnavailable!
+    fake.set_ok(
+        &format!("/api/atlas/v2/groups/{GROUP_ID}/clusters"),
+        paged(vec![json!({
+            "id": "cls-multi-noprio",
+            "name": CLUSTER_NAME,
+            "clusterType": "REPLICASET",
+            "paused": false,
+            "backupEnabled": true,
+            "pitEnabled": true,
+            "encryptionAtRestProvider": "AWS",
+            "effectiveDatabaseEdition": "CORE",
+            "mongoDBMajorVersion": "8.0",
+            "mongoDBVersion": "8.0.4",
+            "versionReleaseSystem": "LTS",
+            "terminationProtectionEnabled": true,
+            "redactClientLogData": true,
+            "replicationSpecs": [{
+                "regionConfigs": [
+                    {
+                        "providerName": "AWS",
+                        "regionName": "US_EAST_1",
+                        "electableSpecs": { "instanceSize": "M30" }
+                    },
+                    {
+                        "providerName": "AWS",
+                        "regionName": "EU_WEST_1",
                         "electableSpecs": { "instanceSize": "M30" }
                     }
                 ]
             }]
         })]),
     );
-    let collected = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
-    assert_eq!(
-        collected.receipt.inputs.groups[0].clusters[0].region_names,
-        vec!["EU_WEST_1".to_owned(), "US_EAST_1".to_owned()]
+    let ambiguous = collect_with(&fake, compliant_parameters(), Some(compliant_hr_roster())).await;
+    assert!(
+        ambiguous.receipt.inputs.groups[0].clusters[0]
+            .primary_region_names
+            .is_empty()
     );
-    assert_eq!(
-        find_result(&collected.results, rules::BACKUP_PITR_AND_RETENTION.id).outcome(),
-        Outcome::Passed
-    );
+    let ambiguous_res = find_result(&ambiguous.results, rules::BACKUP_PITR_AND_RETENTION.id);
+    assert_eq!(ambiguous_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(has_reason(ambiguous_res, CoverageReason::SourceUnavailable));
 
     let base = baseline_inputs().await;
     assert_eq!(
         base.groups[0].clusters[0].region_names,
+        vec!["US_EAST_1".to_owned()]
+    );
+    assert_eq!(
+        base.groups[0].clusters[0].primary_region_names,
         vec!["US_EAST_1".to_owned()]
     );
 
@@ -3380,9 +3491,11 @@ async fn f20_cross_region_copy_verifies_off_region_target_oplogs_and_infinite_ou
     assert_eq!(res_none.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(&res_none, CoverageReason::SourceUnavailable));
 
-    // 5. Missing/empty cluster region_names -> fail closed with SourceUnavailable.
+    // 5. Missing/empty primary_region_names -> fail closed with SourceUnavailable.
     let mut missing_regions = base.clone();
-    missing_regions.groups[0].clusters[0].region_names.clear();
+    missing_regions.groups[0].clusters[0]
+        .primary_region_names
+        .clear();
     let res_no_regions = eval_single(&missing_regions, rules::BACKUP_PITR_AND_RETENTION.id);
     assert_eq!(res_no_regions.outcome(), Outcome::InsufficientEvidence);
     assert!(has_reason(
@@ -3526,4 +3639,332 @@ async fn unset_multi_settings_record_exact_blocking_settings() {
         &eval_single(&inverted, rules::ORG_OWNERS_BOUNDED.id),
         &["Minimum organization owners", "Maximum organization owners"],
     );
+}
+
+#[tokio::test]
+async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tampering() {
+    let assessment_of = |receipt: &Receipt, rule_id: &str| {
+        receipt
+            .assessments
+            .iter()
+            .find(|assessment| assessment.rule_id == rule_id)
+            .unwrap_or_else(|| panic!("missing assessment for {rule_id}"))
+    };
+
+    // Build a pre-PR (`70baf547`) JSON receipt where `ruleVersion` was omitted on every assessment
+    // and override the bumped rules' pinned pre-PR outcomes/summaries explicitly.
+    let make_pinned_legacy_v1_receipt =
+        |inputs: &Inputs,
+         overrides: &[(&str, rules::RuleOutcome, CoverageState, &[CoverageReason], &str)]| {
+            let mut receipt = Receipt::new(inputs.clone());
+            for assessment in &mut receipt.assessments {
+                assessment.rule_version = None;
+                if let Some((_, outcome, coverage, reasons, summary)) = overrides
+                    .iter()
+                    .find(|(rule_id, ..)| *rule_id == assessment.rule_id)
+                {
+                    assessment.outcome = *outcome;
+                    assessment.coverage = *coverage;
+                    assessment.coverage_reasons = reasons.to_vec();
+                    assessment.summary = (*summary).to_owned();
+                }
+            }
+            // Round-trip through JSON to match pre-PR JSONB storage (no `ruleVersion` keys).
+            let raw = serde_json::to_string(&receipt).expect("serialize legacy receipt");
+            assert!(
+                !raw.contains("\"ruleVersion\""),
+                "legacy pre-PR receipt JSON must omit ruleVersion"
+            );
+            serde_json::from_str::<Receipt>(&raw).expect("deserialize legacy receipt")
+        };
+
+    // 1) Pre-PR F-17 (GCP serviceAttachmentNames only, endpointGroupNames omitted) + F-20 (empty
+    //    regionNames/primaryRegionNames, same-region copySettings with shouldCopyOplogs=false) +
+    //    F-59 / F-60 (@1 passing summaries) + database-users-auth-method@1 passing summary.
+    let mut f17_f20 = baseline_inputs().await;
+    f17_f20.parameters.min_restore_window_days = Some(7);
+    f17_f20.parameters.min_snapshot_retention_days = Some(30);
+    f17_f20.parameters.require_cross_region_copy = Some(true);
+    f17_f20.groups[0].network_peers.clear();
+    f17_f20.groups[0].private_endpoints = vec![rules::PrivateEndpointService {
+        id: "pe-gcp-legacy".to_owned(),
+        cloud_provider: "GCP".to_owned(),
+        status: "AVAILABLE".to_owned(),
+        service_attachment_names: vec![
+            "projects/atlas/regions/us-central1/serviceAttachments/sa-0".to_owned(),
+        ],
+        endpoint_group_names: Vec::new(),
+        ..Default::default()
+    }];
+    f17_f20.groups[0].clusters[0].region_names.clear();
+    f17_f20.groups[0].clusters[0].primary_region_names.clear();
+    f17_f20.groups[0].clusters[0]
+        .backup_schedule
+        .as_mut()
+        .unwrap()
+        .copy_settings = vec![rules::BackupCopySetting {
+        cloud_provider: "AWS".to_owned(),
+        region_name: "US_EAST_1".to_owned(),
+        should_copy_oplogs: Some(false),
+    }];
+
+    let pinned_f17_f20 = make_pinned_legacy_v1_receipt(
+        &f17_f20,
+        &[
+            (
+                "mongodb-atlas-org-mfa-required",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events.",
+            ),
+            (
+                "mongodb-atlas-database-users-auth-method",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "All database users across 1 eligible project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid.",
+            ),
+            (
+                "mongodb-atlas-org-session-timeouts-and-support-access",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Organization session timeouts, support access controls, and security contact meet policy.",
+            ),
+            (
+                "mongodb-atlas-private-connectivity",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "All 1 project(s) with dedicated clusters use AVAILABLE Private Endpoints or Network Peering.",
+            ),
+            (
+                "mongodb-atlas-backup-pitr-and-retention",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "All 1 dedicated M10+ cluster(s) enable PITR and meet restore window (7d) and retention (30d) targets.",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_f17_f20.replay(),
+        pinned_f17_f20,
+        "pinned 70baf547 F-17/F-20/F-59/F-60 @1 receipt must replay identically"
+    );
+
+    // Under @2, the same inputs flip F-17 -> Failed, F-20 -> SourceUnavailable, and carry new
+    // F-59/F-60 summaries with explicit @2 ruleVersion tags.
+    let v2_f17_f20 = Receipt::new(f17_f20.clone());
+    assert_eq!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-private-connectivity").rule_version.as_deref(),
+        Some("mongodb-atlas-private-connectivity@2")
+    );
+    assert_eq!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-private-connectivity").outcome,
+        rules::RuleOutcome::Failed
+    );
+    assert_eq!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-backup-pitr-and-retention").outcome,
+        rules::RuleOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-backup-pitr-and-retention").coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-org-mfa-required")
+            .summary
+            .contains("Atlas-managed users")
+    );
+    assert!(
+        assessment_of(&v2_f17_f20, "mongodb-atlas-org-session-timeouts-and-support-access")
+            .summary
+            .contains("Public Preview")
+    );
+
+    // 2) Pre-PR F-18 (Atlas Infinite backupEnabled=false): @1 Failed on both cloud-backups and
+    //    backup-pitr, while @2 passes both against the included 24h window.
+    let mut f18_inf = baseline_inputs().await;
+    f18_inf.parameters.min_restore_window_days = Some(1);
+    f18_inf.parameters.min_snapshot_retention_days = Some(1);
+    f18_inf.parameters.require_cross_region_copy = Some(false);
+    let cluster = &mut f18_inf.groups[0].clusters[0];
+    cluster.effective_database_edition = Some("INFINITE".to_owned());
+    cluster.tier = "INFINITE".to_owned();
+    cluster.backup_enabled = Some(false);
+    cluster.pit_enabled = None;
+    cluster.backup_snapshots.clear();
+    cluster.backup_schedule = None;
+
+    let pinned_f18 = make_pinned_legacy_v1_receipt(
+        &f18_inf,
+        &[
+            (
+                "mongodb-atlas-org-mfa-required",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events.",
+            ),
+            (
+                "mongodb-atlas-database-users-auth-method",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "All database users across 1 eligible project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid.",
+            ),
+            (
+                "mongodb-atlas-org-session-timeouts-and-support-access",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Organization session timeouts, support access controls, and security contact meet policy.",
+            ),
+            (
+                "mongodb-atlas-cloud-backups-enabled",
+                rules::RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Cloud Backups check found 1 violation(s) across 1 cluster(s).",
+            ),
+            (
+                "mongodb-atlas-backup-pitr-and-retention",
+                rules::RuleOutcome::Failed,
+                CoverageState::Complete,
+                &[],
+                "Backup PITR and retention check found 1 violation(s) across 1 dedicated cluster(s).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_f18.replay(),
+        pinned_f18,
+        "pinned 70baf547 F-18 Infinite @1 receipt must replay identically"
+    );
+    let v2_f18 = Receipt::new(f18_inf);
+    assert_eq!(
+        assessment_of(&v2_f18, "mongodb-atlas-cloud-backups-enabled").outcome,
+        rules::RuleOutcome::Passed
+    );
+    assert_eq!(
+        assessment_of(&v2_f18, "mongodb-atlas-backup-pitr-and-retention").outcome,
+        rules::RuleOutcome::Passed
+    );
+
+    // 3) Pre-PR F-55 (M0 Free cluster with static SCRAM user): @1 InsufficientEvidence
+    //    (OutOfLicence) vs @2 Failed (Complete).
+    let mut f55_m0 = baseline_inputs().await;
+    f55_m0.groups[0].clusters[0].tier = "M0".to_owned();
+    f55_m0.groups[0].clusters[0].provider_names = vec!["TENANT".to_owned()];
+    f55_m0.groups[0].clusters[0].backup_enabled = Some(false);
+    f55_m0.groups[0].database_users = vec![rules::DatabaseUser {
+        username: "legacy-scram".to_owned(),
+        database_name: "admin".to_owned(),
+        ..Default::default()
+    }];
+    let pinned_f55 = make_pinned_legacy_v1_receipt(
+        &f55_m0,
+        &[
+            (
+                "mongodb-atlas-org-mfa-required",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events.",
+            ),
+            (
+                "mongodb-atlas-database-users-auth-method",
+                rules::RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Database user authentication could not be fully judged (Free/Flex/pre-7.0.11 tier gate, unset cert threshold, missing cert expiry, or unreadable data).",
+            ),
+            (
+                "mongodb-atlas-org-session-timeouts-and-support-access",
+                rules::RuleOutcome::Passed,
+                CoverageState::Complete,
+                &[],
+                "Organization session timeouts, support access controls, and security contact meet policy.",
+            ),
+            (
+                "mongodb-atlas-backup-pitr-and-retention",
+                rules::RuleOutcome::InsufficientEvidence,
+                CoverageState::Partial,
+                &[CoverageReason::OutOfLicence],
+                "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, paused, omitted field, or read error).",
+            ),
+        ],
+    );
+    assert_eq!(
+        pinned_f55.replay(),
+        pinned_f55,
+        "pinned 70baf547 F-55 M0 @1 receipt must replay identically"
+    );
+    let v2_f55 = Receipt::new(f55_m0);
+    assert_eq!(
+        assessment_of(&v2_f55, "mongodb-atlas-database-users-auth-method").outcome,
+        rules::RuleOutcome::Failed
+    );
+
+    // 4) Tampering a verdict on a pinned @1 receipt must be detected by Receipt::replay().
+    let mut tampered = pinned_f17_f20.clone();
+    tampered
+        .assessments
+        .iter_mut()
+        .find(|a| a.rule_id == "mongodb-atlas-private-connectivity")
+        .unwrap()
+        .outcome = rules::RuleOutcome::Failed;
+    assert_ne!(tampered.replay(), tampered);
+
+    // 5) Portable @1 bundles for all 6 bumped rules require V1_RULES and reject tampered verdict
+    //    and tampered check_id.
+    let all_replayable: Vec<_> = RULES.iter().chain(V1_RULES.iter()).copied().collect();
+    let v1_results = evaluate_all_v1_for_test(&f17_f20, f17_f20.observed_at, f17_f20.observed_at);
+    for v1_rule in V1_RULES {
+        let result = v1_results
+            .iter()
+            .find(|r| r.collection().rule.id == v1_rule.id)
+            .unwrap();
+        assert_eq!(result.collection().rule.version, v1_rule.version);
+        let bundle = portable::export(WORKSPACE, result).expect("export v1 bundle");
+        assert!(
+            bundle.replay(RULES.iter().copied()).is_err(),
+            "{} must not replay without V1_RULES",
+            v1_rule.version
+        );
+        let verified = bundle
+            .replay(all_replayable.iter().copied())
+            .unwrap_or_else(|err| panic!("{} must replay with V1_RULES: {err}", v1_rule.version));
+        assert_eq!(verified.outcome, result.outcome());
+
+        let mut tampered_verdict = portable::export(WORKSPACE, result).unwrap();
+        tampered_verdict.record["outcome"] = if result.outcome() == Outcome::Passed {
+            json!("failed")
+        } else {
+            json!("passed")
+        };
+        assert!(
+            tampered_verdict
+                .replay(all_replayable.iter().copied())
+                .is_err(),
+            "tampered verdict on {} bundle must fail",
+            v1_rule.version
+        );
+
+        let mut tampered_id = portable::export(WORKSPACE, result).unwrap();
+        let flipped = if tampered_id.check_id.ends_with('0') {
+            '1'
+        } else {
+            '0'
+        };
+        tampered_id.check_id.pop();
+        tampered_id.check_id.push(flipped);
+        assert!(
+            tampered_id.replay(all_replayable.iter().copied()).is_err(),
+            "tampered check_id on {} bundle must fail",
+            v1_rule.version
+        );
+    }
 }

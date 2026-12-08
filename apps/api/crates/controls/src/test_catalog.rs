@@ -625,6 +625,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(render_connector::rules::V1_RULES.iter().copied())
     .chain(digitalocean_connector::rules::RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
+    .chain(mongodb_atlas_connector::rules::V1_RULES.iter().copied())
     .chain(ado::RULES)
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)

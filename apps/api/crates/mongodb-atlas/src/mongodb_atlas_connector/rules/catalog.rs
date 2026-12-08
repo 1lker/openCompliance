@@ -47,7 +47,7 @@ pub(crate) const DEFAULT_MINIMUM_TLS_PROTOCOL: &str = "TLS1_2";
 
 pub(crate) const ORG_MFA_REQUIRED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-mfa-required",
-    version: "mongodb-atlas-org-mfa-required@1",
+    version: "mongodb-atlas-org-mfa-required@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY],
     check_prefix: "atlas-org-mfa",
@@ -135,7 +135,7 @@ pub(crate) const SERVICE_ACCOUNT_SECRET_HYGIENE: RuleIdentity = RuleIdentity {
 
 pub(crate) const DATABASE_USERS_AUTH_METHOD: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-database-users-auth-method",
-    version: "mongodb-atlas-database-users-auth-method@1",
+    version: "mongodb-atlas-database-users-auth-method@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
     check_prefix: "atlas-db-auth",
@@ -146,7 +146,7 @@ pub(crate) const DATABASE_USERS_AUTH_METHOD: RuleIdentity = RuleIdentity {
 
 pub(crate) const ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-org-session-timeouts-and-support-access",
-    version: "mongodb-atlas-org-session-timeouts-and-support-access@1",
+    version: "mongodb-atlas-org-session-timeouts-and-support-access@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY],
     check_prefix: "atlas-org-sessions",
@@ -190,7 +190,7 @@ pub(crate) const TLS_MIN_VERSION_AND_CIPHERS: RuleIdentity = RuleIdentity {
 
 pub(crate) const CLOUD_BACKUPS_ENABLED: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-cloud-backups-enabled",
-    version: "mongodb-atlas-cloud-backups-enabled@1",
+    version: "mongodb-atlas-cloud-backups-enabled@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
     check_prefix: "atlas-cloud-backups",
@@ -212,7 +212,7 @@ pub(crate) const SUPPORTED_MONGODB_VERSION: RuleIdentity = RuleIdentity {
 
 pub(crate) const PRIVATE_CONNECTIVITY: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-private-connectivity",
-    version: "mongodb-atlas-private-connectivity@1",
+    version: "mongodb-atlas-private-connectivity@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
     check_prefix: "atlas-private-net",
@@ -234,13 +234,13 @@ pub(crate) const CMK_ENCRYPTION_AT_REST: RuleIdentity = RuleIdentity {
 
 pub(crate) const BACKUP_PITR_AND_RETENTION: RuleIdentity = RuleIdentity {
     id: "mongodb-atlas-backup-pitr-and-retention",
-    version: "mongodb-atlas-backup-pitr-and-retention@1",
+    version: "mongodb-atlas-backup-pitr-and-retention@2",
     provider: Provider::MongodbAtlas,
     permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
     check_prefix: "atlas-backup-pitr",
     record_addressed: true,
     title: "Dedicated MongoDB Atlas clusters enable Continuous Cloud Backups (PITR) and meet retention targets",
-    statement: "Every non-paused M10+ dedicated cluster must enable Continuous Cloud Backups (PITR) and meet configured restore window, snapshot retention, and off-region copySettings (with shouldCopyOplogs enabled) targets.",
+    statement: "Every non-paused M10+ dedicated cluster must enable Continuous Cloud Backups (PITR) and meet configured restore window, snapshot retention, and off-primary copySettings (with shouldCopyOplogs enabled) targets.",
 };
 
 pub(crate) const RESOURCE_POLICY_COMPLIANCE: RuleIdentity = RuleIdentity {
@@ -320,6 +320,83 @@ pub(crate) const PROJECT_AI_AND_DATA_EXPLORER_SETTINGS: RuleIdentity = RuleIdent
     statement: "Every project must disable Data Explorer generative AI sample document passing and satisfy optional GenAI and Data Explorer restrictions.",
 };
 
+pub(crate) const ORG_MFA_REQUIRED_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-org-mfa-required",
+    version: "mongodb-atlas-org-mfa-required@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY],
+    check_prefix: "atlas-org-mfa",
+    record_addressed: true,
+    title: "MongoDB Atlas organization requires multi-factor authentication (MFA) for all users",
+    statement: "OrganizationSettings.multiFactorAuthRequired must be enabled and corroborated by no unresolved ORG_USERS_WITHOUT_MFA Activity Feed event.",
+};
+
+pub(crate) const DATABASE_USERS_AUTH_METHOD_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-database-users-auth-method",
+    version: "mongodb-atlas-database-users-auth-method@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
+    check_prefix: "atlas-db-auth",
+    record_addressed: true,
+    title: "Production database users avoid static SCRAM passwords where supported and Atlas-managed X.509 certificates are not near expiry",
+    statement: "On eligible M10+ clusters (MongoDB 7.0.11+), unapproved database users must authenticate via $external rather than static SCRAM passwords, and Atlas-managed X.509 certificates must have sufficient validity remaining.",
+};
+
+pub(crate) const ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-org-session-timeouts-and-support-access",
+    version: "mongodb-atlas-org-session-timeouts-and-support-access@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY],
+    check_prefix: "atlas-org-sessions",
+    record_addressed: true,
+    title: "Organization enforces session timeouts, restricts unsolicited MongoDB Support access, and configures a security contact",
+    statement: "Organization idle and absolute session timeouts must be configured within policy, securityContact must be populated, and restrictEmployeeAccess must be enabled when required.",
+};
+
+pub(crate) const CLOUD_BACKUPS_ENABLED_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-cloud-backups-enabled",
+    version: "mongodb-atlas-cloud-backups-enabled@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
+    check_prefix: "atlas-cloud-backups",
+    record_addressed: true,
+    title: "Dedicated and Flex MongoDB Atlas clusters have Cloud Backups enabled with recent completed snapshots",
+    statement: "Every non-paused M10+ dedicated cluster and Flex cluster older than 24 hours must have Cloud Backups enabled with a recent completed snapshot.",
+};
+
+pub(crate) const PRIVATE_CONNECTIVITY_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-private-connectivity",
+    version: "mongodb-atlas-private-connectivity@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
+    check_prefix: "atlas-private-net",
+    record_addressed: true,
+    title: "Projects with dedicated MongoDB Atlas clusters use Private Endpoints or VPC Peering",
+    statement: "Every project hosting M10+ dedicated clusters must have an AVAILABLE Private Endpoint Service or Network Peering connection, and an empty IP access list when private-only access is required.",
+};
+
+pub(crate) const BACKUP_PITR_AND_RETENTION_V1: RuleIdentity = RuleIdentity {
+    id: "mongodb-atlas-backup-pitr-and-retention",
+    version: "mongodb-atlas-backup-pitr-and-retention@1",
+    provider: Provider::MongodbAtlas,
+    permissions: &[ORG_READ_ONLY, GROUP_READ_ONLY],
+    check_prefix: "atlas-backup-pitr",
+    record_addressed: true,
+    title: "Dedicated MongoDB Atlas clusters enable Continuous Cloud Backups (PITR) and meet retention targets",
+    statement: "Every non-paused M10+ dedicated cluster must enable Continuous Cloud Backups (PITR) and meet configured restore window, snapshot retention, and cross-region copy targets.",
+};
+
+/// Historical `@1` identities for the 6 MongoDB Atlas rules bumped to `@2`, retained for
+/// offline replay of recorded checks and receipts.
+pub const V1_RULES: &[RuleIdentity] = &[
+    ORG_MFA_REQUIRED_V1,
+    DATABASE_USERS_AUTH_METHOD_V1,
+    ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1,
+    CLOUD_BACKUPS_ENABLED_V1,
+    PRIVATE_CONNECTIVITY_V1,
+    BACKUP_PITR_AND_RETENTION_V1,
+];
+
 /// All 25 strictly read-only MongoDB Atlas rules.
 pub const RULES: &[RuleIdentity] = &[
     ORG_MFA_REQUIRED,
@@ -355,13 +432,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: ORG_MFA_REQUIRED,
         resource_scope: "Organization-wide MFA setting and organization MFA Activity Feed events for Atlas-managed credentials in one MongoDB Atlas organization (Federated Authentication SSO settings are not collected; IdP MFA must be evidenced separately).",
         how_to_fix: "As an Organization Owner with MFA enrolled, open Organization Settings in MongoDB Atlas and enable 'Require Multi-Factor Authentication (MFA)' (multiFactorAuthRequired: true) for Atlas-managed credentials. Prefer WebAuthn or TOTP factors over email OTP, and enforce MFA in your identity provider for Federated Authentication (SSO) users.",
-        versions: &[RuleVersion {
-            version: ORG_MFA_REQUIRED.version,
-            checks: "Reads multiFactorAuthRequired from GET /api/atlas/v2/orgs/{orgId}/settings and corroborates with ORG_USERS_WITHOUT_MFA and ALL_ORG_USERS_HAVE_MFA Activity Feed events (governs Atlas-managed credentials only; federated SSO users enforce MFA in their IdP).",
-            passes_when: "multiFactorAuthRequired is true and no ORG_USERS_WITHOUT_MFA event is newer than the latest ALL_ORG_USERS_HAVE_MFA event (does not evidence IdP MFA for federated SSO users).",
-            fails_when: "multiFactorAuthRequired is false.",
-            insufficient_when: "Organization settings or MFA events could not be read, multiFactorAuthRequired is omitted, or an unresolved ORG_USERS_WITHOUT_MFA event exists while MFA is required.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: ORG_MFA_REQUIRED.version,
+                checks: "Reads multiFactorAuthRequired from GET /api/atlas/v2/orgs/{orgId}/settings and corroborates with ORG_USERS_WITHOUT_MFA and ALL_ORG_USERS_HAVE_MFA Activity Feed events (governs Atlas-managed credentials only; federated SSO users enforce MFA in their IdP).",
+                passes_when: "multiFactorAuthRequired is true and no ORG_USERS_WITHOUT_MFA event is newer than the latest ALL_ORG_USERS_HAVE_MFA event (does not evidence IdP MFA for federated SSO users).",
+                fails_when: "multiFactorAuthRequired is false.",
+                insufficient_when: "Organization settings or MFA events could not be read, multiFactorAuthRequired is omitted, or an unresolved ORG_USERS_WITHOUT_MFA event exists while MFA is required.",
+            },
+            RuleVersion {
+                version: ORG_MFA_REQUIRED_V1.version,
+                checks: "Reads multiFactorAuthRequired from GET /api/atlas/v2/orgs/{orgId}/settings and corroborates with ORG_USERS_WITHOUT_MFA and ALL_ORG_USERS_HAVE_MFA Activity Feed events.",
+                passes_when: "multiFactorAuthRequired is true and no ORG_USERS_WITHOUT_MFA event is newer than the latest ALL_ORG_USERS_HAVE_MFA event.",
+                fails_when: "multiFactorAuthRequired is false.",
+                insufficient_when: "Organization settings or MFA events could not be read, multiFactorAuthRequired is omitted, or an unresolved ORG_USERS_WITHOUT_MFA event exists while MFA is required.",
+            },
+        ],
     },
     CatalogRule {
         rule: ORG_OWNERS_BOUNDED,
@@ -451,25 +537,43 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: DATABASE_USERS_AUTH_METHOD,
         resource_scope: "Database users and Atlas-managed X.509 certificates across every project (Free M0, Flex, and M10+ dedicated tiers).",
         how_to_fix: "Migrate unapproved static SCRAM database users to passwordless $external authentication (X.509 Certificates and AWS IAM work on Free M0, Flex, and M10+; Workforce/Workload OIDC requires M10+ on MongoDB 7.0.11+; LDAP is password-based directory auth requiring M10+ and deprecated starting in MongoDB 8.0), and rotate expiring Atlas-managed X.509 certificates.",
-        versions: &[RuleVersion {
-            version: DATABASE_USERS_AUTH_METHOD.version,
-            checks: "Inspects databaseUsers authentication mechanisms across every project (Free M0, Flex, and M10+) for unapproved static SCRAM password users and checks notAfter on Atlas-managed X.509 certificates.",
-            passes_when: "Every unapproved database user across all projects uses $external auth (X.509, AWS IAM, or OIDC) rather than static SCRAM passwords and every Atlas-managed X.509 certificate has at least minCertDaysRemaining left.",
-            fails_when: "An unapproved database user uses static SCRAM password auth or a managed X.509 certificate expires within minCertDaysRemaining.",
-            insufficient_when: "No projects exist, minCertDaysRemaining is unset when evaluating certs, a cert omits notAfter, or databaseUsers/certs API reads fail.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: DATABASE_USERS_AUTH_METHOD.version,
+                checks: "Inspects databaseUsers authentication mechanisms across every project (Free M0, Flex, and M10+) for unapproved static SCRAM password users and checks notAfter on Atlas-managed X.509 certificates.",
+                passes_when: "Every unapproved database user across all projects uses $external auth (X.509, AWS IAM, or OIDC) rather than static SCRAM passwords and every Atlas-managed X.509 certificate has at least minCertDaysRemaining left.",
+                fails_when: "An unapproved database user uses static SCRAM password auth or a managed X.509 certificate expires within minCertDaysRemaining.",
+                insufficient_when: "No projects exist, minCertDaysRemaining is unset when evaluating certs, a cert omits notAfter, or databaseUsers/certs API reads fail.",
+            },
+            RuleVersion {
+                version: DATABASE_USERS_AUTH_METHOD_V1.version,
+                checks: "Inspects databaseUsers authentication mechanism on eligible M10+ (7.0.11+) projects and checks notAfter on Atlas-managed X.509 certificates.",
+                passes_when: "Every unapproved database user on eligible projects uses $external auth and every Atlas-managed X.509 certificate has at least minCertDaysRemaining left.",
+                fails_when: "An unapproved user on an eligible project uses static SCRAM password auth or a managed X.509 certificate expires within minCertDaysRemaining.",
+                insufficient_when: "Projects contain only Free (M0), Flex, or pre-7.0.11 clusters (OutOfLicence), minCertDaysRemaining is unset when evaluating certs, or API reads fail.",
+            },
+        ],
     },
     CatalogRule {
         rule: ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
         resource_scope: "Organization customSessionTimeouts (Public Preview, Atlas UI web sessions only), restrictEmployeeAccess, and securityContact settings.",
         how_to_fix: "Configure customSessionTimeouts (Public Preview; applies only to Atlas UI web sessions and does not affect API keys, service accounts, or fixed 12-hour Compass/CLI/Charts/SSO-linked portal sessions), enable restrictEmployeeAccess if required, and set securityContact in MongoDB Atlas Organization Settings.",
-        versions: &[RuleVersion {
-            version: ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS.version,
-            checks: "Reads idle and absolute Atlas UI session timeouts (customSessionTimeouts, Public Preview — web UI only), restrictEmployeeAccess, and securityContact from GET /api/atlas/v2/orgs/{orgId}/settings.",
-            passes_when: "Atlas UI idle and absolute session timeouts are within configured bounds, securityContact is populated, and restrictEmployeeAccess is true when required.",
-            fails_when: "Idle timeout is unset or exceeds limit, absolute timeout exceeds limit, securityContact is empty, or restrictEmployeeAccess is false when required.",
-            insufficient_when: "Organization settings could not be read or timeout thresholds are unset.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS.version,
+                checks: "Reads idle and absolute Atlas UI session timeouts (customSessionTimeouts, Public Preview — web UI only), restrictEmployeeAccess, and securityContact from GET /api/atlas/v2/orgs/{orgId}/settings.",
+                passes_when: "Atlas UI idle and absolute session timeouts are within configured bounds, securityContact is populated, and restrictEmployeeAccess is true when required.",
+                fails_when: "Idle timeout is unset or exceeds limit, absolute timeout exceeds limit, securityContact is empty, or restrictEmployeeAccess is false when required.",
+                insufficient_when: "Organization settings could not be read or timeout thresholds are unset.",
+            },
+            RuleVersion {
+                version: ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1.version,
+                checks: "Reads idle and absolute session timeouts, restrictEmployeeAccess, and securityContact from GET /api/atlas/v2/orgs/{orgId}/settings.",
+                passes_when: "Idle and absolute session timeouts are within configured bounds, securityContact is populated, and restrictEmployeeAccess is true when required.",
+                fails_when: "Idle timeout is unset or exceeds limit, absolute timeout exceeds limit, securityContact is empty, or restrictEmployeeAccess is false when required.",
+                insufficient_when: "Organization settings could not be read or timeout thresholds are unset.",
+            },
+        ],
     },
     CatalogRule {
         rule: CONTROL_PLANE_EVENTS_NO_UNREMEDIATED_WEAKENING,
@@ -511,13 +615,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: CLOUD_BACKUPS_ENABLED,
         resource_scope: "All non-paused M10+ dedicated clusters (including Atlas Infinite) and Flex clusters older than 24 hours.",
         how_to_fix: "Enable Cloud Backup on every Atlas Core M10+ dedicated cluster and verify scheduled snapshots complete without failure (on Atlas Infinite, 24-hour continuous backups always run and backupEnabled controls Additional Backup Retention only). Upgrade production workloads off Free (M0) clusters.",
-        versions: &[RuleVersion {
-            version: CLOUD_BACKUPS_ENABLED.version,
-            checks: "Verifies backupEnabled (or Atlas Infinite always-on 24-hour continuous cloud backups) and recent completed snapshots across dedicated replica-set, sharded, and Flex clusters.",
-            passes_when: "Every non-paused Atlas Core M10+ cluster and Flex cluster older than 24 hours has backups enabled with a recent completed snapshot within maxSnapshotAgeHours, and every Atlas Infinite cluster runs always-on continuous backups (with recent completed snapshots when returned).",
-            fails_when: "Any non-paused Atlas Core M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
-            insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: CLOUD_BACKUPS_ENABLED.version,
+                checks: "Verifies backupEnabled (or Atlas Infinite always-on 24-hour continuous cloud backups) and recent completed snapshots across dedicated replica-set, sharded, and Flex clusters.",
+                passes_when: "Every non-paused Atlas Core M10+ cluster and Flex cluster older than 24 hours has backups enabled with a recent completed snapshot within maxSnapshotAgeHours, and every Atlas Infinite cluster runs always-on continuous backups (with recent completed snapshots when returned).",
+                fails_when: "Any non-paused Atlas Core M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
+                insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
+            },
+            RuleVersion {
+                version: CLOUD_BACKUPS_ENABLED_V1.version,
+                checks: "Verifies backupEnabled and recent completed snapshots across dedicated replica-set, sharded, and Flex clusters.",
+                passes_when: "Every non-paused M10+ cluster and Flex cluster older than 24 hours has backups enabled and a recent completed snapshot within maxSnapshotAgeHours.",
+                fails_when: "Any non-paused M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
+                insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
+            },
+        ],
     },
     CatalogRule {
         rule: SUPPORTED_MONGODB_VERSION,
@@ -535,13 +648,22 @@ pub const CATALOG: &[CatalogRule] = &[
         rule: PRIVATE_CONNECTIVITY,
         resource_scope: "Every project hosting dedicated (M10+) MongoDB Atlas clusters.",
         how_to_fix: "Configure AWS PrivateLink, Azure Private Link, GCP Private Service Connect (with attached customer network endpoint groups and port mapping), or VPC/VNet Peering, and remove unnecessary public IP access list entries.",
-        versions: &[RuleVersion {
-            version: PRIVATE_CONNECTIVITY.version,
-            checks: "Checks AVAILABLE Private Endpoint Services with attached customer endpoints (interfaceEndpoints for AWS, privateEndpoints for Azure, endpointGroupNames for GCP) and AVAILABLE Network Peering connections per project hosting M10+ clusters, plus empty IP access list when requirePrivateOnly is true.",
-            passes_when: "Every project with M10+ clusters has an AVAILABLE Private Endpoint Service with attached customer endpoints or an AVAILABLE Network Peering connection and satisfies requirePrivateOnly when enabled.",
-            fails_when: "A project with M10+ clusters has neither an AVAILABLE Private Endpoint Service with attached customer endpoints nor an AVAILABLE Network Peering connection, or keeps public IP entries when requirePrivateOnly is true.",
-            insufficient_when: "Projects host only Free (M0) or Flex clusters (OutOfLicence), no clusters exist, or API reads fail.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: PRIVATE_CONNECTIVITY.version,
+                checks: "Checks AVAILABLE Private Endpoint Services with attached customer endpoints (interfaceEndpoints for AWS, privateEndpoints for Azure, endpointGroupNames for GCP) and AVAILABLE Network Peering connections per project hosting M10+ clusters, plus empty IP access list when requirePrivateOnly is true.",
+                passes_when: "Every project with M10+ clusters has an AVAILABLE Private Endpoint Service with attached customer endpoints or an AVAILABLE Network Peering connection and satisfies requirePrivateOnly when enabled.",
+                fails_when: "A project with M10+ clusters has neither an AVAILABLE Private Endpoint Service with attached customer endpoints nor an AVAILABLE Network Peering connection, or keeps public IP entries when requirePrivateOnly is true.",
+                insufficient_when: "Projects host only Free (M0) or Flex clusters (OutOfLicence), no clusters exist, or API reads fail.",
+            },
+            RuleVersion {
+                version: PRIVATE_CONNECTIVITY_V1.version,
+                checks: "Checks AVAILABLE Private Endpoint Services and Network Peering connections per project hosting M10+ clusters, plus empty IP access list when requirePrivateOnly is true.",
+                passes_when: "Every project with M10+ clusters has an AVAILABLE Private Endpoint Service or Network Peering connection and satisfies requirePrivateOnly when enabled.",
+                fails_when: "A project with M10+ clusters has neither an AVAILABLE Private Endpoint Service nor an AVAILABLE Network Peering connection, or keeps public IP entries when requirePrivateOnly is true.",
+                insufficient_when: "Projects host only Free (M0) or Flex clusters (OutOfLicence), no clusters exist, or API reads fail.",
+            },
+        ],
     },
     CatalogRule {
         rule: CMK_ENCRYPTION_AT_REST,
@@ -558,14 +680,23 @@ pub const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: BACKUP_PITR_AND_RETENTION,
         resource_scope: "All non-paused M10+ dedicated clusters (including Atlas Infinite) and their Cloud Backup schedules.",
-        how_to_fix: "Enable Continuous Cloud Backups (PITR) on M10+ clusters (or enable Additional Backup Retention on Atlas Infinite if targets exceed its included 24-hour window), configure restoreWindowDays and snapshot retention to meet policy, and add an off-region copySettings target with shouldCopyOplogs enabled if required.",
-        versions: &[RuleVersion {
-            version: BACKUP_PITR_AND_RETENTION.version,
-            checks: "Checks pitEnabled (or Atlas Infinite always-on 24-hour continuous PITR), restoreWindowDays, scheduled snapshot retention policies, and off-region copySettings (distinct from cluster regionNames with shouldCopyOplogs == true) from backup/schedule.",
-            passes_when: "Every non-paused M10+ cluster has PITR active, meets minRestoreWindowDays and minSnapshotRetentionDays (evaluating Atlas Infinite's included 24-hour window when backupEnabled is false), and satisfies optional off-region snapshot and oplog copy requirements.",
-            fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets (including Atlas Infinite with backupEnabled false when targets exceed 1 day), or lacks an off-region copySettings target with shouldCopyOplogs enabled on Atlas Core.",
-            insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireCrossRegionCopy is enabled on Atlas Infinite public preview (OutOfLicence), cluster regionNames or shouldCopyOplogs are omitted (SourceUnavailable), clusters are paused, retention parameters are unset, or API reads fail.",
-        }],
+        how_to_fix: "Enable Continuous Cloud Backups (PITR) on M10+ clusters (or enable Additional Backup Retention on Atlas Infinite if targets exceed its included 24-hour window), configure restoreWindowDays and snapshot retention to meet policy, and add an off-primary copySettings target (such as a secondary cluster region or external region) with shouldCopyOplogs enabled if required.",
+        versions: &[
+            RuleVersion {
+                version: BACKUP_PITR_AND_RETENTION.version,
+                checks: "Checks pitEnabled (or Atlas Infinite always-on 24-hour continuous PITR), restoreWindowDays, scheduled snapshot retention policies, and off-primary copySettings (distinct from the cluster's highest-priority electable primary region(s) with shouldCopyOplogs == true) from backup/schedule.",
+                passes_when: "Every non-paused M10+ cluster has PITR active, meets minRestoreWindowDays and minSnapshotRetentionDays (evaluating Atlas Infinite's included 24-hour window when backupEnabled is false), and satisfies optional off-primary snapshot and oplog copy requirements.",
+                fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets (including Atlas Infinite with backupEnabled false when targets exceed 1 day), or lacks an off-primary copySettings target with shouldCopyOplogs enabled on Atlas Core.",
+                insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireCrossRegionCopy is enabled on Atlas Infinite public preview (OutOfLicence), primary region metadata or shouldCopyOplogs are omitted/ambiguous (SourceUnavailable), clusters are paused, retention parameters are unset, or API reads fail.",
+            },
+            RuleVersion {
+                version: BACKUP_PITR_AND_RETENTION_V1.version,
+                checks: "Checks pitEnabled (or Atlas Infinite), restoreWindowDays, scheduled snapshot retention policies, and cross-region copySettings from backup/schedule.",
+                passes_when: "Every non-paused M10+ cluster has PITR enabled and meets minRestoreWindowDays, minSnapshotRetentionDays, and optional cross-region copy requirements.",
+                fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets, or lacks required cross-region snapshot copies.",
+                insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), clusters are paused, retention parameters are unset, or API reads fail.",
+            },
+        ],
     },
     CatalogRule {
         rule: RESOURCE_POLICY_COMPLIANCE,

@@ -2205,6 +2205,8 @@ impl WireX509Cert {
 struct WireElectableSpecs {
     #[serde(default)]
     instance_size: Option<String>,
+    #[serde(default)]
+    node_count: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -2216,6 +2218,8 @@ struct WireRegionConfig {
     backing_provider_name: Option<String>,
     #[serde(default)]
     region_name: Option<String>,
+    #[serde(default)]
+    priority: Option<u32>,
     #[serde(default)]
     electable_specs: Option<WireElectableSpecs>,
 }
@@ -2293,12 +2297,15 @@ impl WireCluster {
         let mut provider_names = BTreeSet::new();
         let mut cloud_providers = BTreeSet::new();
         let mut region_names = BTreeSet::new();
+        let mut primary_region_names = BTreeSet::new();
         let specs = if self.replication_specs.is_empty() {
             &self.effective_replication_specs
         } else {
             &self.replication_specs
         };
+        let mut primary_metadata_complete = !specs.is_empty();
         for spec in specs {
+            let mut electable_candidates: Vec<(Option<String>, Option<u32>)> = Vec::new();
             for region in &spec.region_configs {
                 if let Some(provider) = region.provider_name.as_deref() {
                     let upper = provider.trim().to_ascii_uppercase();
@@ -2315,11 +2322,19 @@ impl WireCluster {
                         cloud_providers.insert(upper);
                     }
                 }
-                if let Some(region_name) = region.region_name.as_deref() {
-                    let upper = region_name.trim().to_ascii_uppercase();
-                    if !upper.is_empty() {
-                        region_names.insert(upper);
-                    }
+                let normalized_region = region
+                    .region_name
+                    .as_deref()
+                    .map(|name| name.trim().to_ascii_uppercase())
+                    .filter(|name| !name.is_empty());
+                if let Some(upper) = normalized_region.clone() {
+                    region_names.insert(upper);
+                }
+                let is_electable = region.electable_specs.as_ref().is_some_and(|electable| {
+                    electable.node_count != Some(0) && region.priority != Some(0)
+                });
+                if is_electable {
+                    electable_candidates.push((normalized_region, region.priority));
                 }
                 if tier.is_empty()
                     && let Some(size) = region
@@ -2330,6 +2345,48 @@ impl WireCluster {
                     tier = size.trim().to_ascii_uppercase();
                 }
             }
+
+            if electable_candidates.is_empty()
+                || electable_candidates
+                    .iter()
+                    .any(|(region_name, _)| region_name.is_none())
+            {
+                primary_metadata_complete = false;
+                continue;
+            }
+            let distinct_regions: BTreeSet<&str> = electable_candidates
+                .iter()
+                .filter_map(|(region_name, _)| region_name.as_deref())
+                .collect();
+            if distinct_regions.len() == 1 {
+                if let Some(&sole_region) = distinct_regions.iter().next() {
+                    primary_region_names.insert(sole_region.to_owned());
+                }
+            } else if electable_candidates
+                .iter()
+                .any(|(_, priority)| priority.is_none())
+            {
+                // Multi-region replicationSpec without priorities on every electable regionConfig:
+                // cannot unambiguously identify which region hosts the primary snapshot source.
+                primary_metadata_complete = false;
+            } else if let Some(max_priority) = electable_candidates
+                .iter()
+                .filter_map(|(_, priority)| *priority)
+                .max()
+            {
+                for (region_name, priority) in electable_candidates {
+                    if priority == Some(max_priority)
+                        && let Some(name) = region_name
+                    {
+                        primary_region_names.insert(name);
+                    }
+                }
+            } else {
+                primary_metadata_complete = false;
+            }
+        }
+        if !primary_metadata_complete {
+            primary_region_names.clear();
         }
         let tags = self
             .tags
@@ -2346,6 +2403,7 @@ impl WireCluster {
             provider_names: provider_names.into_iter().collect(),
             cloud_providers: cloud_providers.into_iter().collect(),
             region_names: region_names.into_iter().collect(),
+            primary_region_names: primary_region_names.into_iter().collect(),
             backup_enabled: self.backup_enabled,
             pit_enabled: self.pit_enabled,
             encryption_at_rest_provider: self.encryption_at_rest_provider,

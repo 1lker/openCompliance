@@ -6,7 +6,8 @@ use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 
 use super::{
     AccessListEntry, ActivityEvent, CustomDbRole, EvalCtx, Facts, LeaverStanding, OrgUser,
-    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr, slug,
+    ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr,
+    parse_mongo_version, slug,
 };
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome},
@@ -39,7 +40,12 @@ pub(crate) const TRACKED_WEAKENING_PAIRS: [(&str, &str); 5] = [
 ];
 
 /// Rule 1: `mongodb-atlas-org-mfa-required`.
-pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
+pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        catalog::ORG_MFA_REQUIRED_V1
+    } else {
+        catalog::ORG_MFA_REQUIRED
+    };
     let mut facts = ctx.facts();
     let mut coverage = Coverage::complete();
     let scope = vec![ctx.inputs.target().id];
@@ -57,7 +63,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
             catalog::SOURCE,
         );
         return ctx.finish(
-            catalog::ORG_MFA_REQUIRED,
+            rule,
             scope,
             None,
             coverage,
@@ -82,7 +88,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
             catalog::SOURCE,
         );
         return ctx.finish(
-            catalog::ORG_MFA_REQUIRED,
+            rule,
             scope,
             None,
             coverage,
@@ -139,7 +145,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
 
     if !mfa_required {
         return ctx.finish(
-            catalog::ORG_MFA_REQUIRED,
+            rule,
             scope,
             None,
             coverage,
@@ -159,7 +165,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
             "GET /api/atlas/v2/orgs/{orgId}/events",
         );
         return ctx.finish(
-            catalog::ORG_MFA_REQUIRED,
+            rule,
             scope,
             None,
             coverage,
@@ -175,14 +181,19 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Passed
     };
     let description = if outcome == Outcome::Passed {
-        "MongoDB Atlas organization requires MFA for Atlas-managed users with no unresolved ORG_USERS_WITHOUT_MFA events (federated SSO users enforce MFA in their identity provider)."
-            .to_owned()
+        if v1 {
+            "MongoDB Atlas organization requires MFA for all users with no unresolved ORG_USERS_WITHOUT_MFA events."
+                .to_owned()
+        } else {
+            "MongoDB Atlas organization requires MFA for Atlas-managed users with no unresolved ORG_USERS_WITHOUT_MFA events (federated SSO users enforce MFA in their identity provider)."
+                .to_owned()
+        }
     } else {
         "Organization requires MFA, but MFA Activity Feed events could not be corroborated."
             .to_owned()
     };
     ctx.finish(
-        catalog::ORG_MFA_REQUIRED,
+        rule,
         scope,
         None,
         coverage,
@@ -2068,16 +2079,31 @@ fn evaluate_sa_secrets(
 }
 
 /// Rule 9: `mongodb-atlas-database-users-auth-method`.
-pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult {
+pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>, v1: bool) -> CheckResult {
+    let rule = if v1 {
+        catalog::DATABASE_USERS_AUTH_METHOD_V1
+    } else {
+        catalog::DATABASE_USERS_AUTH_METHOD
+    };
     let mut facts = ctx.facts();
     let mut coverage = Coverage::complete();
     let scope = project_scope(ctx);
 
-    let observed_any = ctx
-        .inputs
-        .groups
-        .iter()
-        .any(|group| group.database_users_error.is_none() || !group.database_users.is_empty());
+    let observed_any = if v1 {
+        ctx.inputs.groups.iter().any(|group| {
+            group.clusters_error.is_none()
+                || !group.clusters.is_empty()
+                || group.flex_clusters_error.is_none()
+                || !group.flex_clusters.is_empty()
+                || group.database_users_error.is_none()
+                || !group.database_users.is_empty()
+        })
+    } else {
+        ctx.inputs
+            .groups
+            .iter()
+            .any(|group| group.database_users_error.is_none() || !group.database_users.is_empty())
+    };
 
     if let Some(error) = ctx.inputs.groups_error {
         coverage = coverage.and(observed_any, coverage_reason(error));
@@ -2106,13 +2132,43 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
     let mut violations = 0usize;
     let mut undecided = 0usize;
     let mut evaluated_projects = 0usize;
+    let mut ineligible_projects = 0usize;
     let mut missing_cert_days = false;
 
     // Passwordless `$external` database authentication via X.509 Certificates or AWS IAM is
     // supported across Free (`M0`), Flex, and `M10+` clusters alike (Workforce/Workload OIDC
     // additionally requires `M10+` on MongoDB 7.0.11+, and LDAP requires `M10+` and is deprecated
-    // starting in MongoDB 8.0). Evaluate every readable project regardless of cluster tier.
+    // starting in MongoDB 8.0). `@2` evaluates every readable project regardless of cluster tier;
+    // `@1` preserves the pre-IAN-549 M10+ (7.0.11+) tier gate for offline replay.
     for group in &ctx.inputs.groups {
+        if v1 {
+            if let Some(error) = group.clusters_error {
+                coverage = coverage.and(observed_any, coverage_reason(error));
+                facts.push_gap(
+                    format!("gap-clusters-{}", slug(&group.id)),
+                    "Project clusters unreadable",
+                    error_detail(
+                        error,
+                        catalog::GROUP_READ_ONLY,
+                        &format!("GET /api/atlas/v2/groups/{}/clusters", group.id),
+                    ),
+                    catalog::SOURCE,
+                );
+            }
+            if let Some(error) = group.flex_clusters_error {
+                coverage = coverage.and(observed_any, coverage_reason(error));
+                facts.push_gap(
+                    format!("gap-flex-{}", slug(&group.id)),
+                    "Project Flex clusters unreadable",
+                    error_detail(
+                        error,
+                        catalog::GROUP_READ_ONLY,
+                        &format!("GET /api/atlas/v2/groups/{}/flexClusters", group.id),
+                    ),
+                    catalog::SOURCE,
+                );
+            }
+        }
         if let Some(error) = group.database_users_error {
             coverage = coverage.and(observed_any, coverage_reason(error));
             facts.push_gap(
@@ -2125,7 +2181,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
                 ),
                 catalog::SOURCE,
             );
-        } else {
+        } else if !v1 {
             evaluated_projects = evaluated_projects.saturating_add(1);
         }
 
@@ -2213,6 +2269,52 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
             }
         }
 
+        if v1 {
+            let has_unknown_tier = group
+                .clusters
+                .iter()
+                .any(|cluster| !cluster.paused && cluster.is_unknown_tier());
+            let has_eligible_cluster = group.clusters.iter().any(|cluster| {
+                !cluster.paused
+                    && cluster.is_dedicated()
+                    && (cluster.is_infinite()
+                        || cluster
+                            .mongo_db_version
+                            .as_deref()
+                            .and_then(parse_mongo_version)
+                            .is_some_and(|version| version >= (7, 0, 11)))
+            });
+
+            if !has_eligible_cluster {
+                if has_unknown_tier {
+                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    facts.push_gap(
+                        format!("unknown-tier-{}", slug(&group.id)),
+                        "Cluster tier unknown",
+                        format!(
+                            "Project {} ({}) contains a cluster with an unrecognized or omitted instance tier.",
+                            group.name, group.id
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                } else if group.clusters_error.is_none() {
+                    ineligible_projects = ineligible_projects.saturating_add(1);
+                    coverage = coverage.and(true, CoverageReason::OutOfLicence);
+                    facts.push_gap(
+                        format!("tier-ineligible-{}", slug(&group.id)),
+                        "Cluster tier does not support OIDC/LDAP database auth",
+                        format!(
+                            "Project {} ({}) has no non-paused M10+ dedicated cluster running MongoDB 7.0.11+; passwordless enforcement is out of licence on Free/Flex or older versions.",
+                            group.name, group.id
+                        ),
+                        "GET /api/atlas/v2/groups/{groupId}/clusters",
+                    );
+                }
+                continue;
+            }
+            evaluated_projects = evaluated_projects.saturating_add(1);
+        }
+
         for user in &group.database_users {
             let pair_key = format!("{}:{}", group.id, user.username);
             if approved_scram.contains(pair_key.as_str())
@@ -2222,25 +2324,40 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
             }
             if is_static_scram_user(user) {
                 violations = violations.saturating_add(1);
-                facts.push_failure(
-                    format!("scram-user-{}-{}", slug(&group.id), slug(&user.username)),
-                    "Unapproved static SCRAM database user",
+                let detail = if v1 {
+                    format!(
+                        "Database user {} in eligible project {} ({}) uses static SCRAM password auth (databaseName=admin).",
+                        user.username, group.name, group.id
+                    )
+                } else {
                     format!(
                         "Database user {} in project {} ({}) uses static SCRAM password auth (databaseName=admin); migrate to passwordless $external auth (X.509 or AWS IAM on any tier, or OIDC on M10+ MongoDB 7.0.11+).",
                         user.username, group.name, group.id
-                    ),
+                    )
+                };
+                facts.push_failure(
+                    format!("scram-user-{}-{}", slug(&group.id), slug(&user.username)),
+                    "Unapproved static SCRAM database user",
+                    detail,
                     "GET /api/atlas/v2/groups/{groupId}/databaseUsers",
                 );
             }
         }
     }
 
+    let summary_detail = if v1 {
+        format!(
+            "Checked {evaluated_projects} eligible M10+ (7.0.11+) project(s) and {ineligible_projects} ineligible Free/Flex/older project(s): {violations} violation(s), {undecided} undecided."
+        )
+    } else {
+        format!(
+            "Checked {evaluated_projects} project(s) across all cluster tiers: {violations} violation(s), {undecided} undecided."
+        )
+    };
     facts.push_pinned(
         "summary",
         "Database user authentication method summary",
-        format!(
-            "Checked {evaluated_projects} project(s) across all cluster tiers: {violations} violation(s), {undecided} undecided."
-        ),
+        summary_detail,
         catalog::SOURCE,
     );
 
@@ -2255,12 +2372,16 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         Outcome::Passed
     };
     let description = match outcome {
+        Outcome::Passed if v1 => format!(
+            "All database users across {evaluated_projects} eligible project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid."
+        ),
         Outcome::Passed => format!(
             "All database users across {evaluated_projects} project(s) avoid unapproved static SCRAM passwords and managed X.509 certificates are valid."
         ),
         Outcome::Failed => format!(
             "Database user authentication check found {violations} violation(s) (static SCRAM or expiring X.509 certificates)."
         ),
+        _ if v1 => "Database user authentication could not be fully judged (Free/Flex/pre-7.0.11 tier gate, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
         _ => "Database user authentication could not be fully judged (no readable projects, unset cert threshold, missing cert expiry, or unreadable data).".to_owned(),
     };
     let blocking_settings: &[&str] = if missing_cert_days {
@@ -2269,7 +2390,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>) -> CheckResult 
         &[]
     };
     ctx.finish_with_blocking_settings(
-        catalog::DATABASE_USERS_AUTH_METHOD,
+        rule,
         scope,
         None,
         coverage,
@@ -2293,7 +2414,15 @@ fn is_static_scram_user(user: &super::DatabaseUser) -> bool {
 }
 
 /// Rule 10: `mongodb-atlas-org-session-timeouts-and-support-access`.
-pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) -> CheckResult {
+pub(super) fn eval_org_session_timeouts_and_support_access(
+    ctx: &EvalCtx<'_>,
+    v1: bool,
+) -> CheckResult {
+    let rule = if v1 {
+        catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS_V1
+    } else {
+        catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS
+    };
     let mut facts = ctx.facts();
     let mut coverage = Coverage::complete();
     let scope = vec![ctx.inputs.target().id];
@@ -2311,7 +2440,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             catalog::SOURCE,
         );
         return ctx.finish(
-            catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+            rule,
             scope,
             None,
             coverage,
@@ -2330,7 +2459,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             catalog::SOURCE,
         );
         return ctx.finish(
-            catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+            rule,
             scope,
             None,
             coverage,
@@ -2369,7 +2498,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             "Open Compliance parameters",
         );
         return ctx.finish_with_blocking_settings(
-            catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+            rule,
             scope,
             None,
             coverage,
@@ -2513,6 +2642,10 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
         Outcome::Passed
     };
     let description = match outcome {
+        Outcome::Passed if v1 => {
+            "Organization session timeouts, support access controls, and security contact meet policy."
+                .to_owned()
+        }
         Outcome::Passed => {
             "Organization Atlas UI session timeouts (Public Preview), support access controls, and security contact meet policy."
                 .to_owned()
@@ -2524,7 +2657,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(ctx: &EvalCtx<'_>) ->
             .to_owned(),
     };
     ctx.finish(
-        catalog::ORG_SESSION_TIMEOUTS_AND_SUPPORT_ACCESS,
+        rule,
         scope,
         None,
         coverage,

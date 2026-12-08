@@ -531,6 +531,7 @@ impl FakeMongodbAtlas {
                     "regionConfigs": [{
                         "providerName": "AWS",
                         "regionName": "US_EAST_1",
+                        "priority": 7,
                         "electableSpecs": { "instanceSize": "M30" }
                     }]
                 }]
