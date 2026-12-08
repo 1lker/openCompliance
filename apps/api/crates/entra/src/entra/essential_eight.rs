@@ -1200,7 +1200,7 @@ impl DeviceOsCatalogRelease {
         run_date: NaiveDate,
         overrides: &BTreeMap<String, NaiveDate>,
     ) -> SupportStatus {
-        let Some((platform, version)) = split_canonical_os_release(&self.release) else {
+        let Some((platform, version)) = self.release.split_once(':') else {
             return SupportStatus::Unknown;
         };
         if let Some(decision) = lifecycle_catalog::LifecycleCatalog::evaluate_platform_override(
@@ -1476,7 +1476,7 @@ fn evaluate_device_os(
         newest_active_sign_in =
             Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
 
-        let (platform, version) = split_canonical_os_release(&release).unwrap_or(("", ""));
+        let (platform, version) = release.split_once(':').unwrap_or(("", ""));
         let decision = catalog.evaluate_entra_device(platform, version, run_date, &overrides);
         let provenance = decision.provenance_summary();
         observed_by_release.entry(release.clone()).or_insert_with(|| {
@@ -1676,7 +1676,7 @@ impl DeviceOsCurrencyRelease {
     }
 
     fn status(&self, overrides: &BTreeMap<String, ReleaseCurrency>) -> CurrencyStatus {
-        let Some((platform, version)) = split_canonical_os_release(&self.release) else {
+        let Some((platform, version)) = self.release.split_once(':') else {
             return CurrencyStatus::Unknown;
         };
         if let Some(decision) =
@@ -1947,7 +1947,7 @@ fn evaluate_device_os_currency(
         newest_active_sign_in =
             Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
 
-        let (platform, version) = split_canonical_os_release(&release).unwrap_or(("", ""));
+        let (platform, version) = release.split_once(':').unwrap_or(("", ""));
         let decision = catalog.evaluate_entra_device_currency(platform, version, &overrides);
         let provenance = decision.provenance_summary();
         observed_by_release.entry(release.clone()).or_insert_with(|| {
