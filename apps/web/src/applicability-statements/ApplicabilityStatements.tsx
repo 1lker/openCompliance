@@ -6,11 +6,12 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
@@ -68,11 +69,11 @@ export default function ApplicabilityStatements({
     const key = JSON.stringify(input);
     let requestId = requests.current.get(key);
     if (!requestId) {
-      requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      requestId = createRequestId();
       requests.current.set(key, requestId);
     }
     try {
-      const saved = await createStatement(access, input, requestId, bounded(signal));
+      const saved = await createStatement(access, input, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
       requests.current.delete(key);
       register.remember(saved);
@@ -81,7 +82,7 @@ export default function ApplicabilityStatements({
       onNavigateSearch(statementPageSearch(saved.id), { settled: true });
     } catch (failure) {
       if (signal.aborted || register.rejectScope(failure)) return;
-      if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "request_id_reused") {
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
         requests.current.delete(key);
         setError("This request conflicts with an existing statement. Try saving again.");
       } else {

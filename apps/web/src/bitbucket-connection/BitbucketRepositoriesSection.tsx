@@ -8,13 +8,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { SHORT_REASON_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
-  MAX_REASON_CHARS,
   isValidBranchName,
   type BitbucketDecideRepositoryRequest,
   type BitbucketNotCoveredChange,
@@ -253,7 +254,7 @@ export function RepositoryDecisionDrawer({
 
   const trimmedBranch = productionBranch.trim();
   const trimmedReason = reason.trim();
-  const reasonChars = [...trimmedReason].length;
+  const reasonChars = codePointLength(trimmedReason);
 
   const branchError = decision === "selected" && trimmedBranch.length > 0 && !isValidBranchName(trimmedBranch)
     ? "Enter a valid Git branch name without spaces or '..'."
@@ -262,8 +263,8 @@ export function RepositoryDecisionDrawer({
   const reasonError = decision === "out_of_scope"
     ? reasonChars === 0
       ? "Enter a reason for marking this repository out of scope."
-      : reasonChars > MAX_REASON_CHARS
-        ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters.`
+      : reasonChars > SHORT_REASON_MAX
+        ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`
         : undefined
     : undefined;
 
@@ -355,11 +356,11 @@ export function RepositoryDecisionDrawer({
       {decision === "out_of_scope" && (
         <TextArea
           label="Reason"
-          description={`Up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters.`}
+          description={`Up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`}
           value={reason}
           onChange={setReason}
           rows={3}
-          maxLength={MAX_REASON_CHARS}
+          maxLength={SHORT_REASON_MAX}
           isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         />

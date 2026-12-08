@@ -12,7 +12,8 @@ import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementRecordPending, EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
-import { buildEngagementsSearch, isRecord, parseEngagementParams } from "./audit-engagements/helpers";
+import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
+import { isRecord } from "./shared/decoders";
 import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 

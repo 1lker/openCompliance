@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../external-findings/helpers";
-import { RemediationApiError } from "../remediation/transport";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import {
   assignTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
   type DueDateDefaults, type RemediationTask, type Severity,
@@ -22,7 +22,7 @@ export type WriteFailure =
 export type Assignment = { ownerMemberId: string; severity: Severity; dueOn?: string; dueReason?: string };
 
 export function failureOf(error: unknown): WriteFailure {
-  if (!(error instanceof RemediationApiError)) return "failed";
+  if (!(error instanceof ApiError)) return "failed";
   if (error.code === "due_date_fixed") return "due_date_fixed";
   if (error.code === "severity_fixed") return "severity_fixed";
   if (error.code === "invalid_due_date") return "invalid_due_date";
@@ -43,7 +43,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
   const toast = useActionToast();
 
   const authFailure = useCallback((error: unknown) => {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+    if (isAuthError(error)) {
       onAccessChange(error);
       return true;
     }

@@ -1,11 +1,14 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { ControlApiError, ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
+import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import { isCheckId } from "../evidence/exceptionRoute";
 import type { components, paths } from "../generated/schema";
-import type { FieldProblem } from "../ui/feedback";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
-import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { ApiError } from "../shared/apiError";
+import { isRecord, isTimestamp, isTrimmedText, trimProgramText } from "../shared/decoders";
+import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import type { FieldProblem } from "../ui/feedback";
 import {
   decodeRiskAcceptance, decodeRiskOwnerAcceptance, riskApproverRefusals, RiskAcceptanceShapeError,
   type RiskAcceptance, type RiskAcceptanceReason, type RiskOwnerAcceptance,
@@ -135,11 +138,6 @@ function riskExceptionState(value: unknown): value is RiskExceptionState {
   return typeof value === "string" && (riskExceptionStates as readonly string[]).includes(value);
 }
 
-function validText(value: unknown, max: number): value is string {
-  return typeof value === "string" && value === trimProgramText(value)
-    && value.length > 0 && !value.includes("\0") && [...value].length <= max;
-}
-
 /** The risk form's fields that a check can name. */
 export type RiskField =
   | "title"
@@ -160,9 +158,11 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
-  if (!validText(title, 160)) return { error: { field: "title", message: "Enter a title of up to 160 characters." } };
-  if (!validText(riskStatement, 2000)) {
-    return { error: { field: "riskStatement", message: "Enter a risk statement of up to 2,000 characters." } };
+  if (!isTrimmedText(title, TITLE_MAX)) {
+    return { error: { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` } };
+  }
+  if (!isTrimmedText(riskStatement, TEXT_MAX)) {
+    return { error: { field: "riskStatement", message: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.` } };
   }
   if (!isValidMemberId(ownerMemberId)) return { error: { field: "owner", message: "Choose an active operator as the risk owner." } };
   if (!riskLevel(likelihood)) return { error: { field: "likelihood", message: "Choose a qualitative likelihood or impact." } };
@@ -175,13 +175,18 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
   }
   let treatment: Risk["treatment"] = null;
   if (strategy !== null) {
-    if (!treatmentStrategy(strategy) || !validText(rationale, 2000)) {
-      return { error: { field: "rationale", message: "Enter a rationale of up to 2,000 characters for the selected treatment." } };
+    if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
+      return {
+        error: {
+          field: "rationale",
+          message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
+        },
+      };
     }
     treatment = { strategy, rationale };
   }
-  if (draft.scopeEntryIds.length > 30 || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    return { error: { field: "scope", message: "Choose up to 30 scope entries." } };
+  if (draft.scopeEntryIds.length > LINKED_ITEMS_MAX || !draft.scopeEntryIds.every(isProgramRecordId)) {
+    return { error: { field: "scope", message: `Choose up to ${LINKED_ITEMS_MAX} scope entries.` } };
   }
   const rawAnnexA = draft.annexACodes ?? [];
   const trimmedAnnexA: string[] = [];
@@ -215,14 +220,14 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function decodeTreatment(value: unknown): Risk["treatment"] {
   if (value === null) return null;
   const { strategy, rationale } = record(value);
-  if (!treatmentStrategy(strategy) || !validText(rationale, 2000)) throw new ControlScopeError();
+  if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) throw new ControlScopeError();
   return { strategy, rationale };
 }
 
@@ -230,7 +235,7 @@ function decodeRiskException(value: unknown): RiskException {
   const { id, checkId, checkTitle, state, expiresAt, singleOperator } = record(value);
   if (!isProgramRecordId(id) || !isCheckId(checkId) || typeof checkTitle !== "string" || !checkTitle.trim()
     || checkTitle.includes("\0") || !riskExceptionState(state)
-    || typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))
+    || !isTimestamp(expiresAt)
     || typeof singleOperator !== "boolean" || (singleOperator && state !== "approved" && state !== "expired")) throw new ControlScopeError();
   return { id, checkId, checkTitle, state, expiresAt, singleOperator };
 }
@@ -294,15 +299,15 @@ function decodeRisk(value: unknown): Risk {
   const residualImpact = raw.residualImpact === undefined ? null : raw.residualImpact;
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
   if (!people) throw new ControlScopeError();
-  if (!isProgramRecordId(id) || !validText(title, 160) || !validText(riskStatement, 2000)
+  if (!isProgramRecordId(id) || !isTrimmedText(title, TITLE_MAX) || !isTrimmedText(riskStatement, TEXT_MAX)
     || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isValidMemberId(createdByMemberId)
-    || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
+    || !isTimestamp(createdAt)
     || typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > 2147483647
-    || typeof revisedAt !== "string" || !Number.isFinite(Date.parse(revisedAt)) || !isValidMemberId(revisedByMemberId)
+    || !isTimestamp(revisedAt) || !isValidMemberId(revisedByMemberId)
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)
-    || !Array.isArray(scopeEntries) || scopeEntries.length > 30) {
+    || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX) {
     throw new ControlScopeError();
   }
   const annexACodes = decodeAnnexACodes(raw.annexACodes);
@@ -335,7 +340,7 @@ export async function readRisk(access: WorkspaceAccess, riskId: string, signal: 
   if (!isProgramRecordId(riskId)) throw new ControlScopeError();
   const { payload, status } = await requestControlResponse(revisionsPath(riskId), access, { signal });
   const { revisions } = payload;
-  if (status !== 200 || !Array.isArray(revisions) || revisions.length === 0 || revisions.length > 30) {
+  if (status !== 200 || !Array.isArray(revisions) || revisions.length === 0 || revisions.length > REGISTER_PAGE_SIZE) {
     throw new ControlScopeError();
   }
   const latest = decodeRisk(revisions[0]);
@@ -355,7 +360,7 @@ export async function listRiskRevisions(access: WorkspaceAccess, current: Risk, 
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const { payload, status } = await requestControlResponse(revisionsPath(current.id) + query, access, { signal });
   const { revisions, nextBefore } = payload;
-  if (status !== 200 || !Array.isArray(revisions) || revisions.length > 30) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(revisions) || revisions.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
   const snapshots = revisions.map(decodeRisk);
   let bound = before === null ? Infinity : Number(before);
   for (const snapshot of snapshots) {
@@ -475,7 +480,7 @@ export async function decideRiskAcceptance(
   const body = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input };
   const path = `${acceptancesPath(current.id)}/${encodeURIComponent(acceptanceId)}/decision`;
   const { risk, acceptance } = await writeAcceptance(path, access, current, body, signal).catch((failure: unknown) => {
-    if (failure instanceof ControlApiError && failure.status === 403 && failure.code && Object.hasOwn(riskApproverRefusals, failure.code)) {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code && Object.hasOwn(riskApproverRefusals, failure.code)) {
       throw new RiskApproverRefusal(failure.code as keyof typeof riskApproverRefusals);
     }
     throw failure;
@@ -506,7 +511,7 @@ export async function acceptResidualRiskAsOwner(
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   }).catch((failure: unknown) => {
-    if (failure instanceof ControlApiError && failure.status === 403 && failure.code === "not_risk_owner") {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_risk_owner") {
       throw new NotRiskOwnerError();
     }
     throw failure;
@@ -536,19 +541,19 @@ function decodeTreatmentItem(value: unknown, expectedRiskId?: string): RiskTreat
   if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !isProgramRecordId(riskId)
     || (expectedRiskId !== undefined && riskId !== expectedRiskId)
-    || !validText(title, 160)
-    || (description !== null && !validText(description, 2000))
+    || !isTrimmedText(title, TITLE_MAX)
+    || (description !== null && !isTrimmedText(description, TEXT_MAX))
     || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean"
     || !isControlDate(dueOn) || !treatmentItemStatus(status) || typeof overdue !== "boolean"
     || (controlId !== null && !isProgramRecordId(controlId))
     || (controlTitle !== null && typeof controlTitle !== "string")
     || (controlId === null && controlTitle !== null)
     || typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > 2147483647
-    || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
+    || !isTimestamp(createdAt)
     || !isValidMemberId(createdByMemberId)
-    || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))
+    || !isTimestamp(updatedAt)
     || !isValidMemberId(updatedByMemberId)
-    || (completedAt !== null && (typeof completedAt !== "string" || !Number.isFinite(Date.parse(completedAt))))) {
+    || (completedAt !== null && !isTimestamp(completedAt))) {
     throw new ControlScopeError();
   }
   return {
@@ -583,7 +588,7 @@ export async function listRiskTreatmentItems(
   const query = after === null ? "" : `?${new URLSearchParams({ after })}`;
   const { payload, status } = await requestControlResponse(treatmentItemsPath(riskId) + query, access, { signal });
   const { items, nextAfter } = payload;
-  if (status !== 200 || !Array.isArray(items) || items.length > 30
+  if (status !== 200 || !Array.isArray(items) || items.length > REGISTER_PAGE_SIZE
     || (nextAfter !== null && (typeof nextAfter !== "string" || nextAfter.length === 0))) {
     throw new ControlScopeError();
   }

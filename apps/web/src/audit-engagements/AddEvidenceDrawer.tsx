@@ -7,7 +7,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import {
   listInternalAudits,
@@ -17,12 +17,13 @@ import {
 import { listPolicies } from "../policies/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { listRisks } from "../risk-register/transport";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
 import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
-import { isAuthError, isNotFoundError } from "./helpers";
 import {
   listApprovedIso27001SoaVersions,
   listRiskAssessmentSnapshots,
@@ -355,7 +356,7 @@ export default function AddEvidenceDrawer({
     running.current = controller;
     setBusy(true);
     setError("");
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
     try {
       let anyAdded = false;
       if (standardChosen > 0) {

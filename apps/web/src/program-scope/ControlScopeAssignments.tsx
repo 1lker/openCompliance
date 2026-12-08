@@ -4,11 +4,13 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ControlApiError, type Control } from "../controls/transport";
+import type { Control } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import ScopeAssignmentForm from "./ScopeAssignmentForm";
 import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
 import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
-import { bounded, useScopeRecords } from "./useScopeRecords";
+import { useScopeRecords } from "./useScopeRecords";
 import { useActionToast } from "../ui/feedback";
 import { Region, Rows, TightStack } from "../ui/layout";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -53,7 +55,7 @@ export default function ControlScopeAssignments({
       await run(signal);
     } catch (failure) {
       if (signal.aborted || records.rejectScope(failure)) return;
-      if (!reload && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      if (!reload && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleControl();
         setFormOpen(false);
       } else {
@@ -70,7 +72,7 @@ export default function ControlScopeAssignments({
   function save(entry: ScopeEntry) {
     if (needsReload || !formOpen || !records.page) return;
     void act(async (signal) => {
-      const result = await assignScopeEntry(access, id, revision, entry, bounded(signal));
+      const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
       if (signal.aborted) return;
       records.remember(result.link);
       setFormOpen(false);

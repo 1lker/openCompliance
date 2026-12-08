@@ -1,23 +1,32 @@
 import { decodeCheckSource, decodeObservationIdentifiers, decodeSelfReported, isCheckStatus, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isPersonOf, optionalPersonOf } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, readApiError } from "../shared/apiError";
 import {
-  ReviewApiError,
-  type CheckReview,
-  type CreateFollowUpRequest,
-  type DispositionRevision,
-  type FollowUpResponse,
-  type FollowUpResponseRequest,
-  type FollowUpStatus,
-  type ParsedMutationResult,
-  type RecordedDisposition,
-  type RecordDispositionRequest,
-  type ReplayAcknowledgement,
-  type ResolveFollowUpRequest,
-  type ReviewDisposition,
-  type ReviewedEvidenceReceipt,
-  type ReviewFollowUp,
-  type ReviewResponse,
-  type ReviewRole,
+  isNonEmptyString,
+  isOptionalString,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+  isValidId,
+} from "../shared/decoders";
+import type {
+  CheckReview,
+  CreateFollowUpRequest,
+  DispositionRevision,
+  FollowUpResponse,
+  FollowUpResponseRequest,
+  FollowUpStatus,
+  ParsedMutationResult,
+  RecordedDisposition,
+  RecordDispositionRequest,
+  ReplayAcknowledgement,
+  ResolveFollowUpRequest,
+  ReviewDisposition,
+  ReviewedEvidenceReceipt,
+  ReviewFollowUp,
+  ReviewResponse,
+  ReviewRole,
 } from "./types";
 
 const recordedDispositions = new Set<string>([
@@ -36,26 +45,9 @@ const reviewDispositions = new Set<string>([
 const followUpStatuses = new Set<string>(["open", "responded", "resolved", "superseded"]);
 const reviewRoles = new Set<string>(["operator", "reviewer"]);
 const revisionDigestPattern = /^sha256:[0-9a-f]{64}$/;
-const validIdPattern = /^[a-z0-9_-]{1,64}$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function isOptionalNullableString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
-}
 
 function isOptionalNonEmptyNullableString(value: unknown): value is string | null | undefined {
   return value === undefined || value === null || isNonEmptyString(value);
-}
-
-function isValidTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
 function isValidRevisionDigest(value: unknown): value is string {
@@ -68,7 +60,7 @@ function parseObservation(value: unknown): Observation {
     || !isNonEmptyString(value.id)
     || typeof value.label !== "string"
     || typeof value.detail !== "string"
-    || !isValidTimestamp(value.recordedAt)
+    || !isTimestamp(value.recordedAt)
     || typeof value.source !== "string"
   ) {
     throw new Error("Invalid check observation payload");
@@ -94,7 +86,7 @@ function parseEvidenceCheck(value: unknown, expectedCheckId?: string): Check {
     || typeof value.title !== "string"
     || typeof value.description !== "string"
     || !isNonEmptyString(value.repository)
-    || !isValidTimestamp(value.checkedAt)
+    || !isTimestamp(value.checkedAt)
     || !isCheckStatus(value.status)
     || typeof value.rule !== "string"
     || !Array.isArray(value.observations)
@@ -126,16 +118,14 @@ function parseDispositionRevision(value: unknown): DispositionRevision {
   if (
     !isRecord(value)
     || !isNonEmptyString(value.id)
-    || typeof value.revisionNumber !== "number"
-    || !Number.isSafeInteger(value.revisionNumber)
-    || value.revisionNumber < 1
+    || !isPositiveSafeInteger(value.revisionNumber)
     || typeof value.disposition !== "string"
     || !recordedDispositions.has(value.disposition)
     || typeof value.rationale !== "string"
     || !isNonEmptyString(value.reviewerMemberId)
     || !isPersonOf(value.reviewer, value.reviewerMemberId)
     || !isValidRevisionDigest(value.evidenceRevisionDigest)
-    || !isValidTimestamp(value.recordedAt)
+    || !isTimestamp(value.recordedAt)
   ) {
     throw new Error("Invalid disposition revision payload");
   }
@@ -159,8 +149,8 @@ function parseFollowUpResponse(value: unknown): FollowUpResponse {
     || !isNonEmptyString(value.authorMemberId)
     || !isPersonOf(value.author, value.authorMemberId)
     || typeof value.note !== "string"
-    || !isOptionalNullableString(value.sourceReference)
-    || !isValidTimestamp(value.recordedAt)
+    || !isOptionalString(value.sourceReference)
+    || !isTimestamp(value.recordedAt)
   ) {
     throw new Error("Invalid follow-up response payload");
   }
@@ -185,13 +175,13 @@ function parseReviewFollowUp(value: unknown): ReviewFollowUp {
     || typeof value.prompt !== "string"
     || !isNonEmptyString(value.requestedByMemberId)
     || !isPersonOf(value.requestedBy, value.requestedByMemberId)
-    || !isValidTimestamp(value.requestedAt)
+    || !isTimestamp(value.requestedAt)
     || !isValidRevisionDigest(value.evidenceRevisionDigest)
     || !Array.isArray(value.responses)
     || !isOptionalNonEmptyNullableString(value.resolvedByMemberId)
     || optionalPersonOf(value.resolvedBy, value.resolvedByMemberId) === undefined
-    || (value.resolvedAt !== undefined && value.resolvedAt !== null && !isValidTimestamp(value.resolvedAt))
-    || !isOptionalNullableString(value.resolutionNote)
+    || (value.resolvedAt !== undefined && value.resolvedAt !== null && !isTimestamp(value.resolvedAt))
+    || !isOptionalString(value.resolutionNote)
   ) {
     throw new Error("Invalid follow-up payload");
   }
@@ -266,8 +256,7 @@ function parseReplayAcknowledgement(
     || value.checkId !== expectedCheckId
     || !isValidRevisionDigest(value.evidenceRevisionDigest)
     || value.evidenceRevisionDigest !== expectedDigest
-    || !isNonEmptyString(value.requestId)
-    || !validIdPattern.test(value.requestId)
+    || !isValidId(value.requestId)
     || value.requestId !== expectedRequestId
   ) {
     throw new Error("Invalid replay acknowledgement payload");
@@ -338,18 +327,11 @@ async function verifyReceiptWorkspace(workspaceId: string, value: unknown, recei
   const bytes = new TextEncoder().encode(`oc-check-revision-v1\0${tuple}`);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   const digest = `sha256:${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-  if (digest !== receipt.evidenceRevisionDigest) throw new ReviewApiError(404, "receipt_digest_mismatch");
+  if (digest !== receipt.evidenceRevisionDigest) throw new ApiError(404, "receipt_digest_mismatch");
 }
 
 async function throwReviewError(response: Response): Promise<never> {
-  let code: string | undefined;
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") code = body.error;
-  } catch {
-    // Non-JSON or empty error response; status is still preserved.
-  }
-  throw new ReviewApiError(response.status, code);
+  throw await readApiError(response);
 }
 
 export async function loadCheckReview(
@@ -363,7 +345,7 @@ export async function loadCheckReview(
   if (!response.ok) return throwReviewError(response);
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
-    throw new ReviewApiError(404, "route_unmounted");
+    throw new ApiError(404, "route_unmounted");
   }
   return parseReviewResponse(await response.json(), checkId);
 }
@@ -486,10 +468,7 @@ export function reviewMatchesAccess(
   access: WorkspaceAccess,
   expectedCheckId: string,
 ): boolean {
-  return review.workspaceId === access.workspaceId
-    && review.memberId === access.memberId
-    && review.role === access.role
-    && review.checkId === expectedCheckId;
+  return sameMemberScope(review, access) && review.checkId === expectedCheckId;
 }
 
 export function acknowledgementMatchesAccess(
@@ -502,12 +481,4 @@ export function acknowledgementMatchesAccess(
     && acknowledgement.memberId === access.memberId
     && acknowledgement.checkId === expectedCheckId
     && acknowledgement.requestId === expectedRequestId;
-}
-
-export function createReviewRequestId(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    const candidate = globalThis.crypto.randomUUID().toLowerCase();
-    if (validIdPattern.test(candidate)) return candidate;
-  }
-  return `req-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 14)}`.toLowerCase().slice(0, 64);
 }

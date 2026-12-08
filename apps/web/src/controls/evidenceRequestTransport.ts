@@ -1,11 +1,15 @@
-import { ApiError, type WorkspaceAccess } from "../api";
-import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
+import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import type { components, paths } from "../generated/schema";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import { isManualEvidence, isStoredFile, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
-import { ControlApiError, ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isRecord, isTimestamp, isValidText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import type { PersonRecord } from "../ui/Person";
+import { isManualEvidence, isStoredFile, type EvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
+import { ControlScopeError, isControlDate, requestWorkspaceRoleResponse, type Control } from "./transport";
 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
@@ -47,16 +51,8 @@ function requestsPath(controlId: string) {
 }
 
 function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function validText(value: unknown, max: number): value is string {
-  return typeof value === "string" && value.length > 0 && !value.includes("\0") && [...value].length <= max;
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function decodeAssignee(value: unknown, memberId: string): EvidenceRequest["assignee"] {
@@ -86,7 +82,7 @@ function decodePeriod(value: unknown): EvidenceRequest["period"] {
 
 const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
 
-const reference = /^[A-Za-z0-9._-]{1,160}$/;
+const reference = new RegExp(`^[A-Za-z0-9._-]{1,${TITLE_MAX}}$`);
 const digest = /^sha256:[a-f0-9]{64}$/;
 
 /** What a submission proposes as evidence, on the request's control revision. */
@@ -94,17 +90,17 @@ function decodeSubmittedEvidence(value: unknown, controlRevision: number): Submi
   const evidence = record(value);
   const { title, documentReference, documentDigest, evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   const optionalDate = (day: unknown) => day == null || isControlDate(day);
-  if (evidence.controlRevision !== controlRevision || !validText(title, 160)
+  if (evidence.controlRevision !== controlRevision || !isValidText(title, TITLE_MAX)
     || typeof documentReference !== "string" || !reference.test(documentReference)
     || typeof documentDigest !== "string" || !digest.test(documentDigest) || !isControlDate(evidenceOn)
-    || !timestamp(recordedAt) || ![coversFrom, coversTo, validUntil].every(optionalDate)) throw new ControlScopeError();
+    || !isTimestamp(recordedAt) || ![coversFrom, coversTo, validUntil].every(optionalDate)) throw new ControlScopeError();
   return evidence as SubmittedEvidence;
 }
 
 function decodeSubmission(value: unknown, controlRevision: number): Submission {
   const { attempt, submittedAt, submittedByMemberId, submittedBy: rawSubmittedBy, manualEvidenceId, evidence: rawEvidence,
     document } = record(value);
-  if (!timestamp(submittedAt) || !isValidMemberId(submittedByMemberId)
+  if (!isTimestamp(submittedAt) || !isValidMemberId(submittedByMemberId)
     || !(manualEvidenceId === null || isProgramRecordId(manualEvidenceId))
     || typeof attempt !== "number" || !Number.isInteger(attempt) || attempt < 1
     || (document !== undefined && !isStoredFile(document))) throw new ControlScopeError();
@@ -125,7 +121,7 @@ function decodeReview(value: unknown, requestId: string, submission: Submission)
   const evidence = accepts(decision)
     ? isProgramRecordId(manualEvidenceId) && manualEvidenceId === submission.manualEvidenceId
     : manualEvidenceId === null;
-  if (!REVIEW_DECISIONS.has(decision) || !validText(reason, 2000) || !evidence || !timestamp(reviewedAt)
+  if (!REVIEW_DECISIONS.has(decision) || !isValidText(reason, TEXT_MAX) || !evidence || !isTimestamp(reviewedAt)
     || !isValidMemberId(reviewedByMemberId) || (independent !== undefined && typeof independent !== "boolean")) {
     throw new ControlScopeError();
   }
@@ -150,13 +146,13 @@ function decodeNamedPerson(raw: unknown) {
 
 function decodeReassignment(value: unknown): RequestReassignment {
   const { from, to, reason, reassignedAt, reassignedBy } = record(value);
-  if (!validText(reason, 2000) || !timestamp(reassignedAt)) throw new ControlScopeError();
+  if (!isValidText(reason, TEXT_MAX) || !isTimestamp(reassignedAt)) throw new ControlScopeError();
   return { from: decodeNamedPerson(from), to: decodeNamedPerson(to), reason, reassignedAt, reassignedBy: decodeNamedPerson(reassignedBy) };
 }
 
 function decodeDueDateChange(value: unknown): RequestDueDateChange {
   const { fromDueOn, toDueOn, reason, changedAt, changedBy } = record(value);
-  if (!isControlDate(fromDueOn) || !isControlDate(toDueOn) || !validText(reason, 2000) || !timestamp(changedAt)) {
+  if (!isControlDate(fromDueOn) || !isControlDate(toDueOn) || !isValidText(reason, TEXT_MAX) || !isTimestamp(changedAt)) {
     throw new ControlScopeError();
   }
   return { fromDueOn, toDueOn, reason, changedAt, changedBy: decodeNamedPerson(changedBy) };
@@ -168,8 +164,8 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
     period: rawPeriod, history: rawHistory, reassignments: rawReassignments, dueDateChanges: rawDueDateChanges } = record(value);
   if (!isProgramRecordId(id) || controlId !== expectedControlId || typeof controlRevision !== "number"
     || !Number.isInteger(controlRevision) || controlRevision < 1 || controlRevision > 2147483647
-    || !validText(controlTitle, 160) || !validText(prompt, 2000) || !isValidMemberId(assigneeMemberId)
-    || !isValidMemberId(requestedByMemberId) || !isControlDate(dueOn) || !timestamp(requestedAt)
+    || !isValidText(controlTitle, TITLE_MAX) || !isValidText(prompt, TEXT_MAX) || !isValidMemberId(assigneeMemberId)
+    || !isValidMemberId(requestedByMemberId) || !isControlDate(dueOn) || !isTimestamp(requestedAt)
     || typeof overdue !== "boolean" || typeof assigneeActive !== "boolean"
     || (rawHistory !== undefined && !Array.isArray(rawHistory))
     || (rawReassignments !== undefined && !Array.isArray(rawReassignments))
@@ -287,9 +283,7 @@ async function uploadRequestFile(access: WorkspaceAccess, request: EvidenceReque
   });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string"
-      ? payload.error : undefined;
-    throw new ControlApiError(response.status, code, payload);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   const { document, version } = record(payload);
   const { id } = record(document);
@@ -313,8 +307,8 @@ export function submissionIds(previous: SubmissionIds | undefined, request: Evid
   const submission = JSON.stringify({ id: request.id,
     choice: choice.kind === "existing" ? choice.evidence.id : choice.kind === "document" ? { ...choice, file } : choice });
   return {
-    submission: previous?.submission.key === submission ? previous.submission : { key: submission, id: crypto.randomUUID() },
-    upload: previous?.upload.key === upload ? previous.upload : { key: upload, id: crypto.randomUUID() },
+    submission: previous?.submission.key === submission ? previous.submission : { key: submission, id: createRequestId() },
+    upload: previous?.upload.key === upload ? previous.upload : { key: upload, id: createRequestId() },
   };
 }
 

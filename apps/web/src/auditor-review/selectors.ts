@@ -1,15 +1,15 @@
 import type { SelectorOptionData } from "@astryxdesign/core/Selector";
 import type { Observation } from "../api";
-import { createReviewRequestId } from "./transport";
-import { sameAccess } from "../workspace-session/selectors";
-import {
-  ReviewApiError,
-  type ActionFeedback,
-  type FollowUpTargetDisplay,
-  type RecordedDisposition,
-  type RequestTracker,
-  type ReviewedEvidenceReceipt,
-  type ReviewFollowUp,
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import type {
+  ActionFeedback,
+  FollowUpTargetDisplay,
+  RecordedDisposition,
+  RequestTracker,
+  ReviewedEvidenceReceipt,
+  ReviewFollowUp,
 } from "./types";
 
 export const dispositionChoices: ReadonlyArray<{
@@ -41,7 +41,7 @@ export const sameSession = sameAccess;
 
 export function nextAttempt(ref: { current: RequestTracker | undefined }): RequestTracker {
   if (!ref.current) {
-    ref.current = { id: createReviewRequestId(), attempts: 1 };
+    ref.current = { id: createRequestId(), attempts: 1 };
   } else {
     ref.current = { id: ref.current.id, attempts: ref.current.attempts + 1 };
   }
@@ -49,7 +49,7 @@ export function nextAttempt(ref: { current: RequestTracker | undefined }): Reque
 }
 
 export function describeWriteError(error: unknown, fallback: string): ActionFeedback {
-  if (error instanceof ReviewApiError) {
+  if (error instanceof ApiError) {
     if (error.status === 409 && error.code === "revision_changed") {
       return {
         kind: "conflict",

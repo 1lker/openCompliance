@@ -1,20 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
 import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
 
 type Receipt = { risk: Risk; confirmation: string; href?: string; state: "loading" | "error" };
-
-/** A fresh request ID for a risk write; an exact retry of the same input reuses it. */
-export function riskRequestId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
@@ -28,7 +24,7 @@ function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
 export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
   const accessFailure = useCallback((failure: unknown) => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    if (isAuthError(failure)) onAccessChange(failure);
   }, [onAccessChange]);
   const records = usePagedRecordsQuery(riskRegisterKeys.risks(access), read, accessFailure);
   const queryClient = useQueryClient();
@@ -81,7 +77,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   async function readLatest(reference: Risk, minimum: number, signal: AbortSignal) {
-    const { revisions } = await listRiskRevisions(access, reference, null, bounded(signal));
+    const { revisions } = await listRiskRevisions(access, reference, null, withRequestTimeout(signal));
     const latest = revisions[0];
     if (!latest || latest.revision < minimum) throw new Error("Current risk revision unavailable");
     return latest;
@@ -114,10 +110,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     return act(async (signal) => {
       let requestId = requests.current.get(key);
       if (!requestId) {
-        requestId = riskRequestId();
+        requestId = createRequestId();
         requests.current.set(key, requestId);
       }
-      const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: bounded(signal) });
+      const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       const message = initial ? "Risk reassessment saved." : "Risk saved.";
@@ -130,10 +126,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
         toast.done(message, href ? { href } : undefined);
       }
     }, (failure) => {
-      if (failure instanceof ControlApiError && failure.code === "request_id_reused") {
+      if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requests.current.delete(key);
         setError("This request conflicts with an existing risk. Try saving again.");
-      } else if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+      } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         stale.current.add(riskPin(initial));
         setError("Load the latest revision to replace this draft before reassessing the risk.");
       } else {

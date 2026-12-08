@@ -7,8 +7,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ApiError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
 import type { SettingChange } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
@@ -79,10 +79,10 @@ function formatWarningDays(days: number | null): string {
 }
 
 function describeSettingSaveError(error: unknown): string {
-  if (error instanceof ControlApiError && error.code === "invalid_required_approvals") {
+  if (error instanceof ApiError && error.code === "invalid_required_approvals") {
     return "Required approvals must be whole numbers from 1 to 100, with fewest no more than most.";
   }
-  if (error instanceof ControlApiError && error.status === 400) {
+  if (error instanceof ApiError && error.status === 400) {
     return "This value does not fit the setting.";
   }
   return "Could not save the setting. Try again.";
@@ -303,7 +303,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           setConfirmingDisconnect(false);
           return;
         }
-        if (error instanceof ControlApiError && error.status === 404) {
+        if (error instanceof ApiError && error.status === 404) {
           setConfirmingDisconnect(false);
           refreshConnection();
           toast.failed("GitLab is already disconnected.");
@@ -327,7 +327,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       onError: (error) => {
         if (isAccessFailure(error)) return;
         const message = describeRunError(error);
-        const retryable = !(error instanceof ControlApiError
+        const retryable = !(error instanceof ApiError
           && (error.status === 404 || error.code === "gitlab_run_in_progress" || error.code === "connector_disconnected" || error.code === "collection_paused"));
         toast.failed(message, retryable ? { retry: handleRunNow } : undefined);
         refreshConnection();

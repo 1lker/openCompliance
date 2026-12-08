@@ -1,6 +1,8 @@
-import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, requestControlPayload } from "../controls/transport";
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
+import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { ApiError } from "../shared/apiError";
+import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 
 export type DigitaloceanConnection = components["schemas"]["DigitaloceanConnection"];
 export type DigitaloceanConnectionDetails = components["schemas"]["DigitaloceanConnectionDetails"];
@@ -25,14 +27,6 @@ const failures = new Set<string>(["token_unreadable", "token_refused", "no_scope
 const triggers = new Set<string>(["scheduled", "manual"]);
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
 function isPersonRef(value: unknown): boolean {
   return isRecord(value)
     && typeof value.id === "string"
@@ -54,7 +48,7 @@ function isConnectionDetails(value: unknown): value is DigitaloceanConnectionDet
     && typeof value.plan === "string"
     && plans.has(value.plan)
     && isRecord(value.parameters)
-    && isTime(value.connectedAt)
+    && isTimestamp(value.connectedAt)
     && isPersonRef(value.connectedBy);
 }
 
@@ -100,8 +94,8 @@ function isRun(value: unknown): value is DigitaloceanRun {
     || typeof value.id !== "number"
     || typeof value.trigger !== "string"
     || !triggers.has(value.trigger)
-    || !isTime(value.startedAt)
-    || !isTime(value.finishedAt)
+    || !isTimestamp(value.startedAt)
+    || !isTimestamp(value.finishedAt)
     || typeof value.complete !== "boolean"
     || !(value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     || !Array.isArray(value.checks)
@@ -116,7 +110,7 @@ function isRun(value: unknown): value is DigitaloceanRun {
     || !Array.isArray(assessments)
     || !assessments.every(isRuleAssessment)
     || !isRecord(inputs)
-    || !isTime(inputs.observedAt)
+    || !isTimestamp(inputs.observedAt)
     || typeof inputs.targetId !== "string"
     || typeof inputs.targetName !== "string"
     || (inputs.targetMismatch !== undefined && inputs.targetMismatch !== null && !isTargetMismatch(inputs.targetMismatch))
@@ -136,7 +130,7 @@ function decodeConnection(payload: unknown): DigitaloceanConnection {
     || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
     || typeof payload.running !== "boolean"
-    || !(payload.nextRunAt === null || isTime(payload.nextRunAt))
+    || !isNullableTimestamp(payload.nextRunAt)
     || !(payload.connection === null || isConnectionDetails(payload.connection))
     || !(payload.schedule === null || isSchedule(payload.schedule))
     || !Array.isArray(payload.scopes)
@@ -150,7 +144,7 @@ function decodeConnection(payload: unknown): DigitaloceanConnection {
 
 /** Extracts stored/observed target IDs from a 409 `digitalocean_target_changed` conflict response. */
 export function extractTargetMismatch(error: unknown): DigitaloceanTargetMismatch | null {
-  if (!(error instanceof ControlApiError) || error.code !== "digitalocean_target_changed") return null;
+  if (!(error instanceof ApiError) || error.code !== "digitalocean_target_changed") return null;
   if (!isRecord(error.payload)) return null;
   const { storedTargetId, observedTargetId } = error.payload;
   if (typeof storedTargetId === "string" && typeof observedTargetId === "string") {

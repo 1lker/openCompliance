@@ -4,17 +4,20 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { trimProgramText } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { isValidText, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { firstProblem } from "./formProblems";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
-import { ControlApiError, ControlScopeError, isControlDate, type Control } from "./transport";
+import { ControlScopeError, isControlDate, type Control } from "./transport";
 
 const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
@@ -57,7 +60,7 @@ export function RequestEvidenceDrawer({
     setReloading(true);
     setReloadError("");
     setError("");
-    void onReloadControl(bounded(controller.signal)).then(
+    void onReloadControl(withRequestTimeout(controller.signal)).then(
       (latest) => {
         if (controller.signal.aborted) return;
         if (!latest) {
@@ -81,13 +84,13 @@ export function RequestEvidenceDrawer({
   function send(draft: RequestDraft) {
     if (mutation.current || stale) return;
     const key = JSON.stringify({ revision: control.revision, draft });
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
+    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
     const { id } = requestKey.current;
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
     setError("");
-    void createEvidenceRequest(access, control, draft, id, bounded(controller.signal)).then(
+    void createEvidenceRequest(access, control, draft, id, withRequestTimeout(controller.signal)).then(
       (saved) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
@@ -97,7 +100,7 @@ export function RequestEvidenceDrawer({
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        const code = failure instanceof ControlApiError ? failure.code : undefined;
+        const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessError(failure);
           onClose();
@@ -189,7 +192,7 @@ export default function EvidenceRequestForm({
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
     if (!returned.has(assigneeMemberId)) next.assignee = `Select an active ${role}.`;
-    if (!text || text.includes("\0") || [...text].length > 2000) next.prompt = "Enter a request of up to 2,000 characters.";
+    if (!isValidText(text, TEXT_MAX)) next.prompt = "Enter a request of up to 2,000 characters.";
     if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;

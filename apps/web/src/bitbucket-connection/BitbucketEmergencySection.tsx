@@ -9,6 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { codePointLength } from "../shared/decoders";
+import { SHORT_REASON_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -19,7 +21,6 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { truncateMiddle } from "../ui/truncate";
 import {
-  MAX_REASON_CHARS,
   isValidBracedUuid,
   type BitbucketRepositoryView,
   type BitbucketRetrospectiveApprovalRecord,
@@ -469,7 +470,7 @@ export function RetrospectiveApprovalDrawer({
   const parsedPr = /^[1-9][0-9]*$/.test(trimmedPr) ? Number(trimmedPr) : null;
   const trimmedApprover = approverUuid.trim();
   const trimmedReason = reason.trim();
-  const reasonChars = [...trimmedReason].length;
+  const reasonChars = codePointLength(trimmedReason);
 
   const repoError = !repositoryUuid ? "Choose a repository." : undefined;
   const prError = parsedPr === null || !Number.isSafeInteger(parsedPr)
@@ -482,8 +483,8 @@ export function RetrospectiveApprovalDrawer({
       : undefined;
   const reasonError = reasonChars === 0
     ? "Enter the reason for the retrospective approval."
-    : reasonChars > MAX_REASON_CHARS
-      ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters.`
+    : reasonChars > SHORT_REASON_MAX
+      ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`
       : undefined;
 
   const disabledReason = repoError ?? prError ?? approverError ?? reasonError;
@@ -555,11 +556,11 @@ export function RetrospectiveApprovalDrawer({
       />
       <TextArea
         label="Reason"
-        description={`Why this emergency change was approved retrospectively (up to ${MAX_REASON_CHARS.toLocaleString("en-US")} characters).`}
+        description={`Why this emergency change was approved retrospectively (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
         value={reason}
         onChange={setReason}
         rows={3}
-        maxLength={MAX_REASON_CHARS}
+        maxLength={SHORT_REASON_MAX}
         isDisabled={busy}
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
       />

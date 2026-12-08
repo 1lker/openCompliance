@@ -4,7 +4,8 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { isControlDate } from "../controls/transport";
-import { trimProgramText } from "../program-scope/transport";
+import { isValidText, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -15,13 +16,13 @@ import type { AcceptanceField } from "./useRiskAcceptance";
 type DateValue = ComponentProps<typeof DateField>["value"];
 type ProposalField = AcceptanceField | "reasonCode";
 
-const RATIONALE_ERROR = "Enter a rationale of up to 2,000 characters.";
+const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
 const REVIEW_ON_ERROR = "Choose a review date after today (UTC).";
 
-/** A rationale as the server keeps it: trimmed, 1 to 2,000 characters. */
+/** A rationale as the server keeps it: trimmed, 1 to `TEXT_MAX` characters. */
 export function normalizeAcceptanceReason(value: string): string | null {
   const text = trimProgramText(value);
-  return text && !text.includes("\0") && [...text].length <= 2000 ? text : null;
+  return isValidText(text, TEXT_MAX) ? text : null;
 }
 
 /** Moves focus to the first invalid control inside a form drawer (stepping into a radiogroup when needed). */

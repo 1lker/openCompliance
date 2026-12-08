@@ -9,9 +9,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import { newRequestId } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { bounded } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
@@ -58,10 +58,10 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   async function unlink(link: PolicyControlLink) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || busy || links.status === "unavailable") return;
-    if (request.current?.link !== link.id) request.current = { link: link.id, id: newRequestId() };
+    if (request.current?.link !== link.id) request.current = { link: link.id, id: createRequestId() };
     setError("");
     try {
-      await unlinkLink.mutateAsync({ link, requestId: request.current.id, signal: bounded(signal) });
+      await unlinkLink.mutateAsync({ link, requestId: request.current.id, signal: withRequestTimeout(signal) });
       request.current = undefined;
       toast.done(`Unlinked from ${link.controlTitle}. The earlier link stays in this policy's history.`);
     } catch (failure) {

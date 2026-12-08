@@ -1,6 +1,9 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type {
   PublicSubprocessor,
   PublishDocumentInput,
@@ -24,22 +27,6 @@ export class TrustCenterScopeError extends Error {
     super("Trust Center response does not match the active operator session");
     this.name = "TrustCenterScopeError";
   }
-}
-
-/** API failure with the server's machine-readable reason code (e.g. `document_already_published`). */
-export class TrustCenterApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "TrustCenterApiError";
-  }
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
 function isPerson(value: unknown): boolean {
@@ -74,10 +61,10 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && typeof value.id === "string" && value.id.length > 0
     && typeof value.documentId === "string" && value.documentId.length > 0
     && typeof value.documentTitle === "string"
-    && typeof value.documentVersion === "number" && Number.isSafeInteger(value.documentVersion) && value.documentVersion > 0
+    && isPositiveSafeInteger(value.documentVersion)
     && typeof value.fileName === "string"
     && typeof value.contentType === "string"
-    && typeof value.sizeBytes === "number" && Number.isSafeInteger(value.sizeBytes) && value.sizeBytes >= 0
+    && isNonNegativeSafeInteger(value.sizeBytes)
     && typeof value.digest === "string"
     && typeof value.publicTitle === "string"
     && (value.publicSummary === null || typeof value.publicSummary === "string")
@@ -93,9 +80,17 @@ function requireOperatorScope(payload: unknown, access: WorkspaceAccess): assert
     access.role !== "operator"
     || !isRecord(payload)
     || !isRecord(payload.access)
-    || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId
-    || payload.access.role !== "operator"
+    || typeof payload.access.workspaceId !== "string"
+    || typeof payload.access.memberId !== "string"
+    || typeof payload.access.role !== "string"
+    || !sameMemberScope(
+      {
+        workspaceId: payload.access.workspaceId,
+        memberId: payload.access.memberId,
+        role: payload.access.role as WorkspaceAccess["role"],
+      },
+      access,
+    )
   ) {
     throw new TrustCenterScopeError();
   }
@@ -103,11 +98,10 @@ function requireOperatorScope(payload: unknown, access: WorkspaceAccess): assert
 
 async function requestJson(path: string, access: WorkspaceAccess, options: RequestInit & { signal: AbortSignal }) {
   if (access.role !== "operator") throw new TrustCenterScopeError();
-  const response = await fetch(path, { ...options, cache: "no-store", signal: timed(options.signal) });
+  const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal) });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-    throw new TrustCenterApiError(response.status, code);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
   requireOperatorScope(payload, access);
   return payload;

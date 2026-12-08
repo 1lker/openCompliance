@@ -11,7 +11,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
@@ -61,7 +62,6 @@ import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
-import { ControlApiError } from "../controls/transport";
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
 function matchesFilter(
@@ -380,11 +380,11 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const readinessFailure = readiness.error;
   // A period that is not a closed audit period of this framework leaves the page as it is and offers today's figure.
-  const periodUnavailable = period !== null && readinessFailure instanceof ControlApiError
+  const periodUnavailable = period !== null && readinessFailure instanceof ApiError
     && (readinessFailure.status === 400 || (readinessFailure.status === 404 && readinessFailure.code === "audit_period_unavailable"));
   const readinessUnavailable = readinessFailure !== null && !periodUnavailable && isScopeFailure(readinessFailure);
   const readinessInactive = readinessFailure instanceof ApiError && readinessFailure.status === 409
-    && "code" in readinessFailure && readinessFailure.code === "pack_inactive";
+    && readinessFailure.code === "pack_inactive";
 
   const ownsHeader = gaps.status !== "unavailable" && !readinessUnavailable && Boolean(view) && !readinessInactive;
   useOwnPageHeader(ownsHeader);

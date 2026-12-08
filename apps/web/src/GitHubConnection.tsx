@@ -10,7 +10,9 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
-import { ControlApiError } from "./controls/transport";
+import { apiErrorCode, isAuthError } from "./shared/apiError";
+import { isRecord } from "./shared/decoders";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
@@ -61,7 +63,7 @@ type State =
 
 /** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
 function accessFailure(error: unknown): ApiError | undefined {
-  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return error;
+  if (isAuthError(error)) return error;
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -81,15 +83,15 @@ async function loadGitHubConnector(
 
 async function loadConnection(signal: AbortSignal): Promise<Connection> {
   const payload = await connectorRequest(connectorPath, { signal });
-  if (typeof payload !== "object" || payload === null
-    || !("workspaceId" in payload) || typeof payload.workspaceId !== "string" || !payload.workspaceId
-    || !("memberId" in payload) || typeof payload.memberId !== "string" || !payload.memberId
-    || !("configured" in payload) || typeof payload.configured !== "boolean") {
+  if (!isRecord(payload)
+    || typeof payload.workspaceId !== "string" || !payload.workspaceId
+    || typeof payload.memberId !== "string" || !payload.memberId
+    || typeof payload.configured !== "boolean") {
     throw new Error("Invalid GitHub connection");
   }
   const scope = { workspaceId: payload.workspaceId, memberId: payload.memberId };
   if (!payload.configured) return { ...scope, configured: false };
-  const repository = "repository" in payload ? payload.repository : undefined;
+  const repository = payload.repository;
   if (repository === undefined || repository === null) return { ...scope, configured: true };
   if (typeof repository !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repository)) {
     throw new Error("Invalid configured repository");
@@ -114,7 +116,7 @@ function sameConnection(previous: Connection | undefined, next: Connection) {
 }
 
 function captureError(failure: unknown) {
-  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  const code = apiErrorCode(failure);
   return (code && collectionRefusals.get(code)) || "Could not record this pull request. Try again.";
 }
 
@@ -162,8 +164,7 @@ function CapturePullRequest({
         signal,
       });
       if (signal.aborted) return;
-      if (typeof payload !== "object" || payload === null
-        || !("checkId" in payload) || typeof payload.checkId !== "string" || !payload.checkId) {
+      if (!isRecord(payload) || typeof payload.checkId !== "string" || !payload.checkId) {
         throw new Error("Invalid captured check");
       }
       window.location.assign(evidenceHref(payload.checkId));
@@ -472,7 +473,7 @@ export default function GitHubConnection() {
       try {
         const connector = await loadGitHubConnector(
           current,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+          withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS),
           currentConnector,
         );
         if (controller.signal.aborted || sameConnector(currentConnector, connector)) return;
@@ -500,13 +501,13 @@ export default function GitHubConnection() {
       checking = true;
       try {
         const connection = await loadConnection(
-          AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+          withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS),
         );
         const unchanged = sameConnection(current, connection);
         const connector = connection.configured
           ? await loadGitHubConnector(
             connection,
-            AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+            withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS),
             unchanged ? currentConnector : undefined,
           )
           : undefined;

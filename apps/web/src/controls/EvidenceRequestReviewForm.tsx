@@ -3,9 +3,11 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { isValidText, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { trimProgramText } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { useServerError } from "../ui/feedback";
 import { TightStack } from "../ui/layout";
@@ -46,12 +48,12 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
     const normalizedReason = trimProgramText(reason);
     const normalizedPrompt = trimProgramText(prompt);
     const next: typeof problems = {};
-    if (!normalizedReason || normalizedReason.includes("\0") || [...normalizedReason].length > 2000) {
+    if (!isValidText(normalizedReason, TEXT_MAX)) {
       next.reason = "Enter a reason of up to 2,000 characters.";
     }
     if (decision === "follow_up_requested") {
       if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator.";
-      if (!normalizedPrompt || normalizedPrompt.includes("\0") || [...normalizedPrompt].length > 2000) {
+      if (!isValidText(normalizedPrompt, TEXT_MAX)) {
         next.prompt = "Enter a request of up to 2,000 characters.";
       }
       if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
