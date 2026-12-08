@@ -984,12 +984,24 @@ fn earlier_record_with_unconfirmed_roster_still_replays_cleanly_offline() {
         undecided.collection().coverage.reasons(),
         [CoverageReason::SettingNotSet]
     );
+    assert_eq!(undecided.blocking_settings(), [LEAVER_GRACE_DAYS.key]);
     assert_eq!(replayed(&undecided), Outcome::InsufficientEvidence);
 
+    // Retaining blockingSettings without `setting_not_set` in coverage reasons is rejected.
+    let mismatched = edited(&undecided, |document| {
+        document["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+    });
+    assert!(
+        mismatched
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+
     // An earlier stored/exported record of the same rule version recorded `unconfirmed_roster`
-    // before `setting_not_set` existed; its record stays valid and replays offline unchanged.
+    // before `setting_not_set` and `blockingSettings` existed; it still replays offline unchanged.
     let earlier = edited(&undecided, |document| {
         document["coverage"]["reasons"] = json!(["unconfirmed_roster"]);
+        document.as_object_mut().unwrap().remove("blockingSettings");
     });
     let verified = earlier
         .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])

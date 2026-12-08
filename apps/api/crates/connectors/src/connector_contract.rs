@@ -200,29 +200,32 @@ impl CoverageReason {
     }
 }
 
-/// SQL expression returning the labels of recorded test settings that are unset (or confirmed
-/// empty when no setting is `unset`) for a `connector_check_records` alias named `record` whose
-/// `coverage_reasons` contains `'setting_not_set'`.
+/// SQL expression returning the labels of the blocking settings recorded at run time in
+/// `record.record->'blockingSettings'` (resolved against `record.record->'settings'` labels
+/// when present) for a `connector_check_records` alias named `record` whose `coverage_reasons`
+/// contains `'setting_not_set'`.
 pub const UNSET_SETTINGS_SQL: &str = "CASE WHEN 'setting_not_set' = ANY(record.coverage_reasons)
-    AND jsonb_typeof(record.record->'settings') = 'array'
-THEN COALESCE(
-    NULLIF(
-        ARRAY(
+    AND jsonb_typeof(record.record->'blockingSettings') = 'array'
+THEN ARRAY(
+    SELECT COALESCE(
+        (
             SELECT setting->>'label'
-            FROM jsonb_array_elements(record.record->'settings') WITH ORDINALITY AS entry(setting, ord)
-            WHERE setting->>'state' = 'unset'
+            FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
+                     THEN record.record->'settings'
+                     ELSE '[]'::jsonb
+                END
+            ) AS setting
+            WHERE setting->>'key' = blocking.key
               AND NULLIF(setting->>'label', '') IS NOT NULL
-            ORDER BY entry.ord
+            LIMIT 1
         ),
-        ARRAY[]::text[]
-    ),
-    ARRAY(
-        SELECT setting->>'label'
-        FROM jsonb_array_elements(record.record->'settings') WITH ORDINALITY AS entry(setting, ord)
-        WHERE setting->>'state' = 'none'
-          AND NULLIF(setting->>'label', '') IS NOT NULL
-        ORDER BY entry.ord
+        blocking.key
     )
+    FROM jsonb_array_elements_text(record.record->'blockingSettings')
+         WITH ORDINALITY AS blocking(key, ord)
+    WHERE NULLIF(blocking.key, '') IS NOT NULL
+    ORDER BY blocking.ord
 )
 ELSE ARRAY[]::text[]
 END";
@@ -270,6 +273,31 @@ impl Coverage {
 
     pub fn reasons(&self) -> &[CoverageReason] {
         &self.reasons
+    }
+
+    /// Whether this coverage has no provider or connection gap: either `Complete`, or its only
+    /// reasons are non-connection-gap decisions (such as `SettingNotSet` or `UnconfirmedRoster`).
+    pub fn complete_for_connection(&self) -> bool {
+        self.state == CoverageState::Complete
+            || (!self.reasons.is_empty()
+                && self.reasons.iter().all(|reason| !reason.is_connection_gap()))
+    }
+
+    /// Removes `CoverageReason::SettingNotSet` when a check settled to a decided outcome
+    /// (such as `Outcome::Failed`), restoring `CoverageState::Complete` if no other reason
+    /// remains.
+    pub fn without_setting_not_set(mut self) -> Self {
+        if let Some(pos) = self
+            .reasons
+            .iter()
+            .position(|reason| *reason == CoverageReason::SettingNotSet)
+        {
+            self.reasons.remove(pos);
+            if self.reasons.is_empty() {
+                self.state = CoverageState::Complete;
+            }
+        }
+        self
     }
 }
 
@@ -333,6 +361,11 @@ pub struct CheckResult {
     /// The operator settings the rule judged with, as they stood when the run read them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     settings: Vec<crate::test_settings::Setting>,
+    /// Setting parameter keys (for `RuleParameters` rules) or display labels (for rules
+    /// without recorded `settings`) that blocked this run's verdict when `setting_not_set`
+    /// is recorded. Written once at run time so historical runs never depend on live settings.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    blocking_settings: Vec<String>,
     /// What the rule judged, in the shape its replay judges again with the recorded settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     judged: Option<serde_json::Value>,
@@ -352,11 +385,16 @@ impl CheckResult {
         collection.run.requested_scope.dedup();
         observations.sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
         observations.dedup();
+        let outcome = settle(&collection.coverage, evaluated);
+        if outcome != Outcome::InsufficientEvidence {
+            collection.coverage = collection.coverage.without_setting_not_set();
+        }
         Self {
-            outcome: settle(&collection.coverage, evaluated),
+            outcome,
             collection,
             observations,
             settings: Vec::new(),
+            blocking_settings: Vec::new(),
             judged: None,
             description,
         }
@@ -390,6 +428,35 @@ impl CheckResult {
         self
     }
 
+    /// Records the setting parameter keys (or display labels for rules without recorded
+    /// `settings`) that blocked this run's verdict. Ignored unless the settled result is
+    /// `Outcome::InsufficientEvidence` carrying `CoverageReason::SettingNotSet`.
+    pub fn with_blocking_settings<I, S>(mut self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        if self.outcome == Outcome::InsufficientEvidence
+            && self
+                .collection
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::SettingNotSet)
+        {
+            for key in keys {
+                let key = key.into();
+                if !key.is_empty() && !self.blocking_settings.contains(&key) {
+                    self.blocking_settings.push(key);
+                }
+            }
+        }
+        self
+    }
+
+    pub fn blocking_settings(&self) -> &[String] {
+        &self.blocking_settings
+    }
+
     /// The same result as insufficient evidence, with `observations` saying what it waits for:
     /// a setting the verdict depends on is not set.
     pub fn undecided(mut self, observations: Vec<Observation>) -> Self {
@@ -400,6 +467,17 @@ impl CheckResult {
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
         self.with_observations(observations)
+    }
+
+    /// The same result as insufficient evidence waiting on `blocking` setting keys (or labels),
+    /// with `observations` saying what it waits for.
+    pub fn undecided_for<I, S>(self, blocking: I, observations: Vec<Observation>) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.undecided(observations)
+            .with_blocking_settings(blocking)
     }
 
     /// The same result recording what its rule judged, for replay to judge again.
@@ -455,4 +533,237 @@ pub enum LiveProbeOutcome {
     CredentialRefused,
     /// Upstream could not be reached or answered with an unexpected error.
     Unreachable,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::test_settings::{Kind, Parameter, Settings, any_name};
+
+    const TEST_RULE: RuleIdentity = RuleIdentity {
+        id: "example.setting-contract",
+        version: "example.setting-contract@1",
+        provider: Provider::Github,
+        permissions: &["example:read"],
+        check_prefix: "example-setting-contract",
+        record_addressed: true,
+        title: "Example contract rule",
+        statement: "Example rule testing setting coverage invariants.",
+    };
+
+    const DAYS: Parameter = Parameter {
+        key: "days",
+        label: "Remediation time",
+        description: "Days allowed.",
+        kind: Kind::Days,
+        default: None,
+        valid_name: any_name,
+        name_hint: "",
+        ignore_case: false,
+    };
+
+    fn timestamp() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn test_collection(coverage: Coverage) -> Collection {
+        let at = timestamp();
+        Collection {
+            rule: TEST_RULE,
+            target: Target {
+                id: "target-1".to_owned(),
+                name: "Example target".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["target-1".to_owned()],
+                window_from: None,
+                as_of: at,
+                collector_version: "example@1",
+                started_at: at,
+                finished_at: at,
+            },
+            coverage,
+        }
+    }
+
+    #[test]
+    fn coverage_complete_for_connection_distinguishes_connection_gaps() {
+        assert!(Coverage::complete().complete_for_connection());
+        assert!(
+            Coverage::complete()
+                .and(true, CoverageReason::SettingNotSet)
+                .complete_for_connection()
+        );
+        assert!(
+            Coverage::interrupted(false, CoverageReason::SettingNotSet).complete_for_connection()
+        );
+        assert!(
+            Coverage::complete()
+                .and(true, CoverageReason::UnconfirmedRoster)
+                .complete_for_connection()
+        );
+        assert!(
+            !Coverage::complete()
+                .and(true, CoverageReason::PaginationGap)
+                .complete_for_connection()
+        );
+        assert!(
+            !Coverage::complete()
+                .and(true, CoverageReason::SettingNotSet)
+                .and(true, CoverageReason::MissingPermission)
+                .complete_for_connection()
+        );
+    }
+
+    #[test]
+    fn failed_check_strips_setting_not_set_and_ignores_blocking_settings() {
+        let setting_not_set = || Coverage::complete().and(true, CoverageReason::SettingNotSet);
+
+        let restored = CheckResult::new(
+            test_collection(setting_not_set()),
+            Outcome::Failed,
+            Vec::new(),
+            "Failed with unset setting".to_owned(),
+        )
+        .with_blocking_settings([DAYS.key]);
+        assert_eq!(restored.outcome(), Outcome::Failed);
+        assert_eq!(
+            restored.collection().coverage.state(),
+            CoverageState::Complete
+        );
+        assert!(restored.collection().coverage.reasons().is_empty());
+        assert!(restored.blocking_settings().is_empty());
+        assert!(
+            restored
+                .document()
+                .unwrap()
+                .get("blockingSettings")
+                .is_none()
+        );
+
+        let with_gap = CheckResult::new(
+            test_collection(
+                Coverage::complete()
+                    .and(true, CoverageReason::PaginationGap)
+                    .and(true, CoverageReason::SettingNotSet),
+            ),
+            Outcome::Failed,
+            Vec::new(),
+            "Failed with pagination gap and unset setting".to_owned(),
+        )
+        .with_blocking_settings([DAYS.key]);
+        assert_eq!(with_gap.outcome(), Outcome::Failed);
+        assert_eq!(
+            with_gap.collection().coverage.state(),
+            CoverageState::Partial
+        );
+        assert_eq!(
+            with_gap.collection().coverage.reasons(),
+            [CoverageReason::PaginationGap]
+        );
+        assert!(with_gap.blocking_settings().is_empty());
+
+        let pagination_gap = Coverage::complete().and(true, CoverageReason::PaginationGap);
+        let without_reason = CheckResult::new(
+            test_collection(pagination_gap),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Insufficient without setting_not_set".to_owned(),
+        )
+        .with_blocking_settings([DAYS.key]);
+        assert_eq!(without_reason.outcome(), Outcome::InsufficientEvidence);
+        assert!(without_reason.blocking_settings().is_empty());
+
+        let deduped = CheckResult::new(
+            test_collection(setting_not_set()),
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "Insufficient with blocking settings".to_owned(),
+        )
+        .with_blocking_settings(["", "first", "second", "first", ""]);
+        assert_eq!(deduped.blocking_settings(), ["first", "second"]);
+        assert_eq!(
+            deduped.document().unwrap()["blockingSettings"],
+            json!(["first", "second"])
+        );
+    }
+
+    #[test]
+    fn blocking_settings_and_undecided_for_are_order_independent_with_settings_and_judged() {
+        let settings = Settings::defaults(&[DAYS]);
+        let judged = json!({"oldestDays": 10});
+        let setting_not_set = Coverage::complete().and(true, CoverageReason::SettingNotSet);
+
+        let base = || {
+            CheckResult::new(
+                test_collection(setting_not_set.clone()),
+                Outcome::InsufficientEvidence,
+                Vec::new(),
+                "Waiting for setting".to_owned(),
+            )
+        };
+        let order_a = base()
+            .with_blocking_settings([DAYS.key])
+            .with_settings(settings.clone())
+            .with_judged(judged.clone());
+        let order_b = base()
+            .with_settings(settings.clone())
+            .with_judged(judged.clone())
+            .with_blocking_settings([DAYS.key]);
+        let order_c = base()
+            .with_judged(judged.clone())
+            .with_blocking_settings([DAYS.key])
+            .with_settings(settings.clone());
+
+        for result in [&order_a, &order_b, &order_c] {
+            assert_eq!(result.blocking_settings(), [DAYS.key]);
+            assert_eq!(result.document().unwrap(), order_a.document().unwrap());
+            assert_eq!(result.check_id().unwrap(), order_a.check_id().unwrap());
+        }
+
+        let obs = || {
+            vec![Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: "Remediation time is not set.".to_owned(),
+                source: "Open Compliance test settings".to_owned(),
+                observed_at: timestamp(),
+            }]
+        };
+        let complete_base = || {
+            CheckResult::new(
+                test_collection(Coverage::complete()),
+                Outcome::Failed,
+                Vec::new(),
+                "Waiting for setting".to_owned(),
+            )
+        };
+        let undecided_first = complete_base()
+            .undecided_for([DAYS.key], obs())
+            .with_judged(judged.clone())
+            .with_settings(settings.clone());
+        let undecided_last = complete_base()
+            .with_settings(settings)
+            .with_judged(judged)
+            .undecided_for([DAYS.key], obs());
+
+        assert_eq!(undecided_first.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            undecided_first.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert_eq!(undecided_first.blocking_settings(), [DAYS.key]);
+        assert_eq!(
+            undecided_first.document().unwrap(),
+            undecided_last.document().unwrap()
+        );
+        assert_eq!(
+            undecided_first.check_id().unwrap(),
+            undecided_last.check_id().unwrap()
+        );
+    }
 }
