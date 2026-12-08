@@ -243,10 +243,10 @@ const TEXT_VALIDATOR_CALLEES = new Set(["isValidText", "isTrimmedText", "isBound
 
 // Derive every numeric limit value directly from apps/web/src/shared/limits.ts.
 const SHARED_LIMIT_VALUES = new Set<number>(
-  Object.values(sharedLimits).flatMap((value) => {
+  Object.values(sharedLimits).flatMap((value): number[] => {
     if (typeof value === "number") return [value];
     if (typeof value === "object" && value !== null) {
-      return Object.values(value).filter((nested): nested is number => typeof nested === "number");
+      return Object.values(value).filter((nested: unknown): nested is number => typeof nested === "number");
     }
     return [];
   }),
@@ -401,9 +401,13 @@ test.describe("shared web helpers structural and contract guards", () => {
       ),
     ).toEqual(["src/shared/apiError.ts"]);
 
+    // Only shared/timeouts.ts and remediation/transport.ts (RemediationTimeoutError wrapper) define withRequestTimeout.
     expect(
       filesDefiningFunction(sourceFiles, new Set(["withRequestTimeout"])),
-    ).toEqual(["src/shared/timeouts.ts"]);
+    ).toEqual([
+      "src/remediation/transport.ts",
+      "src/shared/timeouts.ts",
+    ]);
 
     expect(
       filesDefiningVariable(
