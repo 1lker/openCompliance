@@ -540,6 +540,17 @@ export function EngagementEvidencePicker({
   const atLimit = totalCount >= MAX_ENGAGEMENT_SELECTIONS;
   const pickerLimit = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
   const pickerCount = Math.max(totalCount - heldCount, 0);
+  const traySelectedCount = Math.max(committedCount - heldCount, 0);
+  const trayNoteParts: string[] = [];
+  if (heldCount > 0) trayNoteParts.push(`${heldCount} already in this engagement`);
+  if (candidates.pendingCount > 0) {
+    trayNoteParts.push(
+      candidates.pendingCount === 1
+        ? "1 check loading"
+        : `${candidates.pendingCount} checks loading`,
+    );
+  }
+  const trayNote = trayNoteParts.length > 0 ? trayNoteParts.join(" · ") : undefined;
 
   const periodRecords = useMemo<PeriodRecord[]>(() => {
     const unique = new Map<string, PeriodRecord>();
@@ -636,37 +647,23 @@ export function EngagementEvidencePicker({
     return keys;
   }, [candidates.items, isSelected]);
 
-  const selectedCheckRefusals = useMemo(() => {
-    const map = new Map<string, RecordPeriod>();
-    for (const selection of canonicalSelections) {
-      if (selection.kind !== "check" || map.has(selection.checkId)) continue;
-      const refused = refusals.get(periodKey(selectionRecord(selection)));
-      if (refused) map.set(selection.checkId, refused);
-    }
-    return map;
-  }, [canonicalSelections, refusals]);
-
-  const refusedByCheckId = useMemo(() => {
-    const map = new Map<string, RecordPeriod>();
-    for (const entry of refusals.values()) {
-      if (entry.record.kind === "check" && !map.has(entry.record.checkId)) {
-        map.set(entry.record.checkId, entry);
-      }
-    }
-    return map;
-  }, [refusals]);
-
   const pickerRecords: PickerRecord[] = useMemo(() => candidates.items.map((item) => {
     const { detail } = item;
     const rowKey = candidateRowKey(item);
     const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
     const periodRecord = candidatePeriodRecord(detail);
-    const refusedAnswer = periodRecord
-      ? (refusals.get(periodKey(periodRecord))
-        ?? (periodRecord.kind === "check"
-          ? (selectedCheckRefusals.get(periodRecord.checkId) ?? refusedByCheckId.get(periodRecord.checkId))
-          : undefined))
+    const previewAnswer = periodRecord && preview.periodValid ? preview.answerFor(periodRecord) : undefined;
+    const checkRowDigest = periodRecord?.kind === "check"
+      ? ((previewAnswer?.record.kind === "check" ? previewAnswer.record.evidenceRevisionDigest : undefined)
+        ?? candidates.resolvedDigests[periodRecord.checkId])
       : undefined;
+    const refusedAnswer = !periodRecord
+      ? undefined
+      : periodRecord.kind === "check"
+        ? (checkRowDigest
+          ? refusals.get(periodKey({ kind: "check", checkId: periodRecord.checkId, evidenceRevisionDigest: checkRowDigest }))
+          : undefined)
+        : refusals.get(periodKey(periodRecord));
 
     let disabledReason: string | undefined;
     let conflictGroup: string | undefined;
@@ -720,7 +717,7 @@ export function EngagementEvidencePicker({
               <RefusedMarker />
             </TightStack>
           )
-          : <PeriodAnswerText answer={preview.answerFor(periodRecord)} failed={preview.failed} />
+          : <PeriodAnswerText answer={previewAnswer} failed={preview.failed} />
         : <DateText value={candidateFallbackDate(detail)} />,
       disabledReason,
       conflictGroup,
@@ -729,6 +726,7 @@ export function EngagementEvidencePicker({
     bundle.statement,
     candidates.items,
     candidates.pendingRowKeys,
+    candidates.resolvedDigests,
     heldDocumentSet,
     heldInternalAuditSet,
     heldManagementReviewSet,
@@ -737,8 +735,6 @@ export function EngagementEvidencePicker({
     heldRiskSet,
     preview,
     refusals,
-    refusedByCheckId,
-    selectedCheckRefusals,
     selectedDocumentVersionKeys,
     selectedRowKeys,
   ]);
@@ -1400,9 +1396,9 @@ export function EngagementEvidencePicker({
       <FormDrawerFooterContent>
         <SelectionTray
           items={trayItems}
-          count={pickerCount}
+          count={traySelectedCount}
           limit={pickerLimit}
-          note={heldCount > 0 ? `${heldCount} already in this engagement` : undefined}
+          note={trayNote}
           isDisabled={submitting}
         />
       </FormDrawerFooterContent>

@@ -3,7 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates, showTrayItems } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount } from "./support/engagementPicker";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -20,31 +20,47 @@ const githubCheck = {
   observations: [],
 } as const;
 const withdrawnCheck = { ...githubCheck, id: "check-withdrawn", title: "Withdrawn check" } as const;
+const inPeriodCheck = { ...githubCheck, id: "check-in-period", title: "Access review check" } as const;
 
 const digestB = `sha256:${"b".repeat(64)}`;
+const digestC = `sha256:${"c".repeat(64)}`;
+// Sorts lexicographically before digestA and digestC in canonicalSelections.
+const digestForged = `sha256:${"0".repeat(64)}`;
 
 /** The mocked preview answers 500 while `fail` is set. */
 type PreviewSwitch = { fail: boolean };
 
-/** The server names every selected record it refuses: the GitHub check by its merge date, the withdrawn one as unavailable. */
-function refusedRecords(body: { selections: Array<{ checkId: string }> }) {
-  const chosen = new Set(body.selections.map((selection) => selection.checkId));
-  return [
-    ...(chosen.has("check-github") ? [{
-      record: { kind: "check", checkId: "check-github", evidenceRevisionDigest: digestA },
-      status: "outside_period", governingDate: "2025-11-02", governingDateKind: "pull_request_merged",
-    }] : []),
-    ...(chosen.has("check-withdrawn") ? [{
-      record: { kind: "check", checkId: "check-withdrawn", evidenceRevisionDigest: digestB },
-      status: "unavailable",
-    }] : []),
-  ];
+/** The server names every selected record it refuses by exact revision digest: GitHub by merge date, withdrawn or forged as unavailable. */
+function refusedRecords(body: { selections: Array<{ checkId: string; evidenceRevisionDigest: string }> }) {
+  const refused: Array<Record<string, unknown>> = [];
+  for (const selection of body.selections) {
+    if (selection.evidenceRevisionDigest === digestForged) {
+      refused.push({
+        record: { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
+        status: "unavailable",
+      });
+    } else if (selection.checkId === "check-github" && selection.evidenceRevisionDigest === digestA) {
+      refused.push({
+        record: { kind: "check", checkId: "check-github", evidenceRevisionDigest: digestA },
+        status: "outside_period", governingDate: "2025-11-02", governingDateKind: "pull_request_merged",
+      });
+    } else if (selection.checkId === "check-withdrawn" && selection.evidenceRevisionDigest === digestB) {
+      refused.push({
+        record: { kind: "check", checkId: "check-withdrawn", evidenceRevisionDigest: digestB },
+        status: "unavailable",
+      });
+    }
+  }
+  return refused;
 }
 
 async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], previewSwitch: PreviewSwitch = { fail: false }) {
   await mockPeriodPreview(page, {
-    "check-github": { date: "2025-11-02", kind: "pull_request_merged" },
+    "check-github": { date: "2025-11-02", kind: "pull_request_merged", digest: digestA },
+    [`check-github:${digestForged}`]: "unavailable",
     "check-withdrawn": "unavailable",
+    "check-in-period": { date: "2026-01-15", kind: "checked", digest: digestC },
+    [`check-in-period:${digestForged}`]: "unavailable",
   }, requests);
   await page.route("**/api/audit-engagements/period-preview", (route) => previewSwitch.fail
     ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
@@ -54,9 +70,13 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
     json: { access: operatorAccess, memberIds: ["auditor"], nextAfter: null },
   }));
   await routeChecks(page, (route) => route.fulfill({
-    json: { checks: [githubCheck, withdrawnCheck], access: operatorAccess },
+    json: { checks: [githubCheck, withdrawnCheck, inPeriodCheck], access: operatorAccess },
   }));
-  await routeEvidenceCandidates(page, operatorAccess, [checkCandidate(githubCheck), checkCandidate(withdrawnCheck)]);
+  await routeEvidenceCandidates(page, operatorAccess, [
+    checkCandidate(githubCheck),
+    checkCandidate(withdrawnCheck),
+    checkCandidate(inPeriodCheck),
+  ]);
   await page.route("**/api/checks/check-github/review", (route) => route.fulfill({
     json: {
       ...operatorAccess, checkId: "check-github", evidenceRevisionDigest: digestA, disposition: "pending_review",
@@ -69,6 +89,12 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
       currentDisposition: null, dispositionHistory: [], followUps: [], evidence: withdrawnCheck,
     },
   }));
+  await page.route("**/api/checks/check-in-period/review", (route) => route.fulfill({
+    json: {
+      ...operatorAccess, checkId: "check-in-period", evidenceRevisionDigest: digestC, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [], evidence: inPeriodCheck,
+    },
+  }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/audit-engagements", (route) => route.request().method() === "GET"
     ? route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } })
@@ -76,7 +102,9 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
       status: 409,
       json: {
         error: "selection_unavailable",
-        refused: refusedRecords(route.request().postDataJSON() as { selections: Array<{ checkId: string }> }),
+        refused: refusedRecords(
+          route.request().postDataJSON() as { selections: Array<{ checkId: string; evidenceRevisionDigest: string }> },
+        ),
       },
     }));
 }
@@ -168,6 +196,52 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
 
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(row).toBeFocused();
+
+  // Exact-ID forged check digests match only their own digest: they never mark a valid in-period
+  // table row and never shadow the current revision's real outside-period refusal.
+  const inPeriodTableRow = pickerTable.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }),
+  });
+  await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
+  await expect(inPeriodTableRow).not.toContainText("Refused on submit");
+
+  await drawer.getByRole("button", { name: "Add by exact ID", exact: true }).click();
+  const exactEntry = drawer.locator("#engagement-exact-id-entry");
+  const checkInput = exactEntry.getByLabel("Check", { exact: true });
+  const fingerprintInput = exactEntry.getByLabel("Evidence revision fingerprint", { exact: true });
+  const addExact = exactEntry.getByRole("button", { name: "Add exact selection", exact: true });
+
+  await checkInput.fill(inPeriodCheck.id);
+  await fingerprintInput.fill(digestForged);
+  await addExact.click();
+  await checkInput.fill(githubCheck.id);
+  await fingerprintInput.fill(digestForged);
+  await addExact.click();
+
+  const submitButton = drawer.getByRole("button", { name: "Create engagement" });
+  await submitButton.click();
+  await expect(page.getByRole("alert").filter({ hasText: "3 selected records cannot be included." })).toBeVisible();
+  await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
+  await expect(inPeriodTableRow).not.toContainText("Refused on submit");
+  await expect(inPeriodTableRow).not.toContainText("Not available");
+  await expect(checkTableRow).toContainText("Merged 2 Nov 2025 · outside period");
+  await expect(checkTableRow).toContainText("Refused on submit");
+  await expect(checkTableRow).not.toContainText("Not available");
+  await expect(page.locator("[data-refused-row]")).toHaveCount(3);
+
+  // Selecting the in-period check from the table alongside its refused exact-ID digest still keeps its table row unrefused.
+  await inPeriodTableRow.getByRole("checkbox", { name: inPeriodCheck.title, exact: true }).click();
+  await expect(trayCount(drawer)).toHaveText("4 of 50 selected");
+  await expect(submitButton).toBeEnabled();
+  await submitButton.click();
+  await expect(page.getByRole("alert").filter({ hasText: "3 selected records cannot be included." })).toBeVisible();
+  await expect(inPeriodTableRow).toContainText("Checked 15 Jan 2026 · in period");
+  await expect(inPeriodTableRow).not.toContainText("Refused on submit");
+  await expect(inPeriodTableRow).not.toContainText("Not available");
+  await expect(checkTableRow).toContainText("Merged 2 Nov 2025 · outside period");
+  await expect(checkTableRow).toContainText("Refused on submit");
+  await expect(checkTableRow).not.toContainText("Not available");
+  await expect(page.locator("[data-refused-row]")).toHaveCount(3);
 });
 
 test("removing a refused record updates the refusal instead of leaving a dead action", { tag: "@matrix" }, async ({ page }) => {

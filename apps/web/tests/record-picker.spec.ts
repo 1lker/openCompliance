@@ -394,14 +394,19 @@ test("a tick still waiting for its revision holds its place against the limit an
   await expect(rows(drawer).nth(LIMIT - 1)).toBeChecked();
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
-  // Fifty ticks are waiting for their revisions: the fifty-first cannot be ticked.
+  // Fifty ticks are waiting for their revisions: the fifty-first cannot be ticked, while the tray
+  // count matches its zero committed chips and notes the pending checks.
   await expect(drawer.getByRole("checkbox", { name: `Change approval ${number(LIMIT + 1)}`, exact: true })).toBeDisabled();
+  await expect(trayCount(drawer)).toHaveText(`0 of ${LIMIT} selected`);
+  await expect(tray(drawer)).toContainText(`${LIMIT} checks loading`);
 
   const takenBack = drawer.getByRole("checkbox", { name: "Change approval 0003", exact: true });
   await takenBack.uncheck();
   await expect(takenBack).not.toBeChecked();
+  await expect(tray(drawer)).toContainText(`${LIMIT - 1} checks loading`);
   release();
   await expect(trayCount(drawer)).toHaveText(`${LIMIT - 1} of ${LIMIT} selected`);
+  await expect(tray(drawer)).not.toContainText(/loading/);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT - 1);
   await expect(tokens(drawer).filter({ hasText: "Change approval 0003" })).toHaveCount(0);
@@ -1032,11 +1037,16 @@ test("mixed cached and uncached select-all commits cached checks immediately and
   await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
   await expect(submit).toBeEnabled();
 
-  // Warm the digest cache for cachedCheck by ticking and unticking it.
+  // Warm the digest cache for cachedCheck by ticking it, waiting for its review read to commit, and unticking it.
   await chooseEvidenceTypes(page, ["Check"], drawer);
   const cachedBox = drawer.getByRole("checkbox", { name: cachedCheck.title, exact: true });
+  const cachedReviewRead = page.waitForResponse(
+    (response) => response.url().includes(`/api/checks/${encodeURIComponent(cachedCheck.key)}/review`),
+  );
   await cachedBox.check();
+  await cachedReviewRead;
   await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
+  await expect(tray(drawer)).not.toContainText(/loading/);
   await cachedBox.uncheck();
   await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
 
@@ -1044,17 +1054,22 @@ test("mixed cached and uncached select-all commits cached checks immediately and
   await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
   await pendingReached;
 
-  // Cached check commits immediately into the tray while pendingCheck is still resolving,
-  // and submit remains disabled so pendingCheck cannot be silently dropped.
-  await expect(trayCount(drawer)).toHaveText(`3 of ${LIMIT} selected`);
+  // Cached check commits immediately into the tray while pendingCheck is still resolving:
+  // the tray count matches its two rendered chips beside the loading note, and submit stays disabled.
+  await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
+  await expect(tray(drawer)).toContainText("1 check loading");
   await showTrayItems(drawer);
+  await expect(tokens(drawer)).toHaveCount(2);
   await expect(tokens(drawer).filter({ hasText: cachedCheck.title })).toHaveCount(1);
   await expect(cachedBox).toBeChecked();
   await expect(drawer.getByRole("checkbox", { name: pendingCheck.title, exact: true })).toBeChecked();
   await expect(submit).toBeDisabled();
 
-  // Once pendingCheck resolves, submit enables and persists all three records.
+  // Once pendingCheck resolves, the tray updates to 3 selected without the loading note and submit enables.
   releasePending();
+  await expect(trayCount(drawer)).toHaveText(`3 of ${LIMIT} selected`);
+  await expect(tray(drawer)).not.toContainText(/loading/);
+  await showTrayItems(drawer);
   await expect(tokens(drawer).filter({ hasText: pendingCheck.title })).toHaveCount(1);
   await expect(submit).toBeEnabled();
 
