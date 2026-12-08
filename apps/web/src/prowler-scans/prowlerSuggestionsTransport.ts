@@ -285,16 +285,6 @@ export function isSuggestionsAuthFailure(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
-export function isSuggestionsNotFound(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.status === 404;
-}
-
-export function isSuggestionsOutOfScope(error: unknown): boolean {
-  return error instanceof ProwlerSuggestionsScopeError
-    || isSuggestionsAuthFailure(error)
-    || isSuggestionsNotFound(error);
-}
-
 export function describeSuggestionDecisionError(
   error: unknown,
   action: ProwlerSuggestionDecisionAction,

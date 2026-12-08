@@ -237,10 +237,10 @@ export function ProwlerSourceRegion({
                       </>
                     )}
                   />
-                  <Text type="supporting" color="secondary">
+                  <Text color="secondary">
                     Download finished, but SHA-256 verification did not run in this browser. Verify the file offline
                     with the{" "}
-                    <MachineText as="span" type="supporting" color="secondary">
+                    <MachineText as="span" color="secondary">
                       open-compliance-api verify-prowler-evidence
                     </MachineText>{" "}
                     command in any finding&apos;s Verify panel.

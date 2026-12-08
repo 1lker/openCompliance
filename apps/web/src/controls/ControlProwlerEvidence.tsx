@@ -613,7 +613,7 @@ export default function ControlProwlerEvidence({
           )}
 
           {vm.attachAvailability?.kind === "allowed" && (
-            <Text as="p" type="supporting" color="secondary">
+            <Text as="p" color="secondary">
               Configured import scope: AWS account{" "}
               <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> · Attaching to
               current control revision {control.revision}

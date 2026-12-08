@@ -124,7 +124,7 @@ function ConfirmSuggestionDialog({
       <Text color="secondary">
         Maps the selected control to this requirement in the active framework pack. This decision cannot be undone.
       </Text>
-      <Facts placement="peek">
+      <Facts placement="stack">
         <MetadataListItem label="Requirement">
           <Mark kind="framework" id={suggestion.suggestedPackFramework} inline>
             <Text>{frameworkName} · {suggestion.suggestedRequirementIdentifier} ({suggestion.suggestedPackEdition})</Text>
