@@ -46,6 +46,15 @@ export type ActivityEvent = Omit<
   | "riskTitle"
   | "riskAcceptance"
   | "restoreDrill"
+  | "signInThrottle"
+  | "incidentId"
+  | "incidentTitle"
+  | "vulnerabilityId"
+  | "vulnerabilityTitle"
+  | "dsrRef"
+  | "internalAuditTitle"
+  | "managementReviewTitle"
+  | "nonconformityTitle"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange

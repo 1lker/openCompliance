@@ -7033,6 +7033,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/activity/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportWorkspaceActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/evidence-requests": {
         parameters: {
             query?: never;
@@ -7302,10 +7318,12 @@ export interface components {
             /** @description Title of the custom rule the event is about. */
             customRuleTitle?: string | null;
             documentId?: string | null;
-            /** @description Title of the evidence document the event is about. */
+            /** @description Title of the evidence document or Trust Center publication the event is about. */
             documentTitle?: string | null;
             /** Format: int32 */
             documentVersion?: number | null;
+            /** @description Requester reference of a data subject request event. */
+            dsrRef?: string | null;
             /** @description The reason recorded with a due date change. */
             dueChangeReason?: string | null;
             /**
@@ -7328,11 +7346,18 @@ export interface components {
             /** @description The reason the operator gave for the roster decision. */
             googleRosterReason?: string | null;
             id: string;
+            /** @description Incident ID and title when the event concerns an incident. */
+            incidentId?: string | null;
+            incidentTitle?: string | null;
+            /** @description Title of an internal audit, management review, or nonconformity event. */
+            internalAuditTitle?: string | null;
             kind: string;
+            managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
             member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
+            nonconformityTitle?: string | null;
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
@@ -7359,6 +7384,7 @@ export interface components {
             /** @description The title of the risk revision the acceptance is for. */
             riskTitle?: string | null;
             role?: null | components["schemas"]["Role"];
+            signInThrottle?: null | components["schemas"]["ActivitySignInThrottle"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
@@ -7372,6 +7398,9 @@ export interface components {
             testTitle?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
             vendorName?: string | null;
+            /** @description Vulnerability ID and title when the event concerns a vulnerability. */
+            vulnerabilityId?: string | null;
+            vulnerabilityTitle?: string | null;
         };
         ActivityExceptionDecision: {
             /** @description The role the decider held when deciding. */
@@ -7406,6 +7435,14 @@ export interface components {
              *     proposal and a rejection.
              */
             singleOperator: boolean;
+        };
+        ActivitySignInThrottle: {
+            /** Format: int32 */
+            attempts: number;
+            scope: string;
+            source?: string | null;
+            /** Format: int32 */
+            windowSeconds: number;
         };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
@@ -61683,8 +61720,24 @@ export interface operations {
     listWorkspaceActivity: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page. */
                 before?: string;
+                /** @description Comma-separated actor member IDs (matches the actor who performed the event). */
+                actor?: string;
+                /** @description Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`). */
+                recordType?: string;
+                /** @description Specific record ID when a single `recordType` is selected. */
+                recordId?: string;
+                /** @description Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`). */
+                kind?: string;
+                /** @description Inclusive UTC start date (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Inclusive UTC end date (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Read/"viewed" event filter: `exclude` (default), `include`, or `only`. */
+                reads?: "exclude" | "include" | "only";
+                /** @description Case-insensitive text search across record titles, IDs, details, and actor names. */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -61692,7 +61745,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 recorded workspace events, newest IDs first */
+            /** @description Up to 30 recorded workspace events matching the filters, newest IDs first. Read/viewed events are excluded unless `reads=include`, `reads=only`, or an explicit read event kind is requested. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -61701,7 +61754,7 @@ export interface operations {
                     "application/json": components["schemas"]["ActivityPage"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid filter or page cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -61719,7 +61772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -61738,6 +61791,99 @@ export interface operations {
                 };
             };
             /** @description Activity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportWorkspaceActivity: {
+        parameters: {
+            query: {
+                /** @description Export format: `csv` or `json`. */
+                format: "csv" | "json";
+                /** @description Comma-separated actor member IDs. */
+                actor?: string;
+                /** @description Comma-separated record types. */
+                recordType?: string;
+                /** @description Specific record ID when a single `recordType` is selected. */
+                recordId?: string;
+                /** @description Comma-separated event kinds. */
+                kind?: string;
+                /** @description Inclusive UTC start date (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Inclusive UTC end date (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Read/"viewed" event filter: `exclude` (default), `include`, or `only`. */
+                reads?: "exclude" | "include" | "only";
+                /** @description Case-insensitive text search. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered workspace activity attachment in CSV or JSON format, newest IDs first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid format or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role or capability not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Export exceeds the maximum object size */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Activity export could not be generated */
             500: {
                 headers: {
                     [name: string]: unknown;

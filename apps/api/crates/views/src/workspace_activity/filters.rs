@@ -152,14 +152,24 @@ impl ActivityRecordType {
             Self::Vulnerability => "a.vulnerability_id IS NOT NULL",
             Self::Vendor => "a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')",
             Self::Dsr => "(a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')",
-            Self::Governance => "(a.kind LIKE 'internal_audit_%' OR a.kind LIKE 'management_review_%' OR a.kind LIKE 'nonconformity_%' OR a.kind IN ('audit_internal_audit_read', 'audit_management_review_read', 'audit_nonconformity_read', 'governance_cadence_updated'))",
-            Self::Change => "(a.kind LIKE 'change_record_%' OR a.kind = 'api_token_change_recorded')",
-            Self::Processing => "(a.kind LIKE 'processing_%' OR a.kind LIKE 'audit_processing_export_%')",
+            Self::Governance => {
+                "(a.kind LIKE 'internal_audit_%' OR a.kind LIKE 'management_review_%' OR a.kind LIKE 'nonconformity_%' OR a.kind IN ('audit_internal_audit_read', 'audit_management_review_read', 'audit_nonconformity_read', 'governance_cadence_updated'))"
+            }
+            Self::Change => {
+                "(a.kind LIKE 'change_record_%' OR a.kind = 'api_token_change_recorded')"
+            }
+            Self::Processing => {
+                "(a.kind LIKE 'processing_%' OR a.kind LIKE 'audit_processing_export_%')"
+            }
             Self::TrustCenter => "a.kind LIKE 'trust_center_%'",
             Self::ApiToken => "a.api_token_id IS NOT NULL",
             Self::CustomRule => "a.custom_rule_id IS NOT NULL",
-            Self::Member => "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')",
-            Self::Connector => "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%')",
+            Self::Member => {
+                "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
+            }
+            Self::Connector => {
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%')"
+            }
             Self::Test => "a.test_rule_id IS NOT NULL",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
         }
@@ -591,10 +601,7 @@ fn push_record_id_predicate<'a>(
     }
 }
 
-fn parse_record_id(
-    record_type: ActivityRecordType,
-    raw: &str,
-) -> Result<RecordIdFilter, AppError> {
+fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordIdFilter, AppError> {
     match record_type {
         ActivityRecordType::Control
         | ActivityRecordType::Policy
@@ -606,9 +613,7 @@ fn parse_record_id(
         | ActivityRecordType::ApiToken
         | ActivityRecordType::CustomRule
         | ActivityRecordType::RestoreDrill => Ok(RecordIdFilter::BigInt(positive_id(raw)?)),
-        ActivityRecordType::Vendor
-        | ActivityRecordType::Dsr
-        | ActivityRecordType::Governance => {
+        ActivityRecordType::Vendor | ActivityRecordType::Dsr | ActivityRecordType::Governance => {
             let parsed = positive_id(raw)?;
             Ok(RecordIdFilter::Text(parsed.to_string()))
         }

@@ -71,9 +71,7 @@ pub(crate) fn render_export(
                     RecordIdFilter::Text(v) => v.clone(),
                 }),
                 kinds: &filters.kinds,
-                from: filters
-                    .from_date
-                    .map(|d| d.format("%Y-%m-%d").to_string()),
+                from: filters.from_date.map(|d| d.format("%Y-%m-%d").to_string()),
                 to: filters.to_date.map(|d| d.format("%Y-%m-%d").to_string()),
                 reads: filters.effective_reads().as_str(),
                 q: filters.search.as_deref(),

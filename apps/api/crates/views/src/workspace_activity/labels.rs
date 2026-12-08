@@ -109,7 +109,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_feedback_read", "Audit feedback viewed"),
     ("audit_feedback_recorded", "Audit feedback recorded"),
     ("audit_handoff_exported", "Audit handoff exported"),
-    ("audit_manual_evidence_read", "Pinned manual evidence viewed"),
+    (
+        "audit_manual_evidence_read",
+        "Pinned manual evidence viewed",
+    ),
     (
         "audit_applicability_statement_read",
         "Pinned statement viewed",
@@ -204,10 +207,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("dsr_closed", "Data subject request closed"),
     ("dsr_anonymised", "Data subject request anonymised"),
     ("dsr_retention_run", "Data subject request retention run"),
-    (
-        "dsr_exported",
-        "Data subject request register exported",
-    ),
+    ("dsr_exported", "Data subject request register exported"),
     (
         "dsr_settings_updated",
         "Data subject request settings updated",
@@ -248,14 +248,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "change_record_settings_updated",
         "Change management settings updated",
     ),
-    (
-        "processing_activity_created",
-        "Processing activity created",
-    ),
-    (
-        "processing_activity_revised",
-        "Processing activity revised",
-    ),
+    ("processing_activity_created", "Processing activity created"),
+    ("processing_activity_revised", "Processing activity revised"),
     (
         "processing_activity_reviewed",
         "Processing activity reviewed",
@@ -329,10 +323,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_internal_audit_read", "Internal audit viewed"),
     ("management_review_created", "Management review created"),
     ("management_review_revised", "Management review revised"),
-    (
-        "management_review_completed",
-        "Management review completed",
-    ),
+    ("management_review_completed", "Management review completed"),
     ("audit_management_review_read", "Management review viewed"),
     ("nonconformity_created", "Nonconformity created"),
     ("nonconformity_revised", "Nonconformity revised"),
@@ -346,16 +337,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_disconnected", "Connector disconnected"),
     ("connector_reconnected", "Connector reconnected"),
     ("github_evidence_captured", "GitHub evidence captured"),
-    ("github_window_collected", "GitHub collection window recorded"),
+    (
+        "github_window_collected",
+        "GitHub collection window recorded",
+    ),
     ("github_schedule_configured", "GitHub schedule updated"),
-    (
-        "github_remediation_assigned",
-        "GitHub remediation assigned",
-    ),
-    (
-        "github_remediation_verified",
-        "GitHub remediation verified",
-    ),
+    ("github_remediation_assigned", "GitHub remediation assigned"),
+    ("github_remediation_verified", "GitHub remediation verified"),
     ("github_repository_selected", "GitHub repository selected"),
     (
         "github_repository_out_of_scope",
@@ -487,10 +475,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("gitlab_disconnected", "GitLab disconnected"),
     ("gitlab_collected", "GitLab check run"),
     ("gitlab_schedule_configured", "GitLab schedule updated"),
-    (
-        "gitlab_project_decided",
-        "GitLab project decision recorded",
-    ),
+    ("gitlab_project_decided", "GitLab project decision recorded"),
     (
         "gitlab_retrospective_approved",
         "GitLab retrospective approval recorded",

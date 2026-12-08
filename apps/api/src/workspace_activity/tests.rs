@@ -1090,7 +1090,12 @@ async fn activity_export_matches_filtered_rows_in_csv_and_json_and_enforces_admi
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
     assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
-    assert!(headers["x-content-digest"].to_str().unwrap().starts_with("sha256:"));
+    assert!(
+        headers["x-content-digest"]
+            .to_str()
+            .unwrap()
+            .starts_with("sha256:")
+    );
     let exported: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(exported["eventCount"], 2);
     let exported_ids: Vec<&str> = exported["events"]
@@ -1191,10 +1196,9 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
         .await
         .unwrap();
     assert_eq!(publish_res.status(), StatusCode::CREATED);
-    let pub_body: Value = serde_json::from_slice(
-        &to_bytes(publish_res.into_body(), 64 * 1024).await.unwrap(),
-    )
-    .unwrap();
+    let pub_body: Value =
+        serde_json::from_slice(&to_bytes(publish_res.into_body(), 64 * 1024).await.unwrap())
+            .unwrap();
     let pub_id = pub_body["document"]["id"].as_str().unwrap();
 
     let settings_res = app
@@ -1302,8 +1306,8 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
             .any(|e| e["kind"] == "trust_center_settings_updated")
     );
     assert!(
-        events
-            .iter()
-            .any(|e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_none())
+        events.iter().any(
+            |e| e["kind"] == "trust_center_document_published" && e.get("documentId").is_none()
+        )
     );
 }

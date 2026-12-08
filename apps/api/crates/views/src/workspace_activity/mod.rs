@@ -246,7 +246,8 @@ pub(crate) struct ActivitySignInThrottle {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityRiskAcceptance {
     pub(crate) proposed_by: PersonRef,
-    pub(crate) reason_code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+    pub(crate) reason_code:
+        crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
     pub(crate) review_on: NaiveDate,
     /// An approval by the proposer or the risk owner without an independent approver; false on a
     /// proposal and a rejection.
@@ -659,9 +660,7 @@ pub async fn export(
         if batch_len == 0 {
             break;
         }
-        cursor = batch
-            .last()
-            .and_then(|event| event.id.parse::<i64>().ok());
+        cursor = batch.last().and_then(|event| event.id.parse::<i64>().ok());
         // Conservative lower-bound guard while batching so a huge range fails fast before loading all rows.
         approx_bytes = approx_bytes.saturating_add(batch_len.saturating_mul(64));
         if approx_bytes > MAX_OBJECT_BYTES {
@@ -676,12 +675,11 @@ pub async fn export(
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let rendered = export::render_export(&member.workspace_id, query.format, &filters, &all_events)?;
-    let disposition = HeaderValue::from_str(&format!(
-        "attachment; filename=\"{}\"",
-        rendered.filename
-    ))
-    .map_err(|_| errors::invalid())?;
+    let rendered =
+        export::render_export(&member.workspace_id, query.format, &filters, &all_events)?;
+    let disposition =
+        HeaderValue::from_str(&format!("attachment; filename=\"{}\"", rendered.filename))
+            .map_err(|_| errors::invalid())?;
     let digest_value =
         HeaderValue::from_str(&rendered.content_digest).map_err(|_| errors::invalid())?;
     Ok((
