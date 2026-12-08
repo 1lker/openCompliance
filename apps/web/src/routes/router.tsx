@@ -309,6 +309,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
   const intuneRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.intune,
@@ -481,6 +487,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      jumpcloudRoute,
       intuneRoute,
       jamfProRoute,
       setupCheckRoute,

@@ -5,6 +5,10 @@ use super::harness::{
     waiting_for,
 };
 use super::*;
+use crate::jumpcloud_connector::{
+    Config as JumpcloudConfig,
+    test_support::{FakeJumpCloud, Hold as JumpcloudHold, SYNTHETIC_API_KEY, write_key_file},
+};
 use crate::slack_connector::tests::contract::{
     FakeSlack, Hold, page as slack_page, token_file_config,
 };
@@ -15,6 +19,9 @@ const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 const SLACK_ROUTES: &str = "/api/connectors/slack/";
 const SLACK_START: &str = "/api/connectors/slack/start";
 const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
+/// Every JumpCloud writer sits under this path and needs JumpCloud set up (see [`jumpcloud_router`]).
+const JUMPCLOUD_ROUTES: &str = "/api/connectors/jumpcloud/";
+const JUMPCLOUD_CONNECT: &str = "/api/connectors/jumpcloud/connect";
 const RUN_GITHUB_SETTINGS_TESTS: &str = "/api/connectors/github/tests/run";
 
 struct Writer {
@@ -26,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 50] {
+fn writers() -> [Writer; 55] {
     [
         Writer {
             name: "record a remediation fix",
@@ -275,6 +282,41 @@ fn writers() -> [Writer; 50] {
             path: "/api/connectors/rippling/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("rippling_schedule_configured"),
+        },
+        Writer {
+            name: "connect JumpCloud",
+            method: Method::POST,
+            path: JUMPCLOUD_CONNECT,
+            body: |_, _| json!({"intervalHours": 24, "enabled": true}),
+            event: Some("jumpcloud_connected"),
+        },
+        Writer {
+            name: "verify the JumpCloud connection",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/verify",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "run the JumpCloud tests",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/runs",
+            body: |_, _| json!({}),
+            event: Some("jumpcloud_collected"),
+        },
+        Writer {
+            name: "configure the JumpCloud schedule",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/schedule",
+            body: |_, _| json!({"intervalHours": 12, "enabled": false}),
+            event: Some("jumpcloud_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect JumpCloud",
+            method: Method::POST,
+            path: "/api/connectors/jumpcloud/disconnect",
+            body: |_, _| json!({}),
+            event: Some("jumpcloud_disconnected"),
         },
         Writer {
             name: "run the Microsoft Intune check",
@@ -572,6 +614,78 @@ fn slack_writers() -> [SlackWriter; 4] {
     ]
 }
 
+/// A router with JumpCloud set up for `workspace` on a local stand-in. With `hold`, the stand-in
+/// pauses its first request whose path starts with that prefix until the test releases it.
+async fn jumpcloud_router(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    hold: Option<&str>,
+) -> (Router, tempfile::TempDir, Option<JumpcloudHold>) {
+    let (fake, hold) = match hold {
+        Some(prefix) => {
+            let (fake, hold) = FakeJumpCloud::holding(prefix).await;
+            (fake, Some(hold))
+        }
+        None => (FakeJumpCloud::start().await, None),
+    };
+    let (key_dir, key_path) = write_key_file(SYNTHETIC_API_KEY);
+    let config = JumpcloudConfig::fixture(
+        workspace,
+        fake.origin.clone(),
+        fake.insights_origin,
+        key_path,
+    );
+    let app = router(pool, None).layer(Extension(config));
+    (app, key_dir, hold)
+}
+
+/// Connects the workspace to JumpCloud through the synthetic API key file so each writer finds a
+/// live connection.
+async fn connected_to_jumpcloud(pool: &sqlx::PgPool, workspace: &str, cookie: &str) {
+    let (app, _key_dir, _) = jumpcloud_router(pool, workspace, None).await;
+    let (status, _) = request_fixture(
+        &app,
+        cookie,
+        Method::POST,
+        JUMPCLOUD_CONNECT,
+        json!({"intervalHours": 24, "enabled": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// A JumpCloud writer stopped at its JumpCloud call, past its first guard and before its write.
+struct JumpcloudWriter {
+    name: &'static str,
+    path: &'static str,
+    body: Value,
+    /// Path prefix the synthetic JumpCloud stand-in holds.
+    held_call: &'static str,
+}
+
+fn jumpcloud_writers() -> [JumpcloudWriter; 3] {
+    [
+        JumpcloudWriter {
+            name: "connect JumpCloud",
+            path: JUMPCLOUD_CONNECT,
+            body: json!({"intervalHours": 24, "enabled": true}),
+            held_call: "/api/organizations",
+        },
+        JumpcloudWriter {
+            name: "verify the JumpCloud connection",
+            path: "/api/connectors/jumpcloud/verify",
+            body: json!({}),
+            held_call: "/api/organizations/",
+        },
+        JumpcloudWriter {
+            name: "run the JumpCloud tests",
+            path: "/api/connectors/jumpcloud/runs",
+            body: json!({}),
+            held_call: "/api/organizations/",
+        },
+    ]
+}
+
 /// A writer stopped after its guard at a table its write needs.
 struct HeldWriter {
     name: &'static str,
@@ -705,11 +819,20 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .unwrap();
         let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
-        let app = if writer.path.starts_with(SLACK_ROUTES) {
+        let (_jumpcloud_key_dir, app) = if writer.path.starts_with(SLACK_ROUTES) {
             connected_to_slack(&pool, &workspace, &cookie).await;
-            slack_router(&pool, &workspace, None).await.0
+            (None, slack_router(&pool, &workspace, None).await.0)
+        } else if writer.path.starts_with(JUMPCLOUD_ROUTES) {
+            if writer.path != JUMPCLOUD_CONNECT {
+                connected_to_jumpcloud(&pool, &workspace, &cookie).await;
+            }
+            let (app, key_dir, _) = jumpcloud_router(&pool, &workspace, None).await;
+            (Some(key_dir), app)
         } else {
-            router(&pool, Some(github_connection(&workspace, &api)))
+            (
+                None,
+                router(&pool, Some(github_connection(&workspace, &api))),
+            )
         };
 
         // Model the sign-in mode change: it locks the policy row before it changes it.
@@ -884,6 +1007,48 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         if status != StatusCode::UNAUTHORIZED {
             failures.push(format!(
                 "{}: answered {status} instead of refusing once the mode changed during its Slack call",
+                writer.name
+            ));
+        }
+    }
+
+    // JumpCloud writes that call JumpCloud between their first guard and their write re-check the
+    // session inside their recording transaction with `access::require_same_member`.
+    for writer in jumpcloud_writers() {
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, _, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        if writer.path != JUMPCLOUD_CONNECT {
+            connected_to_jumpcloud(&pool, &workspace, &cookie).await;
+        }
+        let (app, _key_dir, hold) =
+            jumpcloud_router(&pool, &workspace, Some(writer.held_call)).await;
+        let hold = hold.unwrap();
+        let request = tokio::spawn({
+            let (app, cookie, body) = (app.clone(), cookie.clone(), writer.body.clone());
+            async move { request_fixture(&app, &cookie, Method::POST, writer.path, body).await }
+        });
+        if tokio::time::timeout(Duration::from_secs(5), hold.reached.notified())
+            .await
+            .is_err()
+        {
+            failures.push(format!("{}: did not reach its JumpCloud call", writer.name));
+            hold.release.notify_one();
+            request.await.unwrap();
+            continue;
+        }
+        let mut change = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+            .fetch_one(&mut *change)
+            .await
+            .unwrap();
+        finish_mode_change(change).await;
+        hold.release.notify_one();
+        let (status, _) = request.await.unwrap();
+        if status != StatusCode::UNAUTHORIZED {
+            failures.push(format!(
+                "{}: answered {status} instead of refusing once the mode changed during its JumpCloud call",
                 writer.name
             ));
         }

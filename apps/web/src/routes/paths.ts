@@ -35,6 +35,7 @@ export const viewPaths = {
   entra: "/entra",
   okta: "/okta",
   rippling: "/rippling",
+  jumpcloud: "/jumpcloud",
   intune: "/intune",
   "jamf-pro": "/jamf-pro",
   "setup-check": "/setup-check",

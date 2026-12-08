@@ -295,6 +295,17 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM rippling_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Jumpcloud => {
+            "SELECT
+                (SELECT max(finished_at) FROM jumpcloud_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM jumpcloud_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM jumpcloud_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM jumpcloud_connections
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Intune => {
             "SELECT
                 (SELECT max(finished_at) FROM intune_runs

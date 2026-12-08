@@ -19,11 +19,11 @@ use crate::{
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, intune, jamf_pro, okta_connector, rippling,
+    google_routes, intune, jamf_pro, jumpcloud_connector, okta_connector, rippling,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, IntuneConfig, JamfProConfig,
-        OktaConfig, RipplingConfig,
+        JumpcloudConfig, OktaConfig, RipplingConfig,
     },
     test_settings,
 };
@@ -89,6 +89,7 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        jumpcloud: &JumpcloudConfig,
         intune: &IntuneConfig,
         jamf_pro: &JamfProConfig,
     ) -> Result<Self, sqlx::Error> {
@@ -149,6 +150,17 @@ impl Configured {
             }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
+        let jumpcloud_scopes =
+            match jumpcloud_connector::routes::configured_for(jumpcloud, workspace) {
+                Some(_) => {
+                    match jumpcloud_connector::store::connected_org(connection, workspace).await? {
+                        Some(org_id) => BTreeSet::from([org_id]),
+                        None => BTreeSet::new(),
+                    }
+                }
+                None => BTreeSet::new(),
+            };
+        listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
         let mut intune_rules = BTreeMap::new();
         if let Some(config) = intune::routes::configured_for(intune, workspace) {
             for rule in intune::rules::RULES {

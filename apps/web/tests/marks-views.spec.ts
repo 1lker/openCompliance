@@ -21,6 +21,7 @@ const form = {
   github: manifestForm("connector", "github"),
   googleWorkspace: manifestForm("connector", "google_workspace"),
   okta: manifestForm("connector", "okta"),
+  jumpcloud: manifestForm("connector", "jumpcloud"),
 };
 const modes: Appearance[] = ["light", "dark"];
 
@@ -92,6 +93,7 @@ for (const mode of modes) {
         ["/google-workspace", "Google Workspace", "google_workspace"], ["/google-cloud", "Google Cloud", "google_cloud"], ["/slack", "Slack", "slack"],
         ["/email-domains", "Email domains", "email_domain"], ["/azure", "Azure", "azure"], ["/aws", "AWS", "aws"],
         ["/entra", "Microsoft Entra ID", "entra"], ["/okta", "Okta", "okta"], ["/rippling", "Rippling", "rippling"],
+        ["/jumpcloud", "JumpCloud", "jumpcloud"],
         ["/intune", "Microsoft Intune", "intune"], ["/jamf-pro", "Jamf Pro", "jamf_pro"],
       ] as const;
       for (const [path, title, provider] of others) {
@@ -169,12 +171,16 @@ for (const mode of modes) {
     });
 
     test("the connectors table marks each provider as the manifest decides", async ({ page }) => {
-      await routeInventory(page, operator, () => [connector("github"), connector("google_workspace"), connector("okta", { resources: ["northwind.okta.com"] })]);
+      await routeInventory(page, operator, () => [
+        connector("github"), connector("google_workspace"), connector("okta", { resources: ["northwind.okta.com"] }),
+        connector("jumpcloud", { resources: ["jumpcloud"] }),
+      ]);
       await visit(page, mode, "/?view=connectors");
       const table = page.getByRole("table", { name: "Connectors" });
       await expectMarked(table.getByText("GitHub", { exact: true }), form.github);
       await expectMarked(table.getByText("Google Workspace", { exact: true }), form.googleWorkspace);
       await expectMarked(table.getByText("Okta", { exact: true }), form.okta);
+      await expectMarked(table.getByText("JumpCloud", { exact: true }), form.jumpcloud);
     });
 
     test("the frameworks list marks each pack as the manifest decides, a custom one with the neutral tile", async ({ page }) => {

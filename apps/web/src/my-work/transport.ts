@@ -98,6 +98,7 @@ const connectionViews = {
   entra: "entra",
   okta: "okta",
   rippling: "rippling",
+  jumpcloud: "jumpcloud",
   intune: "intune",
   jamf_pro: "jamf-pro",
 } as const satisfies Record<string, keyof typeof views | "github">;

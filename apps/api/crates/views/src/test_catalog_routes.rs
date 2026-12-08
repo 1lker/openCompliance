@@ -20,7 +20,8 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    errors, github_inventory as github, google_cloud, intune, jamf_pro, okta_connector,
+    errors, github_inventory as github, google_cloud, intune, jamf_pro, jumpcloud_connector,
+    okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -43,6 +44,7 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 
@@ -61,6 +63,7 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    jumpcloud: &JumpcloudConfig,
     intune: &IntuneConfig,
     jamf_pro: &JamfProConfig,
     tx: &mut Transaction<'static, Postgres>,
@@ -312,6 +315,37 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let jumpcloud_connected =
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
+            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+                .await
+                .map_err(errors::database_unavailable)?
+                == CollectionState::Connected
+                && jumpcloud_connector::store::connected_org(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .is_some()
+        } else {
+            false
+        };
+    let jumpcloud = if jumpcloud_connected {
+        match health::current(tx, workspace, Provider::Jumpcloud)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
+        jumpcloud_connector::store::scheduled_interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     let intune = if intune::routes::configured_for(intune, workspace).is_some() {
         match connector_inventory::collection_state(tx, workspace, Provider::Intune, true)
             .await
@@ -386,6 +420,7 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Jumpcloud, jumpcloud),
             (Provider::Intune, intune),
             (Provider::JamfPro, jamf_pro),
         ],
@@ -398,6 +433,7 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        jumpcloud_interval_hours,
         intune_interval_hours,
         jamf_pro_interval_hours,
     })
@@ -425,6 +461,7 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     intune: IntuneConfig,
     jamf_pro: JamfProConfig,
     headers: HeaderMap,
@@ -439,6 +476,7 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &intune,
         &jamf_pro,
         &mut tx,
@@ -480,6 +518,7 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     intune: IntuneConfig,
     jamf_pro: JamfProConfig,
     headers: HeaderMap,
@@ -499,6 +538,7 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &intune,
         &jamf_pro,
         &mut tx,

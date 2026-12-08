@@ -166,6 +166,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("skipped", "not_enabled")
     );
     assert_eq!(
+        status_of(&own, "jumpcloud_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
         status_of(&own, "intune_connection"),
         ("skipped", "not_enabled")
     );
@@ -307,6 +311,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -371,6 +376,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let directory = tempfile::tempdir().unwrap();
     let entra_secret = "setup-check-entra-secret-sentinel";
     let rippling_token = "setup-check-rippling-token-sentinel";
+    let jumpcloud_api_key = "setup-check-jumpcloud-api-key-sentinel";
     let okta_key = Command::new("openssl")
         .args([
             "genpkey",
@@ -386,9 +392,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
+    let jumpcloud_file = directory.path().join("jumpcloud-api-key");
     std::fs::write(&entra_file, entra_secret).unwrap();
     std::fs::write(&okta_file, &okta_key_pem).unwrap();
     std::fs::write(&rippling_file, rippling_token).unwrap();
+    std::fs::write(&jumpcloud_file, jumpcloud_api_key).unwrap();
 
     let configured_target = |owner: &str| {
         let entra_entries = [
@@ -426,6 +434,13 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 rippling_file.to_str().unwrap(),
             ),
         ];
+        let jumpcloud_entries = [
+            ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                jumpcloud_file.to_str().unwrap(),
+            ),
+        ];
         let find = |entries: &[(&str, &str)]| {
             let owned: Vec<(String, String)> = entries
                 .iter()
@@ -450,6 +465,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), || {
+                Ok(Some(
+                    open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
+                ))
+            }),
             intune: ConnectorSetup::Disabled,
             jamf_pro: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -469,6 +489,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -493,6 +514,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::EntraConnection,
         ProbeId::OktaConnection,
         ProbeId::RipplingConnection,
+        ProbeId::JumpcloudConnection,
     ] {
         let find = |report: &SetupCheck| {
             serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
@@ -502,7 +524,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     }
     assert!(!with_other.probes.iter().any(|probe| matches!(
         probe.id,
-        ProbeId::EntraWorkspace | ProbeId::OktaWorkspace | ProbeId::RipplingWorkspace
+        ProbeId::EntraWorkspace
+            | ProbeId::OktaWorkspace
+            | ProbeId::RipplingWorkspace
+            | ProbeId::JumpcloudWorkspace
     )));
 
     let own_target = configured_target(&workspace);
@@ -534,9 +559,18 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&own_json, "rippling_workspace"),
         ("ok", "workspace_exists")
     );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "jumpcloud_workspace"),
+        ("ok", "workspace_exists")
+    );
     let serialized = own_json.to_string();
     assert!(!serialized.contains(entra_secret));
     assert!(!serialized.contains(rippling_token));
+    assert!(!serialized.contains(jumpcloud_api_key));
     for line in okta_key_pem
         .lines()
         .filter(|line| !line.starts_with("-----") && !line.is_empty())
@@ -632,6 +666,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
             intune: live::intune::load_with(&policy, true, find(&intune_entries)),
             jamf_pro: live::jamf_pro::load_with(&policy, true, find(&jamf_entries)),
             evidence_directory: None,
@@ -651,6 +686,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         evidence_directory: None,

@@ -36,6 +36,7 @@ pub enum Provider {
     Entra,
     Okta,
     Rippling,
+    Jumpcloud,
     Intune,
     JamfPro,
 }
@@ -53,6 +54,7 @@ impl Provider {
             Self::Entra => "entra",
             Self::Okta => "okta",
             Self::Rippling => "rippling",
+            Self::Jumpcloud => "jumpcloud",
             Self::Intune => "intune",
             Self::JamfPro => "jamf_pro",
         }

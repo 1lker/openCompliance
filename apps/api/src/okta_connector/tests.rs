@@ -195,6 +195,7 @@ async fn catalog_cadence(
             None,
             None,
             None,
+            None,
             headers.clone(),
         ),
     )

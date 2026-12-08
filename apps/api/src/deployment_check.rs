@@ -108,6 +108,19 @@ impl OptionalConfiguration {
         }
     }
 
+    async fn jumpcloud(
+        result: io::Result<Option<Arc<crate::jumpcloud_connector::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::jumpcloud::api_key_readable(Path::new(&config.api_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     async fn intune(result: io::Result<Option<Arc<crate::intune::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
@@ -169,6 +182,7 @@ pub(crate) struct Report {
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
+    jumpcloud: OptionalConfiguration,
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
 }
@@ -191,6 +205,7 @@ impl Report {
             && self.entra.valid()
             && self.okta.valid()
             && self.rippling.valid()
+            && self.jumpcloud.valid()
             && self.intune.valid()
             && self.jamf_pro.valid()
             && self.evidence_store.valid()
@@ -315,8 +330,10 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling, intune, jamf_pro) = match runtime_access_configuration() {
+    let (entra, okta, rippling, jumpcloud, intune, jamf_pro) = match runtime_access_configuration()
+    {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -336,6 +353,10 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                     OptionalConfiguration::intune(crate::intune::Config::load(
                         &runtime.policy,
                         oidc,
@@ -352,9 +373,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -388,6 +411,7 @@ pub(crate) async fn inspect() -> Report {
         entra,
         okta,
         rippling,
+        jumpcloud,
         intune,
         jamf_pro,
     }
@@ -522,6 +546,7 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            jumpcloud: OptionalConfiguration::Disabled,
             intune: OptionalConfiguration::Disabled,
             jamf_pro: OptionalConfiguration::Disabled,
         }

@@ -2,13 +2,13 @@
 -- inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta', 'rippling', 'intune', 'jamf_pro'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'intune', 'jamf_pro'));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta', 'rippling', 'intune', 'jamf_pro'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure', 'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'intune', 'jamf_pro'));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta', 'rippling', 'intune', 'jamf_pro'));
+    CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'intune', 'jamf_pro'));
 
 -- The schedule of the Microsoft Intune checks of a workspace, as an operator saved it, and the
 -- lease of the run in progress. No scheduled run starts until an operator enables the schedule.
@@ -154,5 +154,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'nonconformity_revised',
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
+    'jumpcloud_connected', 'jumpcloud_disconnected', 'jumpcloud_collected',
+    'jumpcloud_schedule_configured',
     'intune_collected', 'intune_schedule_configured',
     'jamf_pro_collected', 'jamf_pro_schedule_configured'));

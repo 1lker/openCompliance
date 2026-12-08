@@ -156,6 +156,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let jumpcloud = match &target.jumpcloud {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let intune = match &target.intune {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -173,6 +177,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::EntraWorkspace, entra),
         (ProbeId::OktaWorkspace, okta),
         (ProbeId::RipplingWorkspace, rippling),
+        (ProbeId::JumpcloudWorkspace, jumpcloud),
         (ProbeId::IntuneWorkspace, intune),
         (ProbeId::JamfProWorkspace, jamf_pro),
     ] {

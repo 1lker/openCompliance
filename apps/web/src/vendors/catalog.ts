@@ -44,6 +44,7 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "microsoft-entra-id": "entra",
   okta: "okta",
   rippling: "rippling",
+  jumpcloud: "jumpcloud",
   "microsoft-intune": "intune",
   jamf: "jamf_pro",
 };

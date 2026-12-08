@@ -32,6 +32,7 @@ open-compliance-aws.workspace = true
 open-compliance-entra.workspace = true
 open-compliance-okta.workspace = true
 open-compliance-hr.workspace = true
+open-compliance-jumpcloud.workspace = true
 open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
 open-compliance-google-cloud.workspace = true

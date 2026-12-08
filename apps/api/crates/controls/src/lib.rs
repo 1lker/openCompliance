@@ -34,6 +34,7 @@ use open_compliance_google_cloud::google_cloud;
 use open_compliance_hr::rippling;
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
+use open_compliance_jumpcloud::jumpcloud_connector;
 use open_compliance_okta::okta_connector;
 use open_compliance_slack::slack_connector;
 

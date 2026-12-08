@@ -6,6 +6,7 @@ import type { components } from "../src/generated/schema";
 import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
@@ -91,6 +92,26 @@ const rippling: Connector = {
   healthReason: null,
   resources: [],
   secretReference: { source: "file", reference: "/run/secrets/rippling_api_token" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+/** JumpCloud reads one organization with an API key file sealed at rest; the inventory reports the key file reference. */
+const jumpcloud: Connector = {
+  provider: "jumpcloud",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["jumpcloud"],
+  secretReference: { source: "file", reference: "/run/secrets/jumpcloud_api_key" },
   previousSecretReference: null,
   rotatedAt: null,
   disconnected: null,
@@ -627,6 +648,50 @@ test("Microsoft Intune and Jamf Pro are listed from the inventory, never from th
   expect(ownReads).toBe(0);
 });
 
+test("JumpCloud disconnects and reconnects through the inventory from its actions menu", { tag: "@matrix" }, async ({ page }) => {
+  await openInventory(page, [github, jumpcloud]);
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...jumpcloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : {
+        ...jumpcloud, collection: "connected", health: "unchecked", nextRunAt: null,
+        disconnected: null,
+      };
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect JumpCloud?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/sealed.*API key/i);
+  await expect(dialog).toContainText(/schedule/i);
+  await expect(dialog).toContainText(/JumpCloud page/i);
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/jumpcloud/disconnect"]);
+  await dismissToasts(page);
+
+  await openMenu(page, "JumpCloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/jumpcloud/disconnect", "/api/connectors/inventory/jumpcloud/reconnect",
+  ]);
+  await expect(notifications(page).getByText(/JumpCloud page/i)).toBeVisible();
+  await expect(notifications(page)).not.toContainText("JumpCloud is connected again.");
+  await expect(statusOf(page, "JumpCloud")).toHaveAttribute("data-status-form", "on");
+  await expect(connectorRow(page, "JumpCloud")).toContainText("Not checked yet");
+  if (hasColumns(page, 1024)) {
+    await expect(connectorRow(page, "JumpCloud")).toContainText("Next run: not scheduled");
+  }
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });
@@ -669,6 +734,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
+    ["/jumpcloud", "JumpCloud"],
     ["/intune", "Microsoft Intune"],
     ["/jamf-pro", "Jamf Pro"],
   ];

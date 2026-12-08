@@ -49,7 +49,7 @@ use crate::{
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, IntuneConfig, JamfProConfig,
-        OktaConfig, RipplingConfig,
+        JumpcloudConfig, OktaConfig, RipplingConfig,
     },
 };
 
@@ -675,6 +675,7 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     intune: IntuneConfig,
     jamf_pro: JamfProConfig,
     headers: HeaderMap,
@@ -698,6 +699,7 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
+            jumpcloud,
             intune,
             jamf_pro,
         },

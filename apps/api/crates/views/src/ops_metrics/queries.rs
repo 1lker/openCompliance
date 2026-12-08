@@ -38,7 +38,7 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 12] = [
+pub const ALL_PROVIDERS: [Provider; 13] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -49,6 +49,7 @@ pub const ALL_PROVIDERS: [Provider; 12] = [
     Provider::Entra,
     Provider::Okta,
     Provider::Rippling,
+    Provider::Jumpcloud,
     Provider::Intune,
     Provider::JamfPro,
 ];
@@ -366,6 +367,31 @@ pub async fn connector_snapshots(
                     AND inv.disconnected_at IS NOT NULL
               )
         ),
+        jumpcloud_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_until,
+                   (SELECT min(r.started_at)
+                    FROM jumpcloud_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM jumpcloud_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM jumpcloud_connections s
+            WHERE s.enabled
+              AND s.next_due_at IS NOT NULL
+              AND s.workspace_id <> $1
+              AND NOT EXISTS (
+                  SELECT 1 FROM connector_inventory inv
+                  WHERE inv.workspace_id = s.workspace_id
+                    AND inv.provider = 'jumpcloud'
+                    AND inv.disconnected_at IS NOT NULL
+              )
+        ),
         intune_sched AS (
             SELECT s.workspace_id,
                    s.next_due_at,
@@ -680,6 +706,29 @@ pub async fn connector_snapshots(
                 WHERE workspace_id <> $1 AND (NOT complete OR NOT roster_complete)),
                (SELECT count(*)
                 FROM rippling_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'jumpcloud'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM jumpcloud_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at) FROM jumpcloud_runs WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*) FROM jumpcloud_runs WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM jumpcloud_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_until IS NULL OR lease_until <= statement_timestamp()))
 

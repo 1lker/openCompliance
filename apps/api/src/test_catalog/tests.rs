@@ -1313,6 +1313,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             entra_interval_hours: None,
             okta_interval_hours: None,
             rippling_interval_hours: None,
+            jumpcloud_interval_hours: None,
             intune_interval_hours: None,
             jamf_pro_interval_hours: None,
         },

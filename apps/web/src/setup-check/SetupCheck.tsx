@@ -36,6 +36,8 @@ const probeLabels: Record<ProbeId, string> = {
   okta_workspace: "Okta connector workspace",
   rippling_connection: "Rippling connection",
   rippling_workspace: "Rippling connector workspace",
+  jumpcloud_connection: "JumpCloud connection",
+  jumpcloud_workspace: "JumpCloud connector workspace",
   intune_connection: "Microsoft Intune connection",
   intune_workspace: "Microsoft Intune connector workspace",
   jamf_pro_connection: "Jamf Pro connection",
@@ -48,7 +50,7 @@ const probeLabels: Record<ProbeId, string> = {
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
   "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
-  "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace", "prowler_workspace",
+  "jumpcloud_connection", "jumpcloud_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace", "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -67,6 +69,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   okta_workspace: "okta",
   rippling_connection: "rippling",
   rippling_workspace: "rippling",
+  jumpcloud_connection: "jumpcloud",
+  jumpcloud_workspace: "jumpcloud",
   intune_connection: "intune",
   intune_workspace: "intune",
   jamf_pro_connection: "jamf_pro",

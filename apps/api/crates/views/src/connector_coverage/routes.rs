@@ -15,7 +15,7 @@ use crate::{
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, IntuneConfig, JamfProConfig,
-        OktaConfig, RipplingConfig, sources,
+        JumpcloudConfig, OktaConfig, RipplingConfig, sources,
     },
     test_catalog_view::Sources,
 };
@@ -42,6 +42,7 @@ pub async fn read(
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     intune: IntuneConfig,
     jamf_pro: JamfProConfig,
     headers: HeaderMap,
@@ -59,6 +60,7 @@ pub async fn read(
             google_workspace,
             entra,
             rippling,
+            jumpcloud,
             intune,
             jamf_pro,
         },
@@ -77,6 +79,7 @@ pub(crate) struct Configs {
     pub(crate) google_workspace: GoogleWorkspaceConfig,
     pub(crate) entra: EntraConfig,
     pub(crate) rippling: RipplingConfig,
+    pub(crate) jumpcloud: JumpcloudConfig,
     pub(crate) intune: IntuneConfig,
     pub(crate) jamf_pro: JamfProConfig,
 }
@@ -95,6 +98,7 @@ async fn inputs(
         google_workspace,
         entra,
         rippling,
+        jumpcloud,
         intune,
         jamf_pro,
     }: Configs,
@@ -107,6 +111,7 @@ async fn inputs(
         entra.clone(),
         &okta,
         &rippling,
+        &jumpcloud,
         &intune,
         &jamf_pro,
         tx,
@@ -127,6 +132,7 @@ async fn inputs(
         &google_workspace,
         &entra,
         &rippling,
+        &jumpcloud,
         &intune,
         &jamf_pro,
     )

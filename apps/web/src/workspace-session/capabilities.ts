@@ -28,6 +28,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
   okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
   rippling: { route: "GET /api/connectors/rippling", requires: "workspace_administration:workspace" },
+  jumpcloud: { route: "GET /api/connectors/jumpcloud", requires: "workspace_administration:workspace" },
   intune: { route: "GET /api/connectors/intune", requires: "workspace_administration:workspace" },
   "jamf-pro": { route: "GET /api/connectors/jamf-pro", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },

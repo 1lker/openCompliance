@@ -30,6 +30,7 @@ mod google;
 mod google_cloud;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
+pub(crate) mod jumpcloud;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod rippling;
@@ -71,6 +72,8 @@ pub(crate) enum ProbeId {
     OktaWorkspace,
     RipplingConnection,
     RipplingWorkspace,
+    JumpcloudConnection,
+    JumpcloudWorkspace,
     IntuneConnection,
     IntuneWorkspace,
     JamfProConnection,
@@ -261,6 +264,7 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    pub(crate) jumpcloud: ConnectorSetup<Arc<crate::jumpcloud_connector::Config>, jumpcloud::Issue>,
     pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
@@ -287,6 +291,7 @@ impl Target {
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
+            jumpcloud: jumpcloud::load(policy, shared_oidc),
             intune: intune::load(policy, shared_oidc),
             jamf_pro: jamf_pro::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
@@ -330,6 +335,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra,
         okta,
         rippling,
+        jumpcloud,
         intune,
         jamf_pro,
         tls,
@@ -356,6 +362,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
+        jumpcloud::probes(&target.jumpcloud, scope),
         intune::probes(&target.intune, scope),
         jamf_pro::probes(&target.jamf_pro, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
@@ -378,6 +385,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(entra);
     probes.extend(okta);
     probes.extend(rippling);
+    probes.extend(jumpcloud);
     probes.extend(intune);
     probes.extend(jamf_pro);
     probes.extend(workspaces);

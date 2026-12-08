@@ -1537,6 +1537,7 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     "microsoft-entra-id": "entra",
     okta: "okta",
     rippling: "rippling",
+    jumpcloud: "jumpcloud",
     "microsoft-intune": "intune",
     jamf: "jamf_pro",
   };
