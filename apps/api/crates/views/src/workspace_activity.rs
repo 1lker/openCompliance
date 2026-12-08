@@ -187,6 +187,36 @@ struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     restore_drill: Option<ActivityRestoreDrill>,
+    /// Scheduled deletion date for this activity event when an `activity_log` retention rule is
+    /// configured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    retention_due_at: Option<DateTime<Utc>>,
+    /// Structured non-sensitive metadata for evidence retention, legal hold, redaction, restricted
+    /// export, auditor withdrawal, denial, and DSR erasure events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    lifecycle_event: Option<LifecycleEventDetail>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleEventDetail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub evidence_class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub target_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub target_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub reason: Option<String>,
+    #[schema(value_type = Object)]
+    pub metadata: serde_json::Value,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -350,7 +380,9 @@ pub async fn list(
                      = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
                     AS risk_title,
                 {risk_acceptance},
-                {restore_drill}
+                {restore_drill},
+                a.retention_due_at,
+                {lifecycle_event}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -420,6 +452,8 @@ pub async fn list(
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
          LEFT JOIN restore_drills restore_drill
            ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
+         LEFT JOIN evidence_lifecycle_event_details led
+           ON (led.workspace_id, led.id) = (a.workspace_id, a.lifecycle_event_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -448,6 +482,12 @@ pub async fn list(
                   'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
                   'durationSeconds', restore_drill.duration_seconds,
                   'notes', restore_drill.notes) END AS restore_drill",
+        lifecycle_event = "CASE WHEN led.id IS NOT NULL THEN jsonb_build_object(
+                  'evidenceClass', led.evidence_class::text,
+                  'targetKind', led.target_kind,
+                  'targetRef', led.target_ref,
+                  'reason', led.reason,
+                  'metadata', led.metadata) END AS lifecycle_event",
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                   THEN {} END AS reviewer",

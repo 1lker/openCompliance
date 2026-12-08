@@ -471,6 +471,14 @@ mod data_subject_requests {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::evidence_retention`, with the evidence retention, legal hold,
+/// redaction, restricted export, withdrawal, and DSR erasure integration tests that drive the
+/// router.
+mod evidence_retention {
+    pub(crate) use open_compliance_audit::evidence_retention::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_views::my_work`, with the work queue tests that use the control register's
 /// test helpers, and the helpers other modules' tests use.
 mod my_work {
@@ -596,8 +604,8 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
-    READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS, READ_TESTS,
+    ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
+    READ_PROWLER_IMPORTS, READ_RESTORE_DRILLS, READ_RETENTION, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -830,6 +838,24 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::evidence_items::apply_library_changes,
         audit_engagement::document_versions::download,
         audit_engagement::document_versions::withdraw,
+        audit_engagement::export_restrictions::update_export_restrictions,
+        audit_engagement::withdrawals::withdraw_check,
+        audit_engagement::withdrawals::withdraw_report,
+        evidence_retention::rules::overview,
+        evidence_retention::rules::update_rule,
+        evidence_retention::engine::preview,
+        evidence_retention::holders::record_status,
+        evidence_retention::engine::run_manual,
+        evidence_retention::engine::list_tombstones,
+        evidence_retention::legal_holds::list_holds,
+        evidence_retention::legal_holds::place_hold,
+        evidence_retention::legal_holds::release_hold,
+        evidence_retention::redactions::list_document_redactions,
+        evidence_retention::redactions::create_document_file_redaction,
+        evidence_retention::redactions::create_document_text_redaction,
+        evidence_retention::redactions::download_document_redaction,
+        evidence_retention::redactions::list_check_redactions,
+        evidence_retention::redactions::create_check_redaction,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -1100,6 +1126,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         data_subject_requests::export,
         data_subject_requests::select_for_engagement,
         data_subject_requests::remove_from_engagement,
+        data_subject_requests::execute_erasure,
         trust_center::overview,
         trust_center::update_settings,
         trust_center::publish_document,
@@ -1134,7 +1161,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         my_work::WorkState,
         vendors::VendorView,
         incidents::ExerciseFilter,
-        audit_engagement::handoff::Handoff
+        audit_engagement::handoff::Handoff,
+        audit_engagement::document_versions::DownloadVariant,
+        evidence_retention::LegalHoldStatusFilter,
+        workspace_activity::LifecycleEventDetail
     )),
     info(title = "Open Compliance API")
 )]
@@ -1366,10 +1396,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
 
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
-            "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
+            "SELECT artifact_digest FROM github_change_captures
+              WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
              UNION SELECT content_digest FROM evidence_document_versions
+              WHERE tombstoned_at IS NULL
              UNION SELECT content_digest FROM external_finding_report_files
-             UNION SELECT source_sha256 FROM prowler_scan_imports",
+             UNION SELECT source_sha256 FROM prowler_scan_imports
+             UNION SELECT redacted_content_digest FROM evidence_redactions
+              WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL",
         )
         .fetch_all(&pool)
         .await?;
@@ -1377,10 +1411,13 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
     } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
-             OR EXISTS (SELECT 1 FROM evidence_document_versions)
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures
+                         WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM external_finding_report_files)
-             OR EXISTS (SELECT 1 FROM prowler_scan_imports)",
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports)
+             OR EXISTS (SELECT 1 FROM evidence_redactions
+                         WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
     )
     .fetch_one(&pool)
     .await?
@@ -1461,6 +1498,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
+    let evidence_retention_job = tokio::spawn(evidence_retention::job::run(
+        state.pool.clone(),
+        state.evidence_store.clone(),
+    ));
     let dns = email_domain::system_resolver();
     let email_domains = tokio::spawn(email_domain::run_scheduled(
         state.pool.clone(),
@@ -1705,6 +1746,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    evidence_retention_job.abort();
+    let _ = evidence_retention_job.await;
     email_domains.abort();
     let _ = email_domains.await;
     if let Some(scheduler) = google_scheduler {
@@ -3715,7 +3758,106 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::document_versions::withdraw,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/export-restrictions",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::export_restrictions::update_export_restrictions,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}/withdraw",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::withdrawals::withdraw_check,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/withdraw",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::withdrawals::withdraw_report,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/retention/overview",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::overview),
+        )
+        .route(
+            "/retention/rules/{evidence_class}",
+            route_guard::put(Members(PRIVACY), evidence_retention::update_rule)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/retention/preview",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::preview),
+        )
+        .route(
+            "/retention/records/{evidence_class}/{record_id}/status",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::record_status),
+        )
+        .route(
+            "/retention/run",
+            route_guard::post(Members(PRIVACY), evidence_retention::run_manual)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/retention/tombstones",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::list_tombstones),
+        )
+        .route(
+            "/retention/legal-holds",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::list_holds)
+                .post(Members(LEGAL_HOLD), evidence_retention::place_hold)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/retention/legal-holds/{id}/release",
+            route_guard::post(Members(LEGAL_HOLD), evidence_retention::release_hold)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::list_document_redactions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_document_file_redaction,
+            ),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions/text",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_document_text_redaction,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions/{redaction_id}/download",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::download_document_redaction,
+            ),
+        )
+        .route(
+            "/checks/{id}/revisions/{digest}/redactions",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::list_check_redactions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_check_redaction,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/controls",
@@ -4757,6 +4899,13 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(PRIVACY),
                 data_subject_requests::remove_from_engagement,
             ),
+        )
+        .route(
+            "/data-subject-requests/{id}/erasure/execute",
+            route_guard::post(Members(PRIVACY), data_subject_requests::execute_erasure)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::ERASURE_BODY_LIMIT,
+                )),
         )
         .route(
             "/trust-center",
