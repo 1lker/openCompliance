@@ -23,7 +23,7 @@ export const DIGITALOCEAN_TESTS: readonly { ruleId: string; title: string }[] = 
   { ruleId: "digitalocean-database-tls-enforced", title: "Every Managed Database cluster requires TLS/SSL for client connections" },
   { ruleId: "digitalocean-database-supported-version", title: "Every Managed Database cluster runs a supported engine version" },
   { ruleId: "digitalocean-database-backups-present", title: "Every backup-capable Managed Database cluster has recent automated backups" },
-  { ruleId: "digitalocean-database-high-availability", title: "Production Managed Database clusters have standby nodes for high availability" },
+  { ruleId: "digitalocean-database-high-availability", title: "Production Managed Database clusters run with high-availability node counts" },
   { ruleId: "digitalocean-database-logsink-and-audit-logging", title: "Managed Database clusters forward logs to a secure Logsink and enable engine audit logging" },
   { ruleId: "digitalocean-doks-supported-version-and-auto-upgrade", title: "Every DOKS cluster runs a supported Kubernetes version with auto-upgrade enabled" },
   { ruleId: "digitalocean-doks-ha-and-surge-upgrade", title: "Production DOKS clusters enable High Availability control plane and surge upgrades" },

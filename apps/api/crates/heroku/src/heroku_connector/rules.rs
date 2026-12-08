@@ -63,8 +63,16 @@ pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
         "Minimal strictly read-only RBAC preset covering member MFA/SSO, leavers, collaborators, invitations, preferences, app locks, stacks, spaces, custom domains, and Cedar TLS features.",
     ),
     (
-        "rbac:team-admin-or-app-manage-deploy-operate",
-        "Optional role tier (still constrained to OAuth read scope) needed to read SNI endpoints, log/telemetry drains, app/team add-ons, inbound rulesets, and SAML IdP certificates.",
+        "rbac:team-member",
+        "Team member role (minimum): reads SAML Identity Provider configuration and signing certificates via GET /teams/{team}/identity-providers.",
+    ),
+    (
+        "rbac:app-manage+deploy-or-operate",
+        "Per-app permissions (optional for non-admin accounts): Manage reads SNI endpoints and log/telemetry drains; Deploy or Operate reads per-app add-ons.",
+    ),
+    (
+        "rbac:team-admin",
+        "Team admin role (optional): reads Private Space inbound rulesets, team add-ons, and Team Add-on Controls allowlists.",
     ),
     (
         "rbac:enterprise-manage",
@@ -80,10 +88,10 @@ pub(crate) const OPAQUE_IMAGE_STACKS: &[&str] = &["cnb", "container"];
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
 pub(crate) const DEPRECATED_SPACE_TLS_FEATURES: &[&str] =
     &["spaces-tls-legacy", "spaces-strict-tls"];
-/// Approved modern Cedar Private Space TLS cipher features.
+/// Approved modern Cedar Private Space TLS cipher feature (`spaces-tls-modern` only;
+/// `spaces-tls-salesforce` retains static-RSA and CBC-SHA1 cipher suites).
 /// Source: https://devcenter.heroku.com/articles/routing-in-private-spaces
-pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] =
-    &["spaces-tls-modern", "spaces-tls-salesforce"];
+pub(crate) const MODERN_SPACE_TLS_FEATURES: &[&str] = &["spaces-tls-modern"];
 
 // ============================================================================
 // All 28 RuleIdentity constants
@@ -135,13 +143,13 @@ pub(crate) const ADMIN_COUNT_BOUNDED: RuleIdentity = RuleIdentity {
 
 pub(crate) const TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE: RuleIdentity = RuleIdentity {
     id: "heroku-team-default-role-least-privilege",
-    version: "heroku-team-default-role-least-privilege@1",
+    version: "heroku-team-default-role-least-privilege@2",
     provider: Provider::Heroku,
     permissions: IDENTITY_AND_READ,
     check_prefix: "heroku-team-default-role",
     record_addressed: true,
     title: "Heroku Teams do not assign the admin role by default",
-    statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members.",
+    statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members; an unset (null) default-permission defaults to member and must be permitted by allowedDefaultRoles when configured.",
 };
 
 pub(crate) const APP_COLLABORATORS_AUTHORIZED: RuleIdentity = RuleIdentity {
@@ -256,13 +264,13 @@ pub(crate) const CONNECTOR_NO_STALE_SSH_KEYS: RuleIdentity = RuleIdentity {
 
 pub(crate) const PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-inbound-ruleset-restricted",
-    version: "heroku-private-space-inbound-ruleset-restricted@1",
+    version: "heroku-private-space-inbound-ruleset-restricted@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-space-inbound",
     record_addressed: true,
     title: "Private Spaces do not allow unrestricted inbound traffic from the entire internet",
-    statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges and forbid 0.0.0.0/0 or ::/0 allow rules.",
+    statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges (or use an empty deny-all ruleset) and forbid 0.0.0.0/0 or ::/0 allow rules.",
 };
 
 pub(crate) const PRODUCTION_APPS_IN_PRIVATE_SPACE: RuleIdentity = RuleIdentity {
@@ -322,13 +330,13 @@ pub(crate) const SNI_CERTIFICATES_VALID_AND_NOT_EXPIRING: RuleIdentity = RuleIde
 
 pub(crate) const PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN: RuleIdentity = RuleIdentity {
     id: "heroku-private-space-tls-cipher-suite-modern",
-    version: "heroku-private-space-tls-cipher-suite-modern@1",
+    version: "heroku-private-space-tls-cipher-suite-modern@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-space-tls-ciphers",
     record_addressed: true,
-    title: "Cedar Private Space apps enable an approved modern TLS cipher suite feature",
-    statement: "Active Cedar Private Space apps must enable spaces-tls-modern or spaces-tls-salesforce and must not enable deprecated TLS cipher features.",
+    title: "Cedar Private Space apps enable the modern TLS cipher suite feature (spaces-tls-modern)",
+    statement: "Active Cedar Private Space apps must enable spaces-tls-modern and must not enable deprecated TLS cipher features (spaces-tls-legacy, spaces-strict-tls) or rely on spaces-tls-salesforce.",
 };
 
 pub(crate) const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleIdentity {
@@ -344,13 +352,13 @@ pub(crate) const POSTGRES_PRODUCTION_TIER_ROLLBACK_CAPABLE: RuleIdentity = RuleI
 
 pub(crate) const POSTGRES_HIGH_AVAILABILITY_TIER: RuleIdentity = RuleIdentity {
     id: "heroku-postgres-high-availability-tier",
-    version: "heroku-postgres-high-availability-tier@1",
+    version: "heroku-postgres-high-availability-tier@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-pg-ha",
     record_addressed: true,
-    title: "Production Heroku Postgres databases run on a High Availability plan tier",
-    statement: "Production Heroku Postgres databases in HA-enabled workspaces must run on a High Availability multi-AZ failover plan tier.",
+    title: "Production Heroku Postgres databases run on an HA-eligible Classic plan tier",
+    statement: "Non-exempt Classic Heroku Postgres add-ons on production apps in HA-enabled workspaces must run on a provisioned HA-eligible Premium, Private, or Shield plan tier (Platform API v3 /addons cannot distinguish read followers or live HA Status; exempt known followers via exemptAddons and verify live HA via heroku pg:info).",
 };
 
 pub(crate) const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
@@ -366,13 +374,13 @@ pub(crate) const KVS_PERSISTENCE_AND_HA_TIER: RuleIdentity = RuleIdentity {
 
 pub(crate) const APPS_SUPPORTED_STACK: RuleIdentity = RuleIdentity {
     id: "heroku-apps-supported-stack",
-    version: "heroku-apps-supported-stack@1",
+    version: "heroku-apps-supported-stack@2",
     provider: Provider::Heroku,
     permissions: READ_ONLY,
     check_prefix: "heroku-supported-stack",
     record_addressed: true,
     title: "Active Heroku apps run on a supported, non-deprecated operating system stack",
-    statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks.",
+    statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks; opaque container/CNB runtime or build stacks evaluate as insufficient evidence.",
 };
 
 pub(crate) const APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED: RuleIdentity = RuleIdentity {
@@ -427,6 +435,61 @@ pub const RULES: &[RuleIdentity] = &[
     APPS_SUPPORTED_STACK,
     APPS_LOG_DRAINS_CONFIGURED_AND_ENCRYPTED,
     TEAM_ADDON_CONTROLS_ENFORCED,
+];
+
+/// Historical `@1` rule identities retained for offline replay and export verification of
+/// pre-existing `@1` records for the 5 Heroku rules bumped to `@2`.
+pub const V1_RULES: &[RuleIdentity] = &[
+    RuleIdentity {
+        id: "heroku-team-default-role-least-privilege",
+        version: "heroku-team-default-role-least-privilege@1",
+        provider: Provider::Heroku,
+        permissions: IDENTITY_AND_READ,
+        check_prefix: "heroku-team-default-role",
+        record_addressed: true,
+        title: "Heroku Teams do not assign the admin role by default",
+        statement: "Heroku Team preferences must not assign the admin role by default to newly added or SSO-provisioned members.",
+    },
+    RuleIdentity {
+        id: "heroku-private-space-inbound-ruleset-restricted",
+        version: "heroku-private-space-inbound-ruleset-restricted@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-space-inbound",
+        record_addressed: true,
+        title: "Private Spaces do not allow unrestricted inbound traffic from the entire internet",
+        statement: "Non-public Heroku Private Spaces and Shield Private Spaces must restrict Trusted IP Ranges and forbid 0.0.0.0/0 or ::/0 allow rules.",
+    },
+    RuleIdentity {
+        id: "heroku-private-space-tls-cipher-suite-modern",
+        version: "heroku-private-space-tls-cipher-suite-modern@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-space-tls-ciphers",
+        record_addressed: true,
+        title: "Cedar Private Space apps enable an approved modern TLS cipher suite feature",
+        statement: "Active Cedar Private Space apps must enable spaces-tls-modern or spaces-tls-salesforce and must not enable deprecated TLS cipher features.",
+    },
+    RuleIdentity {
+        id: "heroku-postgres-high-availability-tier",
+        version: "heroku-postgres-high-availability-tier@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-pg-ha",
+        record_addressed: true,
+        title: "Production Heroku Postgres databases run on a High Availability plan tier",
+        statement: "Production Heroku Postgres databases in HA-enabled workspaces must run on a High Availability multi-AZ failover plan tier.",
+    },
+    RuleIdentity {
+        id: "heroku-apps-supported-stack",
+        version: "heroku-apps-supported-stack@1",
+        provider: Provider::Heroku,
+        permissions: READ_ONLY,
+        check_prefix: "heroku-supported-stack",
+        record_addressed: true,
+        title: "Active Heroku apps run on a supported, non-deprecated operating system stack",
+        statement: "Every active Cedar buildpack app must use a supported stack (both runtime stack and build_stack) listed by GET /stacks.",
+    },
 ];
 
 // ============================================================================
@@ -773,6 +836,8 @@ impl From<Outcome> for RuleOutcome {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RuleAssessment {
     pub(crate) rule_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rule_version: Option<String>,
     pub(crate) outcome: RuleOutcome,
     pub(crate) coverage: CoverageState,
     pub(crate) coverage_reasons: Vec<CoverageReason>,
@@ -794,6 +859,7 @@ impl Receipt {
             .iter()
             .map(|result| RuleAssessment {
                 rule_id: result.collection().rule.id.to_owned(),
+                rule_version: Some(result.collection().rule.version.to_owned()),
                 outcome: result.outcome().into(),
                 coverage: result.collection().coverage.state(),
                 coverage_reasons: result.collection().coverage.reasons().to_vec(),
@@ -806,10 +872,105 @@ impl Receipt {
         }
     }
 
-    /// Recomputes every assessment purely from the stored inputs, without touching the network.
+    #[cfg(any(test, feature = "test-support"))]
+    fn is_legacy_unversioned(&self) -> bool {
+        !self.assessments.is_empty() && self.assessments.iter().all(|a| a.rule_version.is_none())
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    fn rule_for_replay(&self, active_rule: RuleIdentity, legacy_unversioned: bool) -> RuleIdentity {
+        let Some(v1_rule) = V1_RULES.iter().copied().find(|r| r.id == active_rule.id) else {
+            return active_rule;
+        };
+        if legacy_unversioned {
+            return v1_rule;
+        }
+        let recorded_v1 = self.assessments.iter().any(|a| {
+            a.rule_id == active_rule.id && a.rule_version.as_deref() == Some(v1_rule.version)
+        });
+        if recorded_v1 { v1_rule } else { active_rule }
+    }
+
+    /// Replays every rule into full contract [`CheckResult`] records (including observations)
+    /// using each rule's recorded `rule_version` (or historical `@1` for legacy pre-`@2` receipts
+    /// stored without `ruleVersion`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn replay_results(
+        &self,
+        started_at: DateTime<Utc>,
+        finished_at: DateTime<Utc>,
+    ) -> Vec<CheckResult> {
+        let legacy = self.is_legacy_unversioned();
+        let ctx = EvalContext::new(&self.inputs, started_at, finished_at);
+        vec![
+            access::eval_admins_mfa_or_sso(&ctx),
+            access::eval_all_members_mfa_or_sso(&ctx),
+            access::eval_leavers_removed(&ctx),
+            access::eval_admin_count_bounded(&ctx),
+            access::eval_team_default_role_least_privilege_for(
+                &ctx,
+                self.rule_for_replay(TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, legacy),
+            ),
+            access::eval_app_collaborators_authorized(&ctx),
+            access::eval_sso_configured(&ctx),
+            access::eval_members_sso_federated(&ctx),
+            access::eval_enterprise_audit_trail_active(&ctx),
+            access::eval_enterprise_audit_archives_retained(&ctx),
+            access::eval_enterprise_email_domains_restricted(&ctx),
+            access::eval_team_apps_locked(&ctx),
+            access::eval_stale_team_invitations(&ctx),
+            access::eval_connector_oauth_tokens(&ctx),
+            access::eval_connector_ssh_keys(&ctx),
+            platform::eval_private_space_inbound_ruleset_for(
+                &ctx,
+                self.rule_for_replay(PRIVATE_SPACE_INBOUND_RULESET_RESTRICTED, legacy),
+            ),
+            platform::eval_production_apps_in_private_space(&ctx),
+            platform::eval_internal_apps_internal_routing(&ctx),
+            platform::eval_private_space_data_addons_isolated(&ctx),
+            platform::eval_custom_domains_tls_active(&ctx),
+            platform::eval_sni_certificates_valid(&ctx),
+            platform::eval_private_space_tls_cipher_suite_for(
+                &ctx,
+                self.rule_for_replay(PRIVATE_SPACE_TLS_CIPHER_SUITE_MODERN, legacy),
+            ),
+            platform::eval_postgres_rollback_capable(&ctx),
+            platform::eval_postgres_high_availability_for(
+                &ctx,
+                self.rule_for_replay(POSTGRES_HIGH_AVAILABILITY_TIER, legacy),
+            ),
+            platform::eval_kvs_persistence_and_ha(&ctx),
+            platform::eval_apps_supported_stack_for(
+                &ctx,
+                self.rule_for_replay(APPS_SUPPORTED_STACK, legacy),
+            ),
+            platform::eval_apps_log_drains(&ctx),
+            platform::eval_team_addon_controls(&ctx),
+        ]
+    }
+
+    /// Recomputes every assessment purely from the stored inputs, without touching the network,
+    /// dispatching bumped rules by their recorded `rule_version` (or historical `@1` for legacy
+    /// pre-`@2` receipts stored without `ruleVersion`).
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn replay(&self) -> Self {
-        Self::new(self.inputs.clone())
+        let legacy = self.is_legacy_unversioned();
+        let results = self.replay_results(self.inputs.observed_at, self.inputs.observed_at);
+        let assessments = results
+            .iter()
+            .map(|result| RuleAssessment {
+                rule_id: result.collection().rule.id.to_owned(),
+                rule_version: (!legacy).then(|| result.collection().rule.version.to_owned()),
+                outcome: result.outcome().into(),
+                coverage: result.collection().coverage.state(),
+                coverage_reasons: result.collection().coverage.reasons().to_vec(),
+                description: result.description().to_owned(),
+            })
+            .collect();
+        Self {
+            inputs: self.inputs.clone(),
+            assessments,
+        }
     }
 }
 

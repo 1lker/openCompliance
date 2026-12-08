@@ -2,7 +2,8 @@ import type { Page, Route } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { releasedTeam } from "./auditTeam";
 import { routeChecks } from "./checkRoutes";
-import { routeAssuranceChoices, routeContinuity } from "./engagementAssurance";
+import { changePolicy, routeAssuranceChoices, routeContinuity } from "./engagementAssurance";
+import { checkCandidate, policyCandidate, routeEvidenceCandidates } from "./evidenceCandidates";
 
 export const operator = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" as const };
 export const priya = { workspaceId: "northwind", memberId: "priya-shah", role: "reviewer" as const };
@@ -75,6 +76,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     },
   }));
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: operator } }));
+  await routeEvidenceCandidates(page, operator, [checkCandidate(check), policyCandidate(changePolicy)]);
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
       workspaceId: "northwind", memberId: operator.memberId, role: "operator", checkId: "check-1",
