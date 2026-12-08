@@ -2,14 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap, hash_map::Entry};
 
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    Parameters, Scope,
+    Scope,
     essential_eight::classify_app_control_event,
     essential_eight_constants::{
-        LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, hours_to_seconds, normalize_enum_upper,
+        LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, log_window_bounds, normalize_enum_upper,
         normalize_token_lower,
     },
     source::{
@@ -1073,19 +1073,11 @@ async fn collect_app_control_log_entries(
     let Some(window_hours) = window_hours else {
         return Listing::default();
     };
-    let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
-        return Listing::default();
-    };
     // Query and compare against one fixed window [cutoff, window_end] anchored at the run's
-    // reference time (whole-second RFC 3339 bounds). Entries written while the run is in progress
-    // (after `window_end`) fall outside this window rather than being "future".
-    let Some(window_end) = DateTime::from_timestamp(now.timestamp(), 0) else {
-        return Listing::default();
-    };
-    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
-        return Listing::default();
-    };
-    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
+    // reference time (whole-second RFC 3339 bounds, clamped to Unix epoch for large windows).
+    // Entries written while the run is in progress (after `window_end`) fall outside this window
+    // rather than being "future".
+    let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
         return Listing::default();
     };
     let cutoff_rfc3339 = cutoff.to_rfc3339_opts(SecondsFormat::Secs, true);
@@ -1153,7 +1145,7 @@ pub async fn snapshot(
     fetch: &impl Fetch,
     mut project: Project,
     ancestors_read: &mut AncestorPolicies,
-    parameters: &Parameters,
+    app_control_log_window_hours: Option<u32>,
     now: DateTime<Utc>,
 ) -> Snapshot {
     let id = project.id.clone();
@@ -1464,8 +1456,7 @@ pub async fn snapshot(
     )
     .await;
     let logging_app_control_entries =
-        collect_app_control_log_entries(fetch, &id, parameters.app_control_log_window_hours, now)
-            .await;
+        collect_app_control_log_entries(fetch, &id, app_control_log_window_hours, now).await;
 
     // Online service runtimes (Cloud Functions v2, App Engine, GKE).
     // When Service Usage returned a complete enabled-services listing, skip disabled optional
@@ -1622,12 +1613,16 @@ pub async fn snapshot(
 mod tests {
     use std::sync::Mutex;
 
-    use chrono::TimeZone;
+    use chrono::{TimeDelta, TimeZone};
 
     use super::*;
     use crate::{
         connector_contract::{CheckResult, CoverageState, Outcome},
-        google_cloud::rules::{self, CLOUD_LOGGING_APP_CONTROL_EVENTS},
+        google_cloud::{
+            Parameters,
+            essential_eight::EssentialEightSettings,
+            rules::{self, CLOUD_LOGGING_APP_CONTROL_EVENTS},
+        },
     };
 
     const PROJECT_ID: &str = "northwind-prod-421";
@@ -1697,11 +1692,8 @@ mod tests {
         }
     }
 
-    fn log_window_params(hours: u32) -> Parameters {
-        Parameters {
-            app_control_log_window_hours: Some(hours),
-            ..Parameters::default()
-        }
+    fn log_window_settings(hours: u32) -> EssentialEightSettings {
+        EssentialEightSettings::defaults().with_app_control_log_window_hours(hours)
     }
 
     fn rfc3339(ts: DateTime<Utc>) -> String {
@@ -1742,7 +1734,7 @@ mod tests {
     async fn p2_281_21_entries_list_bounds_fixed_window_and_ignores_in_progress_entries() {
         let started_at = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let finished_at = started_at + TimeDelta::seconds(15);
-        let params = log_window_params(24);
+        let settings = log_window_settings(24);
 
         let in_progress_allowed = rfc3339(started_at + TimeDelta::seconds(10));
         let in_progress_blocked = rfc3339(started_at + TimeDelta::seconds(5));
@@ -1773,7 +1765,7 @@ mod tests {
             &fetch,
             test_project(),
             &mut AncestorPolicies::default(),
-            &params,
+            settings.app_control_log_window_hours(),
             started_at,
         )
         .await;
@@ -1809,14 +1801,26 @@ mod tests {
             "retained snapshot entries must not include entries written after run start"
         );
 
-        let at_start = rules::results(&snap, &params, started_at, started_at);
+        let at_start = rules::results_with_settings(
+            &snap,
+            &Parameters::default(),
+            &settings,
+            started_at,
+            started_at,
+        );
         assert_eq!(
             log_rule_outcome(&at_start),
             (Outcome::Passed, CoverageState::Complete),
             "in-progress entries must not trigger false InsufficientEvidence as future timestamps"
         );
 
-        let at_finish = rules::results(&snap, &params, started_at, finished_at);
+        let at_finish = rules::results_with_settings(
+            &snap,
+            &Parameters::default(),
+            &settings,
+            started_at,
+            finished_at,
+        );
         assert_eq!(
             log_rule_outcome(&at_finish),
             (Outcome::Passed, CoverageState::Complete),
@@ -1828,7 +1832,7 @@ mod tests {
     async fn p2_281_21_only_in_progress_entries_are_outside_window_not_future_or_partial() {
         let started_at = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let finished_at = started_at + TimeDelta::seconds(15);
-        let params = log_window_params(24);
+        let settings = log_window_settings(24);
 
         let in_progress_allowed = rfc3339(started_at + TimeDelta::seconds(10));
         let in_progress_blocked = rfc3339(started_at + TimeDelta::seconds(5));
@@ -1847,7 +1851,7 @@ mod tests {
             &fetch,
             test_project(),
             &mut AncestorPolicies::default(),
-            &params,
+            settings.app_control_log_window_hours(),
             started_at,
         )
         .await;
@@ -1857,7 +1861,13 @@ mod tests {
             "entries written between run start and collection are outside the fixed window"
         );
 
-        let results = rules::results(&snap, &params, started_at, finished_at);
+        let results = rules::results_with_settings(
+            &snap,
+            &Parameters::default(),
+            &settings,
+            started_at,
+            finished_at,
+        );
         assert_eq!(
             log_rule_outcome(&results),
             (Outcome::Failed, CoverageState::Complete),
@@ -1872,11 +1882,17 @@ mod tests {
             &malformed_fetch,
             test_project(),
             &mut AncestorPolicies::default(),
-            &params,
+            settings.app_control_log_window_hours(),
             started_at,
         )
         .await;
-        let malformed_results = rules::results(&malformed_snap, &params, started_at, finished_at);
+        let malformed_results = rules::results_with_settings(
+            &malformed_snap,
+            &Parameters::default(),
+            &settings,
+            started_at,
+            finished_at,
+        );
         assert_eq!(
             log_rule_outcome(&malformed_results),
             (Outcome::InsufficientEvidence, CoverageState::Complete),
@@ -1888,7 +1904,7 @@ mod tests {
     async fn p2_281_21_rule_evaluation_uses_same_reference_time_as_log_query_window() {
         let started_at = Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let finished_at = started_at + TimeDelta::seconds(15);
-        let params = log_window_params(24);
+        let settings = log_window_settings(24);
 
         // Inside the fixed window [started_at - 24h, started_at], but older than
         // finished_at - 24h if rule evaluation wrongly used finished_at instead of started_at.
@@ -1909,12 +1925,18 @@ mod tests {
             &fetch,
             test_project(),
             &mut AncestorPolicies::default(),
-            &params,
+            settings.app_control_log_window_hours(),
             started_at,
         )
         .await;
 
-        let results = rules::results(&snap, &params, started_at, finished_at);
+        let results = rules::results_with_settings(
+            &snap,
+            &Parameters::default(),
+            &settings,
+            started_at,
+            finished_at,
+        );
         assert_eq!(
             log_rule_outcome(&results),
             (Outcome::Passed, CoverageState::Complete),

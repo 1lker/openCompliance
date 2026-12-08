@@ -1,27 +1,43 @@
-//! The 11 Azure Essential Eight rules (IAN-387 part 2), ranked by ISM controls covered.
+//! The 11 Azure Essential Eight rules (IAN-387 part 2, updated for per-workspace test settings in
+//! IAN-441), ranked by ISM controls covered.
 //!
 //! Every SLA and scan interval comes from `super::super::constants` citing its ISM control ID.
 //! Where an ISM control gives no number or requires an organisation-specific list (backup admin
 //! principals, custom Machine Configuration package names, supported OS/runtime lifecycle lists,
-//! backup retention/freshness, restore-test interval, vault redundancy/soft-delete days), the
-//! parameter defaults to unset and the rule returns `InsufficientEvidence` until configured.
+//! backup retention/freshness, restore-test interval, vault redundancy/soft-delete days, or
+//! Multi-User Authorization), the parameter is a per-workspace test setting starting unset
+//! (`default: None`), and the rule returns `InsufficientEvidence` naming the setting and its
+//! Settings page until configured. Every `@2` rule records its settings and judged inputs so
+//! offline replay verifies the exact recorded outcome through [`JUDGES`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 
 use super::{Evaluation, PRICINGS_READ, properties, rule, version};
+#[cfg(any(test, feature = "test-support"))]
+use crate::test_settings::Value as SettingValue;
 use crate::{
     azure::{
-        Parameters,
         collect::{Snapshot, resource_name},
         constants,
         groups::{GroupMemberKind, GroupResolutionError},
         routes::action_matches,
         source::{Listing, SourceError},
+        valid_guid,
     },
-    connector_contract::{Outcome, RuleIdentity, catalog::CatalogRule},
+    connector_contract::{
+        Outcome, RuleIdentity,
+        catalog::CatalogRule,
+        portable::{Judge, Judged},
+    },
+    test_settings::{
+        self, Bounds, Control, Kind, MAX_DAYS, Parameter, ParameterInput, RuleParameterInput,
+        RuleParameters, Settings, State,
+    },
 };
 
 const ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/read";
@@ -85,7 +101,7 @@ pub const DEFENDER_VULNERABILITY_SLA: RuleIdentity = rule(
 
 pub const BACKUP_VAULT_RBAC_CONTROLS: RuleIdentity = rule(
     "azure-backup-vault-rbac-controls",
-    "azure-backup-vault-rbac-controls@1",
+    "azure-backup-vault-rbac-controls@2",
     &[
         RECOVERY_VAULTS_READ,
         DATA_PROTECTION_VAULTS_READ,
@@ -96,13 +112,23 @@ pub const BACKUP_VAULT_RBAC_CONTROLS: RuleIdentity = rule(
     "Only approved backup administrator principals hold direct or inherited backup access, restore, modify or delete roles on Azure Backup vaults.",
 );
 
+pub const BACKUP_VAULT_RBAC_CONTROLS_V1: RuleIdentity = RuleIdentity {
+    version: "azure-backup-vault-rbac-controls@1",
+    ..BACKUP_VAULT_RBAC_CONTROLS
+};
+
 pub const MACHINE_CONFIG_WINDOWS_HARDENING: RuleIdentity = rule(
     "azure-machine-config-windows-hardening",
-    "azure-machine-config-windows-hardening@1",
+    "azure-machine-config-windows-hardening@2",
     &[GUEST_CONFIG_READ, VIRTUAL_MACHINES_READ],
     "Machine Configuration hardening compliance",
     "Every Windows Azure VM reports Compliant for the operator's required application control and Windows hardening Machine Configuration packages.",
 );
+
+pub const MACHINE_CONFIG_WINDOWS_HARDENING_V1: RuleIdentity = RuleIdentity {
+    version: "azure-machine-config-windows-hardening@1",
+    ..MACHINE_CONFIG_WINDOWS_HARDENING
+};
 
 pub const DEFENDER_VULNERABILITY_SCANNING_COVERAGE: RuleIdentity = rule(
     "azure-defender-vulnerability-scanning-coverage",
@@ -132,15 +158,20 @@ pub const MONITOR_DCR_WINDOWS_EVENT_LOGGING: RuleIdentity = rule(
 
 pub const VM_OS_VERSION_AND_EOL: RuleIdentity = rule(
     "azure-vm-os-version-and-eol",
-    "azure-vm-os-version-and-eol@1",
+    "azure-vm-os-version-and-eol@2",
     &[VIRTUAL_MACHINES_READ, VM_INSTANCE_VIEW_READ],
     "Azure VM OS release and support lifecycle",
     "Every Azure VM runs a supported operating system within the latest or previous vendor release (N or N-1).",
 );
 
+pub const VM_OS_VERSION_AND_EOL_V1: RuleIdentity = RuleIdentity {
+    version: "azure-vm-os-version-and-eol@1",
+    ..VM_OS_VERSION_AND_EOL
+};
+
 pub const BACKUP_COVERAGE_AND_JOBS: RuleIdentity = rule(
     "azure-backup-coverage-and-jobs",
-    "azure-backup-coverage-and-jobs@1",
+    "azure-backup-coverage-and-jobs@2",
     &[
         RECOVERY_VAULTS_READ,
         RECOVERY_POLICIES_READ,
@@ -155,9 +186,14 @@ pub const BACKUP_COVERAGE_AND_JOBS: RuleIdentity = rule(
     "Every in-scope Azure workload has active backup protection with configured retention meeting the operator minimum and a recent successful backup within the maximum age.",
 );
 
+pub const BACKUP_COVERAGE_AND_JOBS_V1: RuleIdentity = RuleIdentity {
+    version: "azure-backup-coverage-and-jobs@1",
+    ..BACKUP_COVERAGE_AND_JOBS
+};
+
 pub const BACKUP_RESTORE_JOBS: RuleIdentity = rule(
     "azure-backup-restore-jobs",
-    "azure-backup-restore-jobs@1",
+    "azure-backup-restore-jobs@2",
     &[
         RECOVERY_VAULTS_READ,
         RECOVERY_PROTECTED_ITEMS_READ,
@@ -170,9 +206,14 @@ pub const BACKUP_RESTORE_JOBS: RuleIdentity = rule(
     "Every active Azure Backup vault has a newest Restore job within the operator's restore-test interval that completed successfully.",
 );
 
+pub const BACKUP_RESTORE_JOBS_V1: RuleIdentity = RuleIdentity {
+    version: "azure-backup-restore-jobs@1",
+    ..BACKUP_RESTORE_JOBS
+};
+
 pub const BACKUP_VAULT_IMMUTABILITY_LOCK: RuleIdentity = rule(
     "azure-backup-vault-immutability-lock",
-    "azure-backup-vault-immutability-lock@1",
+    "azure-backup-vault-immutability-lock@2",
     &[
         RECOVERY_VAULTS_READ,
         RECOVERY_GUARD_PROXIES_READ,
@@ -183,9 +224,14 @@ pub const BACKUP_VAULT_IMMUTABILITY_LOCK: RuleIdentity = rule(
     "Every Azure Backup vault has irreversible Locked immutability and Always-On soft delete preventing backup administrators from modifying or deleting backups during retention.",
 );
 
+pub const BACKUP_VAULT_IMMUTABILITY_LOCK_V1: RuleIdentity = RuleIdentity {
+    version: "azure-backup-vault-immutability-lock@1",
+    ..BACKUP_VAULT_IMMUTABILITY_LOCK
+};
+
 pub const BACKUP_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = rule(
     "azure-backup-vault-security-and-resilience",
-    "azure-backup-vault-security-and-resilience@1",
+    "azure-backup-vault-security-and-resilience@2",
     &[
         RECOVERY_VAULTS_READ,
         RECOVERY_BACKUP_STORAGE_CONFIG_READ,
@@ -195,9 +241,14 @@ pub const BACKUP_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = rule(
     "Every Azure Backup vault uses the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting minimum retention days and enabled immutability.",
 );
 
+pub const BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1: RuleIdentity = RuleIdentity {
+    version: "azure-backup-vault-security-and-resilience@1",
+    ..BACKUP_VAULT_SECURITY_AND_RESILIENCE
+};
+
 pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
     "azure-unsupported-online-service-runtimes",
-    "azure-unsupported-online-service-runtimes@1",
+    "azure-unsupported-online-service-runtimes@2",
     &[
         WEB_SITES_READ,
         WEB_SITES_CONFIG_READ,
@@ -207,6 +258,11 @@ pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = rule(
     "Supported online service runtimes",
     "No Azure App Service web app or AKS cluster runs a vendor-unsupported runtime stack or Kubernetes version, and no Defender end-of-support assessment is unhealthy.",
 );
+
+pub const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1: RuleIdentity = RuleIdentity {
+    version: "azure-unsupported-online-service-runtimes@1",
+    ..UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+};
 
 /// The 11 Azure Essential Eight rules in ranked order (by ISM controls covered).
 pub const RULES: [RuleIdentity; 11] = [
@@ -221,6 +277,19 @@ pub const RULES: [RuleIdentity; 11] = [
     BACKUP_VAULT_IMMUTABILITY_LOCK,
     BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+];
+
+/// Historical `@1` versions of the 8 parameterized Azure Essential Eight rules, kept replayable
+/// for records stored before per-workspace test settings (`@2`).
+pub const V1_RULES: [RuleIdentity; 8] = [
+    BACKUP_VAULT_RBAC_CONTROLS_V1,
+    MACHINE_CONFIG_WINDOWS_HARDENING_V1,
+    VM_OS_VERSION_AND_EOL_V1,
+    BACKUP_COVERAGE_AND_JOBS_V1,
+    BACKUP_RESTORE_JOBS_V1,
+    BACKUP_VAULT_IMMUTABILITY_LOCK_V1,
+    BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
 ];
 
 pub const CATALOG_DEFENDER_VULNERABILITY_SLA: CatalogRule = CatalogRule {
@@ -239,27 +308,45 @@ pub const CATALOG_DEFENDER_VULNERABILITY_SLA: CatalogRule = CatalogRule {
 pub const CATALOG_BACKUP_VAULT_RBAC_CONTROLS: CatalogRule = CatalogRule {
     rule: BACKUP_VAULT_RBAC_CONTROLS,
     resource_scope: "Direct and inherited Azure RBAC role assignments on Recovery Services and Data Protection backup vaults in each configured subscription.",
-    how_to_fix: "Move backup vaults into a dedicated subscription or remove direct and inherited Owner, Contributor, Backup Contributor, Backup Operator, User Access Administrator and custom backup write/restore roles from principals outside the approved backup administrator list. Set OPEN_COMPLIANCE_AZURE_APPROVED_BACKUP_ADMIN_PRINCIPALS to the approved principal IDs. When group-assigned backup vault roles report insufficient evidence, connect Microsoft Entra ID for the same workspace and tenant (with GroupMember.ReadBasic.All) so group members can be resolved.",
-    versions: &[version(
-        BACKUP_VAULT_RBAC_CONTROLS,
-        "Lists Recovery Services and Data Protection backup vaults, reads direct and inherited role assignments at each vault scope ($filter=atScope()) and resolves custom role definitions. When Microsoft Entra ID is connected for the workspace and tenant, group-assigned backup vault roles are resolved to their transitive members through the Entra ID connector and judged against approvedBackupAdminPrincipals. Checks that no unapproved principal holds backup access, restore, modify or delete privileges.",
-        "Every principal holding a direct or inherited backup-access, restore, modify or delete role on an in-scope vault — including every transitive member of an assigned group resolved through Microsoft Entra ID — is listed in approvedBackupAdminPrincipals, and no unexpanded group holds such a role.",
-        "Any principal outside approvedBackupAdminPrincipals (directly or via a group resolved through Microsoft Entra ID) holds direct or inherited backup-access, restore, modify or delete RBAC privileges on a vault.",
-        "The approvedBackupAdminPrincipals parameter is not set, a backup-access or modify role is assigned to a ForeignGroup or to a Group without Microsoft Entra ID connected for the same workspace and tenant (or whose members could not be read from Entra ID, naming why), a custom role definition could not be resolved, or a subscription/vault read failed.",
-    )],
+    how_to_fix: "Move backup vaults into a dedicated subscription or remove direct and inherited Owner, Contributor, Backup Contributor, Backup Operator, User Access Administrator and custom backup write/restore roles from principals outside the approved backup administrator list. Configure Approved backup admin principals (approved_backup_admin_principals) on this test's Settings page (or confirm none). When group-assigned backup vault roles report insufficient evidence, connect Microsoft Entra ID for the same workspace and tenant (with GroupMember.ReadBasic.All) so group members can be resolved.",
+    versions: &[
+        version(
+            BACKUP_VAULT_RBAC_CONTROLS,
+            "Lists Recovery Services and Data Protection backup vaults, reads direct and inherited role assignments at each vault scope ($filter=atScope()) and resolves custom role definitions. When Microsoft Entra ID is connected for the workspace and tenant, group-assigned backup vault roles are resolved to their transitive members through the Entra ID connector and judged against the workspace's Approved backup admin principals (approved_backup_admin_principals) setting. Checks that no unapproved principal holds backup access, restore, modify or delete privileges, and records the settings and judged inputs for offline replay.",
+            "Every principal holding a direct or inherited backup-access, restore, modify or delete role on an in-scope vault — including every transitive member of an assigned group resolved through Microsoft Entra ID — is listed in Approved backup admin principals (or no privileged roles exist when confirmed none), and no unexpanded group holds such a role.",
+            "Any principal outside Approved backup admin principals (directly or via a group resolved through Microsoft Entra ID, or any privileged principal when confirmed none) holds direct or inherited backup-access, restore, modify or delete RBAC privileges on a vault.",
+            "Approved backup admin principals (approved_backup_admin_principals) is not set on this test's Settings page, a backup-access or modify role is assigned to a ForeignGroup or to a Group without Microsoft Entra ID connected for the same workspace and tenant (or whose members could not be read from Entra ID, naming why), a custom role definition could not be resolved, or a subscription/vault read failed.",
+        ),
+        version(
+            BACKUP_VAULT_RBAC_CONTROLS_V1,
+            "Lists Recovery Services and Data Protection backup vaults, reads direct and inherited role assignments at each vault scope ($filter=atScope()) and resolves custom role definitions. When Microsoft Entra ID is connected for the workspace and tenant, group-assigned backup vault roles are resolved to their transitive members through the Entra ID connector and judged against approvedBackupAdminPrincipals. Checks that no unapproved principal holds backup access, restore, modify or delete privileges.",
+            "Every principal holding a direct or inherited backup-access, restore, modify or delete role on an in-scope vault — including every transitive member of an assigned group resolved through Microsoft Entra ID — is listed in approvedBackupAdminPrincipals, and no unexpanded group holds such a role.",
+            "Any principal outside approvedBackupAdminPrincipals (directly or via a group resolved through Microsoft Entra ID) holds direct or inherited backup-access, restore, modify or delete RBAC privileges on a vault.",
+            "The approvedBackupAdminPrincipals parameter is not set, a backup-access or modify role is assigned to a ForeignGroup or to a Group without Microsoft Entra ID connected for the same workspace and tenant (or whose members could not be read from Entra ID, naming why), a custom role definition could not be resolved, or a subscription/vault read failed.",
+        ),
+    ],
 };
 
 pub const CATALOG_MACHINE_CONFIG_WINDOWS_HARDENING: CatalogRule = CatalogRule {
     rule: MACHINE_CONFIG_WINDOWS_HARDENING,
     resource_scope: "Azure Machine Configuration (Guest Configuration) assignments on Windows Azure VMs in each configured subscription.",
-    how_to_fix: "Assign and remediate the required application control and Windows hardening Machine Configuration packages on every listed Windows VM until every matching assignment reports complianceStatus Compliant. Configure OPEN_COMPLIANCE_AZURE_MACHINE_CONFIG_PACKAGES with the required package names.",
-    versions: &[version(
-        MACHINE_CONFIG_WINDOWS_HARDENING,
-        "Lists Windows Azure VMs and Guest Configuration assignments, and checks that every Windows VM has each operator-configured Machine Configuration package assigned with all matching assignments reporting complianceStatus Compliant.",
-        "Every Windows Azure VM has every required Machine Configuration package assigned and all matching assignments reporting Compliant.",
-        "At least one Windows VM is missing a required Machine Configuration package or has any matching assignment reporting NonCompliant.",
-        "The requiredMachineConfigPackages parameter is not set, a matching assignment reports Pending or an unknown status, or a listing could not be read in full.",
-    )],
+    how_to_fix: "Assign and remediate the required application control and Windows hardening Machine Configuration packages on every listed Windows VM until every matching assignment reports complianceStatus Compliant. Configure Required Machine Configuration packages (required_machine_config_packages) on this test's Settings page.",
+    versions: &[
+        version(
+            MACHINE_CONFIG_WINDOWS_HARDENING,
+            "Lists Windows Azure VMs and Guest Configuration assignments, and checks that every Windows VM has each workspace-configured Required Machine Configuration package (required_machine_config_packages) assigned with all matching assignments reporting complianceStatus Compliant. Records the settings and judged inputs for offline replay.",
+            "Every Windows Azure VM has every required Machine Configuration package assigned and all matching assignments reporting Compliant.",
+            "At least one Windows VM is missing a required Machine Configuration package or has any matching assignment reporting NonCompliant.",
+            "Required Machine Configuration packages (required_machine_config_packages) is unset or set to none on this test's Settings page, a matching assignment reports Pending or an unknown status, or a listing could not be read in full.",
+        ),
+        version(
+            MACHINE_CONFIG_WINDOWS_HARDENING_V1,
+            "Lists Windows Azure VMs and Guest Configuration assignments, and checks that every Windows VM has each operator-configured Machine Configuration package assigned with all matching assignments reporting complianceStatus Compliant.",
+            "Every Windows Azure VM has every required Machine Configuration package assigned and all matching assignments reporting Compliant.",
+            "At least one Windows VM is missing a required Machine Configuration package or has any matching assignment reporting NonCompliant.",
+            "The requiredMachineConfigPackages parameter is not set, a matching assignment reports Pending or an unknown status, or a listing could not be read in full.",
+        ),
+    ],
 };
 
 pub const CATALOG_DEFENDER_VULNERABILITY_SCANNING_COVERAGE: CatalogRule = CatalogRule {
@@ -291,79 +378,133 @@ pub const CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING: CatalogRule = CatalogRule {
 pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
     rule: VM_OS_VERSION_AND_EOL,
     resource_scope: "Virtual machines and their guest OS instance views in each configured subscription.",
-    how_to_fix: "Upgrade or replace listed VMs running vendor-unsupported operating systems or releases older than N-1. Configure OPEN_COMPLIANCE_AZURE_SUPPORTED_VM_OS_RELEASES with the currently supported N and N-1 OS releases.",
-    versions: &[version(
-        VM_OS_VERSION_AND_EOL,
-        "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated) and checks them against the operator's supported N / N-1 OS release list (ISM-1407, ISM-1501).",
-        "Every Azure VM reports an operating system matching the configured supported N or N-1 OS release list.",
-        "At least one Azure VM reports a vendor-unsupported operating system or a release outside the supported N / N-1 list.",
-        "The supportedVmOsReleases parameter is not set, a running VM guest agent does not report osName/osVersion with no imageReference, or Compute reads failed.",
-    )],
+    how_to_fix: "Upgrade or replace listed VMs running vendor-unsupported operating systems or releases older than N-1. Configure Supported VM OS releases (supported_vm_os_releases) on this test's Settings page with the currently supported N and N-1 OS releases.",
+    versions: &[
+        version(
+            VM_OS_VERSION_AND_EOL,
+            "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated) and checks them against the workspace's Supported VM OS releases (supported_vm_os_releases) setting (ISM-1407, ISM-1501). Records the settings and judged inputs for offline replay.",
+            "Every Azure VM reports an operating system matching the configured Supported VM OS releases list.",
+            "At least one Azure VM reports a vendor-unsupported operating system or a release outside the configured Supported VM OS releases list.",
+            "Supported VM OS releases (supported_vm_os_releases) is unset or set to none on this test's Settings page, a running VM guest agent does not report osName/osVersion with no imageReference, or Compute reads failed.",
+        ),
+        version(
+            VM_OS_VERSION_AND_EOL_V1,
+            "Reads each Azure VM's instanceView osName and osVersion (falling back to storageProfile.imageReference when deallocated) and checks them against the operator's supported N / N-1 OS release list (ISM-1407, ISM-1501).",
+            "Every Azure VM reports an operating system matching the configured supported N or N-1 OS release list.",
+            "At least one Azure VM reports a vendor-unsupported operating system or a release outside the supported N / N-1 list.",
+            "The supportedVmOsReleases parameter is not set, a running VM guest agent does not report osName/osVersion with no imageReference, or Compute reads failed.",
+        ),
+    ],
 };
 
 pub const CATALOG_BACKUP_COVERAGE_AND_JOBS: CatalogRule = CatalogRule {
     rule: BACKUP_COVERAGE_AND_JOBS,
     resource_scope: "Azure VMs, Recovery Services vaults and Data Protection backup vaults (policies, protected items and backup instances) in each configured subscription.",
-    how_to_fix: "Protect every listed VM with an Azure Backup policy meeting the required retention period, investigate failed or stale backups, and configure OPEN_COMPLIANCE_AZURE_BACKUP_MIN_RETENTION_DAYS and OPEN_COMPLIANCE_AZURE_BACKUP_MAX_AGE_HOURS.",
-    versions: &[version(
-        BACKUP_COVERAGE_AND_JOBS,
-        "Lists Azure VMs and all Recovery Services and Data Protection vaults, backup policies, protected items and backup instances. Checks VM coverage, active protection state, lastBackupStatus, lastBackupTime freshness and policy retention duration (ISM-1511).",
-        "Every VM is protected and every protected item or backup instance has active protection, a successful backup within backupMaxAgeHours and policy retention of at least backupMinRetentionDays.",
-        "A VM has no backup protection, protection is stopped or errored, the latest backup failed or exceeded backupMaxAgeHours, or configured retention is below backupMinRetentionDays.",
-        "Either backupMinRetentionDays or backupMaxAgeHours is not set (ISM-1511 sets no fixed number), a protected item has no lastBackupTime or unreadable retention policy, or an ARM listing failed.",
-    )],
+    how_to_fix: "Protect every listed VM with an Azure Backup policy meeting the required retention period, investigate failed or stale backups, and configure Minimum backup retention (backup_min_retention_days) and Maximum backup age (backup_max_age_hours) on this test's Settings page.",
+    versions: &[
+        version(
+            BACKUP_COVERAGE_AND_JOBS,
+            "Lists Azure VMs and all Recovery Services and Data Protection vaults, backup policies, protected items and backup instances. Checks VM coverage, active protection state, lastBackupStatus, lastBackupTime freshness against Maximum backup age (backup_max_age_hours) and policy retention duration against Minimum backup retention (backup_min_retention_days) (ISM-1511). Records the settings and judged inputs for offline replay.",
+            "Every VM is protected and every protected item or backup instance has active protection, a successful backup within backup_max_age_hours and policy retention of at least backup_min_retention_days.",
+            "A VM has no backup protection, protection is stopped or errored, the latest backup failed or exceeded backup_max_age_hours, or configured retention is below backup_min_retention_days.",
+            "Either Minimum backup retention (backup_min_retention_days) or Maximum backup age (backup_max_age_hours) is not set on this test's Settings page (ISM-1511 sets no fixed number), a protected item has no lastBackupTime or unreadable retention policy, or an ARM listing failed.",
+        ),
+        version(
+            BACKUP_COVERAGE_AND_JOBS_V1,
+            "Lists Azure VMs and all Recovery Services and Data Protection vaults, backup policies, protected items and backup instances. Checks VM coverage, active protection state, lastBackupStatus, lastBackupTime freshness and policy retention duration (ISM-1511).",
+            "Every VM is protected and every protected item or backup instance has active protection, a successful backup within backupMaxAgeHours and policy retention of at least backupMinRetentionDays.",
+            "A VM has no backup protection, protection is stopped or errored, the latest backup failed or exceeded backupMaxAgeHours, or configured retention is below backupMinRetentionDays.",
+            "Either backupMinRetentionDays or backupMaxAgeHours is not set (ISM-1511 sets no fixed number), a protected item has no lastBackupTime or unreadable retention policy, or an ARM listing failed.",
+        ),
+    ],
 };
 
 pub const CATALOG_BACKUP_RESTORE_JOBS: CatalogRule = CatalogRule {
     rule: BACKUP_RESTORE_JOBS,
     resource_scope: "Restore job history on active Recovery Services and Data Protection backup vaults in each configured subscription.",
-    how_to_fix: "Run a disaster recovery restore test on each listed active vault, remediate failed or canceled restore jobs, and set OPEN_COMPLIANCE_AZURE_BACKUP_RESTORE_TEST_INTERVAL_DAYS (and OPEN_COMPLIANCE_AZURE_BACKUP_JOB_HISTORY_DAYS where vault retention applies).",
-    versions: &[version(
-        BACKUP_RESTORE_JOBS,
-        "Lists Restore jobs for every Recovery Services and Data Protection vault that holds protected items and checks that the newest finished Restore job within backupRestoreTestIntervalDays succeeded (ISM-1515).",
-        "Every active vault has a newest finished Restore job within backupRestoreTestIntervalDays with status Completed.",
-        "An active vault's newest finished Restore job within the interval Failed or was Canceled, or no Restore job exists within an interval proved to sit inside the vault's retained job history.",
-        "The backupRestoreTestIntervalDays parameter is not set (ISM-1515 sets no fixed interval), the newest Restore job completed with warnings or an unrecognised status, the interval exceeds the vault API's retained job history with zero Restore jobs returned, or an ARM listing failed.",
-    )],
+    how_to_fix: "Run a disaster recovery restore test on each listed active vault, remediate failed or canceled restore jobs, and configure Restore-testing interval (backup_restore_test_interval_days) and Backup job history window (backup_job_history_days, where vault retention applies) on this test's Settings page.",
+    versions: &[
+        version(
+            BACKUP_RESTORE_JOBS,
+            "Lists Restore jobs for every Recovery Services and Data Protection vault that holds protected items and checks that the newest finished Restore job within Restore-testing interval (backup_restore_test_interval_days) succeeded (ISM-1515). Uses Backup job history window (backup_job_history_days) when zero Restore jobs and no older job history are returned. Records the settings and judged inputs for offline replay.",
+            "Every active vault has a newest finished Restore job within backup_restore_test_interval_days with status Completed.",
+            "An active vault's newest finished Restore job within the interval Failed or was Canceled, or no Restore job exists within an interval proved to sit inside the vault's retained job history.",
+            "Restore-testing interval (backup_restore_test_interval_days) is not set on this test's Settings page (ISM-1515 sets no fixed interval), the newest Restore job completed with warnings or an unrecognised status, zero Restore jobs and no older job history were returned while Backup job history window (backup_job_history_days) is unset or shorter than the interval, or an ARM listing failed.",
+        ),
+        version(
+            BACKUP_RESTORE_JOBS_V1,
+            "Lists Restore jobs for every Recovery Services and Data Protection vault that holds protected items and checks that the newest finished Restore job within backupRestoreTestIntervalDays succeeded (ISM-1515).",
+            "Every active vault has a newest finished Restore job within backupRestoreTestIntervalDays with status Completed.",
+            "An active vault's newest finished Restore job within the interval Failed or was Canceled, or no Restore job exists within an interval proved to sit inside the vault's retained job history.",
+            "The backupRestoreTestIntervalDays parameter is not set (ISM-1515 sets no fixed interval), the newest Restore job completed with warnings or an unrecognised status, the interval exceeds the vault API's retained job history with zero Restore jobs returned, or an ARM listing failed.",
+        ),
+    ],
 };
 
 pub const CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK: CatalogRule = CatalogRule {
     rule: BACKUP_VAULT_IMMUTABILITY_LOCK,
     resource_scope: "Recovery Services vaults, Data Protection backup vaults and their Resource Guard proxies in each configured subscription.",
-    how_to_fix: "Lock immutability (state Locked) and enable permanent Always-On soft delete on every listed backup vault, and attach a Resource Guard proxy when Multi-User Authorization is required.",
-    versions: &[version(
-        BACKUP_VAULT_IMMUTABILITY_LOCK,
-        "Reads securitySettings.immutabilitySettings.state, softDeleteSettings (softDeleteState on Recovery Services, state on Data Protection) and Resource Guard proxies across all backup vaults (ISM-1708).",
-        "Every Recovery Services and Data Protection backup vault has Locked immutability and permanent Always-On soft delete (plus an active Resource Guard proxy when requireBackupMua is enabled).",
-        "Any vault has Disabled or Unlocked immutability, non-permanent soft delete, or lacks a Resource Guard proxy when Multi-User Authorization is required.",
-        "No Recovery Services or Data Protection backup vaults exist in the subscription, securitySettings is omitted, or an ARM listing could not be read in full.",
-    )],
+    how_to_fix: "Lock immutability (state Locked) and enable permanent Always-On soft delete on every listed backup vault, attach a Resource Guard proxy when Multi-User Authorization is required, and set Require Multi-User Authorization (require_backup_mua) to true or false on this test's Settings page.",
+    versions: &[
+        version(
+            BACKUP_VAULT_IMMUTABILITY_LOCK,
+            "Reads securitySettings.immutabilitySettings.state, softDeleteSettings (softDeleteState on Recovery Services, state on Data Protection) and Resource Guard proxies across all backup vaults, judged with the workspace's Require Multi-User Authorization (require_backup_mua) setting (ISM-1708). Records the settings and judged inputs for offline replay.",
+            "Require Multi-User Authorization (require_backup_mua) is set and every Recovery Services and Data Protection backup vault has Locked immutability and permanent Always-On soft delete (plus an active Resource Guard proxy when require_backup_mua is true).",
+            "Any vault has Disabled or Unlocked immutability, non-permanent soft delete, or lacks a Resource Guard proxy when Require Multi-User Authorization is true.",
+            "No Recovery Services or Data Protection backup vaults exist in the subscription, Require Multi-User Authorization (require_backup_mua) is not set on this test's Settings page while no vault failed immutability or soft delete, securitySettings is omitted, or an ARM listing could not be read in full.",
+        ),
+        version(
+            BACKUP_VAULT_IMMUTABILITY_LOCK_V1,
+            "Reads securitySettings.immutabilitySettings.state, softDeleteSettings (softDeleteState on Recovery Services, state on Data Protection) and Resource Guard proxies across all backup vaults (ISM-1708).",
+            "Every Recovery Services and Data Protection backup vault has Locked immutability and permanent Always-On soft delete (plus an active Resource Guard proxy when requireBackupMua is enabled).",
+            "Any vault has Disabled or Unlocked immutability, non-permanent soft delete, or lacks a Resource Guard proxy when Multi-User Authorization is required.",
+            "No Recovery Services or Data Protection backup vaults exist in the subscription, securitySettings is omitted, or an ARM listing could not be read in full.",
+        ),
+    ],
 };
 
 pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = CatalogRule {
     rule: BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     resource_scope: "Storage redundancy, Cross-Region Restore, soft delete and immutability settings of Recovery Services and Data Protection backup vaults in each configured subscription.",
-    how_to_fix: "Configure GeoRedundant (with Cross-Region Restore enabled) or ZoneRedundant storage, enable soft delete with retention at least the required minimum days and enable immutability on every listed vault. Configure OPEN_COMPLIANCE_AZURE_BACKUP_REDUNDANCY and OPEN_COMPLIANCE_AZURE_BACKUP_SOFT_DELETE_MIN_DAYS.",
-    versions: &[version(
-        BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-        "Reads storage redundancy, Cross-Region Restore, soft delete state and retention days, and immutability state across all Recovery Services and Data Protection backup vaults (ISM-1811).",
-        "Every vault meets the operator's required storage redundancy (with Cross-Region Restore enabled for GeoRedundant), has soft delete enabled for at least backupSoftDeleteMinDays, and has immutability enabled (Unlocked or Locked).",
-        "Any vault uses disallowed storage redundancy (such as LocallyRedundant), has Cross-Region Restore disabled on GeoRedundant storage, has soft delete off or below minimum retention days, or has immutability disabled.",
-        "No backup vaults exist in the subscription, backupRequiredRedundancy or backupSoftDeleteMinDays is not set (ISM-1811 sets no fixed tier or day count), vault settings are absent or Invalid, or an ARM listing failed.",
-    )],
+    how_to_fix: "Configure GeoRedundant (with Cross-Region Restore enabled) or ZoneRedundant storage, enable soft delete with retention at least the required minimum days and enable immutability on every listed vault. Configure Required backup storage redundancy (backup_required_redundancy) and Minimum soft-delete retention (backup_soft_delete_min_days) on this test's Settings page.",
+    versions: &[
+        version(
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+            "Reads storage redundancy, Cross-Region Restore, soft delete state and retention days, and immutability state across all Recovery Services and Data Protection backup vaults, judged against Required backup storage redundancy (backup_required_redundancy) and Minimum soft-delete retention (backup_soft_delete_min_days) (ISM-1811). Records the settings and judged inputs for offline replay.",
+            "Every vault meets Required backup storage redundancy (with Cross-Region Restore enabled for GeoRedundant), has soft delete enabled for at least backup_soft_delete_min_days, and has immutability enabled (Unlocked or Locked).",
+            "Any vault uses disallowed storage redundancy (such as LocallyRedundant), has Cross-Region Restore disabled on GeoRedundant storage, has soft delete off or below minimum retention days, or has immutability disabled.",
+            "No backup vaults exist in the subscription, Required backup storage redundancy (backup_required_redundancy) is unset or set to none or Minimum soft-delete retention (backup_soft_delete_min_days) is unset on this test's Settings page (ISM-1811 sets no fixed tier or day count), vault settings are absent or Invalid, or an ARM listing failed.",
+        ),
+        version(
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE_V1,
+            "Reads storage redundancy, Cross-Region Restore, soft delete state and retention days, and immutability state across all Recovery Services and Data Protection backup vaults (ISM-1811).",
+            "Every vault meets the operator's required storage redundancy (with Cross-Region Restore enabled for GeoRedundant), has soft delete enabled for at least backupSoftDeleteMinDays, and has immutability enabled (Unlocked or Locked).",
+            "Any vault uses disallowed storage redundancy (such as LocallyRedundant), has Cross-Region Restore disabled on GeoRedundant storage, has soft delete off or below minimum retention days, or has immutability disabled.",
+            "No backup vaults exist in the subscription, backupRequiredRedundancy or backupSoftDeleteMinDays is not set (ISM-1811 sets no fixed tier or day count), vault settings are absent or Invalid, or an ARM listing failed.",
+        ),
+    ],
 };
 
 pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule {
     rule: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     resource_scope: "Azure App Service active OS site configurations, Azure Kubernetes Service control planes and node pools, and online-service Defender end-of-support assessments in each configured subscription.",
-    how_to_fix: "Upgrade or decommission listed App Service apps and AKS control planes or node pools running unsupported runtimes or Kubernetes versions, and resolve unhealthy online-service Defender end-of-support assessments. Configure OPEN_COMPLIANCE_AZURE_SUPPORTED_ONLINE_RUNTIMES with the supported runtime stacks and AKS minor versions.",
-    versions: &[version(
-        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-        "Reads each App Service site's active OS runtime stack (`linuxFxVersion` on Linux; `windowsFxVersion`, `javaVersion`, `phpVersion`, `pythonVersion`, `nodeVersion`, `powerShellVersion`, or active `netFrameworkVersion` on Windows), AKS `currentKubernetesVersion` and every `agentPoolProfiles[].currentOrchestratorVersion`, and online-service Defender for Cloud end-of-support assessments (ISM-1905).",
-        "Every App Service active runtime stack and AKS control plane and node pool version matches the configured supportedOnlineRuntimes list and zero online-service Defender end-of-support assessments are Unhealthy.",
-        "Any App Service app, AKS control plane or AKS node pool runs an unsupported runtime stack or Kubernetes version, or an online-service Defender end-of-support assessment is Unhealthy.",
-        "The supportedOnlineRuntimes parameter is not set while App Service apps or AKS clusters exist, an App Service uses an unmapped custom Linux or Windows container or omits runtime metadata, an AKS cluster or node pool omits its version, or an ARM read failed.",
-    )],
+    how_to_fix: "Upgrade or decommission listed App Service apps and AKS control planes or node pools running unsupported runtimes or Kubernetes versions, and resolve unhealthy online-service Defender end-of-support assessments. Configure Supported online service runtimes (supported_online_runtimes) on this test's Settings page with the supported runtime stacks and AKS minor versions.",
+    versions: &[
+        version(
+            UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            "Reads each App Service site's active OS runtime stack (`linuxFxVersion` on Linux; `windowsFxVersion`, `javaVersion`, `phpVersion`, `pythonVersion`, `nodeVersion`, `powerShellVersion`, or active `netFrameworkVersion` on Windows), AKS `currentKubernetesVersion` and every `agentPoolProfiles[].currentOrchestratorVersion`, and online-service Defender for Cloud end-of-support assessments, judged against Supported online service runtimes (supported_online_runtimes) (ISM-1905). Records the settings and judged inputs for offline replay.",
+            "Every App Service active runtime stack and AKS control plane and node pool version matches Supported online service runtimes and zero online-service Defender end-of-support assessments are Unhealthy.",
+            "Any App Service app, AKS control plane or AKS node pool runs an unsupported runtime stack or Kubernetes version, or an online-service Defender end-of-support assessment is Unhealthy.",
+            "Supported online service runtimes (supported_online_runtimes) is unset or set to none on this test's Settings page while App Service apps or AKS clusters exist and no Defender end-of-support assessment is Unhealthy, an App Service uses an unmapped custom Linux or Windows container or omits runtime metadata, an AKS cluster or node pool omits its version, or an ARM read failed.",
+        ),
+        version(
+            UNSUPPORTED_ONLINE_SERVICE_RUNTIMES_V1,
+            "Reads each App Service site's active OS runtime stack (`linuxFxVersion` on Linux; `windowsFxVersion`, `javaVersion`, `phpVersion`, `pythonVersion`, `nodeVersion`, `powerShellVersion`, or active `netFrameworkVersion` on Windows), AKS `currentKubernetesVersion` and every `agentPoolProfiles[].currentOrchestratorVersion`, and online-service Defender for Cloud end-of-support assessments (ISM-1905).",
+            "Every App Service active runtime stack and AKS control plane and node pool version matches the configured supportedOnlineRuntimes list and zero online-service Defender end-of-support assessments are Unhealthy.",
+            "Any App Service app, AKS control plane or AKS node pool runs an unsupported runtime stack or Kubernetes version, or an online-service Defender end-of-support assessment is Unhealthy.",
+            "The supportedOnlineRuntimes parameter is not set while App Service apps or AKS clusters exist, an App Service uses an unmapped custom Linux or Windows container or omits runtime metadata, an AKS cluster or node pool omits its version, or an ARM read failed.",
+        ),
+    ],
 };
 
 pub const CATALOG: [CatalogRule; 11] = [
@@ -379,6 +520,1433 @@ pub const CATALOG: [CatalogRule; 11] = [
     CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
+
+// ---------------------------------------------------------------------------
+// Per-workspace Essential Eight test settings (all default: None)
+// ---------------------------------------------------------------------------
+
+/// Maximum Azure Backup policy retention in days (99 years * 365 days), matching Microsoft Learn
+/// Azure Backup retention documentation and `constants::DAYS_PER_YEAR`.
+const AZURE_BACKUP_MAX_RETENTION_DAYS: u16 = 36_135;
+/// Documented Azure Backup vault soft-delete retention bounds in days (Microsoft Learn: 14 to 180).
+const AZURE_SOFT_DELETE_MIN_DAYS: u16 = 14;
+const AZURE_SOFT_DELETE_MAX_DAYS: u16 = 180;
+
+pub(crate) fn valid_backup_redundancy(value: &str) -> bool {
+    constants::BACKUP_REDUNDANCY_TIERS
+        .iter()
+        .any(|tier| tier.eq_ignore_ascii_case(value))
+}
+
+pub const APPROVED_BACKUP_ADMIN_PRINCIPALS: Parameter = Parameter {
+    key: "approved_backup_admin_principals",
+    label: "Approved backup admin principals",
+    description: "Microsoft Entra object IDs (GUIDs) of approved backup administrator principals permitted to hold privileged backup vault RBAC roles.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_guid,
+    name_hint: "Microsoft Entra object ID (GUID)",
+    ignore_case: true,
+};
+
+pub const REQUIRED_MACHINE_CONFIG_PACKAGES: Parameter = Parameter {
+    key: "required_machine_config_packages",
+    label: "Required Machine Configuration packages",
+    description: "Azure Machine Configuration (Guest Configuration) package names required to report Compliant on every Windows Azure VM.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "Azure Machine Configuration package name",
+    ignore_case: true,
+};
+
+pub const SUPPORTED_VM_OS_RELEASES: Parameter = Parameter {
+    key: "supported_vm_os_releases",
+    label: "Supported VM OS releases",
+    description: "Vendor-supported N and N-1 operating system release identifiers permitted on Azure virtual machines.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "OS release identifier (for example windows server 2025, ubuntu 24.04)",
+    ignore_case: true,
+};
+
+pub const BACKUP_MIN_RETENTION_DAYS: Parameter = Parameter {
+    key: "backup_min_retention_days",
+    label: "Minimum backup retention",
+    description: "Minimum Azure Backup policy retention period in days required for protected workloads.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<1, AZURE_BACKUP_MAX_RETENTION_DAYS>,
+    name_hint: "Whole number of days from 1 to 36135 (99 years)",
+    ignore_case: false,
+};
+
+pub const BACKUP_MAX_AGE_HOURS: Parameter = Parameter {
+    key: "backup_max_age_hours",
+    label: "Maximum backup age (hours)",
+    description: "Maximum allowed age in whole hours since the latest successful backup for each protected workload.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_positive_hours,
+    name_hint: "Positive whole number of hours (for example 24)",
+    ignore_case: false,
+};
+
+pub const BACKUP_RESTORE_TEST_INTERVAL_DAYS: Parameter = Parameter {
+    key: "backup_restore_test_interval_days",
+    label: "Restore-testing interval",
+    description: "Maximum allowed number of days since the latest completed successful Restore job on each active Azure Backup vault.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_positive_days,
+    name_hint: "Positive whole number of days (1 or greater)",
+    ignore_case: false,
+};
+
+pub const BACKUP_JOB_HISTORY_DAYS: Parameter = Parameter {
+    key: "backup_job_history_days",
+    label: "Backup job history window",
+    description: "Retained vault backup job history window in days, used when zero Restore jobs and no older job history are returned.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_positive_days,
+    name_hint: "Positive whole number of days retained by the vault job API (1 or greater)",
+    ignore_case: false,
+};
+
+pub const REQUIRE_BACKUP_MUA: Parameter = Parameter {
+    key: "require_backup_mua",
+    label: "Require Multi-User Authorization",
+    description: "Whether every Azure Backup vault must also attach a Resource Guard proxy for Multi-User Authorization (true or false).",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::valid_bool_label,
+    name_hint: "true or false",
+    ignore_case: true,
+};
+
+pub const BACKUP_REQUIRED_REDUNDANCY: Parameter = Parameter {
+    key: "backup_required_redundancy",
+    label: "Required backup storage redundancy",
+    description: "Accepted Azure Backup vault storage redundancy tiers (GeoRedundant, ZoneRedundant, ReadAccessGeoRedundant, or ReadAccessGeoZoneRedundant).",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_backup_redundancy,
+    name_hint: "GeoRedundant, ZoneRedundant, ReadAccessGeoRedundant, or ReadAccessGeoZoneRedundant",
+    ignore_case: true,
+};
+
+pub const BACKUP_SOFT_DELETE_MIN_DAYS: Parameter = Parameter {
+    key: "backup_soft_delete_min_days",
+    label: "Minimum soft-delete retention",
+    description: "Minimum Azure Backup vault soft-delete retention period in days (Azure allows 14 to 180 days).",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::valid_days_in_range::<
+        AZURE_SOFT_DELETE_MIN_DAYS,
+        AZURE_SOFT_DELETE_MAX_DAYS,
+    >,
+    name_hint: "Whole number of days from 14 to 180",
+    ignore_case: false,
+};
+
+pub const SUPPORTED_ONLINE_RUNTIMES: Parameter = Parameter {
+    key: "supported_online_runtimes",
+    label: "Supported online service runtimes",
+    description: "Supported Azure App Service runtime stacks and AKS Kubernetes minor versions (aks:<major.minor>).",
+    kind: Kind::Names,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "App Service runtime stack or aks:<major.minor> (for example node|22-lts, aks:1.34)",
+    ignore_case: true,
+};
+
+pub const PARAMETERS: [RuleParameters; 8] = [
+    RuleParameters {
+        rule_id: BACKUP_VAULT_RBAC_CONTROLS.id,
+        parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
+    },
+    RuleParameters {
+        rule_id: MACHINE_CONFIG_WINDOWS_HARDENING.id,
+        parameters: &[REQUIRED_MACHINE_CONFIG_PACKAGES],
+    },
+    RuleParameters {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        parameters: &[SUPPORTED_VM_OS_RELEASES],
+    },
+    RuleParameters {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        parameters: &[BACKUP_MIN_RETENTION_DAYS, BACKUP_MAX_AGE_HOURS],
+    },
+    RuleParameters {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        parameters: &[BACKUP_RESTORE_TEST_INTERVAL_DAYS, BACKUP_JOB_HISTORY_DAYS],
+    },
+    RuleParameters {
+        rule_id: BACKUP_VAULT_IMMUTABILITY_LOCK.id,
+        parameters: &[REQUIRE_BACKUP_MUA],
+    },
+    RuleParameters {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        parameters: &[BACKUP_REQUIRED_REDUNDANCY, BACKUP_SOFT_DELETE_MIN_DAYS],
+    },
+    RuleParameters {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        parameters: &[SUPPORTED_ONLINE_RUNTIMES],
+    },
+];
+
+/// Input control metadata, provider-documented numeric bounds, and allowed options for Azure
+/// Essential Eight settings whose controls extend [`ParameterInput::default_for`].
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
+    RuleParameterInput {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MIN_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(AZURE_BACKUP_MAX_RETENTION_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        key: BACKUP_MAX_AGE_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        key: BACKUP_RESTORE_TEST_INTERVAL_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        key: BACKUP_JOB_HISTORY_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_IMMUTABILITY_LOCK.id,
+        key: REQUIRE_BACKUP_MUA.key,
+        input: ParameterInput {
+            control: Control::Boolean,
+            bounds: None,
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_REQUIRED_REDUNDANCY.key,
+        input: ParameterInput {
+            control: Control::MultiChoice,
+            bounds: None,
+            options: constants::BACKUP_REDUNDANCY_TIERS,
+        },
+    },
+    RuleParameterInput {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        key: BACKUP_SOFT_DELETE_MIN_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: AZURE_SOFT_DELETE_MIN_DAYS as u32,
+                max: Some(AZURE_SOFT_DELETE_MAX_DAYS as u32),
+            }),
+            options: &[],
+        },
+    },
+];
+
+pub const JUDGES: [Judge; 8] = [
+    Judge {
+        rule_id: BACKUP_VAULT_RBAC_CONTROLS.id,
+        rule_version: BACKUP_VAULT_RBAC_CONTROLS.version,
+        judge: judge_backup_vault_rbac,
+    },
+    Judge {
+        rule_id: MACHINE_CONFIG_WINDOWS_HARDENING.id,
+        rule_version: MACHINE_CONFIG_WINDOWS_HARDENING.version,
+        judge: judge_machine_config,
+    },
+    Judge {
+        rule_id: VM_OS_VERSION_AND_EOL.id,
+        rule_version: VM_OS_VERSION_AND_EOL.version,
+        judge: judge_vm_os,
+    },
+    Judge {
+        rule_id: BACKUP_COVERAGE_AND_JOBS.id,
+        rule_version: BACKUP_COVERAGE_AND_JOBS.version,
+        judge: judge_backup_coverage,
+    },
+    Judge {
+        rule_id: BACKUP_RESTORE_JOBS.id,
+        rule_version: BACKUP_RESTORE_JOBS.version,
+        judge: judge_backup_restore,
+    },
+    Judge {
+        rule_id: BACKUP_VAULT_IMMUTABILITY_LOCK.id,
+        rule_version: BACKUP_VAULT_IMMUTABILITY_LOCK.version,
+        judge: judge_backup_immutability,
+    },
+    Judge {
+        rule_id: BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+        rule_version: BACKUP_VAULT_SECURITY_AND_RESILIENCE.version,
+        judge: judge_backup_resilience,
+    },
+    Judge {
+        rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        rule_version: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.version,
+        judge: judge_online_runtimes,
+    },
+];
+
+/// Resolved operator settings for the 8 parameterized Azure Essential Eight rules during one run.
+#[derive(Clone, Debug)]
+pub struct EssentialEightSettings {
+    pub backup_vault_rbac: Settings,
+    pub machine_config: Settings,
+    pub vm_os: Settings,
+    pub backup_coverage: Settings,
+    pub backup_restore: Settings,
+    pub backup_immutability: Settings,
+    pub backup_resilience: Settings,
+    pub online_runtimes: Settings,
+}
+
+impl EssentialEightSettings {
+    /// All parameters unset, as in a workspace that has not configured settings yet.
+    pub fn defaults() -> Self {
+        Self {
+            backup_vault_rbac: Settings::defaults(PARAMETERS[0].parameters),
+            machine_config: Settings::defaults(PARAMETERS[1].parameters),
+            vm_os: Settings::defaults(PARAMETERS[2].parameters),
+            backup_coverage: Settings::defaults(PARAMETERS[3].parameters),
+            backup_restore: Settings::defaults(PARAMETERS[4].parameters),
+            backup_immutability: Settings::defaults(PARAMETERS[5].parameters),
+            backup_resilience: Settings::defaults(PARAMETERS[6].parameters),
+            online_runtimes: Settings::defaults(PARAMETERS[7].parameters),
+        }
+    }
+
+    /// Loads current stored test settings for all 8 parameterized Azure Essential Eight rules.
+    pub async fn resolve(
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            backup_vault_rbac: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[0])
+                .await?,
+            machine_config: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[1])
+                .await?,
+            vm_os: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[2]).await?,
+            backup_coverage: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[3])
+                .await?,
+            backup_restore: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[4])
+                .await?,
+            backup_immutability: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[5],
+            )
+            .await?,
+            backup_resilience: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[6])
+                .await?,
+            online_runtimes: test_settings::resolve(&mut *connection, workspace, &PARAMETERS[7])
+                .await?,
+        })
+    }
+
+    /// True when `approved_backup_admin_principals` is set to either an operator list or
+    /// `State::None` (zero approved principals), activating Microsoft Entra ID group resolution.
+    pub fn approved_backup_admins_configured(&self) -> bool {
+        self.backup_vault_rbac
+            .get(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)
+            .is_some_and(|setting| !matches!(setting.state, State::Unset))
+    }
+
+    /// Configured restore-testing interval in days, used to bound Recovery Services Restore job
+    /// queries during collection.
+    pub fn backup_restore_test_interval_days(&self) -> Option<u16> {
+        self.backup_restore
+            .days(BACKUP_RESTORE_TEST_INTERVAL_DAYS.key)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl EssentialEightSettings {
+    pub fn with_approved_backup_admins(mut self, principals: &[&str]) -> Self {
+        self.backup_vault_rbac = self.backup_vault_rbac.with_for(
+            PARAMETERS[0].parameters,
+            APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|id| (*id).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_approved_backup_admins(mut self) -> Self {
+        self.backup_vault_rbac = self.backup_vault_rbac.with_for(
+            PARAMETERS[0].parameters,
+            APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    pub fn with_machine_config_packages(mut self, packages: &[&str]) -> Self {
+        self.machine_config = self.machine_config.with_for(
+            PARAMETERS[1].parameters,
+            REQUIRED_MACHINE_CONFIG_PACKAGES.key,
+            SettingValue::Names {
+                names: packages.iter().map(|pkg| (*pkg).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_machine_config_packages(mut self) -> Self {
+        self.machine_config = self.machine_config.with_for(
+            PARAMETERS[1].parameters,
+            REQUIRED_MACHINE_CONFIG_PACKAGES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    pub fn with_supported_vm_os_releases(mut self, releases: &[&str]) -> Self {
+        self.vm_os = self.vm_os.with_for(
+            PARAMETERS[2].parameters,
+            SUPPORTED_VM_OS_RELEASES.key,
+            SettingValue::Names {
+                names: releases.iter().map(|rel| (*rel).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_supported_vm_os_releases(mut self) -> Self {
+        self.vm_os = self.vm_os.with_for(
+            PARAMETERS[2].parameters,
+            SUPPORTED_VM_OS_RELEASES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    pub fn with_backup_min_retention_days(mut self, days: u16) -> Self {
+        self.backup_coverage = self.backup_coverage.with_for(
+            PARAMETERS[3].parameters,
+            BACKUP_MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_backup_max_age_hours(mut self, hours: &str) -> Self {
+        self.backup_coverage = self.backup_coverage.with_for(
+            PARAMETERS[3].parameters,
+            BACKUP_MAX_AGE_HOURS.key,
+            SettingValue::Label {
+                label: hours.to_owned(),
+            },
+        );
+        self
+    }
+
+    pub fn with_backup_restore_test_interval_days(mut self, days: u16) -> Self {
+        self.backup_restore = self.backup_restore.with_for(
+            PARAMETERS[4].parameters,
+            BACKUP_RESTORE_TEST_INTERVAL_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_backup_job_history_days(mut self, days: u16) -> Self {
+        self.backup_restore = self.backup_restore.with_for(
+            PARAMETERS[4].parameters,
+            BACKUP_JOB_HISTORY_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_require_backup_mua(mut self, required: bool) -> Self {
+        self.backup_immutability = self.backup_immutability.with_for(
+            PARAMETERS[5].parameters,
+            REQUIRE_BACKUP_MUA.key,
+            SettingValue::Label {
+                label: if required {
+                    "true".to_owned()
+                } else {
+                    "false".to_owned()
+                },
+            },
+        );
+        self
+    }
+
+    pub fn with_backup_required_redundancy(mut self, tiers: &[&str]) -> Self {
+        self.backup_resilience = self.backup_resilience.with_for(
+            PARAMETERS[6].parameters,
+            BACKUP_REQUIRED_REDUNDANCY.key,
+            SettingValue::Names {
+                names: tiers.iter().map(|tier| (*tier).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_backup_required_redundancy(mut self) -> Self {
+        self.backup_resilience = self.backup_resilience.with_for(
+            PARAMETERS[6].parameters,
+            BACKUP_REQUIRED_REDUNDANCY.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+
+    pub fn with_backup_soft_delete_min_days(mut self, days: u16) -> Self {
+        self.backup_resilience = self.backup_resilience.with_for(
+            PARAMETERS[6].parameters,
+            BACKUP_SOFT_DELETE_MIN_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_supported_online_runtimes(mut self, runtimes: &[&str]) -> Self {
+        self.online_runtimes = self.online_runtimes.with_for(
+            PARAMETERS[7].parameters,
+            SUPPORTED_ONLINE_RUNTIMES.key,
+            SettingValue::Names {
+                names: runtimes.iter().map(|rt| (*rt).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_no_supported_online_runtimes(mut self) -> Self {
+        self.online_runtimes = self.online_runtimes.with_for(
+            PARAMETERS[7].parameters,
+            SUPPORTED_ONLINE_RUNTIMES.key,
+            SettingValue::Names { names: Vec::new() },
+        );
+        self
+    }
+}
+
+fn is_state_none(settings: &Settings, key: &str) -> bool {
+    matches!(
+        settings.get(key).map(|setting| &setting.state),
+        Some(State::None)
+    )
+}
+
+fn to_judged_value<T: Serialize>(value: &T) -> Value {
+    serde_json::to_value(value).unwrap_or(Value::Null)
+}
+
+fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
+    items.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+fn is_non_empty_lowercase(value: &str) -> bool {
+    !value.is_empty() && !value.bytes().any(|b| b.is_ascii_uppercase())
+}
+
+// ---------------------------------------------------------------------------
+// Recorded judged inputs and offline replay judges for the 8 @2 rules
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupVaultRbacInputs {
+    vaults_present: bool,
+    has_vault_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    privileged_principals: Vec<String>,
+    has_unidentified_direct_principal: bool,
+    has_unresolved: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum BackupVaultRbacJudged {
+    Unreadable,
+    Evaluated(BackupVaultRbacInputs),
+}
+
+impl BackupVaultRbacInputs {
+    fn consistent(&self) -> bool {
+        strictly_sorted_unique(&self.privileged_principals)
+            && self
+                .privileged_principals
+                .iter()
+                .all(|id| is_non_empty_lowercase(id))
+            && (self.vaults_present
+                || (self.privileged_principals.is_empty()
+                    && !self.has_unidentified_direct_principal
+                    && !self.has_unresolved))
+    }
+}
+
+fn judge_backup_vault_rbac(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[0].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<BackupVaultRbacJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        BackupVaultRbacJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        BackupVaultRbacJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.vaults_present {
+        return Some(if inputs.has_vault_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let Some(approved) = judged.settings.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key) else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    let approved_set: HashSet<&str> = approved.iter().map(String::as_str).collect();
+    if inputs.has_unidentified_direct_principal
+        || inputs
+            .privileged_principals
+            .iter()
+            .any(|id| !approved_set.contains(id.as_str()))
+    {
+        Some(Outcome::Failed)
+    } else if inputs.has_unresolved || inputs.has_vault_gap {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PackageCompliance {
+    Compliant,
+    NonCompliant,
+    Other,
+}
+
+fn merge_package_compliance(a: PackageCompliance, b: PackageCompliance) -> PackageCompliance {
+    match (a, b) {
+        (PackageCompliance::NonCompliant, _) | (_, PackageCompliance::NonCompliant) => {
+            PackageCompliance::NonCompliant
+        }
+        (PackageCompliance::Other, _) | (_, PackageCompliance::Other) => PackageCompliance::Other,
+        (PackageCompliance::Compliant, PackageCompliance::Compliant) => {
+            PackageCompliance::Compliant
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MachineConfigInputs {
+    has_vm_gap: bool,
+    has_assignment_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    packages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    windows_vms: Vec<Vec<(usize, PackageCompliance)>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum MachineConfigJudged {
+    Unreadable,
+    Evaluated(MachineConfigInputs),
+}
+
+impl MachineConfigInputs {
+    fn consistent(&self) -> bool {
+        strictly_sorted_unique(&self.packages)
+            && self.packages.iter().all(|pkg| is_non_empty_lowercase(pkg))
+            && self.windows_vms.iter().all(|vm| {
+                vm.windows(2).all(|pair| pair[0].0 < pair[1].0)
+                    && vm.iter().all(|(idx, _)| *idx < self.packages.len())
+            })
+            && (!self.windows_vms.is_empty() || self.packages.is_empty())
+    }
+}
+
+fn judge_machine_config(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[1].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<MachineConfigJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        MachineConfigJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        MachineConfigJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if inputs.windows_vms.is_empty() {
+        return Some(if inputs.has_vm_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let Some(required) = judged
+        .settings
+        .names(REQUIRED_MACHINE_CONFIG_PACKAGES.key)
+        .filter(|pkgs| !pkgs.is_empty())
+    else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    let mut failed = false;
+    let mut undecided = inputs.has_vm_gap || inputs.has_assignment_gap;
+    for vm in &inputs.windows_vms {
+        for req in &required {
+            let status = inputs
+                .packages
+                .binary_search(req)
+                .ok()
+                .and_then(|pkg_idx| vm.binary_search_by_key(&pkg_idx, |(idx, _)| *idx).ok())
+                .map(|pos| vm[pos].1);
+            match status {
+                Some(PackageCompliance::Compliant) => {}
+                Some(PackageCompliance::NonCompliant) => failed = true,
+                Some(PackageCompliance::Other) => undecided = true,
+                None => {
+                    if inputs.has_assignment_gap {
+                        undecided = true;
+                    } else {
+                        failed = true;
+                    }
+                }
+            }
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VmOsInputs {
+    vms_present: bool,
+    has_vm_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    observed_os_sets: Vec<Vec<String>>,
+    has_unresolved_vm: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum VmOsJudged {
+    Unreadable,
+    Evaluated(VmOsInputs),
+}
+
+impl VmOsInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let configured = settings
+            .names(SUPPORTED_VM_OS_RELEASES.key)
+            .is_some_and(|list| !list.is_empty());
+        let vm_state_valid = if self.vms_present && configured {
+            !self.observed_os_sets.is_empty() || self.has_unresolved_vm
+        } else {
+            self.observed_os_sets.is_empty() && !self.has_unresolved_vm
+        };
+        strictly_sorted_unique(&self.observed_os_sets)
+            && self.observed_os_sets.iter().all(|set| {
+                !set.is_empty()
+                    && strictly_sorted_unique(set)
+                    && set.iter().all(|cand| is_non_empty_lowercase(cand))
+            })
+            && vm_state_valid
+    }
+}
+
+fn vm_os_candidates_supported(candidates: &[String], supported: &[String]) -> bool {
+    candidates.iter().any(|candidate| {
+        supported.iter().any(|allowed| {
+            let allowed_norm = normalize(allowed);
+            if candidate == &allowed_norm {
+                return true;
+            }
+            candidate.strip_prefix(&allowed_norm).is_some_and(|rest| {
+                rest.starts_with(' ') || rest.starts_with('.') || rest.starts_with('-')
+            })
+        })
+    })
+}
+
+fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[2].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<VmOsJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        VmOsJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        VmOsJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent(&judged.settings) {
+        return None;
+    }
+    if !inputs.vms_present {
+        return Some(if inputs.has_vm_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let Some(supported) = judged
+        .settings
+        .names(SUPPORTED_VM_OS_RELEASES.key)
+        .filter(|list| !list.is_empty())
+    else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    if inputs
+        .observed_os_sets
+        .iter()
+        .any(|candidates| !vm_os_candidates_supported(candidates, &supported))
+    {
+        Some(Outcome::Failed)
+    } else if inputs.has_unresolved_vm || inputs.has_vm_gap {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupCoverageInputs {
+    in_scope: bool,
+    protected_items_present: bool,
+    has_unconditional_failure: bool,
+    has_unconditional_undecided: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    oldest_backup_time: Option<DateTime<Utc>>,
+    any_missing_backup_time: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_observed_retention_days: Option<u32>,
+    any_unresolved_retention: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum BackupCoverageJudged {
+    Unreadable,
+    Evaluated(BackupCoverageInputs),
+}
+
+impl BackupCoverageInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if !self.in_scope {
+            return !self.protected_items_present
+                && !self.has_unconditional_failure
+                && !self.has_unconditional_undecided
+                && self.oldest_backup_time.is_none()
+                && !self.any_missing_backup_time
+                && self.min_observed_retention_days.is_none()
+                && !self.any_unresolved_retention;
+        }
+        if !self.protected_items_present {
+            return self.oldest_backup_time.is_none()
+                && !self.any_missing_backup_time
+                && self.min_observed_retention_days.is_none()
+                && !self.any_unresolved_retention;
+        }
+        self.oldest_backup_time.is_none_or(|ts| ts <= finished_at)
+            && (self.oldest_backup_time.is_some() || self.any_missing_backup_time)
+            && (self.min_observed_retention_days.is_some() || self.any_unresolved_retention)
+    }
+}
+
+fn judge_backup_coverage(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[3].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<BackupCoverageJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        BackupCoverageJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        BackupCoverageJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent(judged.finished_at) {
+        return None;
+    }
+    if !inputs.in_scope {
+        return Some(Outcome::NotApplicable);
+    }
+    let mut failed = inputs.has_unconditional_failure;
+    let mut undecided = inputs.has_unconditional_undecided;
+
+    match test_settings::parse_hours_setting(&judged.settings, BACKUP_MAX_AGE_HOURS.key) {
+        Some(max_hours) => {
+            if let Some(max_age) = Duration::try_hours(i64::from(max_hours)) {
+                if inputs
+                    .oldest_backup_time
+                    .is_some_and(|ts| judged.finished_at.signed_duration_since(ts) > max_age)
+                {
+                    failed = true;
+                }
+            } else {
+                undecided = true;
+            }
+            if inputs.any_missing_backup_time {
+                undecided = true;
+            }
+        }
+        None => undecided = true,
+    }
+
+    match judged.settings.days(BACKUP_MIN_RETENTION_DAYS.key) {
+        Some(min_days) => {
+            if inputs
+                .min_observed_retention_days
+                .is_some_and(|days| days < u32::from(min_days))
+            {
+                failed = true;
+            }
+            if inputs.any_unresolved_retention {
+                undecided = true;
+            }
+        }
+        None => undecided = true,
+    }
+
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RecordedRestoreOutcome {
+    Completed,
+    CompletedWithWarnings,
+    Failed,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecordedRestoreJob {
+    timestamp: DateTime<Utc>,
+    outcome: RecordedRestoreOutcome,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecordedRestoreVault {
+    has_jobs_gap: bool,
+    unparseable_restore_ts: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    oldest_job_time: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    newest_restore: Option<RecordedRestoreJob>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupRestoreInputs {
+    has_item_gap: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    active_vaults: Vec<RecordedRestoreVault>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum BackupRestoreJudged {
+    Unreadable,
+    Evaluated(BackupRestoreInputs),
+}
+
+impl BackupRestoreInputs {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        self.active_vaults.iter().all(|vault| {
+            vault.oldest_job_time.is_none_or(|ts| ts <= finished_at)
+                && vault.newest_restore.as_ref().is_none_or(|job| {
+                    job.timestamp <= finished_at
+                        && vault
+                            .oldest_job_time
+                            .is_some_and(|oldest| oldest <= job.timestamp)
+                })
+        })
+    }
+}
+
+fn judge_backup_restore(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[4].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<BackupRestoreJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        BackupRestoreJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        BackupRestoreJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent(judged.finished_at) {
+        return None;
+    }
+    if inputs.active_vaults.is_empty() {
+        return Some(if inputs.has_item_gap {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::NotApplicable
+        });
+    }
+    let Some(interval_days) = judged.settings.days(BACKUP_RESTORE_TEST_INTERVAL_DAYS.key) else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    let Some(interval) = Duration::try_days(i64::from(interval_days)) else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    let history_days = judged.settings.days(BACKUP_JOB_HISTORY_DAYS.key);
+
+    let mut failed = false;
+    let mut undecided = inputs.has_item_gap;
+    for vault in &inputs.active_vaults {
+        if vault.has_jobs_gap {
+            undecided = true;
+        }
+        let older_history_present = vault
+            .oldest_job_time
+            .is_some_and(|ts| judged.finished_at.signed_duration_since(ts) > interval);
+        let newest_in_window = vault
+            .newest_restore
+            .as_ref()
+            .filter(|job| judged.finished_at.signed_duration_since(job.timestamp) <= interval);
+        match newest_in_window {
+            Some(job) => match job.outcome {
+                RecordedRestoreOutcome::Completed if !vault.unparseable_restore_ts => {}
+                RecordedRestoreOutcome::Completed => undecided = true,
+                RecordedRestoreOutcome::Failed => failed = true,
+                RecordedRestoreOutcome::CompletedWithWarnings | RecordedRestoreOutcome::Unknown => {
+                    undecided = true
+                }
+            },
+            None if vault.unparseable_restore_ts || vault.has_jobs_gap => undecided = true,
+            None if older_history_present
+                || history_days.is_some_and(|history| interval_days <= history) =>
+            {
+                failed = true;
+            }
+            None => undecided = true,
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupImmutabilityInputs {
+    vaults_present: bool,
+    has_vault_gap: bool,
+    has_immutability_or_soft_delete_failure: bool,
+    has_immutability_or_soft_delete_undecided: bool,
+    any_vault_missing_proxy: bool,
+    any_proxy_gap: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum BackupImmutabilityJudged {
+    Unreadable,
+    Evaluated(BackupImmutabilityInputs),
+}
+
+impl BackupImmutabilityInputs {
+    fn consistent(&self) -> bool {
+        self.vaults_present
+            || (!self.has_immutability_or_soft_delete_failure
+                && !self.has_immutability_or_soft_delete_undecided
+                && !self.any_vault_missing_proxy
+                && !self.any_proxy_gap)
+    }
+}
+
+fn judge_backup_immutability(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[5].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<BackupImmutabilityJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        BackupImmutabilityJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        BackupImmutabilityJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.vaults_present {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    if inputs.has_immutability_or_soft_delete_failure {
+        return Some(Outcome::Failed);
+    }
+    match test_settings::parse_bool_setting(&judged.settings, REQUIRE_BACKUP_MUA.key) {
+        None => Some(Outcome::InsufficientEvidence),
+        Some(false) => Some(
+            if inputs.has_immutability_or_soft_delete_undecided || inputs.has_vault_gap {
+                Outcome::InsufficientEvidence
+            } else {
+                Outcome::Passed
+            },
+        ),
+        Some(true) => Some(if inputs.any_vault_missing_proxy {
+            Outcome::Failed
+        } else if inputs.has_immutability_or_soft_delete_undecided
+            || inputs.any_proxy_gap
+            || inputs.has_vault_gap
+        {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        }),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CrrState {
+    Enabled,
+    Disabled,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ObservedRedundancy {
+    tier: String,
+    crr: CrrState,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BackupResilienceInputs {
+    vaults_present: bool,
+    has_vault_gap: bool,
+    has_unconditional_failure: bool,
+    has_unconditional_undecided: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_soft_delete_days: Option<u32>,
+    any_missing_soft_delete_days: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    observed_redundancies: Vec<ObservedRedundancy>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum BackupResilienceJudged {
+    Unreadable,
+    Evaluated(BackupResilienceInputs),
+}
+
+impl BackupResilienceInputs {
+    fn consistent(&self) -> bool {
+        let vault_state_valid = if self.vaults_present {
+            (self.min_soft_delete_days.is_some() || self.any_missing_soft_delete_days)
+                && (!self.observed_redundancies.is_empty() || self.has_unconditional_undecided)
+        } else {
+            !self.has_unconditional_failure
+                && !self.has_unconditional_undecided
+                && self.min_soft_delete_days.is_none()
+                && !self.any_missing_soft_delete_days
+                && self.observed_redundancies.is_empty()
+        };
+        strictly_sorted_unique(&self.observed_redundancies)
+            && self
+                .observed_redundancies
+                .iter()
+                .all(|obs| is_non_empty_lowercase(&obs.tier) && obs.tier != "invalid")
+            && vault_state_valid
+    }
+}
+
+fn judge_backup_resilience(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[6].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<BackupResilienceJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        BackupResilienceJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        BackupResilienceJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent() {
+        return None;
+    }
+    if !inputs.vaults_present {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    let mut failed = inputs.has_unconditional_failure;
+    let mut undecided = inputs.has_unconditional_undecided || inputs.has_vault_gap;
+
+    match judged.settings.days(BACKUP_SOFT_DELETE_MIN_DAYS.key) {
+        Some(min_days) => {
+            if inputs
+                .min_soft_delete_days
+                .is_some_and(|days| days < u32::from(min_days))
+            {
+                failed = true;
+            }
+            if inputs.any_missing_soft_delete_days {
+                undecided = true;
+            }
+        }
+        None => undecided = true,
+    }
+
+    match judged
+        .settings
+        .names(BACKUP_REQUIRED_REDUNDANCY.key)
+        .filter(|list| !list.is_empty())
+    {
+        Some(required) => {
+            for obs in &inputs.observed_redundancies {
+                if !redundancy_satisfies(&obs.tier, &required) {
+                    failed = true;
+                } else if is_geo_redundant_tier(&obs.tier) {
+                    match obs.crr {
+                        CrrState::Enabled => {}
+                        CrrState::Disabled => failed = true,
+                        CrrState::Unknown => undecided = true,
+                    }
+                }
+            }
+        }
+        None => undecided = true,
+    }
+
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OnlineRuntimesInputs {
+    apps_or_aks_present: bool,
+    has_source_gap: bool,
+    has_unhealthy_eol_assessment: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    app_service_runtimes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aks_versions: Vec<String>,
+    has_unresolved_resource: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum OnlineRuntimesJudged {
+    Unreadable,
+    Evaluated(OnlineRuntimesInputs),
+}
+
+impl OnlineRuntimesInputs {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let configured = settings
+            .names(SUPPORTED_ONLINE_RUNTIMES.key)
+            .is_some_and(|list| !list.is_empty());
+        let resource_state_valid = if self.apps_or_aks_present && configured {
+            !self.app_service_runtimes.is_empty()
+                || !self.aks_versions.is_empty()
+                || self.has_unresolved_resource
+        } else {
+            self.app_service_runtimes.is_empty()
+                && self.aks_versions.is_empty()
+                && !self.has_unresolved_resource
+        };
+        strictly_sorted_unique(&self.app_service_runtimes)
+            && self
+                .app_service_runtimes
+                .iter()
+                .all(|rt| is_non_empty_lowercase(rt))
+            && strictly_sorted_unique(&self.aks_versions)
+            && self
+                .aks_versions
+                .iter()
+                .all(|ver| is_non_empty_lowercase(ver))
+            && resource_state_valid
+    }
+}
+
+fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
+    if !judged.settings.conforms(PARAMETERS[7].parameters) {
+        return None;
+    }
+    let payload = serde_json::from_value::<OnlineRuntimesJudged>(judged.judged.clone()).ok()?;
+    let inputs = match payload {
+        OnlineRuntimesJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
+        OnlineRuntimesJudged::Evaluated(inputs) => inputs,
+    };
+    if !inputs.consistent(&judged.settings) {
+        return None;
+    }
+    if !inputs.apps_or_aks_present && !inputs.has_unhealthy_eol_assessment && !inputs.has_source_gap
+    {
+        return Some(Outcome::NotApplicable);
+    }
+    if inputs.has_unhealthy_eol_assessment {
+        return Some(Outcome::Failed);
+    }
+    let Some(supported) = judged
+        .settings
+        .names(SUPPORTED_ONLINE_RUNTIMES.key)
+        .filter(|list| !list.is_empty())
+    else {
+        return Some(Outcome::InsufficientEvidence);
+    };
+    let supported_set: HashSet<String> = supported.into_iter().collect();
+    let mut failed = false;
+    let mut undecided = inputs.has_unresolved_resource || inputs.has_source_gap;
+    for rt in &inputs.app_service_runtimes {
+        if !supported_set.contains(rt) {
+            if is_custom_container_runtime(rt) {
+                undecided = true;
+            } else {
+                failed = true;
+            }
+        }
+    }
+    for ver in &inputs.aks_versions {
+        if !aks_version_supported(ver, &supported_set) {
+            failed = true;
+        }
+    }
+    if failed {
+        Some(Outcome::Failed)
+    } else if undecided {
+        Some(Outcome::InsufficientEvidence)
+    } else {
+        Some(Outcome::Passed)
+    }
+}
+
+/// Settings and explicit `unreadable` judged payload for `@2` Azure Essential Eight rules when a
+/// subscription or token could not be read.
+pub(super) fn unreadable_replay(
+    rule: &RuleIdentity,
+    e8_settings: &EssentialEightSettings,
+) -> Option<(Settings, Value)> {
+    match rule.id {
+        id if id == BACKUP_VAULT_RBAC_CONTROLS.id => Some((
+            e8_settings.backup_vault_rbac.clone(),
+            to_judged_value(&BackupVaultRbacJudged::Unreadable),
+        )),
+        id if id == MACHINE_CONFIG_WINDOWS_HARDENING.id => Some((
+            e8_settings.machine_config.clone(),
+            to_judged_value(&MachineConfigJudged::Unreadable),
+        )),
+        id if id == VM_OS_VERSION_AND_EOL.id => Some((
+            e8_settings.vm_os.clone(),
+            to_judged_value(&VmOsJudged::Unreadable),
+        )),
+        id if id == BACKUP_COVERAGE_AND_JOBS.id => Some((
+            e8_settings.backup_coverage.clone(),
+            to_judged_value(&BackupCoverageJudged::Unreadable),
+        )),
+        id if id == BACKUP_RESTORE_JOBS.id => Some((
+            e8_settings.backup_restore.clone(),
+            to_judged_value(&BackupRestoreJudged::Unreadable),
+        )),
+        id if id == BACKUP_VAULT_IMMUTABILITY_LOCK.id => Some((
+            e8_settings.backup_immutability.clone(),
+            to_judged_value(&BackupImmutabilityJudged::Unreadable),
+        )),
+        id if id == BACKUP_VAULT_SECURITY_AND_RESILIENCE.id => Some((
+            e8_settings.backup_resilience.clone(),
+            to_judged_value(&BackupResilienceJudged::Unreadable),
+        )),
+        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => Some((
+            e8_settings.online_runtimes.clone(),
+            to_judged_value(&OnlineRuntimesJudged::Unreadable),
+        )),
+        _ => None,
+    }
+}
 
 fn normalize(value: &str) -> String {
     value.trim().to_ascii_lowercase()
@@ -1499,8 +3067,9 @@ fn describe_entra_group_error(error: SourceError) -> &'static str {
     }
 }
 
-fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn backup_vault_rbac_controls(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
     eval.gap(
         &snapshot.backup_vaults.vaults,
@@ -1509,28 +3078,47 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
         && snapshot.backup_vaults.vaults.items.is_empty();
-    let no_vault_gaps = snapshot.recovery_vaults.vaults.gap.is_none()
-        && snapshot.backup_vaults.vaults.gap.is_none();
-    if no_vaults && no_vault_gaps {
-        eval.outcome = Outcome::NotApplicable;
-        eval.fact(
-            "none-backup-vaults".to_owned(),
-            "Nothing to check",
-            "The subscription has no Azure Backup vaults.".to_owned(),
-        );
+    let has_vault_gap = snapshot.recovery_vaults.vaults.gap.is_some()
+        || snapshot.backup_vaults.vaults.gap.is_some();
+    if no_vaults {
+        if !has_vault_gap {
+            eval.outcome = Outcome::NotApplicable;
+            eval.fact(
+                "none-backup-vaults".to_owned(),
+                "Nothing to check",
+                "The subscription has no Azure Backup vaults.".to_owned(),
+            );
+        } else {
+            eval.undecided();
+        }
+        eval.judged = Some(to_judged_value(&BackupVaultRbacJudged::Evaluated(
+            BackupVaultRbacInputs {
+                vaults_present: false,
+                has_vault_gap,
+                privileged_principals: Vec::new(),
+                has_unidentified_direct_principal: false,
+                has_unresolved: false,
+            },
+        )));
         return eval;
     }
 
     eval.gap(&snapshot.role_definitions, "role definitions");
 
-    let Some(approved_set): Option<HashSet<String>> = parameters
-        .approved_backup_admin_principals
-        .as_ref()
-        .map(|list| list.iter().map(|p| normalize(p)).collect())
-    else {
-        eval.missing_parameter("approvedBackupAdminPrincipals");
+    let Some(approved_list) = settings.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key) else {
+        eval.missing_setting(&APPROVED_BACKUP_ADMIN_PRINCIPALS);
+        eval.judged = Some(to_judged_value(&BackupVaultRbacJudged::Evaluated(
+            BackupVaultRbacInputs {
+                vaults_present: true,
+                has_vault_gap,
+                privileged_principals: Vec::new(),
+                has_unidentified_direct_principal: false,
+                has_unresolved: snapshot.role_definitions.gap.is_some(),
+            },
+        )));
         return eval;
     };
+    let approved_set: HashSet<String> = approved_list.into_iter().map(|p| normalize(&p)).collect();
 
     let vaults: Vec<(&str, usize, &Value, &Listing)> = snapshot
         .recovery_vaults
@@ -1585,11 +3173,15 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
     let mut failing_rows: Vec<(String, String, String)> = Vec::new();
     let mut undecided_rows: Vec<(String, String, String)> = Vec::new();
     let mut passing_detail_rows: Vec<(String, String, String)> = Vec::new();
+    let mut privileged_principals: BTreeSet<String> = BTreeSet::new();
+    let mut has_unidentified_direct_principal = false;
+    let mut has_unresolved = snapshot.role_definitions.gap.is_some();
 
     for (kind, v_idx, vault, assignments) in vaults {
         let vault_name = resource_name(vault);
         let v_key = vault_key(kind, vault, v_idx);
         if let Some(err) = assignments.gap {
+            has_unresolved = true;
             eval.note_gap(any_observed || !assignments.items.is_empty(), err.reason());
             eval.undecided();
             undecided_rows.push((
@@ -1635,6 +3227,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
             match classify_role(role_def_id, &snapshot.role_definitions.items) {
                 RoleAccess::ReadOnly => {}
                 RoleAccess::Unknown => {
+                    has_unresolved = true;
                     eval.undecided();
                     undecided_rows.push((
                         obs_key,
@@ -1646,6 +3239,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                 }
                 RoleAccess::Privileged(role_name) => {
                     if principal_type.eq_ignore_ascii_case("ForeignGroup") {
+                        has_unresolved = true;
                         eval.undecided();
                         undecided_rows.push((
                             obs_key,
@@ -1656,6 +3250,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                         ));
                     } else if principal_type.eq_ignore_ascii_case("Group") {
                         if principal_id.is_empty() {
+                            has_unresolved = true;
                             eval.undecided();
                             undecided_rows.push((
                                 obs_key,
@@ -1668,6 +3263,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                         }
                         match snapshot.entra_group_members.get(&principal_id) {
                             None => {
+                                has_unresolved = true;
                                 eval.undecided();
                                 undecided_rows.push((
                                     obs_key,
@@ -1680,6 +3276,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                             Some(group) => {
                                 match &group.error {
                                     Some(GroupResolutionError::EntraNotConfigured) => {
+                                        has_unresolved = true;
                                         eval.undecided();
                                         undecided_rows.push((
                                             obs_key,
@@ -1691,6 +3288,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                         continue;
                                     }
                                     Some(GroupResolutionError::EntraDisconnected) => {
+                                        has_unresolved = true;
                                         eval.undecided();
                                         undecided_rows.push((
                                             obs_key,
@@ -1702,6 +3300,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                         continue;
                                     }
                                     Some(GroupResolutionError::DifferentTenant) => {
+                                        has_unresolved = true;
                                         eval.undecided();
                                         undecided_rows.push((
                                             obs_key,
@@ -1713,6 +3312,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                         continue;
                                     }
                                     Some(GroupResolutionError::ReadFailed(err)) => {
+                                        has_unresolved = true;
                                         eval.note_gap(
                                             any_observed || !group.members.is_empty(),
                                             err.reason(),
@@ -1775,6 +3375,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                             GroupMemberKind::User => "User",
                                             GroupMemberKind::ServicePrincipal => "ServicePrincipal",
                                             GroupMemberKind::Other => {
+                                                has_unresolved = true;
                                                 eval.undecided();
                                                 undecided_rows.push((
                                                     member_key,
@@ -1788,6 +3389,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                             }
                                         };
                                         if member_id_norm.is_empty() {
+                                            has_unresolved = true;
                                             eval.undecided();
                                             undecided_rows.push((
                                                 member_key,
@@ -1796,20 +3398,23 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                                     "{vault_name}: Group {principal_id} holds {role_name} and contains a {kind_label} member without an object ID{display_suffix}."
                                                 ),
                                             ));
-                                        } else if !approved_set.contains(&member_id_norm) {
-                                            eval.fail();
-                                            failing_rows.push((
-                                                member_key,
-                                                "Unapproved backup access".to_owned(),
-                                                format!(
-                                                    "{vault_name}: unapproved {kind_label} {}{display_suffix} (via Group {principal_id}) holds {role_name}.",
-                                                    member.id
-                                                ),
-                                            ));
                                         } else {
-                                            group_had_approved = true;
-                                            approved_group_member_count =
-                                                approved_group_member_count.saturating_add(1);
+                                            privileged_principals.insert(member_id_norm.clone());
+                                            if !approved_set.contains(&member_id_norm) {
+                                                eval.fail();
+                                                failing_rows.push((
+                                                    member_key,
+                                                    "Unapproved backup access".to_owned(),
+                                                    format!(
+                                                        "{vault_name}: unapproved {kind_label} {}{display_suffix} (via Group {principal_id}) holds {role_name}.",
+                                                        member.id
+                                                    ),
+                                                ));
+                                            } else {
+                                                group_had_approved = true;
+                                                approved_group_member_count =
+                                                    approved_group_member_count.saturating_add(1);
+                                            }
                                         }
                                     }
                                     if group_had_approved {
@@ -1819,17 +3424,24 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                 }
                             }
                         }
-                    } else if !approved_set.contains(&principal_id) {
-                        eval.fail();
-                        failing_rows.push((
-                            obs_key,
-                            "Unapproved backup access".to_owned(),
-                            format!(
-                                "{vault_name}: unapproved {principal_type} {principal_id} holds {role_name}."
-                            ),
-                        ));
                     } else {
-                        approved_direct_count = approved_direct_count.saturating_add(1);
+                        if principal_id.is_empty() {
+                            has_unidentified_direct_principal = true;
+                        } else {
+                            privileged_principals.insert(principal_id.clone());
+                        }
+                        if !approved_set.contains(&principal_id) {
+                            eval.fail();
+                            failing_rows.push((
+                                obs_key,
+                                "Unapproved backup access".to_owned(),
+                                format!(
+                                    "{vault_name}: unapproved {principal_type} {principal_id} holds {role_name}."
+                                ),
+                            ));
+                        } else {
+                            approved_direct_count = approved_direct_count.saturating_add(1);
+                        }
                     }
                 }
             }
@@ -1873,11 +3485,94 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
         eval.trimmable_fact(key, &label, detail);
     }
 
+    eval.judged = Some(to_judged_value(&BackupVaultRbacJudged::Evaluated(
+        BackupVaultRbacInputs {
+            vaults_present: true,
+            has_vault_gap,
+            privileged_principals: privileged_principals.into_iter().collect(),
+            has_unidentified_direct_principal,
+            has_unresolved,
+        },
+    )));
     eval
 }
 
-fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn collect_windows_vm_packages(
+    windows_vms: &[(usize, &Value)],
+    assignments: &[Value],
+) -> (Vec<String>, Vec<Vec<(usize, PackageCompliance)>>) {
+    let mut per_vm_maps: Vec<BTreeMap<String, PackageCompliance>> =
+        Vec::with_capacity(windows_vms.len());
+    let mut all_packages: BTreeSet<String> = BTreeSet::new();
+    for &(_, vm) in windows_vms {
+        let vm_id = vm["id"].as_str().map(normalize).unwrap_or_default();
+        let mut vm_map: BTreeMap<String, PackageCompliance> = BTreeMap::new();
+        for item in assignments {
+            let props = properties(item);
+            let target_matches = props["targetResourceId"]
+                .as_str()
+                .map(normalize)
+                .is_some_and(|target| target == vm_id)
+                || item["id"].as_str().map(normalize).is_some_and(|id| {
+                    !vm_id.is_empty()
+                        && id.starts_with(&format!(
+                            "{vm_id}/providers/microsoft.guestconfiguration/"
+                        ))
+                });
+            if !target_matches {
+                continue;
+            }
+            let status = match props["complianceStatus"].as_str().map(normalize).as_deref() {
+                Some("compliant") => PackageCompliance::Compliant,
+                Some("noncompliant") => PackageCompliance::NonCompliant,
+                _ => PackageCompliance::Other,
+            };
+            let gc_name = props["guestConfiguration"]["name"]
+                .as_str()
+                .map(normalize)
+                .filter(|s| !s.is_empty());
+            let item_name = item["name"]
+                .as_str()
+                .map(normalize)
+                .filter(|s| !s.is_empty());
+            let mut names: BTreeSet<String> = BTreeSet::new();
+            if let Some(name) = gc_name {
+                names.insert(name);
+            }
+            if let Some(name) = item_name {
+                names.insert(name);
+            }
+            for name in names {
+                all_packages.insert(name.clone());
+                vm_map
+                    .entry(name)
+                    .and_modify(|existing| *existing = merge_package_compliance(*existing, status))
+                    .or_insert(status);
+            }
+        }
+        per_vm_maps.push(vm_map);
+    }
+    let packages: Vec<String> = all_packages.into_iter().collect();
+    let encoded_vms: Vec<Vec<(usize, PackageCompliance)>> = per_vm_maps
+        .into_iter()
+        .map(|vm_map| {
+            vm_map
+                .into_iter()
+                .filter_map(|(name, compliance)| {
+                    packages
+                        .binary_search(&name)
+                        .ok()
+                        .map(|idx| (idx, compliance))
+                })
+                .collect()
+        })
+        .collect();
+    (packages, encoded_vms)
+}
+
+fn machine_config_windows_hardening(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     let vms = &snapshot.virtual_machines.vms;
     eval.gap(vms, "virtual machines");
 
@@ -1894,6 +3589,14 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
             "Nothing to check",
             "The subscription has no Windows virtual machines.".to_owned(),
         );
+        eval.judged = Some(to_judged_value(&MachineConfigJudged::Evaluated(
+            MachineConfigInputs {
+                has_vm_gap: false,
+                has_assignment_gap: false,
+                packages: Vec::new(),
+                windows_vms: Vec::new(),
+            },
+        )));
         return eval;
     }
 
@@ -1901,13 +3604,24 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
         &snapshot.guest_config_assignments,
         "Machine Configuration assignments",
     );
+    let (packages, recorded_vms) =
+        collect_windows_vm_packages(&windows_vms, &snapshot.guest_config_assignments.items);
+    let judged = MachineConfigJudged::Evaluated(MachineConfigInputs {
+        has_vm_gap: vms.gap.is_some(),
+        has_assignment_gap: snapshot.guest_config_assignments.gap.is_some(),
+        packages,
+        windows_vms: recorded_vms,
+    });
+    eval.judged = Some(to_judged_value(&judged));
 
-    let Some(required) = parameters
-        .required_machine_config_packages
-        .as_ref()
+    let Some(required) = settings
+        .names(REQUIRED_MACHINE_CONFIG_PACKAGES.key)
         .filter(|pkgs| !pkgs.is_empty())
     else {
-        eval.missing_parameter("requiredMachineConfigPackages");
+        eval.missing_setting_or_none(
+            &REQUIRED_MACHINE_CONFIG_PACKAGES,
+            is_state_none(settings, REQUIRED_MACHINE_CONFIG_PACKAGES.key),
+        );
         return eval;
     };
 
@@ -1949,7 +3663,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
             if matches.is_empty() {
                 if snapshot.guest_config_assignments.gap.is_some() {
                     eval.undecided();
-                    eval.fact(
+                    eval.trimmable_fact(
                         obs_key,
                         "Machine Configuration not verified",
                         format!(
@@ -1958,7 +3672,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
                     );
                 } else {
                     eval.fail();
-                    eval.fact(
+                    eval.trimmable_fact(
                         obs_key,
                         "Missing Machine Configuration",
                         format!("{vm_name}: missing required package {pkg_norm}."),
@@ -1979,7 +3693,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
                 .any(|status| status.eq_ignore_ascii_case("NonCompliant"))
             {
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Machine Configuration",
                     format!(
@@ -1991,14 +3705,14 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
                 .iter()
                 .all(|status| status.eq_ignore_ascii_case("Compliant"))
             {
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Machine Configuration",
                     format!("{vm_name}: {pkg_norm} is Compliant."),
                 );
             } else {
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Machine Configuration",
                     format!(
@@ -2937,23 +4651,46 @@ fn normalize_image_reference(offer: &str, sku: &str) -> (String, Vec<String>) {
     (display, candidates)
 }
 
-fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn vm_os_version_and_eol(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     let vms = &snapshot.virtual_machines.vms;
     eval.gap(vms, "virtual machines");
-    if vms.items.is_empty() && vms.gap.is_none() {
-        eval.not_applicable_when_empty(vms, "virtual machines");
+    let has_vm_gap = vms.gap.is_some();
+    if vms.items.is_empty() {
+        if !has_vm_gap {
+            eval.not_applicable_when_empty(vms, "virtual machines");
+        } else {
+            eval.undecided();
+        }
+        eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
+            vms_present: false,
+            has_vm_gap,
+            observed_os_sets: Vec::new(),
+            has_unresolved_vm: false,
+        })));
         return eval;
     }
 
-    let Some(supported) = parameters
-        .supported_vm_os_releases
-        .as_ref()
+    let Some(supported) = settings
+        .names(SUPPORTED_VM_OS_RELEASES.key)
         .filter(|list| !list.is_empty())
     else {
-        eval.missing_parameter("supportedVmOsReleases");
+        eval.missing_setting_or_none(
+            &SUPPORTED_VM_OS_RELEASES,
+            is_state_none(settings, SUPPORTED_VM_OS_RELEASES.key),
+        );
+        eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
+            vms_present: true,
+            has_vm_gap,
+            observed_os_sets: Vec::new(),
+            has_unresolved_vm: false,
+        })));
         return eval;
     };
+
+    let mut observed_os_sets: BTreeSet<Vec<String>> = BTreeSet::new();
+    let mut has_unresolved_vm = false;
 
     for (index, vm) in vms.items.iter().enumerate() {
         let vm_name = resource_name(vm);
@@ -2994,9 +4731,13 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
                 }
             }
             Some(Err(error)) => {
+                has_unresolved_vm = true;
                 eval.single_gap(*error, &format!("instanceView of {vm_key}"));
             }
-            None => eval.undecided(),
+            None => {
+                has_unresolved_vm = true;
+                eval.undecided();
+            }
         }
         // Only fall back to storageProfile.imageReference when the VM is genuinely deallocated.
         if instance_view_ok && candidates.is_empty() && is_deallocated {
@@ -3010,8 +4751,17 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             }
         }
 
-        if candidates.is_empty() {
+        let canonical_candidates: Vec<String> = candidates
+            .into_iter()
+            .map(|c| normalize(&c))
+            .filter(|c| !c.is_empty())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+
+        if canonical_candidates.is_empty() {
             if instance_view_ok {
+                has_unresolved_vm = true;
                 eval.undecided();
                 let detail = if is_deallocated {
                     format!(
@@ -3020,36 +4770,34 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
                 } else {
                     format!("{vm_name}: running VM guest agent reported no osName/osVersion.")
                 };
-                eval.fact(format!("os-{vm_key}"), "VM OS version", detail);
+                eval.trimmable_fact(format!("os-{vm_key}"), "VM OS version", detail);
             }
             continue;
         }
-        let matched = candidates.iter().any(|candidate| {
-            supported.iter().any(|allowed| {
-                let allowed_norm = normalize(allowed);
-                if candidate == &allowed_norm {
-                    return true;
-                }
-                candidate.strip_prefix(&allowed_norm).is_some_and(|rest| {
-                    rest.starts_with(' ') || rest.starts_with('.') || rest.starts_with('-')
-                })
-            })
-        });
+        let matched = vm_os_candidates_supported(&canonical_candidates, &supported);
+        observed_os_sets.insert(canonical_candidates);
         if matched {
-            eval.fact(
+            eval.trimmable_fact(
                 format!("os-{vm_key}"),
                 "VM OS version",
                 format!("{vm_name}: {display_os} is within supported N / N-1 OS releases."),
             );
         } else {
             eval.fail();
-            eval.fact(
+            eval.trimmable_fact(
                 format!("os-{vm_key}"),
                 "Unsupported VM OS",
                 format!("{vm_name}: {display_os} is not in the supported N / N-1 OS release list."),
             );
         }
     }
+
+    eval.judged = Some(to_judged_value(&VmOsJudged::Evaluated(VmOsInputs {
+        vms_present: true,
+        has_vm_gap,
+        observed_os_sets: observed_os_sets.into_iter().collect(),
+        has_unresolved_vm,
+    })));
     eval
 }
 
@@ -3146,10 +4894,11 @@ fn latest_dp_backup_job<'a>(
 
 fn backup_coverage_and_jobs(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     as_of: DateTime<Utc>,
 ) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     let vms = &snapshot.virtual_machines.vms;
     eval.gap(vms, "virtual machines");
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
@@ -3170,10 +4919,28 @@ fn backup_coverage_and_jobs(
             "Nothing to check",
             "The subscription has no virtual machines or Azure Backup vaults.".to_owned(),
         );
+        eval.judged = Some(to_judged_value(&BackupCoverageJudged::Evaluated(
+            BackupCoverageInputs {
+                in_scope: false,
+                protected_items_present: false,
+                has_unconditional_failure: false,
+                has_unconditional_undecided: false,
+                oldest_backup_time: None,
+                any_missing_backup_time: false,
+                min_observed_retention_days: None,
+                any_unresolved_retention: false,
+            },
+        )));
         return eval;
     }
 
+    let min_retention_days = settings.days(BACKUP_MIN_RETENTION_DAYS.key);
+    let max_age_hours = test_settings::parse_hours_setting(settings, BACKUP_MAX_AGE_HOURS.key);
     let mut policy_retention: HashMap<String, Option<u32>> = HashMap::new();
+    let mut has_unconditional_undecided = vms.gap.is_some()
+        || snapshot.recovery_vaults.vaults.gap.is_some()
+        || snapshot.backup_vaults.vaults.gap.is_some();
+
     for ((v_idx, vault), policies) in snapshot
         .recovery_vaults
         .vaults
@@ -3183,6 +4950,9 @@ fn backup_coverage_and_jobs(
         .zip(snapshot.recovery_vaults.policies.iter())
     {
         let v_key = vault_key("rsv", vault, v_idx);
+        if policies.gap.is_some() {
+            has_unconditional_undecided = true;
+        }
         eval.gap(policies, &format!("backup policies of {v_key}"));
         for policy in &policies.items {
             if let Some(id) = policy["id"].as_str() {
@@ -3199,6 +4969,9 @@ fn backup_coverage_and_jobs(
         .zip(snapshot.backup_vaults.policies.iter())
     {
         let v_key = vault_key("dpv", vault, v_idx);
+        if policies.gap.is_some() {
+            has_unconditional_undecided = true;
+        }
         eval.gap(policies, &format!("backup policies of {v_key}"));
         for policy in &policies.items {
             if let Some(id) = policy["id"].as_str() {
@@ -3210,37 +4983,61 @@ fn backup_coverage_and_jobs(
         }
     }
 
-    let mut protected_sources: HashSet<String> = HashSet::new();
+    struct CoverageAccum {
+        protected_sources: HashSet<String>,
+        protected_items_present: bool,
+        has_unconditional_failure: bool,
+        has_unconditional_undecided: bool,
+        oldest_backup_time: Option<DateTime<Utc>>,
+        any_missing_backup_time: bool,
+        min_observed_retention_days: Option<u32>,
+        any_unresolved_retention: bool,
+    }
+
+    let mut acc = CoverageAccum {
+        protected_sources: HashSet::new(),
+        protected_items_present: false,
+        has_unconditional_failure: false,
+        has_unconditional_undecided,
+        oldest_backup_time: None,
+        any_missing_backup_time: false,
+        min_observed_retention_days: None,
+        any_unresolved_retention: false,
+    };
     let mut protected_read_gap = snapshot.recovery_vaults.vaults.gap.is_some()
         || snapshot.backup_vaults.vaults.gap.is_some();
 
-    let mut check_item = |eval: &mut Evaluation,
-                          v_key: &str,
-                          vault_name: &str,
-                          item_key: &str,
-                          item_name: &str,
-                          source_id: Option<&str>,
-                          policy_id: Option<&str>,
-                          protection_state: Option<&str>,
-                          last_status: Option<&str>,
-                          last_time: &Value| {
+    let check_item = |eval: &mut Evaluation,
+                      acc: &mut CoverageAccum,
+                      v_key: &str,
+                      vault_name: &str,
+                      item_key: &str,
+                      item_name: &str,
+                      source_id: Option<&str>,
+                      policy_id: Option<&str>,
+                      protection_state: Option<&str>,
+                      last_status: Option<&str>,
+                      last_time: &Value| {
+        acc.protected_items_present = true;
         match protection_state.map(str::trim).filter(|s| !s.is_empty()) {
             Some(state) if is_active_protection_state(state) => {
                 if let Some(src) = source_id {
-                    protected_sources.insert(normalize(src));
+                    acc.protected_sources.insert(normalize(src));
                 }
             }
             Some(state) if is_failed_protection_state(state) => {
+                acc.has_unconditional_failure = true;
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-{v_key}-{item_key}"),
                     "Backup protection inactive",
                     format!("{vault_name}/{item_name}: protectionState is {state}."),
                 );
             }
             Some(state) => {
+                acc.has_unconditional_undecided = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-{v_key}-{item_key}"),
                     "Unverified protection state",
                     format!(
@@ -3249,8 +5046,9 @@ fn backup_coverage_and_jobs(
                 );
             }
             None => {
+                acc.has_unconditional_undecided = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-{v_key}-{item_key}"),
                     "Missing protection state",
                     format!("{vault_name}/{item_name}: protectionState is not reported."),
@@ -3262,8 +5060,9 @@ fn backup_coverage_and_jobs(
         match trimmed_status.map(normalize).as_deref() {
             Some("completed" | "healthy") => {}
             Some("completedwithwarnings") => {
+                acc.has_unconditional_undecided = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-status-{v_key}-{item_key}"),
                     "Backup completed with warnings",
                     format!(
@@ -3272,8 +5071,9 @@ fn backup_coverage_and_jobs(
                 );
             }
             Some("failed" | "unhealthy" | "canceled" | "cancelled") => {
+                acc.has_unconditional_failure = true;
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-status-{v_key}-{item_key}"),
                     "Failed backup",
                     format!(
@@ -3283,8 +5083,9 @@ fn backup_coverage_and_jobs(
                 );
             }
             Some(_) => {
+                acc.has_unconditional_undecided = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-status-{v_key}-{item_key}"),
                     "Unknown backup status",
                     format!(
@@ -3294,8 +5095,9 @@ fn backup_coverage_and_jobs(
                 );
             }
             None => {
+                acc.has_unconditional_undecided = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("backup-status-{v_key}-{item_key}"),
                     "Unknown backup status",
                     format!("{vault_name}/{item_name}: last backup status is not reported."),
@@ -3303,25 +5105,51 @@ fn backup_coverage_and_jobs(
             }
         }
 
-        if let Some(max_hours) = parameters.backup_max_age_hours {
-            match parse_rfc3339(last_time) {
-                Some(ts) => {
-                    let age = as_of.signed_duration_since(ts);
-                    if age > Duration::hours(i64::from(max_hours)) {
-                        eval.fail();
-                        eval.fact(
-                            format!("backup-age-{v_key}-{item_key}"),
-                            "Stale backup",
-                            format!(
-                                "{vault_name}/{item_name}: last backup is {}h old (limit {max_hours}h).",
-                                age.num_hours()
-                            ),
-                        );
+        let parsed_time = parse_rfc3339(last_time);
+        match parsed_time {
+            Some(ts) if ts > as_of => {
+                acc.has_unconditional_undecided = true;
+                acc.any_missing_backup_time = true;
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("backup-age-{v_key}-{item_key}"),
+                    "Future backup timestamp",
+                    format!(
+                        "{vault_name}/{item_name}: last backup timestamp {} is in the future relative to the run time.",
+                        ts.to_rfc3339()
+                    ),
+                );
+            }
+            Some(ts) => {
+                acc.oldest_backup_time = Some(
+                    acc.oldest_backup_time
+                        .map_or(ts, |existing| existing.min(ts)),
+                );
+                if let Some(max_hours) = max_age_hours {
+                    match Duration::try_hours(i64::from(max_hours)) {
+                        Some(max_age) => {
+                            let age = as_of.signed_duration_since(ts);
+                            if age > max_age {
+                                eval.fail();
+                                eval.trimmable_fact(
+                                    format!("backup-age-{v_key}-{item_key}"),
+                                    "Stale backup",
+                                    format!(
+                                        "{vault_name}/{item_name}: last backup is {}h old (limit {max_hours}h).",
+                                        age.num_hours()
+                                    ),
+                                );
+                            }
+                        }
+                        None => eval.undecided(),
                     }
                 }
-                None => {
+            }
+            None => {
+                acc.any_missing_backup_time = true;
+                if max_age_hours.is_some() {
                     eval.undecided();
-                    eval.fact(
+                    eval.trimmable_fact(
                         format!("backup-age-{v_key}-{item_key}"),
                         "Missing backup timestamp",
                         format!("{vault_name}/{item_name}: last backup time is not reported."),
@@ -3330,15 +5158,24 @@ fn backup_coverage_and_jobs(
             }
         }
 
-        if let Some(min_days) = parameters.backup_min_retention_days {
-            let retention = policy_id
-                .map(normalize)
-                .and_then(|id| policy_retention.get(&id).copied().flatten());
+        let retention = policy_id
+            .map(normalize)
+            .and_then(|id| policy_retention.get(&id).copied().flatten());
+        match retention {
+            Some(days) => {
+                acc.min_observed_retention_days = Some(
+                    acc.min_observed_retention_days
+                        .map_or(days, |cur| cur.min(days)),
+                );
+            }
+            None => acc.any_unresolved_retention = true,
+        }
+        if let Some(min_days) = min_retention_days {
             match retention {
-                Some(days) if days >= min_days => {}
+                Some(days) if days >= u32::from(min_days) => {}
                 Some(days) => {
                     eval.fail();
-                    eval.fact(
+                    eval.trimmable_fact(
                         format!("backup-retention-{v_key}-{item_key}"),
                         "Short backup retention",
                         format!(
@@ -3348,7 +5185,7 @@ fn backup_coverage_and_jobs(
                 }
                 None => {
                     eval.undecided();
-                    eval.fact(
+                    eval.trimmable_fact(
                         format!("backup-retention-{v_key}-{item_key}"),
                         "Unresolved backup retention",
                         format!(
@@ -3372,6 +5209,7 @@ fn backup_coverage_and_jobs(
         let v_key = vault_key("rsv", vault, v_idx);
         if items.gap.is_some() {
             protected_read_gap = true;
+            acc.has_unconditional_undecided = true;
         }
         eval.gap(items, &format!("protected items of {v_key}"));
         for (item_idx, item) in items.items.iter().enumerate() {
@@ -3380,6 +5218,7 @@ fn backup_coverage_and_jobs(
             let item_key = arm_path_key(item["id"].as_str(), &item_name, item_idx);
             check_item(
                 &mut eval,
+                &mut acc,
                 &v_key,
                 &vault_name,
                 &item_key,
@@ -3406,6 +5245,10 @@ fn backup_coverage_and_jobs(
         let v_key = vault_key("dpv", vault, v_idx);
         if instances.gap.is_some() {
             protected_read_gap = true;
+            acc.has_unconditional_undecided = true;
+        }
+        if jobs.gap.is_some() {
+            acc.has_unconditional_undecided = true;
         }
         eval.gap(instances, &format!("backup instances of {v_key}"));
         eval.gap(jobs, &format!("backup jobs of {v_key}"));
@@ -3430,6 +5273,7 @@ fn backup_coverage_and_jobs(
                 .unwrap_or(&Value::Null);
             check_item(
                 &mut eval,
+                &mut acc,
                 &v_key,
                 &vault_name,
                 &inst_key,
@@ -3448,9 +5292,10 @@ fn backup_coverage_and_jobs(
             let vm_name = resource_name(vm);
             let vm_key = resource_key(vm, vm_idx);
             let vm_id = vm["id"].as_str().map(normalize).unwrap_or_default();
-            if !protected_sources.contains(&vm_id) {
+            if !acc.protected_sources.contains(&vm_id) {
+                acc.has_unconditional_failure = true;
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("unprotected-vm-{vm_key}"),
                     "Unprotected VM",
                     format!("{vm_name}: not protected by any active Azure Backup vault item."),
@@ -3459,12 +5304,25 @@ fn backup_coverage_and_jobs(
         }
     }
 
-    if parameters.backup_min_retention_days.is_none() {
-        eval.missing_parameter("backupMinRetentionDays");
+    if min_retention_days.is_none() {
+        eval.missing_setting(&BACKUP_MIN_RETENTION_DAYS);
     }
-    if parameters.backup_max_age_hours.is_none() {
-        eval.missing_parameter("backupMaxAgeHours");
+    if max_age_hours.is_none() {
+        eval.missing_setting(&BACKUP_MAX_AGE_HOURS);
     }
+
+    eval.judged = Some(to_judged_value(&BackupCoverageJudged::Evaluated(
+        BackupCoverageInputs {
+            in_scope: true,
+            protected_items_present: acc.protected_items_present,
+            has_unconditional_failure: acc.has_unconditional_failure,
+            has_unconditional_undecided: acc.has_unconditional_undecided,
+            oldest_backup_time: acc.oldest_backup_time,
+            any_missing_backup_time: acc.any_missing_backup_time,
+            min_observed_retention_days: acc.min_observed_retention_days,
+            any_unresolved_retention: acc.any_unresolved_retention,
+        },
+    )));
     eval
 }
 
@@ -3487,12 +5345,82 @@ impl RestoreOutcome {
     }
 }
 
+fn summarize_restore_vault(jobs: &Listing, as_of: DateTime<Utc>) -> RecordedRestoreVault {
+    let mut unparseable_restore_ts = false;
+    let mut oldest_job_time: Option<DateTime<Utc>> = None;
+    let mut newest_restore: Option<(DateTime<Utc>, RestoreOutcome)> = None;
+    for job in &jobs.items {
+        let props = properties(job);
+        let is_restore = props["operation"]
+            .as_str()
+            .is_some_and(|op| op.eq_ignore_ascii_case("Restore"))
+            || props["operationCategory"]
+                .as_str()
+                .is_some_and(|cat| cat.eq_ignore_ascii_case("Restore"));
+        let ts = parse_rfc3339(&props["endTime"]).or_else(|| parse_rfc3339(&props["startTime"]));
+        let Some(ts) = ts else {
+            if is_restore {
+                unparseable_restore_ts = true;
+            }
+            continue;
+        };
+        if ts > as_of {
+            if is_restore {
+                unparseable_restore_ts = true;
+            }
+            continue;
+        }
+        oldest_job_time = Some(oldest_job_time.map_or(ts, |existing| existing.min(ts)));
+        if !is_restore {
+            continue;
+        }
+        let raw_status = props["status"].as_str().map(str::trim).unwrap_or_default();
+        if is_in_progress_job_status(raw_status) {
+            continue;
+        }
+        let parsed = match normalize(raw_status).as_str() {
+            "completed" => RestoreOutcome::Completed,
+            "completedwithwarnings" => RestoreOutcome::CompletedWithWarnings,
+            "failed" | "canceled" | "cancelled" => RestoreOutcome::Failed,
+            _ => RestoreOutcome::Unknown(raw_status.to_owned()),
+        };
+        let replace = match &newest_restore {
+            None => true,
+            Some((existing_ts, existing_outcome)) => {
+                ts > *existing_ts
+                    || (ts == *existing_ts
+                        && parsed.severity_rank() > existing_outcome.severity_rank())
+            }
+        };
+        if replace {
+            newest_restore = Some((ts, parsed));
+        }
+    }
+    RecordedRestoreVault {
+        has_jobs_gap: jobs.gap.is_some(),
+        unparseable_restore_ts,
+        oldest_job_time,
+        newest_restore: newest_restore.map(|(timestamp, outcome)| RecordedRestoreJob {
+            timestamp,
+            outcome: match outcome {
+                RestoreOutcome::Completed => RecordedRestoreOutcome::Completed,
+                RestoreOutcome::CompletedWithWarnings => {
+                    RecordedRestoreOutcome::CompletedWithWarnings
+                }
+                RestoreOutcome::Failed => RecordedRestoreOutcome::Failed,
+                RestoreOutcome::Unknown(_) => RecordedRestoreOutcome::Unknown,
+            },
+        }),
+    }
+}
+
 fn backup_restore_jobs(
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    settings: &Settings,
     as_of: DateTime<Utc>,
 ) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
     eval.gap(
         &snapshot.backup_vaults.vaults,
@@ -3542,6 +5470,17 @@ fn backup_restore_jobs(
         }
     }
 
+    let recorded_vaults: Vec<RecordedRestoreVault> = active_vaults
+        .iter()
+        .map(|(_, _, jobs)| summarize_restore_vault(jobs, as_of))
+        .collect();
+    eval.judged = Some(to_judged_value(&BackupRestoreJudged::Evaluated(
+        BackupRestoreInputs {
+            has_item_gap: item_gaps,
+            active_vaults: recorded_vaults,
+        },
+    )));
+
     if active_vaults.is_empty() {
         if !item_gaps {
             eval.outcome = Outcome::NotApplicable;
@@ -3550,15 +5489,21 @@ fn backup_restore_jobs(
                 "Nothing to check",
                 "No Azure Backup vault holds protected items.".to_owned(),
             );
+        } else {
+            eval.undecided();
         }
         return eval;
     }
 
-    let Some(interval_days) = parameters.backup_restore_test_interval_days else {
-        eval.missing_parameter("backupRestoreTestIntervalDays");
+    let Some(interval_days) = settings.days(BACKUP_RESTORE_TEST_INTERVAL_DAYS.key) else {
+        eval.missing_setting(&BACKUP_RESTORE_TEST_INTERVAL_DAYS);
         return eval;
     };
-    let interval = Duration::days(i64::from(interval_days));
+    let Some(interval) = Duration::try_days(i64::from(interval_days)) else {
+        eval.undecided();
+        return eval;
+    };
+    let job_history_days = settings.days(BACKUP_JOB_HISTORY_DAYS.key);
 
     for (v_key, vault_name, jobs) in active_vaults {
         eval.gap(jobs, &format!("restore jobs of {v_key}"));
@@ -3581,6 +5526,12 @@ fn backup_restore_jobs(
                 }
                 continue;
             };
+            if ts > as_of {
+                if is_restore {
+                    unparseable_restore_ts = true;
+                }
+                continue;
+            }
             let age = as_of.signed_duration_since(ts);
             if age > interval {
                 older_history_present = true;
@@ -3615,7 +5566,7 @@ fn backup_restore_jobs(
         let obs_key = format!("restore-{v_key}");
         match newest {
             Some((_, RestoreOutcome::Completed, _)) if !unparseable_restore_ts => {
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Restore test",
                     format!(
@@ -3625,17 +5576,17 @@ fn backup_restore_jobs(
             }
             Some((_, RestoreOutcome::Completed, _)) => {
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Unverified restore job timestamp",
                     format!(
-                        "{vault_name}: a Restore job lacked a parseable timestamp, so the newest restore outcome within {interval_days} days could not be verified."
+                        "{vault_name}: a Restore job lacked a valid non-future timestamp, so the newest restore outcome within {interval_days} days could not be verified."
                     ),
                 );
             }
             Some((_, RestoreOutcome::Failed, raw)) => {
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Failed restore test",
                     format!(
@@ -3645,7 +5596,7 @@ fn backup_restore_jobs(
             }
             Some((_, RestoreOutcome::CompletedWithWarnings, _)) => {
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Restore test completed with warnings",
                     format!(
@@ -3655,7 +5606,7 @@ fn backup_restore_jobs(
             }
             Some((_, RestoreOutcome::Unknown(raw), _)) => {
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Unrecognised restore status",
                     format!(
@@ -3666,22 +5617,20 @@ fn backup_restore_jobs(
             None if unparseable_restore_ts || jobs.gap.is_some() => {
                 eval.undecided();
                 if unparseable_restore_ts {
-                    eval.fact(
+                    eval.trimmable_fact(
                         obs_key,
                         "Unverified restore job timestamp",
                         format!(
-                            "{vault_name}: Restore job(s) lacked a parseable timestamp, so restore-test freshness could not be verified."
+                            "{vault_name}: Restore job(s) lacked a valid non-future timestamp, so restore-test freshness could not be verified."
                         ),
                     );
                 }
             }
             None if older_history_present
-                || parameters
-                    .backup_job_history_days
-                    .is_some_and(|history| interval_days <= history) =>
+                || job_history_days.is_some_and(|history| interval_days <= history) =>
             {
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "No restore test",
                     format!("{vault_name}: no Completed Restore job within {interval_days} days."),
@@ -3689,21 +5638,25 @@ fn backup_restore_jobs(
             }
             None => {
                 eval.undecided();
-                eval.fact(
-                    obs_key,
-                    "Restore history window",
-                    format!(
-                        "{vault_name}: no Restore job returned and interval ({interval_days}d) cannot be proved within vault API job history."
+                let detail = match job_history_days {
+                    Some(history) => format!(
+                        "{vault_name}: no Restore job returned and interval ({interval_days}d) exceeds backup_job_history_days ({history}d)."
                     ),
-                );
+                    None => format!(
+                        "{vault_name}: no Restore job returned and no older job history was observed. {}",
+                        test_settings::missing_setting_detail(&BACKUP_JOB_HISTORY_DAYS)
+                    ),
+                };
+                eval.trimmable_fact(obs_key, "Restore history window", detail);
             }
         }
     }
     eval
 }
 
-fn backup_vault_immutability_lock(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn backup_vault_immutability_lock(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
     eval.gap(
         &snapshot.backup_vaults.vaults,
@@ -3712,104 +5665,153 @@ fn backup_vault_immutability_lock(snapshot: &Snapshot, parameters: &Parameters) 
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
         && snapshot.backup_vaults.vaults.items.is_empty();
-    let no_vault_gaps = snapshot.recovery_vaults.vaults.gap.is_none()
-        && snapshot.backup_vaults.vaults.gap.is_none();
+    let has_vault_gap = snapshot.recovery_vaults.vaults.gap.is_some()
+        || snapshot.backup_vaults.vaults.gap.is_some();
     if no_vaults {
         eval.undecided();
-        if no_vault_gaps {
+        if !has_vault_gap {
             eval.fact(
                 "none-backup-vaults".to_owned(),
                 "No backup vaults",
                 "No Recovery Services or Data Protection backup vaults exist in the subscription, so backup immutability cannot be verified.".to_owned(),
             );
         }
+        eval.judged = Some(to_judged_value(&BackupImmutabilityJudged::Evaluated(
+            BackupImmutabilityInputs {
+                vaults_present: false,
+                has_vault_gap,
+                has_immutability_or_soft_delete_failure: false,
+                has_immutability_or_soft_delete_undecided: false,
+                any_vault_missing_proxy: false,
+                any_proxy_gap: false,
+            },
+        )));
         return eval;
     }
 
-    let check_vault = |eval: &mut Evaluation,
-                       kind: &str,
-                       v_idx: usize,
-                       vault: &Value,
-                       proxies: &super::super::source::Listing,
-                       soft_delete_field: &str,
-                       expected_soft_delete: &str| {
-        let name = resource_name(vault);
-        let v_key = vault_key(kind, vault, v_idx);
-        let sec = &properties(vault)["securitySettings"];
-        let immut = sec["immutabilitySettings"]["state"].as_str();
-        let soft = sec["softDeleteSettings"][soft_delete_field].as_str();
-        match immut.map(normalize).as_deref() {
-            Some("locked") => {}
-            Some("disabled" | "unlocked") => eval.fail(),
-            _ => eval.undecided(),
-        }
-        match soft.map(normalize).as_deref() {
-            Some(val) if val.eq_ignore_ascii_case(expected_soft_delete) => {}
-            Some("off" | "on" | "disabled" | "enabled") => eval.fail(),
-            _ => eval.undecided(),
-        }
-        let has_proxy = proxies.items.iter().any(|proxy| {
-            properties(proxy)["resourceGuardResourceId"]
-                .as_str()
-                .is_some_and(|id| !id.trim().is_empty())
-        });
-        // Only record Resource Guard proxy read gaps when Multi-User Authorization is required.
-        if parameters.require_backup_mua {
-            eval.gap(proxies, &format!("Resource Guard proxies of {v_key}"));
-            if !has_proxy {
-                if proxies.gap.is_some() {
-                    eval.undecided();
-                } else {
+    let require_mua = test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_MUA.key);
+    let mut has_immutability_or_soft_delete_failure = false;
+    let mut has_immutability_or_soft_delete_undecided = false;
+    let mut any_vault_missing_proxy = false;
+    let mut any_proxy_gap = false;
+
+    {
+        let mut check_vault = |eval: &mut Evaluation,
+                               kind: &str,
+                               v_idx: usize,
+                               vault: &Value,
+                               proxies: &super::super::source::Listing,
+                               soft_delete_field: &str,
+                               expected_soft_delete: &str| {
+            let name = resource_name(vault);
+            let v_key = vault_key(kind, vault, v_idx);
+            let sec = &properties(vault)["securitySettings"];
+            let immut = sec["immutabilitySettings"]["state"].as_str();
+            let soft = sec["softDeleteSettings"][soft_delete_field].as_str();
+            match immut.map(normalize).as_deref() {
+                Some("locked") => {}
+                Some("disabled" | "unlocked") => {
+                    has_immutability_or_soft_delete_failure = true;
                     eval.fail();
                 }
-            }
-        }
-        eval.fact(
-            format!("immutability-{v_key}"),
-            "Backup vault immutability",
-            format!(
-                "{name}: immutability {}, soft delete {}, Resource Guard proxy {}.",
-                immut.unwrap_or("not reported"),
-                soft.unwrap_or("not reported"),
-                if !parameters.require_backup_mua {
-                    "not required"
-                } else if has_proxy {
-                    "present"
-                } else {
-                    "absent"
+                _ => {
+                    has_immutability_or_soft_delete_undecided = true;
+                    eval.undecided();
                 }
-            ),
-        );
-    };
+            }
+            match soft.map(normalize).as_deref() {
+                Some(val) if val.eq_ignore_ascii_case(expected_soft_delete) => {}
+                Some("off" | "on" | "disabled" | "enabled") => {
+                    has_immutability_or_soft_delete_failure = true;
+                    eval.fail();
+                }
+                _ => {
+                    has_immutability_or_soft_delete_undecided = true;
+                    eval.undecided();
+                }
+            }
+            let has_proxy = proxies.items.iter().any(|proxy| {
+                properties(proxy)["resourceGuardResourceId"]
+                    .as_str()
+                    .is_some_and(|id| !id.trim().is_empty())
+            });
+            if proxies.gap.is_some() {
+                any_proxy_gap = true;
+            } else if !has_proxy {
+                any_vault_missing_proxy = true;
+            }
+            // Only record Resource Guard proxy read gaps when Multi-User Authorization is required.
+            if require_mua == Some(true) {
+                eval.gap(proxies, &format!("Resource Guard proxies of {v_key}"));
+                if !has_proxy {
+                    if proxies.gap.is_some() {
+                        eval.undecided();
+                    } else {
+                        eval.fail();
+                    }
+                }
+            }
+            let proxy_status = match require_mua {
+                None => "not checked (require_backup_mua is not set)",
+                Some(false) => "not required",
+                Some(true) if has_proxy => "present",
+                Some(true) => "absent",
+            };
+            eval.trimmable_fact(
+                format!("immutability-{v_key}"),
+                "Backup vault immutability",
+                format!(
+                    "{name}: immutability {}, soft delete {}, Resource Guard proxy {proxy_status}.",
+                    immut.unwrap_or("not reported"),
+                    soft.unwrap_or("not reported"),
+                ),
+            );
+        };
 
-    for ((v_idx, vault), proxies) in snapshot
-        .recovery_vaults
-        .vaults
-        .items
-        .iter()
-        .enumerate()
-        .zip(snapshot.recovery_vaults.resource_guard_proxies.iter())
-    {
-        check_vault(
-            &mut eval,
-            "rsv",
-            v_idx,
-            vault,
-            proxies,
-            "softDeleteState",
-            "AlwaysON",
-        );
+        for ((v_idx, vault), proxies) in snapshot
+            .recovery_vaults
+            .vaults
+            .items
+            .iter()
+            .enumerate()
+            .zip(snapshot.recovery_vaults.resource_guard_proxies.iter())
+        {
+            check_vault(
+                &mut eval,
+                "rsv",
+                v_idx,
+                vault,
+                proxies,
+                "softDeleteState",
+                "AlwaysON",
+            );
+        }
+        for ((v_idx, vault), proxies) in snapshot
+            .backup_vaults
+            .vaults
+            .items
+            .iter()
+            .enumerate()
+            .zip(snapshot.backup_vaults.resource_guard_proxies.iter())
+        {
+            check_vault(&mut eval, "dpv", v_idx, vault, proxies, "state", "AlwaysOn");
+        }
     }
-    for ((v_idx, vault), proxies) in snapshot
-        .backup_vaults
-        .vaults
-        .items
-        .iter()
-        .enumerate()
-        .zip(snapshot.backup_vaults.resource_guard_proxies.iter())
-    {
-        check_vault(&mut eval, "dpv", v_idx, vault, proxies, "state", "AlwaysOn");
+
+    if require_mua.is_none() {
+        eval.missing_setting(&REQUIRE_BACKUP_MUA);
     }
+
+    eval.judged = Some(to_judged_value(&BackupImmutabilityJudged::Evaluated(
+        BackupImmutabilityInputs {
+            vaults_present: true,
+            has_vault_gap,
+            has_immutability_or_soft_delete_failure,
+            has_immutability_or_soft_delete_undecided,
+            any_vault_missing_proxy,
+            any_proxy_gap,
+        },
+    )));
     eval
 }
 
@@ -3841,11 +5843,9 @@ fn redundancy_satisfies(observed: &str, required: &[String]) -> bool {
     false
 }
 
-fn backup_vault_security_and_resilience(
-    snapshot: &Snapshot,
-    parameters: &Parameters,
-) -> Evaluation {
+fn backup_vault_security_and_resilience(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
     eval.gap(
         &snapshot.backup_vaults.vaults,
@@ -3854,32 +5854,64 @@ fn backup_vault_security_and_resilience(
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
         && snapshot.backup_vaults.vaults.items.is_empty();
-    let no_vault_gaps = snapshot.recovery_vaults.vaults.gap.is_none()
-        && snapshot.backup_vaults.vaults.gap.is_none();
+    let has_vault_gap = snapshot.recovery_vaults.vaults.gap.is_some()
+        || snapshot.backup_vaults.vaults.gap.is_some();
     if no_vaults {
         eval.undecided();
-        if no_vault_gaps {
+        if !has_vault_gap {
             eval.fact(
                 "none-backup-vaults".to_owned(),
                 "No backup vaults",
                 "No Recovery Services or Data Protection backup vaults exist in the subscription, so backup resilience cannot be verified.".to_owned(),
             );
         }
+        eval.judged = Some(to_judged_value(&BackupResilienceJudged::Evaluated(
+            BackupResilienceInputs {
+                vaults_present: false,
+                has_vault_gap,
+                has_unconditional_failure: false,
+                has_unconditional_undecided: false,
+                min_soft_delete_days: None,
+                any_missing_soft_delete_days: false,
+                observed_redundancies: Vec::new(),
+            },
+        )));
         return eval;
     }
 
-    if parameters
-        .backup_required_redundancy
-        .as_ref()
-        .is_none_or(Vec::is_empty)
-    {
-        eval.missing_parameter("backupRequiredRedundancy");
+    let required_redundancy = settings
+        .names(BACKUP_REQUIRED_REDUNDANCY.key)
+        .filter(|list| !list.is_empty());
+    let soft_delete_min_days = settings.days(BACKUP_SOFT_DELETE_MIN_DAYS.key);
+
+    if required_redundancy.is_none() {
+        eval.missing_setting_or_none(
+            &BACKUP_REQUIRED_REDUNDANCY,
+            is_state_none(settings, BACKUP_REQUIRED_REDUNDANCY.key),
+        );
     }
-    if parameters.backup_soft_delete_min_days.is_none() {
-        eval.missing_parameter("backupSoftDeleteMinDays");
+    if soft_delete_min_days.is_none() {
+        eval.missing_setting(&BACKUP_SOFT_DELETE_MIN_DAYS);
     }
 
+    struct ResilienceAccum {
+        has_unconditional_failure: bool,
+        has_unconditional_undecided: bool,
+        min_soft_delete_days: Option<u32>,
+        any_missing_soft_delete_days: bool,
+        observed_redundancies: BTreeSet<ObservedRedundancy>,
+    }
+
+    let mut acc = ResilienceAccum {
+        has_unconditional_failure: false,
+        has_unconditional_undecided: false,
+        min_soft_delete_days: None,
+        any_missing_soft_delete_days: false,
+        observed_redundancies: BTreeSet::new(),
+    };
+
     let check_common = |eval: &mut Evaluation,
+                        acc: &mut ResilienceAccum,
                         v_key: &str,
                         name: &str,
                         redundancies: &[Option<&str>],
@@ -3889,41 +5921,74 @@ fn backup_vault_security_and_resilience(
                         immut_state: Option<&str>| {
         match soft_state.map(normalize).as_deref() {
             Some("on" | "alwayson" | "enabled") => {}
-            Some("off" | "disabled") => eval.fail(),
-            _ => eval.undecided(),
+            Some("off" | "disabled") => {
+                acc.has_unconditional_failure = true;
+                eval.fail();
+            }
+            _ => {
+                acc.has_unconditional_undecided = true;
+                eval.undecided();
+            }
         }
         match immut_state.map(normalize).as_deref() {
             Some("unlocked" | "locked") => {}
-            Some("disabled") => eval.fail(),
-            _ => eval.undecided(),
+            Some("disabled") => {
+                acc.has_unconditional_failure = true;
+                eval.fail();
+            }
+            _ => {
+                acc.has_unconditional_undecided = true;
+                eval.undecided();
+            }
         }
-        if let Some(min_days) = parameters.backup_soft_delete_min_days {
+        match soft_days {
+            Some(days) => {
+                acc.min_soft_delete_days =
+                    Some(acc.min_soft_delete_days.map_or(days, |cur| cur.min(days)));
+            }
+            None => acc.any_missing_soft_delete_days = true,
+        }
+        if let Some(min_days) = soft_delete_min_days {
             match soft_days {
-                Some(days) if days >= min_days => {}
+                Some(days) if days >= u32::from(min_days) => {}
                 Some(_) => eval.fail(),
                 None => eval.undecided(),
             }
         }
+        let crr_state = match crr.map(normalize).as_deref() {
+            Some("enabled") => CrrState::Enabled,
+            Some("disabled") => CrrState::Disabled,
+            _ => CrrState::Unknown,
+        };
         if redundancies.is_empty() {
+            acc.has_unconditional_undecided = true;
             eval.undecided();
         } else {
             for redundancy in redundancies {
                 match redundancy {
-                    None => eval.undecided(),
-                    Some(red) if red.eq_ignore_ascii_case("Invalid") => eval.undecided(),
+                    None => {
+                        acc.has_unconditional_undecided = true;
+                        eval.undecided();
+                    }
                     Some(red) => {
-                        if let Some(required) = parameters
-                            .backup_required_redundancy
-                            .as_ref()
-                            .filter(|list| !list.is_empty())
-                        {
-                            if !redundancy_satisfies(red, required) {
+                        let tier = normalize(red);
+                        if tier.is_empty() || tier == "invalid" {
+                            acc.has_unconditional_undecided = true;
+                            eval.undecided();
+                            continue;
+                        }
+                        acc.observed_redundancies.insert(ObservedRedundancy {
+                            tier: tier.clone(),
+                            crr: crr_state,
+                        });
+                        if let Some(required) = required_redundancy.as_ref() {
+                            if !redundancy_satisfies(&tier, required) {
                                 eval.fail();
-                            } else if is_geo_redundant_tier(red) {
-                                match crr.map(normalize).as_deref() {
-                                    Some("enabled") => {}
-                                    Some("disabled") => eval.fail(),
-                                    _ => eval.undecided(),
+                            } else if is_geo_redundant_tier(&tier) {
+                                match crr_state {
+                                    CrrState::Enabled => {}
+                                    CrrState::Disabled => eval.fail(),
+                                    CrrState::Unknown => eval.undecided(),
                                 }
                             }
                         }
@@ -3940,7 +6005,7 @@ fn backup_vault_security_and_resilience(
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        eval.fact(
+        eval.trimmable_fact(
             format!("resilience-{v_key}"),
             "Backup vault resilience",
             format!(
@@ -3985,6 +6050,7 @@ fn backup_vault_security_and_resilience(
                     }
                 }
                 Err(error) => {
+                    acc.has_unconditional_undecided = true;
                     eval.single_gap(*error, &format!("vaultstorageconfig of {v_key}"));
                 }
             }
@@ -3997,6 +6063,7 @@ fn backup_vault_security_and_resilience(
         let immut = sec["immutabilitySettings"]["state"].as_str();
         check_common(
             &mut eval,
+            &mut acc,
             &v_key,
             &name,
             &[redundancy],
@@ -4028,6 +6095,7 @@ fn backup_vault_security_and_resilience(
         let immut = sec["immutabilitySettings"]["state"].as_str();
         check_common(
             &mut eval,
+            &mut acc,
             &v_key,
             &name,
             &redundancies,
@@ -4037,6 +6105,18 @@ fn backup_vault_security_and_resilience(
             immut,
         );
     }
+
+    eval.judged = Some(to_judged_value(&BackupResilienceJudged::Evaluated(
+        BackupResilienceInputs {
+            vaults_present: true,
+            has_vault_gap,
+            has_unconditional_failure: acc.has_unconditional_failure,
+            has_unconditional_undecided: acc.has_unconditional_undecided,
+            min_soft_delete_days: acc.min_soft_delete_days,
+            any_missing_soft_delete_days: acc.any_missing_soft_delete_days,
+            observed_redundancies: acc.observed_redundancies.into_iter().collect(),
+        },
+    )));
     eval
 }
 
@@ -4116,8 +6196,9 @@ fn aks_version_supported(version: &str, supported_set: &HashSet<String>) -> bool
         })
 }
 
-fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn unsupported_online_service_runtimes(snapshot: &Snapshot, settings: &Settings) -> Evaluation {
     let mut eval = Evaluation::new();
+    eval.settings = Some(settings.clone());
     eval.gap(&snapshot.web_apps.sites, "App Service sites");
     eval.gap(&snapshot.aks_clusters, "AKS clusters");
     eval.gap(&snapshot.security_assessments, "Defender assessments");
@@ -4133,7 +6214,7 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             unhealthy_eol = true;
             eval.fail();
             let display = props["displayName"].as_str().unwrap_or_default();
-            eval.fact(
+            eval.trimmable_fact(
                 format!(
                     "eol-assessment-{}",
                     arm_path_key(assessment["id"].as_str(), &resource_name(assessment), a_idx)
@@ -4146,6 +6227,11 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
 
     let no_apps = snapshot.web_apps.sites.items.is_empty() && snapshot.web_apps.sites.gap.is_none();
     let no_aks = snapshot.aks_clusters.items.is_empty() && snapshot.aks_clusters.gap.is_none();
+    let has_source_gap = snapshot.web_apps.sites.gap.is_some()
+        || snapshot.aks_clusters.gap.is_some()
+        || snapshot.security_assessments.gap.is_some();
+    let apps_or_aks_present =
+        !snapshot.web_apps.sites.items.is_empty() || !snapshot.aks_clusters.items.is_empty();
     if no_apps && no_aks && !unhealthy_eol && snapshot.security_assessments.gap.is_none() {
         eval.outcome = Outcome::NotApplicable;
         eval.fact(
@@ -4153,18 +6239,43 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             "Nothing to check",
             "The subscription has no App Service web apps or AKS clusters.".to_owned(),
         );
+        eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
+            OnlineRuntimesInputs {
+                apps_or_aks_present: false,
+                has_source_gap: false,
+                has_unhealthy_eol_assessment: false,
+                app_service_runtimes: Vec::new(),
+                aks_versions: Vec::new(),
+                has_unresolved_resource: false,
+            },
+        )));
         return eval;
     }
 
-    let Some(supported) = parameters
-        .supported_online_runtimes
-        .as_ref()
+    let Some(supported) = settings
+        .names(SUPPORTED_ONLINE_RUNTIMES.key)
         .filter(|list| !list.is_empty())
     else {
-        eval.missing_parameter("supportedOnlineRuntimes");
+        eval.missing_setting_or_none(
+            &SUPPORTED_ONLINE_RUNTIMES,
+            is_state_none(settings, SUPPORTED_ONLINE_RUNTIMES.key),
+        );
+        eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
+            OnlineRuntimesInputs {
+                apps_or_aks_present,
+                has_source_gap,
+                has_unhealthy_eol_assessment: unhealthy_eol,
+                app_service_runtimes: Vec::new(),
+                aks_versions: Vec::new(),
+                has_unresolved_resource: false,
+            },
+        )));
         return eval;
     };
-    let supported_set: HashSet<String> = supported.iter().map(|s| normalize(s)).collect();
+    let supported_set: HashSet<String> = supported.into_iter().map(|s| normalize(&s)).collect();
+    let mut app_service_runtimes: BTreeSet<String> = BTreeSet::new();
+    let mut aks_versions: BTreeSet<String> = BTreeSet::new();
+    let mut has_unresolved_resource = false;
 
     for (index, site) in snapshot.web_apps.sites.items.iter().enumerate() {
         let name = resource_name(site);
@@ -4172,10 +6283,12 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         let config = match snapshot.web_apps.configs.get(index) {
             Some(Ok(cfg)) => cfg,
             Some(Err(error)) => {
+                has_unresolved_resource = true;
                 eval.single_gap(*error, &format!("web config of {site_key}"));
                 continue;
             }
             None => {
+                has_unresolved_resource = true;
                 eval.undecided();
                 continue;
             }
@@ -4221,8 +6334,9 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         }
 
         if runtimes.is_empty() {
+            has_unresolved_resource = true;
             eval.undecided();
-            eval.fact(
+            eval.trimmable_fact(
                 format!("webapp-{site_key}"),
                 "App Service runtime",
                 format!("{name}: no active runtime stack reported in SiteConfig."),
@@ -4231,25 +6345,26 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         }
         for (rt_idx, rt) in runtimes.into_iter().enumerate() {
             let obs_key = format!("webapp-{site_key}-{rt_idx}");
+            app_service_runtimes.insert(rt.clone());
             if supported_set.contains(&rt) {
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "App Service runtime",
                     format!("{name}: runtime {rt} is supported."),
                 );
             } else if is_custom_container_runtime(&rt) {
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Custom container runtime",
                     format!("{name}: custom container {rt} is outside the runtime stack list."),
                 );
             } else {
                 eval.fail();
-                eval.fact(
+                eval.trimmable_fact(
                     obs_key,
                     "Unsupported App Service runtime",
-                    format!("{name}: runtime {rt} is not in supportedOnlineRuntimes."),
+                    format!("{name}: runtime {rt} is not in supported_online_runtimes."),
                 );
             }
         }
@@ -4265,29 +6380,32 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             .filter(|v| !v.is_empty())
         {
             None => {
+                has_unresolved_resource = true;
                 eval.undecided();
-                eval.fact(
+                eval.trimmable_fact(
                     format!("aks-{cluster_key}"),
                     "AKS version",
                     format!("{name}: currentKubernetesVersion is not reported."),
                 );
             }
-            Some(version) if aks_version_supported(version, &supported_set) => {
-                eval.fact(
-                    format!("aks-{cluster_key}"),
-                    "AKS Kubernetes version",
-                    format!("{name}: Kubernetes control plane {version} is supported."),
-                );
-            }
             Some(version) => {
-                eval.fail();
-                eval.fact(
-                    format!("aks-{cluster_key}"),
-                    "Unsupported AKS version",
-                    format!(
-                        "{name}: Kubernetes control plane {version} is not in supportedOnlineRuntimes."
-                    ),
-                );
+                aks_versions.insert(normalize(version));
+                if aks_version_supported(version, &supported_set) {
+                    eval.trimmable_fact(
+                        format!("aks-{cluster_key}"),
+                        "AKS Kubernetes version",
+                        format!("{name}: Kubernetes control plane {version} is supported."),
+                    );
+                } else {
+                    eval.fail();
+                    eval.trimmable_fact(
+                        format!("aks-{cluster_key}"),
+                        "Unsupported AKS version",
+                        format!(
+                            "{name}: Kubernetes control plane {version} is not in supported_online_runtimes."
+                        ),
+                    );
+                }
             }
         }
 
@@ -4302,8 +6420,9 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
                     .filter(|v| !v.is_empty())
                 {
                     None => {
+                        has_unresolved_resource = true;
                         eval.undecided();
-                        eval.fact(
+                        eval.trimmable_fact(
                             pool_key,
                             "AKS node pool version",
                             format!(
@@ -4311,68 +6430,90 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
                             ),
                         );
                     }
-                    Some(version) if aks_version_supported(version, &supported_set) => {
-                        eval.fact(
-                            pool_key,
-                            "AKS node pool version",
-                            format!("{name}/{pool_name}: Kubernetes {version} is supported."),
-                        );
-                    }
                     Some(version) => {
-                        eval.fail();
-                        eval.fact(
-                            pool_key,
-                            "Unsupported AKS node pool version",
-                            format!(
-                                "{name}/{pool_name}: Kubernetes {version} is not in supportedOnlineRuntimes."
-                            ),
-                        );
+                        aks_versions.insert(normalize(version));
+                        if aks_version_supported(version, &supported_set) {
+                            eval.trimmable_fact(
+                                pool_key,
+                                "AKS node pool version",
+                                format!("{name}/{pool_name}: Kubernetes {version} is supported."),
+                            );
+                        } else {
+                            eval.fail();
+                            eval.trimmable_fact(
+                                pool_key,
+                                "Unsupported AKS node pool version",
+                                format!(
+                                    "{name}/{pool_name}: Kubernetes {version} is not in supported_online_runtimes."
+                                ),
+                            );
+                        }
                     }
                 }
             }
         }
     }
+
+    eval.judged = Some(to_judged_value(&OnlineRuntimesJudged::Evaluated(
+        OnlineRuntimesInputs {
+            apps_or_aks_present,
+            has_source_gap,
+            has_unhealthy_eol_assessment: unhealthy_eol,
+            app_service_runtimes: app_service_runtimes.into_iter().collect(),
+            aks_versions: aks_versions.into_iter().collect(),
+            has_unresolved_resource,
+        },
+    )));
     eval
 }
 
 pub(super) fn evaluate(
     rule: &RuleIdentity,
     snapshot: &Snapshot,
-    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
     as_of: DateTime<Utc>,
 ) -> Option<Evaluation> {
     match rule.id {
         id if id == DEFENDER_VULNERABILITY_SLA.id => {
             Some(defender_vulnerability_sla(snapshot, as_of))
         }
-        id if id == BACKUP_VAULT_RBAC_CONTROLS.id => {
-            Some(backup_vault_rbac_controls(snapshot, parameters))
-        }
-        id if id == MACHINE_CONFIG_WINDOWS_HARDENING.id => {
-            Some(machine_config_windows_hardening(snapshot, parameters))
-        }
+        id if id == BACKUP_VAULT_RBAC_CONTROLS.id => Some(backup_vault_rbac_controls(
+            snapshot,
+            &e8_settings.backup_vault_rbac,
+        )),
+        id if id == MACHINE_CONFIG_WINDOWS_HARDENING.id => Some(machine_config_windows_hardening(
+            snapshot,
+            &e8_settings.machine_config,
+        )),
         id if id == DEFENDER_VULNERABILITY_SCANNING_COVERAGE.id => {
             Some(defender_vulnerability_scanning_coverage(snapshot, as_of))
         }
         id if id == MONITOR_DCR_WINDOWS_EVENT_LOGGING.id => {
             Some(monitor_dcr_windows_event_logging(snapshot))
         }
-        id if id == VM_OS_VERSION_AND_EOL.id => Some(vm_os_version_and_eol(snapshot, parameters)),
-        id if id == BACKUP_COVERAGE_AND_JOBS.id => {
-            Some(backup_coverage_and_jobs(snapshot, parameters, as_of))
+        id if id == VM_OS_VERSION_AND_EOL.id => {
+            Some(vm_os_version_and_eol(snapshot, &e8_settings.vm_os))
         }
-        id if id == BACKUP_RESTORE_JOBS.id => {
-            Some(backup_restore_jobs(snapshot, parameters, as_of))
-        }
-        id if id == BACKUP_VAULT_IMMUTABILITY_LOCK.id => {
-            Some(backup_vault_immutability_lock(snapshot, parameters))
-        }
-        id if id == BACKUP_VAULT_SECURITY_AND_RESILIENCE.id => {
-            Some(backup_vault_security_and_resilience(snapshot, parameters))
-        }
-        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => {
-            Some(unsupported_online_service_runtimes(snapshot, parameters))
-        }
+        id if id == BACKUP_COVERAGE_AND_JOBS.id => Some(backup_coverage_and_jobs(
+            snapshot,
+            &e8_settings.backup_coverage,
+            as_of,
+        )),
+        id if id == BACKUP_RESTORE_JOBS.id => Some(backup_restore_jobs(
+            snapshot,
+            &e8_settings.backup_restore,
+            as_of,
+        )),
+        id if id == BACKUP_VAULT_IMMUTABILITY_LOCK.id => Some(backup_vault_immutability_lock(
+            snapshot,
+            &e8_settings.backup_immutability,
+        )),
+        id if id == BACKUP_VAULT_SECURITY_AND_RESILIENCE.id => Some(
+            backup_vault_security_and_resilience(snapshot, &e8_settings.backup_resilience),
+        ),
+        id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => Some(
+            unsupported_online_service_runtimes(snapshot, &e8_settings.online_runtimes),
+        ),
         _ => None,
     }
 }

@@ -1667,7 +1667,8 @@ mod b219c_tests {
 
     fn eval_rule(snapshot: &Snapshot, params: &Parameters, rule: RuleIdentity) -> CheckResult {
         let now = fixed_now();
-        super::super::results(WORKSPACE, snapshot, params, now, now)
+        let e8_settings = super::super::EssentialEightSettings::defaults();
+        super::super::results(WORKSPACE, snapshot, params, &e8_settings, now, now)
             .into_iter()
             .find(|result| result.collection().rule.id == rule.id)
             .unwrap_or_else(|| panic!("missing result for {}", rule.id))

@@ -236,6 +236,7 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project $host
 
 Log-content inspection for google-cloud.cloud-logging-app-control-events stays opt-in and
-was not granted by this script. See docs/connector-setup.md if you configure
-OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS.
+was not granted by this script. See docs/connector-setup.md if you configure the
+app_control_log_window_hours setting on google-cloud.cloud-logging-app-control-events's
+Settings page.
 SETTINGS

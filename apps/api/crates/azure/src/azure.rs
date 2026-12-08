@@ -15,7 +15,7 @@ pub mod source;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeSet, io, path::PathBuf, sync::Arc};
+use std::{io, path::PathBuf, sync::Arc};
 
 use crate::{access, config::setting};
 
@@ -75,9 +75,9 @@ pub enum Credentials {
     AzureCli,
 }
 
-/// Operator parameters of the tests. Lists with a documented research default start from it;
-/// organisation-specific lists and Essential Eight parameters where the ISM states no fixed
-/// number start unset (`None`), so their test records insufficient evidence until configured.
+/// Operator parameters of the core Azure tests. Lists with a documented research default start
+/// from it; Essential Eight organisation-specific parameters are stored per workspace as test
+/// settings (see [`rules::PARAMETERS`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameters {
     pub defender_plans: Vec<String>,
@@ -93,40 +93,6 @@ pub struct Parameters {
     /// Empty: any destination kind counts.
     pub activity_log_destinations: Vec<String>,
     pub max_subscription_owners: u32,
-    /// Approved backup administrator principal object IDs (lowercased, deduplicated, sorted).
-    /// Unset by default: ISM-1705/1706/1707/1812/1813/1814 do not name organisation principals.
-    pub approved_backup_admin_principals: Option<Vec<String>>,
-    /// Required custom Azure Machine Configuration package names (lowercased, deduplicated,
-    /// sorted). Unset by default: Microsoft ships no built-in WDAC/AppLocker DSC package names.
-    pub required_machine_config_packages: Option<Vec<String>>,
-    /// Supported N / N-1 VM OS release identifiers (lowercased, deduplicated, sorted). Unset by
-    /// default: requires a maintained OS lifecycle list for ISM-1407 and ISM-1501.
-    pub supported_vm_os_releases: Option<Vec<String>>,
-    /// Minimum backup retention period in days. Unset by default: ISM-1511 states no fixed number.
-    pub backup_min_retention_days: Option<u32>,
-    /// Maximum allowed age of the latest successful backup in hours. Unset by default: ISM-1511
-    /// states no fixed number.
-    pub backup_max_age_hours: Option<u32>,
-    /// Maximum allowed interval in days between successful backup restore tests. Unset by default:
-    /// ISM-1515 states no fixed interval.
-    pub backup_restore_test_interval_days: Option<u32>,
-    /// Vault backupJobs API retained job-history window in days, used to distinguish a missed
-    /// restore test from history truncation when zero restore jobs return. Unset by default.
-    pub backup_job_history_days: Option<u32>,
-    /// Required Azure Backup vault storage redundancy tiers (`GeoRedundant`, `ZoneRedundant`,
-    /// `ReadAccessGeoRedundant`, `ReadAccessGeoZoneRedundant`). Unset by default: ISM-1811 states
-    /// no fixed redundancy model.
-    pub backup_required_redundancy: Option<Vec<String>>,
-    /// Minimum Azure Backup vault soft-delete retention period in days. Unset by default: ISM-1811
-    /// states no fixed day count.
-    pub backup_soft_delete_min_days: Option<u32>,
-    /// Whether `azure-backup-vault-immutability-lock` also requires Resource Guard Multi-User
-    /// Authorization (ISM-1708 optional supplement).
-    pub require_backup_mua: bool,
-    /// Supported Azure App Service runtime stacks and AKS Kubernetes versions (`aks:<major.minor>`,
-    /// lowercased, deduplicated, sorted). Unset by default: ISM-1905 requires a maintained runtime
-    /// support lifecycle list.
-    pub supported_online_runtimes: Option<Vec<String>>,
 }
 
 fn owned(values: &[&str]) -> Vec<String> {
@@ -147,17 +113,6 @@ impl Default for Parameters {
             activity_log_categories: owned(DEFAULT_ACTIVITY_LOG_CATEGORIES),
             activity_log_destinations: Vec::new(),
             max_subscription_owners: DEFAULT_MAX_SUBSCRIPTION_OWNERS,
-            approved_backup_admin_principals: None,
-            required_machine_config_packages: None,
-            supported_vm_os_releases: None,
-            backup_min_retention_days: None,
-            backup_max_age_hours: None,
-            backup_restore_test_interval_days: None,
-            backup_job_history_days: None,
-            backup_required_redundancy: None,
-            backup_soft_delete_min_days: None,
-            require_backup_mua: false,
-            supported_online_runtimes: None,
         }
     }
 }
@@ -177,16 +132,6 @@ fn list(value: &str) -> Vec<String> {
         .map(str::trim)
         .filter(|item| !item.is_empty())
         .map(str::to_owned)
-        .collect()
-}
-
-/// Trims, lowercases, deduplicates and sorts a comma-separated list into one canonical form.
-fn normalized_list(value: &str) -> Vec<String> {
-    list(value)
-        .into_iter()
-        .map(|item| item.to_ascii_lowercase())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect()
 }
 
@@ -256,20 +201,6 @@ impl Config {
             "MAX_SUBSCRIPTION_OWNERS",
         ]
         .map(&read);
-        let e8_params = [
-            "APPROVED_BACKUP_ADMIN_PRINCIPALS",
-            "MACHINE_CONFIG_PACKAGES",
-            "SUPPORTED_VM_OS_RELEASES",
-            "BACKUP_MIN_RETENTION_DAYS",
-            "BACKUP_MAX_AGE_HOURS",
-            "BACKUP_RESTORE_TEST_INTERVAL_DAYS",
-            "BACKUP_JOB_HISTORY_DAYS",
-            "BACKUP_REDUNDANCY",
-            "BACKUP_SOFT_DELETE_MIN_DAYS",
-            "REQUIRE_BACKUP_MUA",
-            "SUPPORTED_ONLINE_RUNTIMES",
-        ]
-        .map(&read);
         let connection = [
             &workspace,
             &tenant,
@@ -316,8 +247,7 @@ impl Config {
             ));
         }
         let credentials = credentials(client, secret_file, certificate_file)?;
-        let mut parameters = parameters(core_params)?;
-        apply_essential_eight_parameters(&mut parameters, e8_params)?;
+        let parameters = parameters(core_params)?;
         Ok(Some(Arc::new(Self {
             workspace,
             tenant_id,
@@ -407,14 +337,6 @@ fn positive_u32(key: &str, value: &str) -> io::Result<u32> {
         .ok_or_else(|| invalid(key, "must be a positive whole number"))
 }
 
-fn bool_setting(key: &str, value: &str) -> io::Result<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(invalid(key, "must be true or false")),
-    }
-}
-
 /// The test parameters. A list whose test records insufficient evidence without values
 /// (internet sources, RDP and SSH ports, Activity Log categories) may be emptied with only
 /// separators, such as a single comma; every other list needs at least one value.
@@ -500,106 +422,4 @@ fn parameters(values: [Option<String>; 11]) -> io::Result<Parameters> {
         parameters.max_subscription_owners = positive_u32("MAX_SUBSCRIPTION_OWNERS", &value)?;
     }
     Ok(parameters)
-}
-
-fn apply_essential_eight_parameters(
-    parameters: &mut Parameters,
-    values: [Option<String>; 11],
-) -> io::Result<()> {
-    let [
-        approved_backup_admins,
-        machine_config_packages,
-        supported_vm_os,
-        backup_min_retention,
-        backup_max_age,
-        backup_restore_interval,
-        backup_job_history,
-        backup_redundancy,
-        backup_soft_delete_min,
-        require_mua,
-        supported_runtimes,
-    ] = values;
-    if let Some(value) = approved_backup_admins {
-        let principals = normalized_list(&value);
-        if principals.is_empty() || !principals.iter().all(|id| valid_guid(id)) {
-            return Err(invalid(
-                "APPROVED_BACKUP_ADMIN_PRINCIPALS",
-                "must list one or more principal object IDs (GUIDs), separated by commas",
-            ));
-        }
-        parameters.approved_backup_admin_principals = Some(principals);
-    }
-    if let Some(value) = machine_config_packages {
-        let packages = normalized_list(&value);
-        if packages.is_empty() {
-            return Err(invalid(
-                "MACHINE_CONFIG_PACKAGES",
-                "must list at least one package name",
-            ));
-        }
-        parameters.required_machine_config_packages = Some(packages);
-    }
-    if let Some(value) = supported_vm_os {
-        let releases = normalized_list(&value);
-        if releases.is_empty() {
-            return Err(invalid(
-                "SUPPORTED_VM_OS_RELEASES",
-                "must list at least one OS release",
-            ));
-        }
-        parameters.supported_vm_os_releases = Some(releases);
-    }
-    if let Some(value) = backup_min_retention {
-        parameters.backup_min_retention_days =
-            Some(positive_u32("BACKUP_MIN_RETENTION_DAYS", &value)?);
-    }
-    if let Some(value) = backup_max_age {
-        parameters.backup_max_age_hours = Some(positive_u32("BACKUP_MAX_AGE_HOURS", &value)?);
-    }
-    if let Some(value) = backup_restore_interval {
-        parameters.backup_restore_test_interval_days =
-            Some(positive_u32("BACKUP_RESTORE_TEST_INTERVAL_DAYS", &value)?);
-    }
-    if let Some(value) = backup_job_history {
-        parameters.backup_job_history_days = Some(positive_u32("BACKUP_JOB_HISTORY_DAYS", &value)?);
-    }
-    if let Some(value) = backup_redundancy {
-        let raw = list(&value);
-        if raw.is_empty() {
-            return Err(invalid("BACKUP_REDUNDANCY", "must list at least one value"));
-        }
-        let normalized: Vec<String> = one_of(raw, constants::BACKUP_REDUNDANCY_TIERS)
-            .ok_or_else(|| {
-                invalid(
-                    "BACKUP_REDUNDANCY",
-                    &format!(
-                        "accepts only these values: {}",
-                        constants::BACKUP_REDUNDANCY_TIERS.join(", ")
-                    ),
-                )
-            })?
-            .into_iter()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        parameters.backup_required_redundancy = Some(normalized);
-    }
-    if let Some(value) = backup_soft_delete_min {
-        parameters.backup_soft_delete_min_days =
-            Some(positive_u32("BACKUP_SOFT_DELETE_MIN_DAYS", &value)?);
-    }
-    if let Some(value) = require_mua {
-        parameters.require_backup_mua = bool_setting("REQUIRE_BACKUP_MUA", &value)?;
-    }
-    if let Some(value) = supported_runtimes {
-        let runtimes = normalized_list(&value);
-        if runtimes.is_empty() {
-            return Err(invalid(
-                "SUPPORTED_ONLINE_RUNTIMES",
-                "must list at least one supported runtime or Kubernetes version",
-            ));
-        }
-        parameters.supported_online_runtimes = Some(runtimes);
-    }
-    Ok(())
 }

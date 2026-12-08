@@ -8,16 +8,23 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 
 use super::{
+    ALLOWED_BACKUP_VAULT_LOCATIONS, APP_CONTROL_LOG_WINDOW_HOURS,
+    APP_CONTROL_POLICY_ASSIGNMENT_IDS, APPROVED_BACKUP_ADMIN_PRINCIPALS, BACKUP_BUCKETS,
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
-    CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG, OSCONFIG_APP_CONTROL_POLICIES,
-    OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
-    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+    BUCKET_MIN_BACKUP_RETENTION_DAYS, CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG,
+    EssentialEightSettings, JUDGES, MAX_BACKUP_AGE_HOURS, OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY, PARAMETERS, PLAN_MIN_BACKUP_RETENTION_DAYS,
+    REQUIRE_BACKUP_VAULT_CMEK, RESTORE_TEST_INTERVAL_DAYS, RUNTIME_SUPPORT_DATE_OVERRIDES,
+    SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    V1_RULES, VAULT_MIN_BACKUP_RETENTION_DAYS, VM_OS_SUPPORT_DATE_OVERRIDES, VM_OS_VERSION_AND_EOL,
     VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity, portable,
+    },
     google_cloud::{
         Config, Parameters,
         collect::{
@@ -37,6 +44,7 @@ use crate::{
             list_aggregated, list_all, list_post,
         },
     },
+    test_settings::Value as SettingValue,
 };
 
 const PROJECT: &str = "northwind-prod-421";
@@ -117,33 +125,19 @@ fn org_project() -> Project {
     }
 }
 
-fn full_parameters() -> Parameters {
-    Parameters {
-        approved_backup_admin_principals: Some(vec![
-            "Group:Backup-Admins@Northwind.Example".to_owned(),
-        ]),
-        app_control_policy_assignment_ids: Some(vec![" E8-App-Control ".to_owned()]),
-        supported_os_releases: Some(vec!["Debian:12".to_owned(), "Windows:2022".to_owned()]),
-        unsupported_os_releases: Some(vec!["debian:10".to_owned(), "windows:2012-r2".to_owned()]),
-        min_backup_retention_days: Some(30),
-        max_backup_age_hours: Some(24),
-        restore_test_interval_days: Some(90),
-        require_backup_vault_cmek: Some(true),
-        allowed_backup_vault_locations: Some(vec!["Australia-Southeast1".to_owned()]),
-        app_control_log_window_hours: Some(24),
-        backup_buckets: Some(vec![" Northwind-Backups ".to_owned()]),
-        supported_online_service_runtimes: Some(vec![
-            "Python312".to_owned(),
-            "Nodejs22".to_owned(),
-            "GKE:1.33".to_owned(),
-        ]),
-        unsupported_online_service_runtimes: Some(vec![
-            "python38".to_owned(),
-            "nodejs16".to_owned(),
-            "gke:1.29".to_owned(),
-        ]),
-        ..Parameters::default()
-    }
+fn full_parameters() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&["Group:Backup-Admins@Northwind.Example"])
+        .with_app_control_policy_assignment_ids(&[" E8-App-Control "])
+        .with_plan_min_backup_retention_days(30)
+        .with_max_backup_age_hours(24)
+        .with_restore_test_interval_days(90)
+        .with_vault_min_backup_retention_days(30)
+        .with_require_backup_vault_cmek(true)
+        .with_allowed_backup_vault_locations(&["Australia-Southeast1"])
+        .with_app_control_log_window_hours(24)
+        .with_backup_buckets(&[" Northwind-Backups "])
+        .with_bucket_min_backup_retention_days(30)
 }
 
 fn e8_compliant() -> Recorded {
@@ -496,7 +490,7 @@ fn e8_compliant() -> Recorded {
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
         Ok(json!({ "clusters": [{
             "name": "prod-gke",
-            "currentMasterVersion": "1.33.2-gke.1100",
+            "currentMasterVersion": "1.35.2-gke.1100",
             "releaseChannel": { "channel": "REGULAR" }
         }] })),
     );
@@ -504,16 +498,36 @@ fn e8_compliant() -> Recorded {
     source
 }
 
-async fn run_with(source: &Recorded, proj: Project, params: &Parameters) -> Vec<CheckResult> {
+async fn run_with_times(
+    source: &Recorded,
+    proj: Project,
+    e8_settings: &EssentialEightSettings,
+    started_at: chrono::DateTime<Utc>,
+    finished_at: chrono::DateTime<Utc>,
+) -> Vec<CheckResult> {
     let snapshot = collect::snapshot(
         source,
         proj,
         &mut AncestorPolicies::default(),
-        params,
-        now(),
+        e8_settings.app_control_log_window_hours(),
+        started_at,
     )
     .await;
-    rules::results(&snapshot, params, now(), now())
+    rules::results_with_settings(
+        &snapshot,
+        &Parameters::default(),
+        e8_settings,
+        started_at,
+        finished_at,
+    )
+}
+
+async fn run_with(
+    source: &Recorded,
+    proj: Project,
+    e8_settings: &EssentialEightSettings,
+) -> Vec<CheckResult> {
+    run_with_times(source, proj, e8_settings, now(), now()).await
 }
 
 fn result_of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -841,15 +855,30 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
         ),
         Some("e8-app-control".to_owned())
     );
+    assert_eq!(
+        extract_os_policy_assignment_id(
+            "projects/p/locations/us-central1-a/ospolicyassignments/e8-app-control"
+        ),
+        Some("e8-app-control".to_owned())
+    );
 }
 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
     assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 14);
     assert_eq!(RULES.len(), 31);
+    assert_eq!(PARAMETERS.len(), 10);
+    assert_eq!(JUDGES.len(), 10);
+    assert_eq!(V1_RULES.len(), 10);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
-        assert_eq!(entry.rule.version, format!("{}@1", entry.rule.id));
+        let is_parameterized = PARAMETERS.iter().any(|p| p.rule_id == entry.rule.id);
+        let expected_version = if is_parameterized {
+            format!("{}@2", entry.rule.id)
+        } else {
+            format!("{}@1", entry.rule.id)
+        };
+        assert_eq!(entry.rule.version, expected_version);
         assert!(entry.rule.check_prefix.starts_with("gcp-"));
         assert!(!entry.rule.permissions.is_empty());
         assert!(
@@ -866,6 +895,35 @@ fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
             entry.versions.first().map(|v| v.version),
             Some(entry.rule.version)
         );
+        if is_parameterized {
+            assert_eq!(
+                entry.versions.len(),
+                2,
+                "{} must keep @1 history",
+                entry.rule.id
+            );
+            assert_eq!(entry.versions[1].version, format!("{}@1", entry.rule.id));
+            assert!(
+                !entry.how_to_fix.contains("OPEN_COMPLIANCE_GCP_"),
+                "{} how_to_fix still references removed env var",
+                entry.rule.id
+            );
+            let v2 = &entry.versions[0];
+            for text in [
+                v2.checks,
+                v2.passes_when,
+                v2.fails_when,
+                v2.insufficient_when,
+            ] {
+                assert!(
+                    !text.contains("OPEN_COMPLIANCE_GCP_"),
+                    "{} @2 catalog text still references removed env var: {text}",
+                    entry.rule.id
+                );
+            }
+        } else {
+            assert_eq!(entry.versions.len(), 1);
+        }
         assert!(RULES.iter().any(|rule| rule.id == entry.rule.id));
         assert!(!entry.rule.id.contains("synchronisation"));
     }
@@ -904,7 +962,7 @@ async fn test_01_backupdr_vault_iam_controls() {
 
     // Unset approved_backup_admin_principals -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&source, org_project(), &Parameters::default()).await,
+        &run_with(&source, org_project(), &EssentialEightSettings::defaults()).await,
         BACKUPDR_VAULT_IAM_CONTROLS
     ));
 
@@ -915,7 +973,12 @@ async fn test_01_backupdr_vault_iam_controls() {
         Ok(json!({ "backupVaults": [{ "name": "v1", "state": "ACTIVE", "accessRestriction": "UNRESTRICTED" }] })),
     );
     assert!(failed(
-        &run_with(&unrestricted, org_project(), &Parameters::default()).await,
+        &run_with(
+            &unrestricted,
+            org_project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         BACKUPDR_VAULT_IAM_CONTROLS
     ));
 
@@ -989,7 +1052,7 @@ async fn test_01_backupdr_vault_iam_controls() {
 #[tokio::test]
 async fn unreadable_project_leaves_all_essential_eight_rules_unknown() {
     let source = Recorded::default();
-    let results = run_with(&source, project(), &Parameters::default()).await;
+    let results = run_with(&source, project(), &EssentialEightSettings::defaults()).await;
     for entry in ESSENTIAL_EIGHT_CATALOG {
         let (outcome, state, _) = outcome_of(&results, entry.rule);
         assert_eq!(outcome, Outcome::InsufficientEvidence, "{}", entry.rule.id);
@@ -1330,7 +1393,12 @@ async fn test_05_osconfig_app_control_policies() {
 
     // Unset assignment parameter -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         OSCONFIG_APP_CONTROL_POLICIES
     ));
 
@@ -1437,19 +1505,22 @@ async fn test_06_osconfig_windows_inventory() {
 async fn test_07_vm_os_version_and_eol() {
     let params = full_parameters();
 
-    // Pass
+    // Pass using shipped lifecycle catalog by default (even with support_date_overrides unset)
+    assert!(passed(
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
+        VM_OS_VERSION_AND_EOL
+    ));
     assert!(passed(
         &run_with(&e8_compliant(), project(), &params).await,
         VM_OS_VERSION_AND_EOL
     ));
 
-    // Unset catalogs -> insufficient_evidence
-    assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
-        VM_OS_VERSION_AND_EOL
-    ));
-
-    // Fail: VM runs unsupported OS (debian:10)
+    // Fail: VM runs unsupported OS (debian:10, EOS 2024-06-30) via shipped catalog
     let mut eol_vm = e8_compliant();
     eol_vm.set(
         format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
@@ -1459,21 +1530,21 @@ async fn test_07_vm_os_version_and_eol() {
         ] })),
     );
     assert!(failed(
-        &run_with(&eol_vm, project(), &params).await,
+        &run_with(&eol_vm, project(), &EssentialEightSettings::defaults()).await,
         VM_OS_VERSION_AND_EOL
     ));
 
-    // Insufficient evidence: unmapped OS version not in supported or unsupported list
+    // Insufficient evidence: unmapped OS version not present in the shipped lifecycle catalog
     let mut unmapped = e8_compliant();
     unmapped.set(
         format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
         Ok(json!({ "inventories": [
-            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "rocky", "version": "9" }, "items": {} },
+            { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"), "osInfo": { "shortName": "custom-linux", "version": "1.0" }, "items": {} },
             { "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"), "osInfo": { "shortName": "windows", "version": "2022" }, "items": {} }
         ] })),
     );
     assert!(insufficient(
-        &run_with(&unmapped, project(), &params).await,
+        &run_with(&unmapped, project(), &EssentialEightSettings::defaults()).await,
         VM_OS_VERSION_AND_EOL
     ));
 }
@@ -1490,7 +1561,12 @@ async fn test_08_backupdr_plan_coverage_and_jobs() {
 
     // Unset retention/age parameters -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         BACKUPDR_PLAN_COVERAGE_AND_JOBS
     ));
 
@@ -1507,7 +1583,7 @@ async fn test_08_backupdr_plan_coverage_and_jobs() {
         }] })),
     );
     assert!(failed(
-        &run_with(&failed_job, project(), &Parameters::default()).await,
+        &run_with(&failed_job, project(), &EssentialEightSettings::defaults()).await,
         BACKUPDR_PLAN_COVERAGE_AND_JOBS
     ));
 
@@ -1556,7 +1632,12 @@ async fn test_09_backupdr_restore_operations() {
 
     // Unset restore_test_interval_days -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         BACKUPDR_RESTORE_OPERATIONS
     ));
 
@@ -1590,18 +1671,34 @@ async fn test_09_backupdr_restore_operations() {
 
 #[tokio::test]
 async fn test_10_backupdr_vault_immutability_lock() {
-    // Pass even when optional min_backup_retention_days is unset (per ISM-1708 ruling!)
-    assert!(passed(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+    // Unset min_backup_retention_days -> insufficient_evidence (no default in @2)
+    let unset_results = run_with(
+        &e8_compliant(),
+        project(),
+        &EssentialEightSettings::defaults(),
+    )
+    .await;
+    assert!(insufficient(
+        &unset_results,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK
     ));
-    // Also passes when min_backup_retention_days is set and satisfied
+    let unset_obs = result_of(&unset_results, BACKUPDR_VAULT_IMMUTABILITY_LOCK);
+    assert!(
+        unset_obs
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("min_backup_retention_days")
+                && obs.detail.contains("Settings page")),
+        "unset retention must name parameter and Settings page: {:?}",
+        unset_obs.observations()
+    );
+    // Passes when min_backup_retention_days is set and satisfied
     assert!(passed(
         &run_with(&e8_compliant(), project(), &full_parameters()).await,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK
     ));
 
-    // Fail: unlocked vault (no effectiveTime)
+    // Fail: unlocked vault (no effectiveTime) fails even when min_backup_retention_days is unset
     let mut unlocked = e8_compliant();
     unlocked.set(
         format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
@@ -1612,7 +1709,7 @@ async fn test_10_backupdr_vault_immutability_lock() {
         }] })),
     );
     assert!(failed(
-        &run_with(&unlocked, project(), &Parameters::default()).await,
+        &run_with(&unlocked, project(), &EssentialEightSettings::defaults()).await,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK
     ));
 
@@ -1628,7 +1725,7 @@ async fn test_10_backupdr_vault_immutability_lock() {
         }] })),
     );
     assert!(failed(
-        &run_with(&future_lock, project(), &Parameters::default()).await,
+        &run_with(&future_lock, project(), &EssentialEightSettings::defaults()).await,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK
     ));
 
@@ -1639,7 +1736,7 @@ async fn test_10_backupdr_vault_immutability_lock() {
         Ok(json!({ "backupVaults": [] })),
     );
     assert!(insufficient(
-        &run_with(&no_vaults, project(), &Parameters::default()).await,
+        &run_with(&no_vaults, project(), &EssentialEightSettings::defaults()).await,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK
     ));
 }
@@ -1656,7 +1753,12 @@ async fn test_11_backupdr_vault_security_and_resilience() {
 
     // Unset resilience targets -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
     ));
 
@@ -1672,7 +1774,12 @@ async fn test_11_backupdr_vault_security_and_resilience() {
         }] })),
     );
     assert!(failed(
-        &run_with(&unrestricted, project(), &Parameters::default()).await,
+        &run_with(
+            &unrestricted,
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
     ));
 
@@ -1705,7 +1812,12 @@ async fn test_12_cloud_logging_app_control_events() {
 
     // Unset lookback window -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         CLOUD_LOGGING_APP_CONTROL_EVENTS
     ));
 
@@ -1732,7 +1844,7 @@ async fn test_12_cloud_logging_app_control_events() {
         Ok(json!({ "sinks": [{ "name": "siem", "disabled": true }] })),
     );
     assert!(failed(
-        &run_with(&sinks_off, project(), &Parameters::default()).await,
+        &run_with(&sinks_off, project(), &EssentialEightSettings::defaults()).await,
         CLOUD_LOGGING_APP_CONTROL_EVENTS
     ));
 
@@ -1804,7 +1916,12 @@ async fn test_13_storage_bucket_lock_immutability() {
 
     // Unset backup_buckets -> insufficient_evidence
     assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
         STORAGE_BUCKET_LOCK_IMMUTABILITY
     ));
 
@@ -1839,19 +1956,23 @@ async fn test_13_storage_bucket_lock_immutability() {
 async fn test_14_unsupported_online_service_runtimes() {
     let params = full_parameters();
 
-    // Pass (stopped App Engine nodejs16 version ignored; active python312/nodejs22/gke:1.33 pass)
+    // Pass via shipped lifecycle catalog by default (stopped App Engine nodejs16 version ignored;
+    // active python312/nodejs22/gke:1.35 pass on 2026-12-06)
+    assert!(passed(
+        &run_with(
+            &e8_compliant(),
+            project(),
+            &EssentialEightSettings::defaults()
+        )
+        .await,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+    ));
     assert!(passed(
         &run_with(&e8_compliant(), project(), &params).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
-    // Unset catalogs -> insufficient_evidence
-    assert!(insufficient(
-        &run_with(&e8_compliant(), project(), &Parameters::default()).await,
-        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
-    ));
-
-    // Fail: Cloud Function uses unsupported runtime python38
+    // Fail: Cloud Function uses unsupported runtime python38 (EOS 2024-10-14)
     let mut old_fn = e8_compliant();
     old_fn.set(
         format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
@@ -1862,51 +1983,51 @@ async fn test_14_unsupported_online_service_runtimes() {
         }] })),
     );
     assert!(failed(
-        &run_with(&old_fn, project(), &params).await,
+        &run_with(&old_fn, project(), &EssentialEightSettings::defaults()).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
-    // Fail: GKE cluster uses unsupported minor version 1.29
+    // Fail: GKE cluster uses unsupported minor version 1.33 (EOS 2026-08-12 < 2026-12-06)
     let mut old_gke = e8_compliant();
     old_gke.set(
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
-        Ok(json!({ "clusters": [{ "name": "legacy-gke", "currentMasterVersion": "1.29.4-gke.100" }] })),
+        Ok(json!({ "clusters": [{ "name": "legacy-gke", "currentMasterVersion": "1.33.2-gke.1100" }] })),
     );
     assert!(failed(
-        &run_with(&old_gke, project(), &params).await,
+        &run_with(&old_gke, project(), &EssentialEightSettings::defaults()).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
-    // Fail: GKE cluster master upgraded, but node pool runs unsupported version 1.29
+    // Fail: GKE cluster master upgraded (1.35), but node pool runs unsupported version 1.32
     let mut old_pool = e8_compliant();
     old_pool.set(
         format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
         Ok(json!({ "clusters": [{
             "name": "prod-gke",
-            "currentMasterVersion": "1.33.2-gke.1100",
+            "currentMasterVersion": "1.35.2-gke.1100",
             "nodePools": [
-                { "name": "default-pool", "status": "RUNNING", "version": "1.33.2-gke.1100" },
-                { "name": "legacy-pool", "status": "RUNNING", "version": "1.29.4-gke.100" }
+                { "name": "default-pool", "status": "RUNNING", "version": "1.35.2-gke.1100" },
+                { "name": "legacy-pool", "status": "RUNNING", "version": "1.32.4-gke.100" }
             ]
         }] })),
     );
     assert!(failed(
-        &run_with(&old_pool, project(), &params).await,
+        &run_with(&old_pool, project(), &EssentialEightSettings::defaults()).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
-    // Insufficient evidence: unmapped runtime & 404 NotFound
+    // Insufficient evidence: unmapped runtime not in shipped lifecycle catalog
     let mut unmapped = e8_compliant();
     unmapped.set(
         format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
         Ok(json!({ "functions": [{
-            "name": "fn-ruby",
+            "name": "fn-elixir",
             "state": "ACTIVE",
-            "buildConfig": { "runtime": "ruby33" }
+            "buildConfig": { "runtime": "elixir99" }
         }] })),
     );
     assert!(insufficient(
-        &run_with(&unmapped, project(), &params).await,
+        &run_with(&unmapped, project(), &EssentialEightSettings::defaults()).await,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
     ));
 
@@ -1935,93 +2056,67 @@ async fn test_14_unsupported_online_service_runtimes() {
 }
 
 #[test]
-fn config_parses_and_validates_essential_eight_operator_parameters() {
+fn config_ignores_removed_essential_eight_env_vars() {
     let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
-    let base: HashMap<String, String> = [
-        ("WORKSPACE", "northwind"),
-        ("PROJECTS", PROJECT),
-        (
-            "SERVICE_ACCOUNT",
-            "oc-reader@northwind-ops.iam.gserviceaccount.com",
-        ),
+    let removed_e8: HashMap<String, String> = [
         (
             "APPROVED_BACKUP_ADMIN_PRINCIPALS",
-            " Group:B@ex.com , group:a@ex.com , group:b@ex.com ",
+            "group:backup@northwind.example",
         ),
-        ("MIN_BACKUP_RETENTION_DAYS", "30"),
-        ("REQUIRE_BACKUP_VAULT_CMEK", "TRUE"),
+        ("APP_CONTROL_POLICY_ASSIGNMENT_IDS", "e8-app-control"),
+        ("SUPPORTED_OS_RELEASES", "debian:12"),
+        ("UNSUPPORTED_OS_RELEASES", "debian:10"),
+        ("MIN_BACKUP_RETENTION_DAYS", "0"),
+        ("MAX_BACKUP_AGE_HOURS", "0"),
+        ("RESTORE_TEST_INTERVAL_DAYS", "0"),
+        ("REQUIRE_BACKUP_VAULT_CMEK", "maybe"),
+        ("ALLOWED_BACKUP_VAULT_LOCATIONS", " , "),
+        ("APP_CONTROL_LOG_WINDOW_HOURS", "0"),
+        ("BACKUP_BUCKETS", "northwind-backups"),
+        ("SUPPORTED_ONLINE_SERVICE_RUNTIMES", "python312"),
+        ("UNSUPPORTED_ONLINE_SERVICE_RUNTIMES", "python38"),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
     .collect();
-    let cfg = Config::from_settings(&policy, true, |k| base.get(k).cloned())
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        cfg.parameters.approved_backup_admin_principals,
-        Some(vec![
-            "group:a@ex.com".to_owned(),
-            "group:b@ex.com".to_owned()
-        ])
+
+    // Setting only removed E8 env vars leaves the connector unconfigured (Ok(None)).
+    assert!(
+        Config::from_settings(&policy, true, |k| removed_e8.get(k).cloned())
+            .unwrap()
+            .is_none()
     );
-    assert_eq!(cfg.parameters.min_backup_retention_days, Some(30));
-    assert_eq!(cfg.parameters.require_backup_vault_cmek, Some(true));
-    assert_eq!(cfg.parameters.restore_test_interval_days, None);
 
-    let mut bad = base.clone();
-    bad.insert("RESTORE_TEST_INTERVAL_DAYS".to_owned(), "0".to_owned());
-    let err = Config::from_settings(&policy, true, |k| bad.get(k).cloned())
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(err.contains("OPEN_COMPLIANCE_GCP_RESTORE_TEST_INTERVAL_DAYS"));
-
-    let mut bad_bool = base.clone();
-    bad_bool.insert("REQUIRE_BACKUP_VAULT_CMEK".to_owned(), "maybe".to_owned());
-    let err = Config::from_settings(&policy, true, |k| bad_bool.get(k).cloned())
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(err.contains("OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK"));
-
-    let mut blank_list = base;
-    blank_list.insert(
-        "ALLOWED_BACKUP_VAULT_LOCATIONS".to_owned(),
-        " ,  ".to_owned(),
+    // Alongside valid baseline config, removed E8 env vars are ignored without error.
+    let mut with_baseline = removed_e8;
+    with_baseline.insert("WORKSPACE".to_owned(), "northwind".to_owned());
+    with_baseline.insert("PROJECTS".to_owned(), PROJECT.to_owned());
+    with_baseline.insert(
+        "SERVICE_ACCOUNT".to_owned(),
+        "oc-reader@northwind-ops.iam.gserviceaccount.com".to_owned(),
     );
-    let err = Config::from_settings(&policy, true, |k| blank_list.get(k).cloned())
-        .err()
+    let cfg = Config::from_settings(&policy, true, |k| with_baseline.get(k).cloned())
         .unwrap()
-        .to_string();
-    assert!(err.contains("OPEN_COMPLIANCE_GCP_ALLOWED_BACKUP_VAULT_LOCATIONS"));
+        .expect("baseline GCP config must still load");
+    assert_eq!(cfg.parameters, Parameters::default());
 }
 
-#[tokio::test]
-async fn whitespace_only_parameter_lists_never_bypass_insufficient_evidence() {
-    let source = e8_compliant();
-    let blank_params = Parameters {
-        approved_backup_admin_principals: Some(vec!["  ".to_owned()]),
-        app_control_policy_assignment_ids: Some(vec!["  ".to_owned()]),
-        supported_os_releases: Some(vec!["  ".to_owned()]),
-        allowed_backup_vault_locations: Some(vec!["  ".to_owned()]),
-        require_backup_vault_cmek: Some(true),
-        backup_buckets: Some(vec!["  ".to_owned()]),
-        supported_online_service_runtimes: Some(vec!["  ".to_owned()]),
-        ..Parameters::default()
-    };
-    let results = run_with(&source, org_project(), &blank_params).await;
-    for rule in [
-        BACKUPDR_VAULT_IAM_CONTROLS,
-        OSCONFIG_APP_CONTROL_POLICIES,
-        VM_OS_VERSION_AND_EOL,
-        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
-        STORAGE_BUCKET_LOCK_IMMUTABILITY,
-        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+#[test]
+fn whitespace_only_parameter_lists_are_rejected_by_accepts() {
+    for param in [
+        &APPROVED_BACKUP_ADMIN_PRINCIPALS,
+        &APP_CONTROL_POLICY_ASSIGNMENT_IDS,
+        &VM_OS_SUPPORT_DATE_OVERRIDES,
+        &ALLOWED_BACKUP_VAULT_LOCATIONS,
+        &BACKUP_BUCKETS,
+        &RUNTIME_SUPPORT_DATE_OVERRIDES,
     ] {
         assert!(
-            insufficient(&results, rule),
-            "{} bypassed insufficient_evidence with whitespace-only parameter list",
-            rule.id
+            !param.accepts(&SettingValue::Names {
+                names: vec!["   ".to_owned()],
+            }),
+            "{} must reject whitespace-only items",
+            param.key
         );
     }
 }
@@ -2071,7 +2166,7 @@ async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
 #[tokio::test]
 async fn p1_281_5_window_unset_skips_entries_list_and_reports_insufficient_evidence() {
     let source = e8_compliant();
-    let results = run_with(&source, project(), &Parameters::default()).await;
+    let results = run_with(&source, project(), &EssentialEightSettings::defaults()).await;
     assert!(insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS));
     assert!(
         !source
@@ -2849,7 +2944,7 @@ async fn p1_281_8_opt_in_log_entries_denied_helper_distinguishes_opt_in_from_req
         &opt_in_denied,
         project(),
         &mut AncestorPolicies::default(),
-        &params,
+        params.app_control_log_window_hours(),
         now(),
     )
     .await;
@@ -2865,7 +2960,7 @@ async fn p1_281_8_opt_in_log_entries_denied_helper_distinguishes_opt_in_from_req
         &sinks_denied,
         project(),
         &mut AncestorPolicies::default(),
-        &params,
+        params.app_control_log_window_hours(),
         now(),
     )
     .await;
@@ -2882,7 +2977,7 @@ async fn p1_281_8_opt_in_log_entries_denied_helper_distinguishes_opt_in_from_req
         &rate_limited,
         project(),
         &mut AncestorPolicies::default(),
-        &params,
+        params.app_control_log_window_hours(),
         now(),
     )
     .await;
@@ -4519,4 +4614,1582 @@ async fn p2_281_24_quoted_star_stays_literal_and_illegal_unquoted_star_fails_clo
             result.observations()
         );
     }
+}
+
+// =========================================================================
+// IAN-441 (DB-backed test settings, bounds, State::None, Judge replay)
+// and IAN-442 (versioned lifecycle catalog + overrides + provenance)
+// =========================================================================
+
+fn verify_exported_bundle(result: &CheckResult) -> portable::Verification {
+    assert!(
+        portable::fits("northwind", result),
+        "result for {} must fit portable export limit",
+        result.collection().rule.id
+    );
+    let bundle = portable::export("northwind", result).expect("bundle must export");
+    let bytes = serde_json::to_vec(&bundle).expect("bundle must serialize");
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    portable::verify_judged(bytes.as_slice(), &digest, RULES.iter().copied(), &JUDGES)
+        .unwrap_or_else(|err| {
+            panic!(
+                "bundle for {} ({}) failed replay: {err}",
+                result.collection().rule.id,
+                result.collection().rule.version
+            )
+        })
+}
+
+fn readdress_and_verify(
+    mut bundle: portable::Bundle,
+    rule: RuleIdentity,
+) -> std::io::Result<portable::Verification> {
+    let mut doc = bundle.record.clone();
+    doc.sort_all_objects();
+    let record_bytes = serde_json::to_vec(&doc).expect("record must serialize");
+    let record_digest = open_compliance_google_workspace::portable::digest(&record_bytes);
+    let hex = record_digest
+        .strip_prefix("sha256:")
+        .expect("digest must have sha256: prefix");
+    bundle.check_id = format!("{}-{hex}", rule.check_prefix);
+    let bytes = serde_json::to_vec(&bundle).expect("bundle must serialize");
+    let bundle_digest = open_compliance_google_workspace::portable::digest(&bytes);
+    portable::verify_judged(
+        bytes.as_slice(),
+        &bundle_digest,
+        RULES.iter().copied(),
+        &JUDGES,
+    )
+}
+
+#[test]
+fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
+    assert_eq!(PARAMETERS.len(), 10);
+    assert_eq!(JUDGES.len(), 10);
+    assert_eq!(V1_RULES.len(), 10);
+
+    for rp in &PARAMETERS {
+        for param in rp.parameters {
+            assert!(
+                param.default.is_none(),
+                "{}.{} must have default: None",
+                rp.rule_id,
+                param.key
+            );
+        }
+    }
+
+    for (rp, judge) in PARAMETERS.iter().zip(JUDGES.iter()) {
+        assert_eq!(rp.rule_id, judge.rule_id);
+        assert!(
+            judge.rule_version.ends_with("@2"),
+            "{} must be @2",
+            judge.rule_version
+        );
+    }
+
+    for entry in ESSENTIAL_EIGHT_CATALOG {
+        assert!(
+            !entry.how_to_fix.contains("OPEN_COMPLIANCE_GCP_"),
+            "{} how_to_fix must not mention removed env vars",
+            entry.rule.id
+        );
+        let current = &entry.versions[0];
+        for text in [
+            current.checks,
+            current.passes_when,
+            current.fails_when,
+            current.insufficient_when,
+        ] {
+            assert!(
+                !text.contains("OPEN_COMPLIANCE_GCP_"),
+                "{} current version text must not mention removed env vars",
+                entry.rule.id
+            );
+        }
+        if PARAMETERS.iter().any(|rp| rp.rule_id == entry.rule.id) {
+            assert_eq!(
+                entry.versions.len(),
+                2,
+                "{} must keep @2 and @1",
+                entry.rule.id
+            );
+            assert!(entry.versions[0].version.ends_with("@2"));
+            assert!(entry.versions[1].version.ends_with("@1"));
+            assert!(
+                V1_RULES
+                    .iter()
+                    .any(|v1| v1.id == entry.rule.id && v1.version == entry.versions[1].version),
+                "{} @1 identity must be exported in V1_RULES",
+                entry.rule.id
+            );
+        }
+    }
+}
+
+#[test]
+fn ian_441_parameter_validators_enforce_provider_documented_bounds() {
+    // BackupDR retention days: 1..=36135
+    for param in [
+        &PLAN_MIN_BACKUP_RETENTION_DAYS,
+        &VAULT_MIN_BACKUP_RETENTION_DAYS,
+    ] {
+        assert!(param.accepts(&SettingValue::Days { days: 1 }));
+        assert!(param.accepts(&SettingValue::Days { days: 36_135 }));
+        assert!(!param.accepts(&SettingValue::Days { days: 0 }));
+        assert!(!param.accepts(&SettingValue::Days { days: 36_136 }));
+    }
+
+    // Cloud Storage bucket retention days: 1..=36525
+    assert!(BUCKET_MIN_BACKUP_RETENTION_DAYS.accepts(&SettingValue::Days { days: 1 }));
+    assert!(BUCKET_MIN_BACKUP_RETENTION_DAYS.accepts(&SettingValue::Days { days: 36_525 }));
+    assert!(!BUCKET_MIN_BACKUP_RETENTION_DAYS.accepts(&SettingValue::Days { days: 0 }));
+    assert!(!BUCKET_MIN_BACKUP_RETENTION_DAYS.accepts(&SettingValue::Days { days: 36_526 }));
+
+    // Restore test interval days: positive u16 (1..=65535)
+    assert!(RESTORE_TEST_INTERVAL_DAYS.accepts(&SettingValue::Days { days: 1 }));
+    assert!(RESTORE_TEST_INTERVAL_DAYS.accepts(&SettingValue::Days { days: u16::MAX }));
+    assert!(!RESTORE_TEST_INTERVAL_DAYS.accepts(&SettingValue::Days { days: 0 }));
+
+    // Positive hours labels
+    for param in [&MAX_BACKUP_AGE_HOURS, &APP_CONTROL_LOG_WINDOW_HOURS] {
+        assert!(param.accepts(&SettingValue::Label {
+            label: "1".to_owned()
+        }));
+        assert!(param.accepts(&SettingValue::Label {
+            label: "24".to_owned()
+        }));
+        for bad in ["0", "01", "-1", "24h", ""] {
+            assert!(
+                !param.accepts(&SettingValue::Label {
+                    label: bad.to_owned()
+                }),
+                "{} must reject {bad:?}",
+                param.key
+            );
+        }
+    }
+
+    // Boolean label for CMEK
+    for ok in ["true", "false", "TRUE", "False"] {
+        assert!(REQUIRE_BACKUP_VAULT_CMEK.accepts(&SettingValue::Label {
+            label: ok.to_owned()
+        }));
+    }
+    for bad in ["yes", "no", "1", "0", "maybe", ""] {
+        assert!(!REQUIRE_BACKUP_VAULT_CMEK.accepts(&SettingValue::Label {
+            label: bad.to_owned()
+        }));
+    }
+
+    // GCP IAM principal identifiers
+    for ok in [
+        "user:alice@northwind.example",
+        "group:backup-admins@northwind.example",
+        "serviceAccount:backup@northwind-prod-421.iam.gserviceaccount.com",
+        "domain:northwind.example",
+        "principal://iam.googleapis.com/locations/global/workforcePools/p/subject/alice",
+        "principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/p/*",
+    ] {
+        assert!(
+            APPROVED_BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "IAM principal {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "allUsers",
+        "allAuthenticatedUsers",
+        "alice@northwind.example",
+        "user:",
+        "user:bad space@northwind.example",
+    ] {
+        assert!(
+            !APPROVED_BACKUP_ADMIN_PRINCIPALS.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "IAM principal {bad:?} must be rejected"
+        );
+    }
+
+    // OS Policy Assignment RFC 1035 ID or full path
+    for ok in [
+        "e8-app-control",
+        "A1-policy",
+        "projects/northwind-prod-421/locations/australia-southeast1-a/osPolicyAssignments/E8-App-Control",
+    ] {
+        assert!(
+            APP_CONTROL_POLICY_ASSIGNMENT_IDS.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "assignment {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "1starts-with-digit",
+        "ends-with-hyphen-",
+        "has_underscore",
+        &"a".repeat(64),
+        "projects/p/locations/us-central1-a/wrongType/app-control",
+        "projects/p/locations/us-central1-a/osPolicyAssignments/1bad",
+    ] {
+        assert!(
+            !APP_CONTROL_POLICY_ASSIGNMENT_IDS.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "assignment {bad:?} must be rejected"
+        );
+    }
+
+    // GCP location IDs
+    for ok in ["australia-southeast1", "us-central1", "us"] {
+        assert!(
+            ALLOWED_BACKUP_VAULT_LOCATIONS.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            })
+        );
+    }
+    for bad in ["-bad", "bad-", "has_underscore", &"a".repeat(64)] {
+        assert!(
+            !ALLOWED_BACKUP_VAULT_LOCATIONS.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            })
+        );
+    }
+
+    // Cloud Storage bucket names
+    let long_dotted = format!("{}.{}.{}.a", "a".repeat(63), "b".repeat(63), "c".repeat(63));
+    for ok in ["abc", "northwind-backups", "backups_2026", &long_dotted] {
+        assert!(
+            BACKUP_BUCKETS.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "bucket {ok:?} must be accepted"
+        );
+    }
+    let too_long_undotted = "a".repeat(64);
+    let too_long_label = format!("{}.b", "a".repeat(64));
+    let too_long_dotted = format!(
+        "{}.{}.{}.{}",
+        "a".repeat(60),
+        "b".repeat(60),
+        "c".repeat(60),
+        "d".repeat(60)
+    );
+    for bad in [
+        "ab",
+        "-bad",
+        "bad-",
+        "two..dots",
+        "192.168.5.4",
+        "goog-backups",
+        "my-google-backups",
+        "my-g00gle-backups",
+        too_long_undotted.as_str(),
+        too_long_label.as_str(),
+        too_long_dotted.as_str(),
+    ] {
+        assert!(
+            !BACKUP_BUCKETS.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "bucket {bad:?} must be rejected"
+        );
+    }
+
+    // Lifecycle support_date_overrides (GCP-specific VM and runtime validators)
+    for ok in [
+        "debian:10=2028-12-31",
+        "ubuntu:22.04=2030-04-30",
+        "ubuntu-pro-2204-lts=2035-05-31",
+        "windows:2012 r2=2028-01-01",
+    ] {
+        assert!(
+            VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "VM override {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "debian:10=2026-02-30",
+        "debian:10 = 2028-12-31",
+        "ubuntu:22.04:extra=2028-01-01",
+        "ubuntu pro=2028-01-01",
+        "ubuntu linux:22.04=2028-01-01",
+    ] {
+        assert!(
+            !VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "VM override {bad:?} must be rejected"
+        );
+    }
+    assert!(!VM_OS_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+        names: vec![
+            "debian:10=2028-12-31".to_owned(),
+            "DEBIAN:10=2027-01-01".to_owned()
+        ]
+    }));
+
+    for ok in [
+        "cloud-functions:python310=2028-01-01",
+        "app-engine:python=2028-01-01",
+        "gke:1.33=2027-08-12",
+        "gke:1.35.2-gke.1100=2027-08-12",
+        "python310=2028-01-01",
+    ] {
+        assert!(
+            RUNTIME_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "runtime override {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "python310=2026-02-30",
+        "python310 = 2028-12-31",
+        "cloud-functions:python 310=2028-01-01",
+        "python 310=2028-01-01",
+        "cloudfunctions:python310=2028-01-01",
+        "appengine:python310=2028-01-01",
+        "gke:1.33:extra=2028-01-01",
+        "debian:10=2028-12-31",
+    ] {
+        assert!(
+            !RUNTIME_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "runtime override {bad:?} must be rejected"
+        );
+    }
+    assert!(
+        !RUNTIME_SUPPORT_DATE_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "gke:1.33=2028-12-31".to_owned(),
+                "GKE:1.33=2027-01-01".to_owned()
+            ]
+        })
+    );
+}
+
+#[tokio::test]
+async fn ian_441_unset_settings_return_insufficient_with_settings_page_guidance() {
+    let source = e8_compliant();
+    let results = run_with(&source, project(), &EssentialEightSettings::defaults()).await;
+
+    let expected_missing: [(RuleIdentity, &str); 8] = [
+        (
+            BACKUPDR_VAULT_IAM_CONTROLS,
+            "approved_backup_admin_principals",
+        ),
+        (
+            OSCONFIG_APP_CONTROL_POLICIES,
+            "app_control_policy_assignment_ids",
+        ),
+        (BACKUPDR_PLAN_COVERAGE_AND_JOBS, "min_backup_retention_days"),
+        (BACKUPDR_RESTORE_OPERATIONS, "restore_test_interval_days"),
+        (
+            BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+            "min_backup_retention_days",
+        ),
+        (
+            BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+            "require_backup_vault_cmek",
+        ),
+        (
+            CLOUD_LOGGING_APP_CONTROL_EVENTS,
+            "app_control_log_window_hours",
+        ),
+        (STORAGE_BUCKET_LOCK_IMMUTABILITY, "backup_buckets"),
+    ];
+
+    for (rule, param_key) in expected_missing {
+        let result = result_of(&results, rule);
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(param_key) && obs.detail.contains("Settings page")),
+            "{} must mention {param_key} and Settings page: {:?}",
+            rule.id,
+            result.observations()
+        );
+        verify_exported_bundle(result);
+    }
+
+    // Setting backup_buckets while leaving min_backup_retention_days unset still returns
+    // InsufficientEvidence naming min_backup_retention_days (unless a structural failure exists).
+    let bucket_no_days =
+        EssentialEightSettings::defaults().with_backup_buckets(&["northwind-backups"]);
+    let bucket_results = run_with(&source, project(), &bucket_no_days).await;
+    let bucket_res = result_of(&bucket_results, STORAGE_BUCKET_LOCK_IMMUTABILITY);
+    assert_eq!(bucket_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        bucket_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("min_backup_retention_days")
+                && obs.detail.contains("Settings page"))
+    );
+    verify_exported_bundle(bucket_res);
+
+    // Setting only allowed_backup_vault_locations while leaving require_backup_vault_cmek unset
+    // still returns InsufficientEvidence naming require_backup_vault_cmek (no default!).
+    let vault_no_cmek =
+        EssentialEightSettings::defaults().with_allowed_backup_vault_locations(&[LOCATION]);
+    let vault_results = run_with(&source, project(), &vault_no_cmek).await;
+    let vault_res = result_of(&vault_results, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE);
+    assert_eq!(vault_res.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        vault_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("require_backup_vault_cmek")
+                && obs.detail.contains("Settings page"))
+    );
+    verify_exported_bundle(vault_res);
+}
+
+#[tokio::test]
+async fn ian_441_state_none_semantics_across_all_names_parameters() {
+    let source = e8_compliant();
+
+    // 1. approved_backup_admin_principals == State::None -> 0 approved:
+    //    any human/service-account grant fails; only BackupDR service agent passes.
+    let none_admins = EssentialEightSettings::defaults().with_no_approved_backup_admins();
+    let failed_res = run_with(&source, project(), &none_admins).await;
+    assert!(failed(&failed_res, BACKUPDR_VAULT_IAM_CONTROLS));
+    verify_exported_bundle(result_of(&failed_res, BACKUPDR_VAULT_IAM_CONTROLS));
+
+    let mut sa_only = e8_compliant();
+    sa_only.set(
+        format!("{RESOURCE_MANAGER}/projects/{PROJECT}:getIamPolicy"),
+        Ok(json!({ "bindings": [{
+            "role": "roles/backupdr.backupVaultAdmin",
+            "members": ["serviceAccount:service-123456@gcp-sa-backupdr.iam.gserviceaccount.com"]
+        }] })),
+    );
+    let passed_res = run_with(&sa_only, project(), &none_admins).await;
+    assert!(passed(&passed_res, BACKUPDR_VAULT_IAM_CONTROLS));
+    verify_exported_bundle(result_of(&passed_res, BACKUPDR_VAULT_IAM_CONTROLS));
+
+    // 2. app_control_policy_assignment_ids == State::None -> InsufficientEvidence
+    let none_app_ctrl =
+        EssentialEightSettings::defaults().with_no_app_control_policy_assignment_ids();
+    let app_ctrl_res = run_with(&source, project(), &none_app_ctrl).await;
+    assert!(insufficient(&app_ctrl_res, OSCONFIG_APP_CONTROL_POLICIES));
+    verify_exported_bundle(result_of(&app_ctrl_res, OSCONFIG_APP_CONTROL_POLICIES));
+
+    // 3. allowed_backup_vault_locations == State::None -> InsufficientEvidence
+    let none_locs = EssentialEightSettings::defaults()
+        .with_require_backup_vault_cmek(true)
+        .with_no_allowed_backup_vault_locations();
+    let loc_res = run_with(&source, project(), &none_locs).await;
+    assert!(insufficient(
+        &loc_res,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE
+    ));
+    verify_exported_bundle(result_of(&loc_res, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE));
+
+    // 4. backup_buckets == State::None -> NotApplicable EVEN WHEN min_backup_retention_days is Unset
+    let none_buckets = EssentialEightSettings::defaults().with_no_backup_buckets();
+    let bucket_results = run_with(&source, project(), &none_buckets).await;
+    let bucket_res = result_of(&bucket_results, STORAGE_BUCKET_LOCK_IMMUTABILITY);
+    assert_eq!(bucket_res.outcome(), Outcome::NotApplicable);
+    assert_eq!(
+        bucket_res.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let verified = verify_exported_bundle(bucket_res);
+    assert_eq!(verified.outcome, Outcome::NotApplicable);
+
+    // 5 & 6. support_date_overrides == State::None on both EOL rules -> 0 overrides, uses catalog
+    let none_overrides = EssentialEightSettings::defaults()
+        .with_no_vm_os_support_date_overrides()
+        .with_no_runtime_support_date_overrides();
+    let eol_results = run_with(&source, project(), &none_overrides).await;
+    assert!(passed(&eol_results, VM_OS_VERSION_AND_EOL));
+    assert!(passed(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    verify_exported_bundle(result_of(&eol_results, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+}
+
+#[tokio::test]
+async fn ian_441_c4_mixed_case_full_os_policy_assignment_path_matches_and_replays() {
+    let source = e8_compliant();
+    let full_path =
+        format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/E8-App-Control");
+    let settings =
+        EssentialEightSettings::defaults().with_app_control_policy_assignment_ids(&[&full_path]);
+    let results = run_with(&source, project(), &settings).await;
+    let result = result_of(&results, OSCONFIG_APP_CONTROL_POLICIES);
+    assert!(passed(&results, OSCONFIG_APP_CONTROL_POLICIES));
+    let verified = verify_exported_bundle(result);
+    assert_eq!(verified.outcome, Outcome::Passed);
+}
+
+#[tokio::test]
+async fn ian_442_vm_os_catalog_boundaries_ubuntu_pro_overrides_and_large_fleet() {
+    // 1. Exact catalog EOS boundary: ubuntu:22.04 ends 2027-05-31
+    let mut ubuntu22 = e8_compliant();
+    ubuntu22.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": "ubuntu", "version": "22.04" },
+                "items": {}
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {}
+            }
+        ] })),
+    );
+
+    let on_eos = Utc.with_ymd_and_hms(2027, 5, 31, 12, 0, 0).unwrap();
+    let day_after = Utc.with_ymd_and_hms(2027, 6, 1, 0, 0, 1).unwrap();
+    let defaults = EssentialEightSettings::defaults();
+
+    let pass_on_eos = run_with_times(&ubuntu22, project(), &defaults, on_eos, on_eos).await;
+    let pass_res = result_of(&pass_on_eos, VM_OS_VERSION_AND_EOL);
+    assert!(passed(&pass_on_eos, VM_OS_VERSION_AND_EOL));
+    assert!(
+        pass_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("lifecycle catalog")
+                && obs.detail.contains("gcp-vm-ubuntu-22-04")),
+        "expected lifecycle catalog provenance: {:?}",
+        pass_res.observations()
+    );
+    verify_exported_bundle(pass_res);
+
+    let fail_after = run_with_times(&ubuntu22, project(), &defaults, day_after, day_after).await;
+    assert!(failed(&fail_after, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&fail_after, VM_OS_VERSION_AND_EOL));
+
+    // 2. Ubuntu Pro boot-disk license precedence: passes on 2028-01-01 (EOS 2032-05-31)
+    let make_ubuntu_pro = |ubuntu_version: &str| {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+            Ok(json!({ "items": {
+                format!("zones/{ZONE}"): { "instances": [
+                    {
+                        "id": "1001",
+                        "name": "web-pro",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
+                        "disks": [{
+                            "boot": true,
+                            "licenses": [
+                                "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts"
+                            ]
+                        }]
+                    },
+                    {
+                        "id": "1002",
+                        "name": "win-1",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+                    }
+                ] }
+            } })),
+        );
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+            ),
+            Ok(json!({ "inventories": [
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                    "osInfo": { "shortName": "ubuntu", "version": ubuntu_version },
+                    "items": {}
+                },
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                    "osInfo": { "shortName": "windows", "version": "2022" },
+                    "items": {}
+                }
+            ] })),
+        );
+        source
+    };
+    let ubuntu_pro = make_ubuntu_pro("22.04");
+    let in_2028 = Utc.with_ymd_and_hms(2028, 1, 1, 0, 0, 0).unwrap();
+    let pro_res = run_with_times(&ubuntu_pro, project(), &defaults, in_2028, in_2028).await;
+    let pro_check = result_of(&pro_res, VM_OS_VERSION_AND_EOL);
+    assert!(passed(&pro_res, VM_OS_VERSION_AND_EOL));
+    assert!(
+        pro_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("[license: ubuntu-pro-2204-lts]")),
+        "expected Ubuntu Pro license provenance: {:?}",
+        pro_check.observations()
+    );
+    verify_exported_bundle(pro_check);
+
+    // Boot-disk license override tightens Ubuntu Pro -> Fails
+    let tighten_pro = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["ubuntu-pro-2204-lts=2026-01-01"]);
+    let tightened = run_with_times(&ubuntu_pro, project(), &tighten_pro, in_2028, in_2028).await;
+    assert!(failed(&tightened, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&tightened, VM_OS_VERSION_AND_EOL));
+
+    // 3. In-place upgrade safety: ubuntu:24.04 + stale ubuntu-pro-2204-lts license uses standard
+    //    ubuntu:24.04 EOS (2029-05-31), NOT Ubuntu Pro 22.04's 2032-05-31 -> fails on 2029-06-01.
+    let upgraded = make_ubuntu_pro("24.04");
+    let after_2404 = Utc.with_ymd_and_hms(2029, 6, 1, 0, 0, 0).unwrap();
+    let upgraded_res =
+        run_with_times(&upgraded, project(), &defaults, after_2404, after_2404).await;
+    assert!(failed(&upgraded_res, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&upgraded_res, VM_OS_VERSION_AND_EOL));
+
+    // 4. Workspace override extends EOL debian:10 -> Passes with workspace override provenance;
+    //    tightening active debian:12 -> Fails.
+    let mut deb10 = e8_compliant();
+    deb10.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": "debian", "version": "10" },
+                "items": {}
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {}
+            }
+        ] })),
+    );
+    let extend_deb10 = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["debian:10=2028-12-31"]);
+    let extended = run_with(&deb10, project(), &extend_deb10).await;
+    let ext_check = result_of(&extended, VM_OS_VERSION_AND_EOL);
+    assert!(passed(&extended, VM_OS_VERSION_AND_EOL));
+    assert!(
+        ext_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("workspace override"))
+    );
+    verify_exported_bundle(ext_check);
+
+    let tighten_deb12 = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["debian:12=2026-01-01"]);
+    let tightened_deb12 = run_with(&e8_compliant(), project(), &tighten_deb12).await;
+    assert!(failed(&tightened_deb12, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&tightened_deb12, VM_OS_VERSION_AND_EOL));
+
+    // 5. NoPublishedEndDate (fedora-coreos:41) -> InsufficientEvidence unless overridden
+    let mut fcos = e8_compliant();
+    fcos.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": "fedora-coreos", "version": "41" },
+                "items": {}
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {}
+            }
+        ] })),
+    );
+    let fcos_default = run_with(&fcos, project(), &defaults).await;
+    assert!(insufficient(&fcos_default, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&fcos_default, VM_OS_VERSION_AND_EOL));
+
+    let fcos_override = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["fedora-coreos:41=2028-01-01"]);
+    let fcos_pass = run_with(&fcos, project(), &fcos_override).await;
+    assert!(passed(&fcos_pass, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&fcos_pass, VM_OS_VERSION_AND_EOL));
+
+    // 6. Missing OS Config inventory stays InsufficientEvidence even when boot disk has a license;
+    //    real Unsupported takes precedence over missing inventory / NoPublishedEndDate.
+    let mut missing_inv = make_ubuntu_pro("22.04");
+    missing_inv.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "version": "2022" },
+                "items": {}
+            }
+        ] })),
+    );
+    let missing_res = run_with(&missing_inv, project(), &defaults).await;
+    assert!(insufficient(&missing_res, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&missing_res, VM_OS_VERSION_AND_EOL));
+
+    let mut unsupported_and_missing = make_ubuntu_pro("22.04");
+    unsupported_and_missing.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "debian", "version": "10" },
+                "items": {}
+            }
+        ] })),
+    );
+    let failed_over_missing = run_with(&unsupported_and_missing, project(), &defaults).await;
+    assert!(failed(&failed_over_missing, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&failed_over_missing, VM_OS_VERSION_AND_EOL));
+
+    // 7. Large fleet (250 VMs) stays under portable::MAX_BYTES and replays cleanly
+    let mut large_fleet = e8_compliant();
+    let instances: Vec<Value> = (0..250)
+        .map(|i| {
+            json!({
+                "id": format!("{}", 2000 + i),
+                "name": format!("fleet-vm-{i:03}"),
+                "status": "RUNNING",
+                "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+            })
+        })
+        .collect();
+    let inventories: Vec<Value> = (0..250)
+        .map(|i| {
+            json!({
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{}/inventory", 2000 + i),
+                "osInfo": { "shortName": "debian", "version": "12" },
+                "items": {}
+            })
+        })
+        .collect();
+    large_fleet.set(
+        format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+        Ok(json!({ "items": { format!("zones/{ZONE}"): { "instances": instances } } })),
+    );
+    large_fleet.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": inventories })),
+    );
+    let fleet_results = run_with(&large_fleet, project(), &defaults).await;
+    let fleet_check = result_of(&fleet_results, VM_OS_VERSION_AND_EOL);
+    assert!(passed(&fleet_results, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(fleet_check);
+}
+
+#[tokio::test]
+async fn ian_442_online_runtimes_catalog_disambiguation_gke_and_no_published_end_date() {
+    let defaults = EssentialEightSettings::defaults();
+
+    // 1. Exact catalog EOS boundary: cloud-functions python310 ends 2026-10-04
+    let mut cf_py310 = e8_compliant();
+    cf_py310.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": "fn-py310",
+            "state": "ACTIVE",
+            "buildConfig": { "runtime": "python310" }
+        }] })),
+    );
+    let on_eos = Utc.with_ymd_and_hms(2026, 10, 4, 23, 59, 0).unwrap();
+    let day_after = Utc.with_ymd_and_hms(2026, 10, 5, 0, 0, 1).unwrap();
+
+    let pass_on_eos = run_with_times(&cf_py310, project(), &defaults, on_eos, on_eos).await;
+    let pass_check = result_of(&pass_on_eos, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES);
+    assert!(passed(&pass_on_eos, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    assert!(
+        pass_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("lifecycle catalog"))
+    );
+    verify_exported_bundle(pass_check);
+
+    let fail_after = run_with_times(&cf_py310, project(), &defaults, day_after, day_after).await;
+    assert!(failed(&fail_after, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    verify_exported_bundle(result_of(&fail_after, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+
+    // 2. Cloud Functions vs App Engine same runtime ID disambiguation
+    let mut both_py310 = cf_py310;
+    both_py310.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
+        Ok(json!({ "versions": [{
+            "id": "v1",
+            "runtime": "python310",
+            "servingStatus": "SERVING"
+        }] })),
+    );
+    // Extending only cloud-functions:python310 leaves app-engine python310 failing
+    let cf_only_override = EssentialEightSettings::defaults()
+        .with_runtime_support_date_overrides(&["cloud-functions:python310=2028-01-01"]);
+    let cf_only_res = run_with(&both_py310, project(), &cf_only_override).await;
+    assert!(failed(&cf_only_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    verify_exported_bundle(result_of(&cf_only_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+
+    // Service-qualified app-engine:python310 overrides unqualified python310
+    let precedence_override = EssentialEightSettings::defaults()
+        .with_runtime_support_date_overrides(&[
+            "python310=2028-01-01",
+            "app-engine:python310=2026-01-01",
+        ]);
+    let prec_res = run_with(&both_py310, project(), &precedence_override).await;
+    assert!(failed(&prec_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    verify_exported_bundle(result_of(&prec_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+
+    // Unqualified python310 extends both services -> Passes
+    let both_override = EssentialEightSettings::defaults()
+        .with_runtime_support_date_overrides(&["python310=2028-01-01"]);
+    let both_pass = run_with(&both_py310, project(), &both_override).await;
+    assert!(passed(&both_pass, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    verify_exported_bundle(result_of(&both_pass, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+
+    // 3. GKE override makes 1.33.2-gke.1100 pass with workspace override provenance
+    let mut gke_133 = e8_compliant();
+    gke_133.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{
+            "name": "gke-133",
+            "currentMasterVersion": "1.33.2-gke.1100",
+            "nodePools": [{
+                "name": "pool-1",
+                "status": "RUNNING",
+                "version": "1.33.2-gke.1100"
+            }]
+        }] })),
+    );
+    let gke_override = EssentialEightSettings::defaults()
+        .with_runtime_support_date_overrides(&["gke:1.33=2027-08-12"]);
+    let gke_pass = run_with(&gke_133, project(), &gke_override).await;
+    let gke_check = result_of(&gke_pass, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES);
+    assert!(passed(&gke_pass, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    assert!(
+        gke_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("workspace override"))
+    );
+    verify_exported_bundle(gke_check);
+
+    // 4. App Engine Flexible custom / unversioned python -> NoPublishedEndDate -> InsufficientEvidence
+    for flex_runtime in ["custom", "python"] {
+        let mut flex = e8_compliant();
+        flex.set(
+            format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
+            Ok(json!({ "versions": [{
+                "id": "v-flex",
+                "runtime": flex_runtime,
+                "servingStatus": "SERVING"
+            }] })),
+        );
+        let flex_res = run_with(&flex, project(), &defaults).await;
+        assert!(
+            insufficient(&flex_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES),
+            "App Engine {flex_runtime} must return InsufficientEvidence, never Passed"
+        );
+        verify_exported_bundle(result_of(&flex_res, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
+    }
+}
+
+#[tokio::test]
+async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
+    let settings = full_parameters();
+    let results = run_with(&e8_compliant(), project(), &settings).await;
+
+    let judged_rules: [RuleIdentity; 10] = [
+        BACKUPDR_VAULT_IAM_CONTROLS,
+        OSCONFIG_APP_CONTROL_POLICIES,
+        VM_OS_VERSION_AND_EOL,
+        BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+        BACKUPDR_RESTORE_OPERATIONS,
+        BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+        BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS,
+        STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ];
+
+    // 1. All 10 passing @2 rules replay cleanly, and tampering `outcome` is rejected by every Judge
+    for rule in judged_rules {
+        let result = result_of(&results, rule);
+        assert_eq!(result.outcome(), Outcome::Passed, "{}", rule.id);
+        let verified = verify_exported_bundle(result);
+        assert_eq!(verified.outcome, Outcome::Passed);
+
+        let mut tampered = portable::export("northwind", result).unwrap();
+        tampered.record["outcome"] = json!("failed");
+        assert!(
+            readdress_and_verify(tampered, rule).is_err(),
+            "{} Judge must refuse tampered outcome",
+            rule.id
+        );
+    }
+
+    // 2. All unread_with_settings records for the 10 @2 rules replay cleanly via verify_judged
+    let unread = rules::unread_with_settings(
+        &project(),
+        SourceError::Unauthenticated,
+        &settings,
+        now(),
+        now(),
+    );
+    for rule in judged_rules {
+        let result = result_of(&unread, rule);
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        let verified = verify_exported_bundle(result);
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    }
+
+    // 3. cloud-logging-app-control-events Judge rejects referenceTime > finishedAt
+    let logging_result = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+    let mut bad_ref_time = portable::export("northwind", logging_result).unwrap();
+    bad_ref_time.record["judged"]["data"]["referenceTime"] =
+        json!((now() + Duration::hours(1)).to_rfc3339());
+    assert!(
+        readdress_and_verify(bad_ref_time, CLOUD_LOGGING_APP_CONTROL_EVENTS).is_err(),
+        "cloud-logging Judge must reject referenceTime > finishedAt"
+    );
+}
+
+// =========================================================================
+// Gate 2 regression tests: priority trimming, whole-second replay, judge
+// tampering closures, Unix-epoch log window clamping, GCP override hygiene
+// =========================================================================
+
+#[tokio::test]
+async fn gate2_f1_vm_os_eol_200_vms_trims_supported_before_failing_and_fits_64kib() {
+    let mut source = e8_compliant();
+    let instances: Vec<Value> = (0..200)
+        .map(|i| {
+            json!({
+                "id": format!("{}", 3000 + i),
+                "name": format!("fleet-vm-{i:03}"),
+                "status": "RUNNING",
+                "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+            })
+        })
+        .collect();
+    let inventories: Vec<Value> = (0..200)
+        .map(|i| {
+            let version = if i == 199 { "20.04" } else { "24.04" };
+            json!({
+                "name": format!(
+                    "projects/{PROJECT}/locations/{ZONE}/instances/{}/inventory",
+                    3000 + i
+                ),
+                "osInfo": { "shortName": "ubuntu", "version": version },
+                "items": {}
+            })
+        })
+        .collect();
+    source.set(
+        format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+        Ok(json!({ "items": { format!("zones/{ZONE}"): { "instances": instances } } })),
+    );
+    source.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": inventories })),
+    );
+
+    let defaults = EssentialEightSettings::defaults();
+    let results = run_with(&source, project(), &defaults).await;
+    let res = result_of(&results, VM_OS_VERSION_AND_EOL);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    let max_ws = "w".repeat(64);
+    assert!(portable::fits(&max_ws, res));
+    let verified = verify_exported_bundle(res);
+    assert_eq!(verified.outcome, Outcome::Failed);
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "unsupported-os-199" && o.detail.contains("lifecycle catalog")),
+        "failing VM observation and provenance must survive trimming: {:?}",
+        res.observations()
+            .iter()
+            .take(5)
+            .map(|o| &o.key)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "omitted-observations"),
+        "expected trimming to omit informational supported observations"
+    );
+}
+
+#[tokio::test]
+async fn gate2_f1_online_runtimes_200_functions_and_eol_gke_keeps_gke_failure_and_fits_64kib() {
+    let mut source = e8_compliant();
+    let functions: Vec<Value> = (0..200)
+        .map(|i| {
+            json!({
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{i:03}"),
+                "state": "ACTIVE",
+                "buildConfig": { "runtime": "python312" }
+            })
+        })
+        .collect();
+    source.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": functions })),
+    );
+    source.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{
+            "name": "eol-gke",
+            "currentMasterVersion": "1.32.2-gke.100"
+        }] })),
+    );
+
+    let defaults = EssentialEightSettings::defaults();
+    let results = run_with(&source, project(), &defaults).await;
+    let res = result_of(&results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES);
+    assert_eq!(res.outcome(), Outcome::Failed);
+    let max_ws = "w".repeat(64);
+    assert!(portable::fits(&max_ws, res));
+    let verified = verify_exported_bundle(res);
+    assert_eq!(verified.outcome, Outcome::Failed);
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "gke-unsupported-0" && o.detail.contains("lifecycle catalog")),
+        "failing GKE observation and provenance must survive trimming: {:?}",
+        res.observations()
+            .iter()
+            .take(5)
+            .map(|o| &o.key)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "omitted-observations"),
+        "expected trimming to omit informational supported runtime observations"
+    );
+}
+
+#[tokio::test]
+async fn gate2_r2_f1_whole_second_timestamp_consistency_in_backupdr_plan_and_restore_judges() {
+    let finished_at =
+        Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap() + Duration::milliseconds(100);
+    let same_sec_later = "2026-12-06T12:00:00.500Z";
+
+    let mut source = e8_compliant();
+    let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Ok(json!({ "backupPlanAssociations": [{
+            "name": "assoc-1",
+            "state": "ACTIVE",
+            "resource": "vm-1",
+            "backupPlan": plan_name,
+            "rulesConfigInfo": [{
+                "ruleId": "daily-rule",
+                "lastBackupState": "SUCCEEDED",
+                "lastSuccessfulBackupConsistencyTime": same_sec_later
+            }]
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/{LOCATION}/operations"),
+        Ok(json!({ "operations": [{
+            "name": "op-same-sec",
+            "done": true,
+            "metadata": {
+                "verb": "restore",
+                "endTime": same_sec_later
+            }
+        }] })),
+    );
+
+    let params = full_parameters();
+    let results = run_with_times(&source, project(), &params, finished_at, finished_at).await;
+
+    let plan_res = result_of(&results, BACKUPDR_PLAN_COVERAGE_AND_JOBS);
+    assert_eq!(plan_res.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(plan_res).outcome, Outcome::Passed);
+
+    let restore_res = result_of(&results, BACKUPDR_RESTORE_OPERATIONS);
+    assert_eq!(restore_res.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(restore_res).outcome, Outcome::Passed);
+}
+
+#[tokio::test]
+async fn gate2_r2_f3_backupdr_plan_coverage_empty_associations_with_gap_records_no_associations() {
+    let mut source = e8_compliant();
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Err(SourceError::PermissionDenied),
+    );
+
+    let params = full_parameters();
+    let results = run_with(&source, project(), &params).await;
+    let plan_res = result_of(&results, BACKUPDR_PLAN_COVERAGE_AND_JOBS);
+    assert_eq!(plan_res.outcome(), Outcome::InsufficientEvidence);
+    let verified = verify_exported_bundle(plan_res);
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+
+    let mut bundle = portable::export("northwind", plan_res).unwrap();
+    assert_eq!(
+        bundle.record["judged"]["data"]["noAssociations"],
+        json!(true)
+    );
+
+    // Even if coverage were tampered to Complete, the Judge still evaluates InsufficientEvidence.
+    bundle.record["coverage"] = json!({ "state": "complete", "reasons": [] });
+    bundle.record["outcome"] = json!("passed");
+    assert!(
+        readdress_and_verify(bundle, BACKUPDR_PLAN_COVERAGE_AND_JOBS).is_err(),
+        "empty associations with read gap must never replay as Passed"
+    );
+}
+
+#[tokio::test]
+async fn gate2_c1_b1_cloud_logging_judge_refuses_unreadable_sinks_or_entries_as_passed() {
+    let params = full_parameters();
+    let results = run_with(&e8_compliant(), project(), &params).await;
+    let pass_res = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+    assert_eq!(pass_res.outcome(), Outcome::Passed);
+
+    // 1. Tampered Complete record claiming sinksReadable=false and entriesReadable=false -> Err
+    let mut both_unreadable = portable::export("northwind", pass_res).unwrap();
+    both_unreadable.record["judged"]["data"] = json!({
+        "referenceTime": now().to_rfc3339(),
+        "sinksReadable": false,
+        "activeRoutingSinks": 0,
+        "undecidableSinks": 0,
+        "entriesReadable": false,
+        "entryTimeInvalid": false
+    });
+    assert!(
+        readdress_and_verify(both_unreadable, CLOUD_LOGGING_APP_CONTROL_EVENTS).is_err(),
+        "sinksReadable=false and entriesReadable=false must not replay as Passed"
+    );
+
+    // 2. Tampered Complete record claiming sinksReadable=true (1 sink) + entriesReadable=false -> Err
+    let mut entries_unreadable = portable::export("northwind", pass_res).unwrap();
+    entries_unreadable.record["judged"]["data"] = json!({
+        "referenceTime": now().to_rfc3339(),
+        "sinksReadable": true,
+        "activeRoutingSinks": 1,
+        "undecidableSinks": 0,
+        "entriesReadable": false,
+        "entryTimeInvalid": false
+    });
+    assert!(
+        readdress_and_verify(entries_unreadable, CLOUD_LOGGING_APP_CONTROL_EVENTS).is_err(),
+        "entriesReadable=false must not replay as Passed"
+    );
+
+    // 3. Inconsistent unreadable flags (sinksReadable=false with activeRoutingSinks=1;
+    //    entriesReadable=false with latestAllowedEntryAt present) rejected even for InsufficientEvidence
+    let mut inconsistent_sinks = portable::export("northwind", pass_res).unwrap();
+    inconsistent_sinks.record["outcome"] = json!("insufficient_evidence");
+    inconsistent_sinks.record["judged"]["data"] = json!({
+        "referenceTime": now().to_rfc3339(),
+        "sinksReadable": false,
+        "activeRoutingSinks": 1,
+        "undecidableSinks": 0,
+        "entriesReadable": true,
+        "entryTimeInvalid": false
+    });
+    assert!(
+        readdress_and_verify(inconsistent_sinks, CLOUD_LOGGING_APP_CONTROL_EVENTS).is_err(),
+        "sinksReadable=false with non-zero routing sink count must be rejected"
+    );
+
+    let mut inconsistent_entries = portable::export("northwind", pass_res).unwrap();
+    inconsistent_entries.record["outcome"] = json!("insufficient_evidence");
+    inconsistent_entries.record["judged"]["data"] = json!({
+        "referenceTime": now().to_rfc3339(),
+        "sinksReadable": true,
+        "activeRoutingSinks": 1,
+        "undecidableSinks": 0,
+        "entriesReadable": false,
+        "entryTimeInvalid": false,
+        "latestAllowedEntryAt": (now() - Duration::hours(1)).to_rfc3339()
+    });
+    assert!(
+        readdress_and_verify(inconsistent_entries, CLOUD_LOGGING_APP_CONTROL_EVENTS).is_err(),
+        "entriesReadable=false with populated entry timestamp must be rejected"
+    );
+
+    // 4. Live partial pagination gap on entries:list produces a consistent record that replays
+    //    cleanly to InsufficientEvidence.
+    let mut partial = e8_compliant();
+    partial.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({
+            "entries": [{
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": (now() - Duration::hours(1)).to_rfc3339(),
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
+            }],
+            "nextPageToken": "page-2"
+        })),
+    );
+    partial.set_post(
+        format!("{LOGGING}/entries:list"),
+        Some("page-2"),
+        Err(SourceError::RateLimited),
+    );
+    let partial_results = run_with(&partial, project(), &params).await;
+    let partial_res = result_of(&partial_results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+    assert_eq!(partial_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(partial_res).outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn gate2_c1_b2_b3_b4_backupdr_judges_refuse_stripped_judged_fields() {
+    let params = full_parameters();
+    let results = run_with(&e8_compliant(), project(), &params).await;
+
+    // B-2: backupdr-plan-coverage-and-jobs rejects stripping minObservedRetentionDays or
+    // oldestSucceededBackupTime (individually or together).
+    let plan_res = result_of(&results, BACKUPDR_PLAN_COVERAGE_AND_JOBS);
+    for stripped_fields in [
+        &["minObservedRetentionDays"][..],
+        &["oldestSucceededBackupTime"][..],
+        &["minObservedRetentionDays", "oldestSucceededBackupTime"][..],
+    ] {
+        let mut tampered = portable::export("northwind", plan_res).unwrap();
+        let data = tampered.record["judged"]["data"].as_object_mut().unwrap();
+        for field in stripped_fields {
+            data.remove(*field);
+        }
+        assert!(
+            readdress_and_verify(tampered, BACKUPDR_PLAN_COVERAGE_AND_JOBS).is_err(),
+            "B-2: omitting {stripped_fields:?} must be rejected"
+        );
+    }
+
+    // B-3: backupdr-vault-immutability-lock rejects stripping minEnforcedRetentionSeconds or
+    // latestEffectiveTime (individually or together).
+    let lock_res = result_of(&results, BACKUPDR_VAULT_IMMUTABILITY_LOCK);
+    for stripped_fields in [
+        &["minEnforcedRetentionSeconds"][..],
+        &["latestEffectiveTime"][..],
+        &["minEnforcedRetentionSeconds", "latestEffectiveTime"][..],
+    ] {
+        let mut tampered = portable::export("northwind", lock_res).unwrap();
+        let data = tampered.record["judged"]["data"].as_object_mut().unwrap();
+        for field in stripped_fields {
+            data.remove(*field);
+        }
+        assert!(
+            readdress_and_verify(tampered, BACKUPDR_VAULT_IMMUTABILITY_LOCK).is_err(),
+            "B-3: omitting {stripped_fields:?} must be rejected"
+        );
+    }
+
+    // B-4: backupdr-vault-security-and-resilience rejects stripping vaultLocations.
+    let resilience_res = result_of(&results, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE);
+    let mut tampered_resilience = portable::export("northwind", resilience_res).unwrap();
+    tampered_resilience.record["judged"]["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("vaultLocations");
+    assert!(
+        readdress_and_verify(tampered_resilience, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE).is_err(),
+        "B-4: omitting vaultLocations must be rejected"
+    );
+}
+
+#[tokio::test]
+async fn gate2_c1_m3_large_app_control_log_window_hours_clamps_cutoff_to_unix_epoch() {
+    for large_hours in [20_000_000u32, u32::MAX] {
+        let source = e8_compliant();
+        let settings =
+            EssentialEightSettings::defaults().with_app_control_log_window_hours(large_hours);
+        let results = run_with(&source, project(), &settings).await;
+        let res = result_of(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS);
+        assert_eq!(
+            res.outcome(),
+            Outcome::Passed,
+            "large window {large_hours}h must pass without underflow"
+        );
+        assert_eq!(verify_exported_bundle(res).outcome, Outcome::Passed);
+
+        let sent = source.sent();
+        let filter = sent
+            .iter()
+            .find_map(|req| match req {
+                Request::Read { url, body, .. } if url.ends_with("/entries:list") => {
+                    body["filter"].as_str().map(str::to_owned)
+                }
+                _ => None,
+            })
+            .expect("expected entries:list request");
+        assert!(
+            filter.contains("timestamp >= \"1970-01-01T00:00:00Z\""),
+            "large window {large_hours}h must clamp cutoff to Unix epoch, got filter: {filter}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn osconfig_app_control_multiple_policies_in_one_report_use_unique_keys_and_replay() {
+    use std::collections::BTreeSet;
+
+    let params = full_parameters();
+    let reports_url = format!(
+        "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"
+    );
+    let assignment =
+        format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1");
+
+    // Two NON_COMPLIANT policies in one report must produce distinct observation keys and replay.
+    let mut non_compliant = e8_compliant();
+    non_compliant.set(
+        reports_url.clone(),
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "instance": "1001",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "NON_COMPLIANT" },
+                    { "osPolicyId": "applocker-enforce", "complianceState": "NON_COMPLIANT" }
+                ]
+            },
+            {
+                "instance": "1002",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                ]
+            }
+        ] })),
+    );
+    let results = run_with(&non_compliant, project(), &params).await;
+    let result = result_of(&results, OSCONFIG_APP_CONTROL_POLICIES);
+    assert_eq!(result.outcome(), Outcome::Failed);
+
+    let obs_keys: BTreeSet<&str> = result
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(
+        obs_keys.len(),
+        result.observations().len(),
+        "every observation key must be unique: {:?}",
+        result.observations()
+    );
+    let wdac = result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("wdac-enforce"))
+        .expect("wdac-enforce non-compliant observation must be recorded");
+    let applocker = result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("applocker-enforce"))
+        .expect("applocker-enforce non-compliant observation must be recorded");
+    assert_ne!(
+        wdac.key, applocker.key,
+        "distinct observation keys required"
+    );
+    let verified = verify_exported_bundle(result);
+    assert_eq!(verified.outcome, Outcome::Failed);
+
+    // Two unknown-state policies in one report must also produce distinct keys and replay.
+    let mut unknown_states = e8_compliant();
+    unknown_states.set(
+        reports_url,
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "instance": "1001",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-audit", "complianceState": "UNKNOWN" },
+                    { "osPolicyId": "applocker-audit", "complianceState": "UNSPECIFIED" }
+                ]
+            },
+            {
+                "instance": "1002",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                ]
+            }
+        ] })),
+    );
+    let unknown_results = run_with(&unknown_states, project(), &params).await;
+    let unknown_result = result_of(&unknown_results, OSCONFIG_APP_CONTROL_POLICIES);
+    assert_eq!(unknown_result.outcome(), Outcome::InsufficientEvidence);
+
+    let unknown_keys: BTreeSet<&str> = unknown_result
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(
+        unknown_keys.len(),
+        unknown_result.observations().len(),
+        "every unknown-state observation key must be unique: {:?}",
+        unknown_result.observations()
+    );
+    let wdac_unknown = unknown_result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("wdac-audit"))
+        .expect("wdac-audit unknown-state observation must be recorded");
+    let applocker_unknown = unknown_result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("applocker-audit"))
+        .expect("applocker-audit unknown-state observation must be recorded");
+    assert_ne!(
+        wdac_unknown.key, applocker_unknown.key,
+        "distinct keys required"
+    );
+    let verified_unknown = verify_exported_bundle(unknown_result);
+    assert_eq!(verified_unknown.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_is_insufficient() {
+    let pro_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
+    let in_2028 = Utc.with_ymd_and_hms(2028, 1, 1, 0, 0, 0).unwrap();
+    let defaults = EssentialEightSettings::defaults();
+    let with_license_override = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["ubuntu-pro-2204-lts=2035-05-31"]);
+
+    let make_source = |os_info: Value, license: &str| {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+            Ok(json!({ "items": {
+                format!("zones/{ZONE}"): { "instances": [
+                    {
+                        "id": "1001",
+                        "name": "web-pro",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
+                        "disks": [{
+                            "boot": true,
+                            "licenses": [license]
+                        }]
+                    },
+                    {
+                        "id": "1002",
+                        "name": "win-1",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+                    }
+                ] }
+            } })),
+        );
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+            ),
+            Ok(json!({ "inventories": [
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                    "osInfo": os_info,
+                    "items": {}
+                },
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                    "osInfo": { "shortName": "windows", "version": "2022" },
+                    "items": {}
+                }
+            ] })),
+        );
+        source
+    };
+
+    // Blank and omitted osInfo.version must read as InsufficientEvidence even with Ubuntu Pro
+    // boot-disk license (and even with a workspace license override), and replay identically.
+    for os_info in [
+        json!({ "shortName": "ubuntu", "version": "" }),
+        json!({ "shortName": "ubuntu", "version": "   " }),
+        json!({ "shortName": "ubuntu" }),
+    ] {
+        let source = make_source(os_info.clone(), pro_license);
+        for settings in [&defaults, &with_license_override] {
+            let results = run_with_times(&source, project(), settings, in_2028, in_2028).await;
+            let result = result_of(&results, VM_OS_VERSION_AND_EOL);
+            assert_eq!(
+                result.outcome(),
+                Outcome::InsufficientEvidence,
+                "osInfo {os_info} with Ubuntu Pro license must not pass"
+            );
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "missing-os-info-0"),
+                "expected unreadable osInfo observation: {:?}",
+                result.observations()
+            );
+            let verified = verify_exported_bundle(result);
+            assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        }
+    }
+
+    // Offline replay judge rejects a tampered judged VM item carrying an empty version.
+    let valid_pro = make_source(
+        json!({ "shortName": "ubuntu", "version": "22.04" }),
+        pro_license,
+    );
+    let valid_results = run_with_times(&valid_pro, project(), &defaults, in_2028, in_2028).await;
+    let valid_res = result_of(&valid_results, VM_OS_VERSION_AND_EOL);
+    assert_eq!(valid_res.outcome(), Outcome::Passed);
+    let mut tampered = portable::export("northwind", valid_res).unwrap();
+    let items = tampered.record["judged"]["data"]["items"]
+        .as_array_mut()
+        .unwrap();
+    let ubuntu_item = items
+        .iter_mut()
+        .find(|item| item["shortName"] == "ubuntu")
+        .expect("ubuntu judged item present");
+    ubuntu_item["version"] = json!("");
+    assert!(
+        readdress_and_verify(tampered, VM_OS_VERSION_AND_EOL).is_err(),
+        "offline replay must reject a judged VM item with blank version"
+    );
+
+    // Rolling no-end-date Fedora CoreOS stream stays InsufficientEvidence and replays identically.
+    let fedora_coreos = make_source(
+        json!({ "shortName": "fedora", "version": "43.20261115.3.0" }),
+        "https://www.googleapis.com/compute/v1/projects/fedora-coreos-cloud/global/licenses/fedora-coreos-stable",
+    );
+    let fcos_results = run_with(&fedora_coreos, project(), &defaults).await;
+    let fcos_res = result_of(&fcos_results, VM_OS_VERSION_AND_EOL);
+    assert_eq!(fcos_res.outcome(), Outcome::InsufficientEvidence);
+    let verified_fcos = verify_exported_bundle(fcos_res);
+    assert_eq!(verified_fcos.outcome, Outcome::InsufficientEvidence);
 }

@@ -31,7 +31,7 @@ use crate::{
     okta_connector, render_connector, rippling,
     slack_connector::rules as slack,
     supabase::rules as supabase,
-    test_settings::RuleParameters,
+    test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
     vercel::rules as vercel,
 };
 
@@ -566,8 +566,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(google_directory::essential_eight::RULES)
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
+    .chain(azure::V1_RULES)
     .chain(gcp::RULES.iter().copied())
+    .chain(gcp::V1_RULES)
     .chain(aws::ALL)
+    .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
     .chain([crate::okta_connector::rules::RULE])
     .chain([
@@ -612,6 +615,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(aws::PARAMETERS)
+        .chain(gcp::PARAMETERS)
+        .chain(azure::PARAMETERS)
         .chain(jumpcloud_connector::rules::PARAMETERS)
         .chain(supabase::PARAMETERS)
         .chain(vercel::PARAMETERS)
@@ -622,6 +628,26 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
 /// The parameters of `rule_id`, or none.
 pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
     rule_parameters().find(|rule| rule.rule_id == rule_id)
+}
+
+/// Explicit parameter input metadata registered by connector crates whose controls, bounds, or
+/// allowed options extend [`ParameterInput::default_for`].
+pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
+    aws::PARAMETER_INPUTS
+        .iter()
+        .chain(gcp::PARAMETER_INPUTS)
+        .chain(azure::PARAMETER_INPUTS)
+        .copied()
+}
+
+/// UI control, numeric bounds, and allowed options for `parameter` of `rule_id`.
+pub fn parameter_input(rule_id: &str, parameter: &Parameter) -> ParameterInput {
+    rule_parameter_inputs()
+        .find(|entry| entry.rule_id == rule_id && entry.key == parameter.key)
+        .map_or_else(
+            || ParameterInput::default_for(parameter),
+            |entry| entry.input,
+        )
 }
 
 /// The rules whose replay judges their recorded inputs again with their recorded settings.
@@ -640,6 +666,9 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(aws::JUDGES)
+        .chain(gcp::JUDGES)
+        .chain(azure::JUDGES)
         .chain(jumpcloud_connector::rules::JUDGES)
         .chain(supabase::JUDGES)
         .chain(vercel::JUDGES)

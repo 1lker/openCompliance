@@ -12,13 +12,11 @@ use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 
 use super::{
     ACCOUNT, Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
-    CoverageState, EU, Outcome, ProtectedResource, RestoreJob, US, essential_eight::healthy_params,
-    healthy, inline, managed, page, principal, rules, settled, settled_with,
+    CoverageState, EU, Outcome, ProtectedResource, RestoreJob, US,
+    essential_eight::healthy_settings, healthy, inline, managed, page, principal, rules, settled,
+    settled_with,
 };
-use crate::aws_connector::{
-    essential_eight_constants::BackupResilienceMode,
-    source::{BackupPlanRule, RecoveryPoint},
-};
+use crate::aws_connector::source::{BackupPlanRule, RecoveryPoint};
 
 const VAULT: &str = "Default";
 const AIRGAP_VAULT: &str = "airgap-vault";
@@ -433,8 +431,7 @@ async fn backup_vault_access_controls_does_not_flag_security_audit_list_recovery
 
 #[tokio::test]
 async fn backup_vault_security_and_resilience_requires_available_air_gapped_vault() {
-    let mut air_gapped_params = healthy_params();
-    air_gapped_params.backup_resilience_mode = Some(BackupResilienceMode::AirGapped);
+    let air_gapped_settings = healthy_settings().with_backup_resilience_mode("air-gapped");
 
     let build_with_us_state = |us_state: &str| {
         let mut fake = healthy();
@@ -487,7 +484,7 @@ async fn backup_vault_security_and_resilience_requires_available_air_gapped_vaul
             settled_with(
                 &fake,
                 rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-                &air_gapped_params
+                &air_gapped_settings
             )
             .await
             .0,
@@ -501,7 +498,7 @@ async fn backup_vault_security_and_resilience_requires_available_air_gapped_vaul
         settled_with(
             &available,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &air_gapped_params
+            &air_gapped_settings
         )
         .await,
         (Outcome::Passed, CoverageState::Complete, Vec::new())
@@ -529,8 +526,7 @@ async fn backup_vault_security_and_resilience_fails_plan_with_zero_rules() {
 
 #[tokio::test]
 async fn backup_vault_security_and_resilience_marks_cross_account_air_gapped_copy_insufficient() {
-    let mut air_gapped_params = healthy_params();
-    air_gapped_params.backup_resilience_mode = Some(BackupResilienceMode::AirGapped);
+    let air_gapped_settings = healthy_settings().with_backup_resilience_mode("air-gapped");
 
     let mut fake = healthy();
     for region in [EU, US] {
@@ -554,7 +550,7 @@ async fn backup_vault_security_and_resilience_marks_cross_account_air_gapped_cop
         settled_with(
             &fake,
             rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
-            &air_gapped_params
+            &air_gapped_settings
         )
         .await,
         (

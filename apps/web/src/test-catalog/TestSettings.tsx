@@ -1,6 +1,10 @@
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, type TableColumn } from "@astryxdesign/core/Table";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -10,29 +14,73 @@ import { sessionScopeKey } from "../data/queryClient";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import {
+  Actions, ContentStack, InlineFact, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack,
+} from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import CountSettingField, { parseCountValue } from "./CountSettingField";
 import {
-  changeSetting, MAX_WHOLE_NUMBER, originText, stateValueText,
-  type ParameterValue, type SettingChange, type TestSetting,
+  changeSetting, invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, stateValueText,
+  type ParameterBounds, type ParameterValue, type SettingChange, type TestSetting,
 } from "./settings";
+import {
+  initialOverrideRows, SupportDateOverridesEditor, validateOverrideRows,
+  type SupportDateOverrideRow,
+} from "./SupportDateOverridesEditor";
 
 /** Whether the member may change a test's settings. Reviewers and other members read them only. */
 export function changesSettings(access: WorkspaceAccess): boolean {
   return meets(access, sectionRequirements.changeTestSettings.requires);
 }
 
-const DAYS_RULE = `A whole number of days from 0 to ${MAX_WHOLE_NUMBER}.`;
-const RANGE_RULE = `Whole numbers from 0 to ${MAX_WHOLE_NUMBER}, the fewest no more than the most.`;
+/**
+ * Adapts a sentence-cased setting label for mid-sentence use ("Change …"), lowercasing a plain
+ * capitalized first word while preserving acronyms (`OS`, `SSM`, `S3`, `KMS`) and product names.
+ */
+function labelInPhrase(label: string): string {
+  return label.replace(/^([A-Z])([a-z-]+(?:\s|$))/, (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`);
+}
 
-function whole(text: string): number | null {
+function daysBounds(bounds?: ParameterBounds | null): { min: number; max: number } {
+  const min = bounds?.min ?? 0;
+  const max = bounds?.max != null ? Math.min(bounds.max, MAX_WHOLE_NUMBER) : MAX_WHOLE_NUMBER;
+  return { min, max };
+}
+
+function daysRule(bounds?: ParameterBounds | null): string {
+  const { min, max } = daysBounds(bounds);
+  return `A whole number of days from ${min} to ${max}.`;
+}
+
+function hoursBounds(bounds?: ParameterBounds | null): { min: number; max?: number } {
+  return {
+    min: bounds?.min ?? 1,
+    ...(bounds?.max != null ? { max: bounds.max } : {}),
+  };
+}
+
+function hoursRule(bounds?: ParameterBounds | null): string {
+  const { min, max } = hoursBounds(bounds);
+  if (max !== undefined) {
+    return `A whole number of hours from ${min} to ${max}.`;
+  }
+  return `A whole number of hours (${min} or more).`;
+}
+
+function rangeRule(bounds?: ParameterBounds | null): string {
+  const { min, max } = daysBounds(bounds);
+  return `Whole numbers from ${min} to ${max}, the fewest no more than the most.`;
+}
+
+function parseWhole(text: string, min: number, max?: number): number | null {
   const trimmed = text.trim();
   if (!/^[0-9]+$/.test(trimmed)) return null;
   const value = Number(trimmed);
-  return value <= MAX_WHOLE_NUMBER ? value : null;
+  if (!Number.isSafeInteger(value) || value < min) return null;
+  if (max !== undefined && value > max) return null;
+  return value;
 }
 
 /** How a list's field asks for its names: one per line, and what one name is when the setting says. */
@@ -41,12 +89,43 @@ function namesRule(setting: TestSetting): string {
   return hint ? `One per line: ${hint}.` : "One per line.";
 }
 
-/** The form's text for a value, so a change starts from what is set now. */
-function initial(setting: TestSetting) {
+type SettingForm = {
+  days: string;
+  count: string;
+  hours: string;
+  booleanValue: string;
+  choice: string;
+  multiChoice: string[];
+  overrides: SupportDateOverrideRow[];
+  names: string;
+  min: string;
+  max: string;
+  label: string;
+};
+
+type TextField = "days" | "count" | "hours" | "booleanValue" | "choice" | "names" | "min" | "max" | "label";
+
+/** The form's initial state for a setting, starting from what is set now (empty/unselected when unset). */
+function initial(setting: TestSetting): SettingForm {
   const value = setting.current.state === "operator" || setting.current.state === "default" ? setting.current.value : null;
+  const rawBool = setting.control === "boolean" && value?.kind === "label" ? value.label.trim().toLowerCase() : "";
+  const booleanValue = rawBool === "true" || rawBool === "false" ? rawBool : "";
+  const rawChoice = setting.control === "choice" && value?.kind === "label" ? value.label.trim() : "";
+  const choice = rawChoice && setting.options
+    ? setting.options.find((option) => option.toLowerCase() === rawChoice.toLowerCase()) ?? ""
+    : "";
+  const multiChoice = setting.control === "multi_choice" && value?.kind === "names" && setting.options
+    ? setting.options.filter((option) =>
+      value.names.some((name) => name.trim().toLowerCase() === option.toLowerCase()))
+    : [];
   return {
     days: value?.kind === "days" ? String(value.days) : "",
     count: value?.kind === "count" ? String(value.count) : "",
+    hours: setting.control === "hours" && value?.kind === "label" ? value.label.trim() : "",
+    booleanValue,
+    choice,
+    multiChoice,
+    overrides: setting.control === "support_date_overrides" ? initialOverrideRows(setting) : [],
     names: value?.kind === "names" ? value.names.join("\n") : "",
     min: value?.kind === "range" ? String(value.min) : "",
     max: value?.kind === "range" ? String(value.max) : "",
@@ -58,23 +137,52 @@ function initial(setting: TestSetting) {
  * The value the form holds; otherwise the reason it cannot be saved, or null where the field's own
  * description already states the rule.
  */
-function formValue(setting: TestSetting, form: ReturnType<typeof initial>): ParameterValue | string | null {
-  switch (setting.kind) {
+function formValue(setting: TestSetting, form: SettingForm): ParameterValue | string | null {
+  switch (setting.control) {
     case "days": {
-      const days = whole(form.days);
+      const { min, max } = daysBounds(setting.bounds);
+      const days = parseWhole(form.days, min, max);
       return days === null ? null : { kind: "days", days };
     }
     case "count": {
       const count = parseCountValue(form.count);
       return count === null ? null : { kind: "count", count };
     }
+    case "hours": {
+      const { min, max } = hoursBounds(setting.bounds);
+      const hours = parseWhole(form.hours, min, max ?? MAX_HOURS);
+      return hours === null ? null : { kind: "label", label: String(hours) };
+    }
+    case "boolean": {
+      if (form.booleanValue !== "true" && form.booleanValue !== "false") {
+        return "Choose true or false.";
+      }
+      return { kind: "label", label: form.booleanValue };
+    }
+    case "choice": {
+      const options = setting.options ?? [];
+      if (!form.choice || !options.includes(form.choice)) {
+        return "Choose an option.";
+      }
+      return { kind: "label", label: form.choice };
+    }
+    case "multi_choice": {
+      const options = setting.options ?? [];
+      const names = form.multiChoice.filter((name) => options.includes(name));
+      return names.length === 0
+        ? "Select at least one option, or choose Confirm none in the setting's menu."
+        : { kind: "names", names };
+    }
+    case "support_date_overrides":
+      return validateOverrideRows(form.overrides);
     case "names": {
       const names = form.names.split(/[\n,]/).map((name) => name.trim()).filter((name) => name.length > 0);
       return names.length === 0 ? "Enter at least one name, or choose Confirm none in the setting's menu." : { kind: "names", names };
     }
     case "range": {
-      const min = whole(form.min);
-      const max = whole(form.max);
+      const { min: minBound, max: maxBound } = daysBounds(setting.bounds);
+      const min = parseWhole(form.min, minBound, maxBound);
+      const max = parseWhole(form.max, minBound, maxBound);
       return min === null || max === null || min > max ? null : { kind: "range", min, max };
     }
     case "label": {
@@ -85,18 +193,24 @@ function formValue(setting: TestSetting, form: ReturnType<typeof initial>): Para
 }
 
 /** The one fact of a setting, changed in a dialog (DESIGN.md 1.6, single facts). */
-function SettingDialog({ setting, busy, error, onSave, onClose }: {
+function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, onSave, onClose }: {
   setting: TestSetting;
   busy: boolean;
   error: string;
+  fieldError: string;
+  onClearFieldError: () => void;
   onSave: (value: ParameterValue) => void;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState(() => initial(setting));
+  const [form, setForm] = useState<SettingForm>(() => initial(setting));
   const value = formValue(setting, form);
   const valid = value !== null && typeof value !== "string";
   const close = () => { if (!busy) onClose(); };
-  const edit = (field: keyof typeof form) => (text: string) => setForm((previous) => ({ ...previous, [field]: text }));
+  const fieldStatus = fieldError ? { type: "error" as const, message: fieldError } : undefined;
+  const editText = (field: TextField) => (text: string) => {
+    onClearFieldError();
+    setForm((previous) => ({ ...previous, [field]: text }));
+  };
 
   function submit() {
     if (value !== null && typeof value !== "string" && !busy) onSave(value);
@@ -106,7 +220,7 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
     <FormDialog
       isOpen
       onClose={close}
-      title={`Change ${setting.label.toLowerCase()}`}
+      title={`Change ${labelInPhrase(setting.label)}`}
       subtitle={setting.description}
       onSubmit={submit}
       submitLabel="Save setting"
@@ -115,30 +229,150 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
       disabledReason={typeof value === "string" ? value : undefined}
       error={error || undefined}
     >
-      {setting.kind === "days" && (
-        <TextInput label="Days" type="text" inputMode="numeric" description={DAYS_RULE}
-          value={form.days} onChange={edit("days")} isDisabled={busy} />
+      {setting.control === "days" && (
+        <TextInput
+          label="Days"
+          type="text"
+          inputMode="numeric"
+          description={daysRule(setting.bounds)}
+          value={form.days}
+          onChange={editText("days")}
+          isDisabled={busy}
+          status={fieldStatus}
+        />
       )}
-      {setting.kind === "count" && (
-        <CountSettingField value={form.count} onChange={edit("count")} isDisabled={busy} />
+      {setting.control === "count" && (
+        <CountSettingField value={form.count} onChange={editText("count")} isDisabled={busy} />
       )}
-      {setting.kind === "names" && (
-        <TextArea label={setting.label} description={namesRule(setting)}
-          value={form.names} onChange={edit("names")} isDisabled={busy} />
+      {setting.control === "hours" && (
+        <TextInput
+          label="Hours"
+          type="text"
+          inputMode="numeric"
+          description={hoursRule(setting.bounds)}
+          value={form.hours}
+          onChange={editText("hours")}
+          isDisabled={busy}
+          status={fieldStatus}
+        />
       )}
-      {setting.kind === "range" && (
+      {setting.control === "boolean" && (
+        <RadioList
+          label={setting.label}
+          value={form.booleanValue}
+          onChange={editText("booleanValue")}
+          isDisabled={busy}
+          status={fieldStatus}
+        >
+          <RadioListItem value="true" label="True" />
+          <RadioListItem value="false" label="False" />
+        </RadioList>
+      )}
+      {setting.control === "choice" && (
+        <Selector
+          label={setting.label}
+          placeholder="Choose an option"
+          options={(setting.options ?? []).map((option) => ({ value: option, label: option }))}
+          value={form.choice || undefined}
+          onChange={editText("choice")}
+          isDisabled={busy}
+          status={fieldStatus}
+        />
+      )}
+      {setting.control === "multi_choice" && (
+        <CheckboxList
+          label={setting.label}
+          description="Select one or more options, or choose Confirm none in the setting's menu."
+          value={form.multiChoice}
+          onChange={(multiChoice) => {
+            onClearFieldError();
+            setForm((previous) => ({ ...previous, multiChoice }));
+          }}
+          isDisabled={busy}
+          status={fieldStatus}
+        >
+          {(setting.options ?? []).map((option) => (
+            <CheckboxListItem key={option} value={option} label={option} />
+          ))}
+        </CheckboxList>
+      )}
+      {setting.control === "support_date_overrides" && (
+        <SupportDateOverridesEditor
+          rows={form.overrides}
+          nameHint={setting.nameHint}
+          busy={busy}
+          fieldError={fieldError || undefined}
+          onChange={(updater) => {
+            onClearFieldError();
+            setForm((previous) => ({ ...previous, overrides: updater(previous.overrides) }));
+          }}
+        />
+      )}
+      {setting.control === "names" && (
+        <TextArea
+          label={setting.label}
+          description={namesRule(setting)}
+          value={form.names}
+          onChange={editText("names")}
+          isDisabled={busy}
+          status={fieldStatus}
+        />
+      )}
+      {setting.control === "range" && (
         <>
-          <TextInput label="Fewest" type="text" inputMode="numeric" value={form.min} onChange={edit("min")}
-            isDisabled={busy} />
-          <TextInput label="Most" type="text" inputMode="numeric" description={RANGE_RULE} value={form.max}
-            onChange={edit("max")} isDisabled={busy} />
+          <TextInput
+            label="Fewest"
+            type="text"
+            inputMode="numeric"
+            value={form.min}
+            onChange={editText("min")}
+            isDisabled={busy}
+            status={fieldError ? { type: "error" } : undefined}
+          />
+          <TextInput
+            label="Most"
+            type="text"
+            inputMode="numeric"
+            description={rangeRule(setting.bounds)}
+            value={form.max}
+            onChange={editText("max")}
+            isDisabled={busy}
+            status={fieldStatus}
+          />
         </>
       )}
-      {setting.kind === "label" && (
-        <TextInput label="Label" type="text" value={form.label} onChange={edit("label")} isDisabled={busy} />
+      {setting.control === "label" && (
+        <TextInput
+          label="Label"
+          type="text"
+          description={setting.nameHint.trim() || undefined}
+          value={form.label}
+          onChange={editText("label")}
+          isDisabled={busy}
+          status={fieldStatus}
+        />
       )}
       <Text color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
     </FormDialog>
+  );
+}
+
+/** Support-date overrides formatted with monospace identifiers and product-formatted dates (never raw ISO strings). */
+function SupportDateOverridesValue({ names }: { names: readonly string[] }) {
+  if (names.length === 0) return <Text>None</Text>;
+  return (
+    <TightStack>
+      {names.map((entry, index) => {
+        const parsed = parseSupportDateOverride(entry);
+        if (!parsed) return <MachineText key={`${entry}-${index}`}>{entry}</MachineText>;
+        return (
+          <InlineFacts key={`${parsed.identifier}-${parsed.date}-${index}`} tone="body">
+            <InlineFact><MachineText as="span">{parsed.identifier}</MachineText></InlineFact>
+            <InlineFact><DateText value={parsed.date} /></InlineFact>
+          </InlineFacts>
+        );
+      })}
+    </TightStack>
   );
 }
 
@@ -174,15 +408,35 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   const [editing, setEditing] = useState<TestSetting | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState("");
+  const [parameterErrors, setParameterErrors] = useState<Record<string, string>>({});
   /** The one change in flight. Leaving the section, or another test or session, cancels it. */
   const writing = useRef<AbortController | null>(null);
+  const clearFailuresRef = useRef(toast.clearFailures);
+  clearFailuresRef.current = toast.clearFailures;
   const scope = sessionScopeKey(access).join("\n");
 
-  useEffect(() => () => {
-    writing.current?.abort();
-    writing.current = null;
-    setBusy(false);
+  useEffect(() => {
+    clearFailuresRef.current();
+    setEditing(null);
+    setError("");
+    setFieldError("");
+    setParameterErrors((previous) => (Object.keys(previous).length === 0 ? previous : {}));
+    return () => {
+      writing.current?.abort();
+      writing.current = null;
+      setBusy(false);
+    };
   }, [ruleId, scope]);
+
+  function clearParameterError(key: string) {
+    setParameterErrors((previous) => {
+      if (!(key in previous)) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
 
   async function apply(setting: TestSetting, change: SettingChange, done: string) {
     if (writing.current) return;
@@ -190,17 +444,54 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     writing.current = request;
     setBusy(true);
     setError("");
+    setFieldError("");
+    clearParameterError(setting.key);
     try {
       const next = await changeSetting(access, ruleId, setting.key, change, withRequestTimeout(request.signal));
       if (request.signal.aborted) return;
       onChanged(next);
       setEditing(null);
+      setError("");
+      setFieldError("");
+      clearParameterError(setting.key);
       toast.done(done);
     } catch (failure) {
       if (request.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setEditing(null);
+        setError("");
+        setFieldError("");
         onAccessChange(failure);
+        return;
+      }
+      const invalid = invalidSettingError(failure);
+      if (invalid) {
+        if (editing && invalid.parameter === editing.key) {
+          setFieldError(invalid.detail);
+        } else if (settings.some((item) => item.key === invalid.parameter)) {
+          if (editing) {
+            setEditing(null);
+            setError("");
+            setFieldError("");
+          }
+          setParameterErrors((previous) => ({ ...previous, [invalid.parameter]: invalid.detail }));
+        } else if (editing) {
+          setError(invalid.detail);
+        } else {
+          toast.failed(invalid.detail);
+        }
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 404) {
+        const message = "This test or setting is no longer available.";
+        if (editing) setError(message);
+        else toast.failed(message);
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409) {
+        const message = "This setting changed since you opened it. Review the current value or save again.";
+        if (editing) setError(message);
+        else toast.failed(message, { retry: () => void apply(setting, change, done) });
         return;
       }
       const message = failure instanceof ApiError && failure.status === 400
@@ -218,9 +509,15 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
 
   function items(setting: TestSetting): DropdownMenuOption[] {
     const options: DropdownMenuOption[] = [{
-      label: `Change ${setting.label.toLowerCase()}`,
+      label: `Change ${labelInPhrase(setting.label)}`,
       isDisabled: busy,
-      onClick: () => { toast.clearFailures(); setError(""); setEditing(setting); },
+      onClick: () => {
+        toast.clearFailures();
+        setError("");
+        setFieldError("");
+        clearParameterError(setting.key);
+        setEditing(setting);
+      },
     }];
     if (setting.kind === "names" && setting.current.state !== "none") {
       options.push({
@@ -240,12 +537,27 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     return options;
   }
 
-  const valueCell = (setting: TestSetting) => (
-    <TightStack>
-      <Text>{stateValueText(setting.current)}</Text>
-      <Origin setting={setting} />
-    </TightStack>
-  );
+  const valueDisplay = (setting: TestSetting) => {
+    if (
+      setting.control === "support_date_overrides"
+      && (setting.current.state === "operator" || setting.current.state === "default")
+      && setting.current.value.kind === "names"
+    ) {
+      return <SupportDateOverridesValue names={setting.current.value.names} />;
+    }
+    return <Text>{stateValueText(setting.current, setting)}</Text>;
+  };
+
+  const valueCell = (setting: TestSetting) => {
+    const rowError = parameterErrors[setting.key];
+    return (
+      <TightStack>
+        {valueDisplay(setting)}
+        <Origin setting={setting} />
+        {rowError && <FieldStatus type="error" variant="detached" message={rowError} />}
+      </TightStack>
+    );
+  };
   const about = (setting: TestSetting) => (
     <TightStack>
       <Text>{setting.label}</Text>
@@ -253,30 +565,34 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     </TightStack>
   );
   const menu = (setting: TestSetting) => (
-    <MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} items={items(setting)} />
+    <MoreMenu label={`More actions for ${labelInPhrase(setting.label)}`} alignment="end" items={items(setting)} />
   );
-  // On a narrow screen the menu ends the label's line, so the value and who set it keep the row's whole width.
+  const actionsColumn: TableColumn<TestSetting> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (setting) => <Actions align="end">{menu(setting)}</Actions>,
+  };
+  // On a narrow screen the Actions column keeps the menu pinned at the top-right while Setting stacks label and value.
   const narrowColumns: TableColumn<TestSetting>[] = [
     {
       key: "label",
       header: "Setting",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (setting) => (
         <ContentStack>
-          {changes ? <InlineRow wrap="nowrap" fill="start" justify="between" vAlign="start">{about(setting)}{menu(setting)}</InlineRow> : about(setting)}
+          {about(setting)}
           {valueCell(setting)}
         </ContentStack>
       ),
     },
+    ...(changes ? [actionsColumn] : []),
   ];
   const columns: TableColumn<TestSetting>[] = [
     { key: "label", header: "Setting", renderCell: about },
     { key: "value", header: "Value", renderCell: valueCell },
-    ...(changes ? [{
-      key: "actions",
-      header: "Actions",
-      width: pixel(72),
-      renderCell: (setting: TestSetting) => <Actions align="end">{menu(setting)}</Actions>,
-    }] : []),
+    ...(changes ? [actionsColumn] : []),
   ];
 
   return (
@@ -294,9 +610,20 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
         narrowColumns={narrowColumns}
       />
       {editing && (
-        <SettingDialog setting={editing} busy={busy} error={error}
+        <SettingDialog
+          key={editing.key}
+          setting={editing}
+          busy={busy}
+          error={error}
+          fieldError={fieldError}
+          onClearFieldError={() => setFieldError("")}
           onSave={(value) => void apply(editing, { state: "operator", value }, `${editing.label} saved`)}
-          onClose={() => setEditing(null)} />
+          onClose={() => {
+            setEditing(null);
+            setError("");
+            setFieldError("");
+          }}
+        />
       )}
     </Region>
   );
