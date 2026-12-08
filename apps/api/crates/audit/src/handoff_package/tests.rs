@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::{
     format::{HANDOFF_FILE, MANIFEST_FILE, SIGNATURE_FILE},
-    manifest::{EngagementHeader, Exporter, fingerprint, sha256_hex},
-    package::{self, Header, Selected, Signer},
+    manifest::{EngagementHeader, Exporter, SectionStatus, fingerprint, sha256_hex},
+    package::{self, Header, PackageArtifact, PackageError, Selected, Signer},
     signing::{ActiveKey, SigningSecret, test_key},
     test_support::{archive, files, manifest},
     verify::{Report, verify},
@@ -43,8 +43,10 @@ async fn package(key: &ActiveKey, secret: &SigningSecret, handoff: &[u8]) -> Vec
         &Selected {
             documents: false,
             statement_of_applicability: false,
+            policy_rosters: false,
         },
         handoff.to_vec(),
+        Vec::new(),
         Vec::new(),
         Signer {
             key,
@@ -260,8 +262,10 @@ async fn exported_with_document() -> (Vec<u8>, String) {
         &Selected {
             documents: true,
             statement_of_applicability: false,
+            policy_rosters: false,
         },
         br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
+        Vec::new(),
         vec![package::PackageDocument {
             path: package::document_path("12", 1, "policy.pdf"),
             digest,
@@ -503,8 +507,10 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
         &Selected {
             documents: false,
             statement_of_applicability: false,
+            policy_rosters: false,
         },
         b"{}".to_vec(),
+        Vec::new(),
         Vec::new(),
         Signer {
             key: &key,
@@ -525,4 +531,145 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
         "{:?}",
         report.render()
     );
+}
+
+#[tokio::test]
+async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
+    let secret = SigningSecret::derive(&[7; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let fp = fingerprint(&key.public_key);
+    let as_of = NaiveDate::from_ymd_opt(2026, 3, 15).unwrap();
+    let policy_file = package::policy_path("7", 1);
+    let csv_file = package::policy_roster_path("7", 1, as_of, "csv");
+    let json_file = package::policy_roster_path("7", 1, as_of, "json");
+    let signed = package::sign(
+        header(),
+        &Selected {
+            documents: false,
+            statement_of_applicability: false,
+            policy_rosters: true,
+        },
+        br#"{"formatVersion":1}"#.to_vec(),
+        vec![
+            PackageArtifact {
+                path: policy_file.clone(),
+                bytes: b"# Access Control Policy\n\nApproved text.\n".to_vec(),
+            },
+            PackageArtifact {
+                path: csv_file.clone(),
+                bytes: b"policy_id,state\r\n7,acknowledged\r\n".to_vec(),
+            },
+            PackageArtifact {
+                path: json_file.clone(),
+                bytes: br#"{"policyId":"7","rows":[]}"#.to_vec(),
+            },
+        ],
+        Vec::new(),
+        Signer {
+            key: &key,
+            secret: &secret,
+            workspace: "northwind",
+        },
+    )
+    .unwrap();
+    let declared_len = signed.length;
+    let mut bytes = Vec::new();
+    let mut stream = Box::pin(signed.into_stream(None));
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk.unwrap());
+    }
+    assert_eq!(bytes.len() as u64, declared_len);
+
+    let parsed = manifest(&bytes);
+    let roster_section = parsed
+        .sections
+        .iter()
+        .find(|section| section.name == "policyRosters")
+        .unwrap();
+    assert_eq!(roster_section.status, SectionStatus::Included);
+    assert_eq!(roster_section.note, None);
+
+    let report = check(&bytes, Some(&fp));
+    assert!(report.passed(), "{}", report.render());
+    for path in [&policy_file, &csv_file, &json_file] {
+        assert!(
+            report.verified.iter().any(|line| line.starts_with(path)),
+            "missing {path} in {}",
+            report.render()
+        );
+    }
+
+    for tampered_path in [&policy_file, &csv_file, &json_file] {
+        let mut entries = files(&bytes);
+        let (_, content) = entries
+            .iter_mut()
+            .find(|(name, _)| name == tampered_path)
+            .unwrap();
+        let at = content.len() / 2;
+        content[at] ^= 1;
+        let report = check(&archive(&entries), Some(&fp));
+        assert!(!report.passed());
+        assert!(names_file(&report, tampered_path), "{}", report.render());
+    }
+
+    // Without selected policy rosters the section is marked notSelected, not notAvailable.
+    let without = package(&key, &secret, br#"{"formatVersion":1}"#).await;
+    let without_manifest = manifest(&without);
+    let section = without_manifest
+        .sections
+        .iter()
+        .find(|section| section.name == "policyRosters")
+        .unwrap();
+    assert_eq!(section.status, SectionStatus::NotSelected);
+    assert_eq!(section.note, None);
+}
+
+#[test]
+fn duplicate_or_reserved_artifact_paths_are_refused() {
+    let secret = SigningSecret::derive(&[8; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let signer = || Signer {
+        key: &key,
+        secret: &secret,
+        workspace: "northwind",
+    };
+    let selected = Selected {
+        documents: false,
+        statement_of_applicability: false,
+        policy_rosters: false,
+    };
+    assert!(matches!(
+        package::sign(
+            header(),
+            &selected,
+            b"{}".to_vec(),
+            vec![
+                PackageArtifact {
+                    path: "policies/1/r1/policy.md".to_owned(),
+                    bytes: b"a".to_vec(),
+                },
+                PackageArtifact {
+                    path: "policies/1/r1/policy.md".to_owned(),
+                    bytes: b"b".to_vec(),
+                },
+            ],
+            Vec::new(),
+            signer(),
+        ),
+        Err(PackageError::Unavailable)
+    ));
+    assert!(matches!(
+        package::sign(
+            header(),
+            &selected,
+            b"{}".to_vec(),
+            vec![PackageArtifact {
+                path: HANDOFF_FILE.to_owned(),
+                bytes: b"{}".to_vec(),
+            }],
+            Vec::new(),
+            signer(),
+        ),
+        Err(PackageError::Unavailable)
+    ));
 }

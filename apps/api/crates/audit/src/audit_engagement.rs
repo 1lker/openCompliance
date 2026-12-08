@@ -76,7 +76,8 @@ pub mod handoff;
 pub mod handoff_history;
 pub mod manual_evidence;
 pub mod period;
-pub(crate) mod policies;
+pub mod policies;
+pub mod policy_rosters;
 mod prowler;
 pub mod risks;
 pub mod team;
@@ -92,8 +93,45 @@ const SCOPE: &str = concat!(
       AND r.removed_at IS NULL
 )))"
 );
+/// Deduplicated `(policy_id, revision)` rows pinned to the engagement aliased `_e`: explicitly
+/// frozen selections plus closed pins (when completed) or revisions in force in the window (when
+/// open).
+macro_rules! pinned_policy_revisions_sql {
+    () => {
+        "
+        SELECT pv.policy_id, pv.revision
+        FROM audit_engagement_policy_versions pv
+        WHERE pv.workspace_id = _e.workspace_id AND pv.engagement_id = _e.id
+        UNION
+        SELECT pp.policy_id, pp.revision
+        FROM audit_engagement_policy_pins pp
+        WHERE _e.completed_at IS NOT NULL
+          AND pp.workspace_id = _e.workspace_id AND pp.engagement_id = _e.id
+        UNION
+        SELECT p.policy_id, p.revision
+        FROM audit_engagement_policies ep
+        JOIN program_policy_publications p
+          ON (p.workspace_id, p.policy_id) = (ep.workspace_id, ep.policy_id)
+        JOIN program_policies policy
+          ON (policy.workspace_id, policy.id) = (p.workspace_id, p.policy_id)
+        CROSS JOIN LATERAL (
+            SELECT least(
+                (SELECT min(q.effective_from) FROM program_policy_publications q
+                 WHERE (q.workspace_id, q.policy_id) = (p.workspace_id, p.policy_id)
+                   AND (q.effective_from, q.revision) > (p.effective_from, p.revision)),
+                (policy.retired_at AT TIME ZONE 'UTC')::date
+            ) AS ends_on
+        ) next
+        WHERE _e.completed_at IS NULL
+          AND ep.workspace_id = _e.workspace_id AND ep.engagement_id = _e.id
+          AND p.effective_from < _e.period_until
+          AND (next.ends_on IS NULL OR (next.ends_on > _e.period_from AND next.ends_on > p.effective_from))"
+    };
+}
+
 /// Columns every engagement read selects next to `e.*`, with `$3` bound to the current member.
-const ENGAGEMENT_FIELDS: &str = "
+const ENGAGEMENT_FIELDS: &str = concat!(
+    "
     (SELECT count(*) FROM audit_engagement_reviewers r
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.removed_at IS NULL) AS active_reviewers,
     (SELECT count(*) FROM audit_engagement_reviewers r
@@ -101,7 +139,15 @@ const ENGAGEMENT_FIELDS: &str = "
     (SELECT count(*) FROM audit_engagement_checks c
      WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id)
     + (SELECT count(*) FROM audit_engagement_reports c
-       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id) AS review_items,
+       WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id)
+    + (SELECT count(*)
+       FROM audit_engagements _e
+       CROSS JOIN LATERAL (",
+    pinned_policy_revisions_sql!(),
+    ") sp
+       WHERE _e.workspace_id = e.workspace_id AND _e.id = e.id)
+    + (SELECT count(*) FROM audit_engagement_policy_rosters pr
+       WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id) AS review_items,
     (SELECT count(*) FROM audit_engagement_checks c
      WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
          SELECT 1 FROM audit_engagement_feedback f
@@ -111,7 +157,22 @@ const ENGAGEMENT_FIELDS: &str = "
        WHERE c.workspace_id = e.workspace_id AND c.engagement_id = e.id AND NOT EXISTS (
            SELECT 1 FROM audit_engagement_feedback f
            WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id AND f.kind = 'disposition'
-             AND f.finding_id = c.finding_id AND f.report_id = c.report_id)) AS items_to_review,
+             AND f.finding_id = c.finding_id AND f.report_id = c.report_id))
+    + (SELECT count(*)
+       FROM audit_engagements _e
+       CROSS JOIN LATERAL (",
+    pinned_policy_revisions_sql!(),
+    ") sp
+       WHERE _e.workspace_id = e.workspace_id AND _e.id = e.id
+         AND NOT EXISTS (
+             SELECT 1 FROM audit_engagement_feedback f
+             WHERE f.workspace_id = _e.workspace_id AND f.engagement_id = _e.id AND f.kind = 'disposition'
+               AND f.policy_id = sp.policy_id AND f.policy_revision = sp.revision))
+    + (SELECT count(*) FROM audit_engagement_policy_rosters pr
+       WHERE pr.workspace_id = e.workspace_id AND pr.engagement_id = e.id AND NOT EXISTS (
+           SELECT 1 FROM audit_engagement_feedback f
+           WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id AND f.kind = 'disposition'
+             AND f.policy_roster_id = pr.id)) AS items_to_review,
     (SELECT p.display_name FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
@@ -136,7 +197,8 @@ const ENGAGEMENT_FIELDS: &str = "
             WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
         ) THEN 'in_review'
         ELSE 'released'
-    END AS state";
+    END AS state"
+);
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -260,6 +322,12 @@ pub struct CreateAuditEngagement {
     /// period, and included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     policy_ids: Vec<String>,
+    /// Published policy revisions frozen immediately at selection, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    policy_version_selections: Vec<policies::PolicyVersionSelection>,
+    /// Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    policy_roster_selections: Vec<policy_rosters::PolicyRosterSelection>,
     /// Internal audits pinned at their current revision, included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     internal_audit_ids: Vec<String>,
@@ -302,9 +370,9 @@ pub struct AuditEngagement {
     active_reviewers: i64,
     /// Reviewers the operator removed.
     removed_reviewers: i64,
-    /// Selected checks and reports that take a reviewer disposition.
+    /// Selected checks, reports, pinned policies, and policy rosters that take a reviewer disposition.
     review_items: i64,
-    /// Selected checks and reports with no disposition yet.
+    /// Selected checks, reports, pinned policies, and policy rosters with no disposition yet.
     items_to_review: i64,
     /// Who invited the current member, when the current member is on the audit team.
     #[schema(required = true)]
@@ -432,9 +500,13 @@ pub struct AuditEngagementDetail {
     document_versions: Vec<document_versions::SelectedDocumentVersion>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     vendor_ids: Vec<String>,
-    /// Policy revisions in force on the as-of date or during the period.
+    /// Policy revisions in force on the as-of date or during the period, including explicitly
+    /// frozen policy versions.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policies: Vec<policies::SelectedPolicy>,
+    /// Dated policy acknowledgement rosters frozen at selection.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    policy_rosters: Vec<policy_rosters::SelectedPolicyRosterSummary>,
     /// Risks at the revision pinned when each was added, with their acceptance, by risk ID.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
@@ -450,9 +522,10 @@ pub struct AuditEngagementDetail {
     review_summary: ReviewSummary,
 }
 
-/// The selected checks and external reports by the latest disposition the audit team recorded on
-/// each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
-/// yet). Other kinds carry no disposition, so they are not counted.
+/// The selected checks, external reports, pinned policies, and frozen policy rosters by the
+/// latest disposition the audit team recorded on each: `accepted`, `flagged` (follow-up requested
+/// or exception noted) or `waitingForReview` (none yet). Other kinds carry no disposition, so they
+/// are not counted.
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
@@ -465,8 +538,16 @@ async fn review_summary(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<ReviewSummary, AppError> {
-    sqlx::query_as(
-        "WITH latest AS (
+    const QUERY: &str = concat!(
+        "WITH pinned_policies AS (
+             SELECT sp.policy_id, sp.revision
+             FROM audit_engagements _e
+             CROSS JOIN LATERAL (",
+        pinned_policy_revisions_sql!(),
+        ") sp
+             WHERE _e.workspace_id = $1 AND _e.id = $2
+         ),
+         latest AS (
              SELECT (SELECT f.disposition FROM audit_engagement_feedback f
                      WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id
                        AND f.kind = 'disposition' AND f.check_id = c.check_id
@@ -478,17 +559,31 @@ async fn review_summary(
                      WHERE f.workspace_id = r.workspace_id AND f.engagement_id = r.engagement_id
                        AND f.kind = 'disposition' AND f.finding_id = r.finding_id AND f.report_id = r.report_id
                      ORDER BY f.id DESC LIMIT 1)
-             FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2)
+             FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = $1 AND f.engagement_id = $2
+                       AND f.kind = 'disposition' AND f.policy_id = sp.policy_id
+                       AND f.policy_revision = sp.revision
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM pinned_policies sp
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = pr.workspace_id AND f.engagement_id = pr.engagement_id
+                       AND f.kind = 'disposition' AND f.policy_roster_id = pr.id
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM audit_engagement_policy_rosters pr WHERE pr.workspace_id = $1 AND pr.engagement_id = $2)
          SELECT count(*) FILTER (WHERE disposition = 'accepted') AS accepted,
                 count(*) FILTER (WHERE disposition IN ('follow_up_requested', 'exception_noted')) AS flagged,
                 count(*) FILTER (WHERE disposition IS NULL) AS waiting_for_review
-         FROM latest",
-    )
-    .bind(&engagement.workspace_id)
-    .bind(&engagement.id)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)
+         FROM latest"
+    );
+    sqlx::query_as(QUERY)
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -697,6 +792,18 @@ pub async fn create(
                     policy_id: policy_id.clone(),
                 }),
         )
+        .chain(
+            input
+                .policy_version_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .chain(
+            input
+                .policy_roster_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
         .collect();
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
     for selection in &input.selections {
@@ -713,6 +820,12 @@ pub async fn create(
     }
     for policy_id in &input.policy_ids {
         policies::attach(&mut tx, &engagement, policy_id).await?;
+    }
+    for selection in &input.policy_version_selections {
+        policies::attach_version(&mut tx, &member, &engagement, selection).await?;
+    }
+    for selection in &input.policy_roster_selections {
+        policy_rosters::attach(&mut tx, &member, &engagement, selection).await?;
     }
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
@@ -812,7 +925,8 @@ pub async fn read(
     )
     .await?;
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
-    let policies = policies::selected(&mut tx, &engagement, false).await?;
+    let mut policies = policies::selected(&mut tx, &engagement, false).await?;
+    let policy_rosters = policy_rosters::summaries(&mut tx, &engagement).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
     let mut internal_audits =
         governance_records::selected_internal_audits(&mut tx, &engagement).await?;
@@ -830,6 +944,7 @@ pub async fn read(
         + usize::from(github_window_sample.is_some())
         + document_versions.len()
         + policies::count(&policies)
+        + policy_rosters.len()
         + risks.len()
         + internal_audits.len()
         + management_reviews.len()
@@ -850,6 +965,7 @@ pub async fn read(
     people::as_seen_by(member.role, [&mut engagement]);
     people::as_seen_by(member.role, &mut applicability_statement);
     people::as_seen_by(member.role, &mut prowler_evidence);
+    people::as_seen_by(member.role, &mut policies);
     people::as_seen_by(member.role, &mut risks);
     people::as_seen_by(member.role, &mut internal_audits);
     people::as_seen_by(member.role, &mut management_reviews);
@@ -866,6 +982,7 @@ pub async fn read(
         vendor_ids,
         document_versions,
         policies,
+        policy_rosters,
         risks,
         internal_audits,
         management_reviews,
@@ -1365,6 +1482,8 @@ async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_vendors WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_document_versions WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_policy_versions WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_policy_rosters WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_internal_audits WHERE workspace_id = $1 AND engagement_id = $2)
@@ -1458,6 +1577,33 @@ async fn event(
     Ok(())
 }
 
+pub(super) async fn policy_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    engagement_id: &str,
+    audit_item_id: Option<&str>,
+    policy: Option<(i64, i32)>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, audit_engagement_id, audit_item_id,
+              policy_id, policy_revision)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(engagement_id)
+    .bind(audit_item_id)
+    .bind(policy.map(|(policy_id, _)| policy_id))
+    .bind(policy.map(|(_, revision)| revision))
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 impl AuditSelection {
     fn valid(&self) -> bool {
         let valid_key =
@@ -1486,6 +1632,8 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     let period_until = window.until;
     let total = input.selections.len()
         + input.policy_ids.len()
+        + input.policy_version_selections.len()
+        + input.policy_roster_selections.len()
         + input.manual_evidence_selections.len()
         + input.prowler_evidence_selections.len()
         + usize::from(input.applicability_statement_id.is_some())
@@ -1513,6 +1661,14 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     team::require_ordered_window(input.access_starts_on, input.access_ends_on)?;
     if input.selections.iter().any(|selection| !selection.valid())
         || input
+            .policy_version_selections
+            .iter()
+            .any(|selection| !selection.valid())
+        || input
+            .policy_roster_selections
+            .iter()
+            .any(|selection| !selection.valid())
+        || input
             .prowler_evidence_selections
             .iter()
             .any(|selection| !selection.valid())
@@ -1532,6 +1688,8 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         window_sample.normalize()?;
     }
     input.selections.sort();
+    input.policy_version_selections.sort();
+    input.policy_roster_selections.sort();
     input.manual_evidence_selections.sort();
     input.prowler_evidence_selections.sort();
     input.vendor_ids.sort();
@@ -1548,6 +1706,14 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     governance_records::normalize_ids(&mut input.nonconformity_ids)?;
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
         || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
+        || input
+            .policy_version_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
+        || input
+            .policy_roster_selections
+            .windows(2)
+            .any(|pair| pair[0].key() == pair[1].key())
         || input.vendor_ids.windows(2).any(|pair| pair[0] == pair[1])
         || input
             .prowler_evidence_selections

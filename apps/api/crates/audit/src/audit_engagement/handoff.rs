@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    fmt::Write as _,
     io::{self, Write},
     sync::Arc,
 };
@@ -11,26 +12,29 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, governance_records, manual_evidence, policies, prowler,
-    risks, selected_check, selected_report, selections, team,
+    event, feedback, github_window_sample, governance_records, manual_evidence, policies,
+    policy_rosters, prowler, risks, selected_check, selected_report, selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, check_review,
     check_review_store::Receipt,
-    control_register::applicability_statements::export::ApplicabilityStatementExport,
+    control_register::{
+        applicability_statements::export::ApplicabilityStatementExport,
+        policies::roster::{RosterCounts, render_csv, render_json},
+    },
     errors::{self, conflict, invalid},
     evidence_documents,
     external_findings::Report,
     handoff_package::{
         manifest::{EngagementHeader, Exporter},
-        package::{self, Header, PackageDocument, PackageError, Selected, Signer},
+        package::{self, Header, PackageArtifact, PackageDocument, PackageError, Selected, Signer},
         routes::{active_failure, not_configured},
         signing::{self, SigningError, SigningSecret},
     },
@@ -72,9 +76,13 @@ pub struct Handoff {
     /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     document_versions: Vec<HandoffDocumentVersion>,
-    /// Policy revisions in force on the as-of date or during the period, with their text.
+    /// Policy revisions in force on the as-of date or during the period, with their approved text
+    /// and package document path.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    policies: Vec<policies::SelectedPolicy>,
+    policies: Vec<HandoffPolicy>,
+    /// Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    policy_rosters: Vec<HandoffPolicyRoster>,
     /// Selected risks at their pinned revisions with their acceptance: proposer, reason code,
     /// rationale and review date, and once decided the approver and whether they approved it
     /// without an independent approver. People are named without their membership status.
@@ -99,6 +107,35 @@ struct HandoffDocumentVersion {
     /// Path of the exact bytes inside the package. Absent once access to the version was withdrawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffPolicy {
+    #[serde(flatten)]
+    policy: policies::SelectedPolicy,
+    /// Path of the approved policy Markdown document inside the package.
+    file: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffPolicyRoster {
+    id: String,
+    policy_id: String,
+    policy_title: String,
+    revision: i32,
+    #[schema(required = true)]
+    round_number: Option<i32>,
+    as_of_on: NaiveDate,
+    revision_digest: String,
+    roster_digest: String,
+    counts: RosterCounts,
+    selected_at: DateTime<Utc>,
+    /// Path of the deterministic CSV acknowledgement roster inside the package.
+    csv_file: String,
+    /// Path of the deterministic JSON acknowledgement roster inside the package.
+    json_file: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -172,7 +209,9 @@ pub async fn export(
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     let document_selections = document_versions::selections(&mut tx, &engagement).await?;
-    let policies = policies::selected(&mut tx, &engagement, true).await?;
+    let mut selected_policies = policies::selected(&mut tx, &engagement, true).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut selected_policies);
+    let frozen_rosters = policy_rosters::selected_for_export(&mut tx, &engagement).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
     let mut internal_audits =
@@ -190,7 +229,8 @@ pub async fn export(
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
         + document_selections.len()
-        + policies::count(&policies)
+        + policies::count(&selected_policies)
+        + frozen_rosters.len()
         + risks.len()
         + internal_audits.len()
         + management_reviews.len()
@@ -344,7 +384,59 @@ pub async fn export(
     let selected_sections = Selected {
         documents: !document_selections.is_empty(),
         statement_of_applicability: applicability_statement.is_some(),
+        policy_rosters: !frozen_rosters.is_empty(),
     };
+    let mut artifacts = Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2);
+    let mut handoff_policies = Vec::with_capacity(selected_policies.len());
+    for policy in selected_policies {
+        let file = package::policy_path(&policy.policy_id, policy.revision);
+        let bytes = render_policy_markdown(&policy);
+        artifacts.push(PackageArtifact {
+            path: file.clone(),
+            bytes,
+        });
+        handoff_policies.push(HandoffPolicy { policy, file });
+    }
+    let mut handoff_policy_rosters = Vec::with_capacity(frozen_rosters.len());
+    for roster in frozen_rosters {
+        let snapshot = roster.to_snapshot();
+        let csv_file = package::policy_roster_path(
+            &snapshot.policy_id,
+            snapshot.revision,
+            snapshot.as_of_on,
+            "csv",
+        );
+        let json_file = package::policy_roster_path(
+            &snapshot.policy_id,
+            snapshot.revision,
+            snapshot.as_of_on,
+            "json",
+        );
+        let csv_bytes = render_csv(&snapshot)?;
+        let json_bytes = render_json(&snapshot)?;
+        artifacts.push(PackageArtifact {
+            path: csv_file.clone(),
+            bytes: csv_bytes,
+        });
+        artifacts.push(PackageArtifact {
+            path: json_file.clone(),
+            bytes: json_bytes,
+        });
+        handoff_policy_rosters.push(HandoffPolicyRoster {
+            id: roster.id.to_string(),
+            policy_id: snapshot.policy_id,
+            policy_title: snapshot.policy_title,
+            revision: snapshot.revision,
+            round_number: snapshot.round_number,
+            as_of_on: snapshot.as_of_on,
+            revision_digest: snapshot.revision_digest,
+            roster_digest: snapshot.roster_digest,
+            counts: snapshot.counts,
+            selected_at: roster.selected_at,
+            csv_file,
+            json_file,
+        });
+    }
     let mut documents = Vec::new();
     let mut paths = BTreeSet::new();
     let mut document_versions = Vec::with_capacity(document_selections.len());
@@ -395,16 +487,23 @@ pub async fn export(
         github_window_sample,
         github_repositories,
         document_versions,
-        policies,
+        policies: handoff_policies,
+        policy_rosters: handoff_policy_rosters,
         risks,
         internal_audits,
         management_reviews,
         nonconformities,
     };
-    // Everything but the selected documents' bytes shares the serialized JSON limit. Each
-    // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the
-    // response streams them one at a time instead of holding the whole package.
-    let mut text = BoundedBytes(Vec::new());
+    // Everything but the streamed evidence document bytes shares the 8 MiB download budget
+    // (handoff.json plus all generated policy and roster artifacts).
+    let artifacts_bytes = artifacts
+        .iter()
+        .try_fold(0usize, |total, artifact| total.checked_add(artifact.bytes.len()))
+        .ok_or_else(too_large)?;
+    if artifacts_bytes > MAX_DOWNLOAD_BYTES {
+        return Err(too_large());
+    }
+    let mut text = BoundedBytes::with_limit(MAX_DOWNLOAD_BYTES - artifacts_bytes);
     serde_json::to_writer(&mut text, &handoff).map_err(|error| {
         if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
             too_large()
@@ -465,7 +564,8 @@ pub async fn export(
             engagement: header,
         },
         &selected_sections,
-        text.0,
+        text.bytes,
+        artifacts,
         documents,
         Signer {
             key: &key,
@@ -532,18 +632,98 @@ pub async fn export(
         .into_response())
 }
 
+fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
+    let mut out = String::new();
+    let _ = writeln!(out, "# {}", policy.title);
+    let _ = writeln!(out);
+    let _ = writeln!(out, "- Policy ID: {}", policy.policy_id);
+    let _ = writeln!(out, "- Revision: {}", policy.revision);
+    let _ = writeln!(out, "- Revision digest: {}", policy.revision_digest);
+    let _ = writeln!(
+        out,
+        "- Effective from: {}",
+        policy.effective_from.format("%Y-%m-%d")
+    );
+    if let Some(superseded_on) = policy.superseded_on {
+        let _ = writeln!(out, "- Superseded on: {}", superseded_on.format("%Y-%m-%d"));
+    } else {
+        let _ = writeln!(out, "- Superseded on: current");
+    }
+    let reviewer = if policy.approval.reviewed_by.display_name.is_empty() {
+        policy.approval.reviewed_by_member_id.as_str()
+    } else {
+        policy.approval.reviewed_by.display_name.as_str()
+    };
+    let _ = writeln!(
+        out,
+        "- Approved by: {reviewer} ({}) at {}",
+        policy.approval.reviewed_by_member_id,
+        policy.approval.reviewed_at.to_rfc3339()
+    );
+    let _ = writeln!(out, "- Approval rationale: {}", policy.approval.reason);
+    let _ = writeln!(
+        out,
+        "- Single-operator approval: {}",
+        if policy.approval.single_operator {
+            "yes"
+        } else {
+            "no"
+        }
+    );
+    if let Some(published_at) = policy.approval.published_at {
+        let publisher = policy
+            .approval
+            .published_by
+            .as_ref()
+            .filter(|person| !person.display_name.is_empty())
+            .map(|person| person.display_name.as_str())
+            .or(policy.approval.published_by_member_id.as_deref())
+            .unwrap_or("unknown");
+        let publisher_id = policy
+            .approval
+            .published_by_member_id
+            .as_deref()
+            .unwrap_or("unknown");
+        let _ = writeln!(
+            out,
+            "- Published by: {publisher} ({publisher_id}) at {}",
+            published_at.to_rfc3339()
+        );
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "---");
+    let _ = writeln!(out);
+    out.push_str(policy.content.as_deref().unwrap_or(""));
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.into_bytes()
+}
+
 fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AuditHandoffUnavailable)
 }
 
-struct BoundedBytes(Vec<u8>);
+struct BoundedBytes {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl BoundedBytes {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            limit,
+        }
+    }
+}
 
 impl Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_DOWNLOAD_BYTES - self.0.len() {
+        if bytes.len() > self.limit - self.bytes.len() {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
@@ -559,11 +739,14 @@ pub(super) fn too_large() -> AppError {
 #[cfg(test)]
 #[test]
 fn handoff_writer_refuses_bytes_over_the_combined_limit() {
-    let mut bytes = BoundedBytes(vec![0; MAX_DOWNLOAD_BYTES - 1]);
+    let mut bytes = BoundedBytes {
+        bytes: vec![0; MAX_DOWNLOAD_BYTES - 1],
+        limit: MAX_DOWNLOAD_BYTES,
+    };
     bytes.write_all(b"a").unwrap();
     assert_eq!(
         bytes.write_all(b"b").unwrap_err().kind(),
         io::ErrorKind::FileTooLarge
     );
-    assert_eq!(bytes.0.len(), MAX_DOWNLOAD_BYTES);
+    assert_eq!(bytes.bytes.len(), MAX_DOWNLOAD_BYTES);
 }

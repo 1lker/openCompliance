@@ -13,7 +13,7 @@ use crate::{
     AppState,
     access::Member,
     connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL},
-    control_register::PAGE_SIZE,
+    control_register::{PAGE_SIZE, policies::distribution},
     github_inventory, my_work,
 };
 
@@ -33,16 +33,40 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Err
     if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
+    prepare_policy_distribution(&state.pool).await?;
     prepare_digests(state, config).await?;
     prepare_collection_alerts(&state.pool, config).await?;
     while deliver_due(&state.pool, config, None).await? > 0 {}
     Ok(())
 }
 
+/// Activates any future-dated material policy revisions whose effective date has arrived and
+/// opens periodic renewal rounds whose renewal date has arrived.
+async fn prepare_policy_distribution(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let activated = distribution::activate_due_material_revisions_in_tx(&mut tx, None, None).await;
+    if let Err(error) = activated {
+        tracing::warn!(
+            code = error.code().as_str(),
+            "Could not activate due material policy revisions"
+        );
+        return Err(sqlx::Error::Protocol(error.code().as_str().to_owned()));
+    }
+    let renewed = distribution::open_due_renewals_in_tx(&mut tx, None).await;
+    if let Err(error) = renewed {
+        tracing::warn!(
+            code = error.code().as_str(),
+            "Could not open due policy acknowledgement renewals"
+        );
+        return Err(sqlx::Error::Protocol(error.code().as_str().to_owned()));
+    }
+    tx.commit().await
+}
+
 /// Channels on which a message reports something that happened before the channel was set up.
 /// Such a message is recorded as not sent there instead of arriving as a backlog.
 #[derive(Clone, Copy, Default)]
-struct BeforeSetup {
+pub(crate) struct BeforeSetup {
     email: bool,
     webhook: bool,
 }
@@ -61,9 +85,20 @@ impl BeforeSetup {
     }
 }
 
+/// Result of queueing deliveries for one recipient across configured channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum QueueOutcome {
+    /// At least one configured channel queued a deliverable notification.
+    Queued,
+    /// Delivery rows were recorded as suppressed (or no channel was configured).
+    Suppressed,
+    /// Every configured channel was already queued under the same deduplication key.
+    Deduped,
+}
+
 /// The channels a message goes to for one recipient, with the reason it cannot be sent when
 /// that is already known.
-async fn queue_for(
+pub(crate) async fn queue_for(
     connection: &mut sqlx::PgConnection,
     config: &Config,
     workspace: &str,
@@ -71,7 +106,10 @@ async fn queue_for(
     key: &str,
     message: &Message,
     before_setup: BeforeSetup,
-) -> Result<(), sqlx::Error> {
+) -> Result<QueueOutcome, sqlx::Error> {
+    let mut enqueued_deliverable = 0usize;
+    let mut enqueued_suppressed = 0usize;
+    let mut conflicted = 0usize;
     if config.smtp.is_some() {
         let suppressed = if before_setup.email {
             Some(Failure::BeforeSetup)
@@ -82,7 +120,7 @@ async fn queue_for(
                 Some(Some(_)) => None,
             }
         };
-        store::enqueue(
+        let inserted = store::enqueue(
             connection,
             NewDelivery {
                 workspace,
@@ -94,9 +132,19 @@ async fn queue_for(
             },
         )
         .await?;
+        if inserted.is_some() {
+            if suppressed.is_some() {
+                enqueued_suppressed += 1;
+            } else {
+                enqueued_deliverable += 1;
+            }
+        } else {
+            conflicted += 1;
+        }
     }
     if config.webhook.is_some() {
-        store::enqueue(
+        let suppressed = before_setup.webhook.then_some(Failure::BeforeSetup);
+        let inserted = store::enqueue(
             connection,
             NewDelivery {
                 workspace,
@@ -104,12 +152,27 @@ async fn queue_for(
                 recipient: Some(member),
                 dedupe_key: format!("{key}:{WEBHOOK}:{member}"),
                 message,
-                suppressed: before_setup.webhook.then_some(Failure::BeforeSetup),
+                suppressed,
             },
         )
         .await?;
+        if inserted.is_some() {
+            if suppressed.is_some() {
+                enqueued_suppressed += 1;
+            } else {
+                enqueued_deliverable += 1;
+            }
+        } else {
+            conflicted += 1;
+        }
     }
-    Ok(())
+    if enqueued_deliverable > 0 {
+        Ok(QueueOutcome::Queued)
+    } else if enqueued_suppressed == 0 && conflicted > 0 {
+        Ok(QueueOutcome::Deduped)
+    } else {
+        Ok(QueueOutcome::Suppressed)
+    }
 }
 
 /// Prepares today's digest for each active member once the digest hour has passed: one
@@ -152,7 +215,7 @@ async fn prepare_page(
             my_work::due_work(&mut tx, &member, config.due_soon_days, github_installation).await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");
-            queue_for(
+            let _ = queue_for(
                 &mut tx,
                 config,
                 &member.workspace_id,
@@ -194,7 +257,7 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
             let key = format!("collection_incomplete:{}", alert.id);
             let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
             for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
-                queue_for(
+                let _ = queue_for(
                     &mut tx,
                     config,
                     &alert.workspace_id,
@@ -217,7 +280,7 @@ pub async fn queue_test(
     operator: &Member,
     key: &str,
 ) -> Result<(), sqlx::Error> {
-    queue_for(
+    let _ = queue_for(
         connection,
         config,
         &operator.workspace_id,
@@ -226,7 +289,8 @@ pub async fn queue_test(
         &Message::Test,
         BeforeSetup::default(),
     )
-    .await
+    .await?;
+    Ok(())
 }
 
 async fn attempt(pool: &PgPool, config: &Config, claimed: &Claimed) -> Result<(), Failure> {
