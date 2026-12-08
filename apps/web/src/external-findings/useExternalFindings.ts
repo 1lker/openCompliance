@@ -453,13 +453,6 @@ export function useExternalFindings({
     );
   }, [onNavigateSearch, route]);
 
-  const openPeek = useCallback((findingId: string) => {
-    onNavigateSearch(
-      buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
-      { replace: route.peekId !== null, settled: true },
-    );
-  }, [onNavigateSearch, route]);
-
   const stepPeek = useCallback((findingId: string) => {
     onNavigateSearch(
       buildFindingsRouteSearch({ ...route, findingId: null, peekId: findingId }),
@@ -506,7 +499,6 @@ export function useExternalFindings({
     setSearch: (q: string) => updateFilters({ q }),
     setStatuses: (status: FindingStatus[]) => updateFilters({ status }),
     clearFilters: () => updateFilters({ q: "", status: [] }),
-    openPeek,
     stepPeek,
     closePeek,
     setTab,

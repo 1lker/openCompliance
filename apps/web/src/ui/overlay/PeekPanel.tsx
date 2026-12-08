@@ -92,9 +92,11 @@ export function PeekPanel({
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
     const opener = openerRef.current;
-    const dialog = dialogElRef.current;
+    const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
     openerRef.current = null;
-    dialogElRef.current = null;
+    if (!mountedRef.current || !dialog?.isConnected) {
+      dialogElRef.current = null;
+    }
     if (!opener || !opener.isConnected) return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).

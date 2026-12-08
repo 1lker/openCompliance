@@ -26,10 +26,10 @@ import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
 
 type PeekLoad =
-  | { status: "loading" }
-  | { status: "ready"; detail: AuditEngagementDetail }
-  | { status: "missing" }
-  | { status: "error"; message: string };
+  | { peekId: string; status: "loading" }
+  | { peekId: string; status: "ready"; detail: AuditEngagementDetail }
+  | { peekId: string; status: "missing" }
+  | { peekId: string; status: "error"; message: string };
 
 /**
  * Heavy-record side peek over the audit engagements register (DESIGN.md 1.2 & 1.3): status, at most five facts,
@@ -58,13 +58,13 @@ export function EngagementPeek({
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const [load, setLoad] = useState<PeekLoad>({ status: "loading" });
+  const [load, setLoad] = useState<PeekLoad>(() => ({ peekId, status: "loading" }));
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     setExporting(false);
-    setLoad({ status: "loading" });
+    setLoad({ peekId, status: "loading" });
   }, [access.memberId, access.role, access.workspaceId, peekId]);
 
   useEffect(() => {
@@ -77,7 +77,9 @@ export function EngagementPeek({
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoad((current) => (current.status === "ready" && current.detail.engagement.id === peekId ? current : { status: "loading" }));
+    setLoad((current) => (current.peekId === peekId && current.status === "ready" && current.detail.engagement.id === peekId
+      ? current
+      : { peekId, status: "loading" }));
 
     void getAuditEngagement(
       peekId,
@@ -89,7 +91,7 @@ export function EngagementPeek({
           onAuthFailure();
           return;
         }
-        setLoad({ status: "ready", detail });
+        setLoad({ peekId, status: "ready", detail });
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -102,18 +104,19 @@ export function EngagementPeek({
           return;
         }
         if (isNotFoundError(failure)) {
-          setLoad({ status: "missing" });
+          setLoad({ peekId, status: "missing" });
           onMissing(peekId);
           return;
         }
-        setLoad({ status: "error", message: "Could not load this audit engagement." });
+        setLoad({ peekId, status: "error", message: "Could not load this audit engagement." });
       },
     );
 
     return () => controller.abort();
   }, [access, attempt, onAuthFailure, onMissing, peekId]);
 
-  const detail = load.status === "ready" ? load.detail : undefined;
+  const activeLoad: PeekLoad = load.peekId === peekId ? load : { peekId, status: "loading" };
+  const detail = activeLoad.status === "ready" ? activeLoad.detail : undefined;
   const engagement = detail?.engagement ?? summary;
   const fullRecordHref = engagementHref({ engagementId: peekId });
   function openFullRecord(event: MouseEvent) {
@@ -165,7 +168,7 @@ export function EngagementPeek({
         onNext={onNext}
         hasNavigation={hasNavigation}
         focusKey={peekId}
-        footer={load.status !== "missing" ? (
+        footer={activeLoad.status !== "missing" ? (
           <>
             <Button
               label="Open full record"
@@ -177,7 +180,7 @@ export function EngagementPeek({
           </>
         ) : undefined}
       >
-        {load.status === "missing" ? (
+        {activeLoad.status === "missing" ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -238,14 +241,14 @@ export function EngagementPeek({
             )}
 
             <PeekBlock title="Included in this engagement">
-              {load.status === "loading" && (
+              {activeLoad.status === "loading" && (
                 <RegionSkeleton label="Loading engagement summary" rows={3} />
               )}
-              {load.status === "error" && (
+              {activeLoad.status === "error" && (
                 <Banner
                   status="error"
                   role="alert"
-                  title={load.message}
+                  title={activeLoad.message}
                   endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />}
                 />
               )}
@@ -279,7 +282,7 @@ export function EngagementPeek({
         onClose={() => setExporting(false)}
         onMissing={() => {
           setExporting(false);
-          setLoad({ status: "missing" });
+          setLoad({ peekId, status: "missing" });
           onMissing(peekId);
         }}
         onAuthFailure={onAuthFailure}

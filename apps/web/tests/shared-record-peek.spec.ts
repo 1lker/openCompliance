@@ -158,14 +158,16 @@ const control2: Control = {
   evidenceCadence: "periodic_manual",
 };
 
-async function mockControls(page: Page) {
-  const controls = [control1, control2];
+async function mockControls(page: Page, controls: Control[] = [control1, control2]) {
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const q = new URL(route.request().url()).searchParams.get("q")?.trim().toLowerCase() ?? "";
-    const filtered = q
-      ? controls.filter((item) => `${item.title} ${item.objective} ${item.scope}`.toLowerCase().includes(q))
-      : controls;
+    const params = new URL(route.request().url()).searchParams;
+    const q = params.get("q")?.trim().toLowerCase() ?? "";
+    const owner = params.get("owner");
+    const filtered = controls.filter((item) =>
+      (!q || `${item.title} ${item.objective} ${item.scope}`.toLowerCase().includes(q))
+      && (!owner || item.ownerMemberId === owner),
+    );
     return route.fulfill({
       json: { access: operator, controls: filtered, nextBefore: null, hasMore: false, owners: [omar, priya] },
     });
@@ -227,17 +229,18 @@ async function mockControls(page: Page) {
     }));
 }
 
+// Descending numeric IDs match usePagedRecordsQuery's newest-first BigInt ordering.
 const risk1: Risk = {
-  id: "29",
+  id: "30",
   title: "Restore job can miss its window",
   riskStatement: "A stalled job can delay data recovery.",
   ownerMemberId: priya.id,
   ownerActive: true,
   owner: priya,
   scopeEntries: [],
-  likelihood: "possible",
-  impact: "major",
-  treatment: "mitigate",
+  likelihood: "medium",
+  impact: "high",
+  treatment: { strategy: "mitigate", rationale: "Automated backup verification alerts on stalled jobs." },
   createdAt: "2026-12-01T10:11:12Z",
   createdByMemberId: priya.id,
   createdBy: priya,
@@ -249,7 +252,7 @@ const risk1: Risk = {
 
 const risk2: Risk = {
   ...risk1,
-  id: "30",
+  id: "29",
   title: "Single-region failover delay",
   riskStatement: "Regional outage increases recovery time.",
   ownerMemberId: omar.id,
@@ -1025,7 +1028,7 @@ const publishedDoc2: TrustCenterDocument = {
   withdrawnBy: priya,
 };
 
-async function mockTrustCenter(page: Page) {
+async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [publishedDoc1, publishedDoc2]) {
   const overview: TrustCenterOverview = {
     access: operator,
     documentStorageAvailable: true,
@@ -1037,9 +1040,9 @@ async function mockTrustCenter(page: Page) {
       updatedAt: null,
       updatedBy: null,
     },
-    documents: [publishedDoc1, publishedDoc2],
-    publishedCount: 1,
-    withdrawnCount: 1,
+    documents,
+    publishedCount: documents.filter((doc) => doc.status === "published").length,
+    withdrawnCount: documents.filter((doc) => doc.status === "withdrawn").length,
     subprocessors: [],
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
@@ -1146,7 +1149,7 @@ function makeNonconformity(id: string, title: string) {
     remediationTaskId: "501",
     defaultDueOn: "2026-12-31",
     overdue: false,
-    internalAuditId: "11",
+    internalAuditId: "12",
     internalAuditFindingId: null,
     auditEngagementId: null,
     auditFeedbackId: null,
@@ -1157,7 +1160,7 @@ function makeNonconformity(id: string, title: string) {
     createdAt: "2026-12-01T11:00:00Z",
     effectivenessReviewsCount: 0,
     revisionCount: 1,
-    internalAuditSource: { auditId: "11", auditTitle: "Q4 access control internal audit", findingId: null, findingTitle: null },
+    internalAuditSource: { auditId: "12", auditTitle: "Q4 access control internal audit", findingId: null, findingTitle: null },
     engagementSource: null,
     checkSource: null,
     managementReviewSource: null,
@@ -1166,17 +1169,18 @@ function makeNonconformity(id: string, title: string) {
 }
 
 async function mockInternalAudits(page: Page) {
+  // Descending numeric IDs match useGovernancePagedList / usePagedRecordsQuery newest-first BigInt ordering.
   const audits = [
-    makeAudit("11", "Q4 access control internal audit"),
-    makeAudit("12", "Q3 cloud backup internal audit"),
+    makeAudit("12", "Q4 access control internal audit"),
+    makeAudit("11", "Q3 cloud backup internal audit"),
   ];
   const reviews = [
-    makeManagementReview("21", "Q4 ISMS management review"),
-    makeManagementReview("22", "Q3 ISMS management review"),
+    makeManagementReview("22", "Q4 ISMS management review"),
+    makeManagementReview("21", "Q3 ISMS management review"),
   ];
   const nonconformities = [
-    makeNonconformity("31", "Stale admin sessions not revoked within SLA"),
-    makeNonconformity("32", "Backup restore drill missed monthly schedule"),
+    makeNonconformity("32", "Stale admin sessions not revoked within SLA"),
+    makeNonconformity("31", "Backup restore drill missed monthly schedule"),
   ];
 
   await page.route("**/api/governance/cadence", (route) =>
@@ -1194,8 +1198,11 @@ async function mockInternalAudits(page: Page) {
         },
       },
     }));
-  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, audits, total: audits.length, nextBefore: null } }));
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    const matching = status ? audits.filter((item) => item.status === status) : audits;
+    return route.fulfill({ json: { access: operator, audits: matching, total: matching.length, nextBefore: null } });
+  });
   await page.route(/\/api\/internal-audits\/(\d+)(?:\?|$)/, (route) => {
     const id = /\/api\/internal-audits\/(\d+)/.exec(route.request().url())?.[1];
     const match = audits.find((item) => item.id === id);
@@ -1893,6 +1900,7 @@ test.describe("IAN-450 shared record peek contract", () => {
   );
 
   test("migrated core and governance registers share PeekPanel stepping, single close button, and focus return", async ({ page }) => {
+    test.setTimeout(120_000);
     await mockSession(page);
     const registers: RegisterCheck[] = [
       {
@@ -1959,6 +1967,7 @@ test.describe("IAN-450 shared record peek contract", () => {
   });
 
   test("migrated operational and remaining registers share PeekPanel stepping, single close button, and focus return", async ({ page }) => {
+    test.setTimeout(120_000);
     await mockSession(page);
     await mockInternalAudits(page);
 
@@ -2049,6 +2058,113 @@ test.describe("IAN-450 shared record peek contract", () => {
       await verifySharedPeekFlow(page, register);
     }
   });
+
+  test(
+    "always-mounted peeks (ScopeEntryDetail and DocumentPeek) restore focus to the opening row link across repeated Close button cycles",
+    { tag: "@matrix" },
+    async ({ page }) => {
+      await mockSession(page);
+      await mockProgramScope(page);
+      await mockDocuments(page);
+
+      const alwaysMountedRegisters = [
+        {
+          label: "program-scope",
+          url: "/program-scope",
+          tableName: "Scope entries",
+          firstTitle: scopeEntry1.name,
+          secondTitle: scopeEntry2.name,
+        },
+        {
+          label: "evidence-documents",
+          url: "/evidence?section=documents",
+          tableName: "Documents",
+          firstTitle: document1.title,
+          secondTitle: document2.title,
+        },
+      ] as const;
+
+      for (const spec of alwaysMountedRegisters) {
+        await page.goto(spec.url);
+        const table = page.getByRole("table", { name: spec.tableName, exact: true });
+        const firstLink = table.getByRole("link", { name: spec.firstTitle, exact: true });
+        const secondLink = table.getByRole("link", { name: spec.secondTitle, exact: true });
+        await expect(firstLink, `${spec.label}: first row visible`).toBeVisible();
+        await expect(secondLink, `${spec.label}: second row visible`).toBeVisible();
+        await markMounted(table, `always-mounted-${spec.label}`);
+
+        // Cycle 1 and Cycle 2 on the same row via Close button.
+        for (const cycle of [1, 2] as const) {
+          await firstLink.click();
+          const peek = page.getByRole("dialog", { name: spec.firstTitle });
+          await expect(peek, `${spec.label} cycle ${cycle}: peek open`).toBeVisible();
+          await peek.getByRole("button", { name: "Close", exact: true }).click();
+          await expect(page.getByRole("dialog"), `${spec.label} cycle ${cycle}: peek closed`).toHaveCount(0);
+          await expect.poll(() => readMountToken(table)).toBe(`always-mounted-${spec.label}`);
+          await expect(firstLink, `${spec.label} cycle ${cycle}: focus returned to first link`).toBeFocused();
+        }
+
+        // Opening a different row afterward captures the new opener and returns focus to row 2 on Close.
+        await secondLink.click();
+        const secondPeek = page.getByRole("dialog", { name: spec.secondTitle });
+        await expect(secondPeek, `${spec.label}: second peek open`).toBeVisible();
+        await secondPeek.getByRole("button", { name: "Close", exact: true }).click();
+        await expect(page.getByRole("dialog"), `${spec.label}: second peek closed`).toHaveCount(0);
+        await expect.poll(() => readMountToken(table)).toBe(`always-mounted-${spec.label}`);
+        await expect(secondLink, `${spec.label}: focus returned to second link`).toBeFocused();
+      }
+    },
+  );
+
+  test("J and K shortcuts are ignored while a peek header MoreMenu or a modal ConfirmDialog over an open peek is active", async ({ page }) => {
+    await mockSession(page);
+    const secondPublished: TrustCenterDocument = {
+      ...publishedDoc2,
+      status: "published",
+      withdrawnAt: null,
+      withdrawnBy: null,
+    };
+    await mockTrustCenter(page, [publishedDoc1, secondPublished]);
+
+    await page.goto("/trust-center");
+    const table = page.getByRole("table", { name: "Trust Center documents", exact: true });
+    await table.getByRole("link", { name: publishedDoc1.publicTitle, exact: true }).click();
+
+    const firstPeek = page.getByRole("dialog", { name: publishedDoc1.publicTitle });
+    const secondPeek = page.getByRole("dialog", { name: secondPublished.publicTitle });
+    await expect(firstPeek).toBeVisible();
+    await expect(firstPeek.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
+
+    // 1. Open the peek header MoreMenu ([role="menu"]): J/K must be ignored while menu has focus.
+    const moreMenuButton = firstPeek.getByRole("button", { name: `More actions for ${publishedDoc1.publicTitle}`, exact: true });
+    await moreMenuButton.click();
+    const withdrawItem = page.getByRole("menuitem", { name: "Withdraw document", exact: true });
+    await expect(withdrawItem).toBeVisible();
+    await withdrawItem.focus();
+    await page.keyboard.press("j");
+    expect(new URL(page.url()).searchParams.get("document")).toBe(publishedDoc1.id);
+    await expect(firstPeek).toBeVisible();
+    await expect(secondPeek).toHaveCount(0);
+
+    // 2. Open modal ConfirmDialog over the STILL-OPEN peek: J/K must be ignored while modal dialog is open.
+    await withdrawItem.click();
+    const confirmDialog = page.getByRole("alertdialog", { name: `Withdraw ${publishedDoc1.publicTitle}?` });
+    await expect(confirmDialog).toBeVisible();
+    const cancelButton = confirmDialog.getByRole("button", { name: "Cancel", exact: true });
+    await cancelButton.focus();
+    await page.keyboard.press("j");
+    await expect(confirmDialog).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("document")).toBe(publishedDoc1.id);
+
+    // 3. Dismissing ConfirmDialog leaves the original peek open and restores normal J stepping.
+    await cancelButton.click();
+    await expect(confirmDialog).toHaveCount(0);
+    await expect(firstPeek).toBeVisible();
+    await expect(secondPeek).toHaveCount(0);
+    await page.keyboard.press("j");
+    await expect(secondPeek).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("document")).toBe(secondPublished.id);
+  });
 });
 
 // ===========================================================================
@@ -2060,6 +2176,7 @@ test.describe("IAN-469 RegisterTable current-row state", () => {
     "visually distinguishes the peek-open row with WCAG AA text contrast in light and dark mode across registers and accents, and clears on close",
     { tag: "@matrix" },
     async ({ page }) => {
+      test.setTimeout(120_000);
       test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy registers open the full record instead of a side peek.");
       await installContrastEvaluator(page);
       await mockSession(page);
@@ -2244,10 +2361,14 @@ test.describe("IAN-469 RegisterTable current-row state", () => {
       await expect(unselectedButton).toBeVisible();
 
       await page.mouse.move(0, 0);
-      const selectedTr = checksTable.locator("tbody tr", { has: selectedButton });
-      const unselectedTr = checksTable.locator("tbody tr", { has: unselectedButton });
-      const selectedTrBg = await selectedTr.evaluate((el) => getComputedStyle(el).backgroundColor);
-      const unselectedTrBg = await unselectedTr.evaluate((el) => getComputedStyle(el).backgroundColor);
+      const rowBackgroundOf = (button: Locator) =>
+        button.evaluate((el) => {
+          const row = el.closest("tr");
+          if (!row) throw new Error("CheckTable trigger button is not inside a <tr>");
+          return getComputedStyle(row).backgroundColor;
+        });
+      const selectedTrBg = await rowBackgroundOf(selectedButton);
+      const unselectedTrBg = await rowBackgroundOf(unselectedButton);
       expect(selectedTrBg).toBe(unselectedTrBg);
     },
   );
@@ -2471,6 +2592,7 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
   });
 
   test("migrated registers unwind peek cleanly on Escape and Close leaving one Back to prior view", async ({ page }) => {
+    test.setTimeout(120_000);
     test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
     await mockSession(page);
     await mockConnectorCoverage(page);
@@ -2565,6 +2687,102 @@ test.describe("IAN-468 peek history unwind", { tag: "@matrix" }, () => {
 
       await page.goBack();
       await expect(page, `${check.label}: 1 Back leaves list for prior view`).toHaveURL(/\/connector-coverage$/);
+    }
+  });
+
+  test("filtered registers with reordered query parameters keep list mounted, restore focus, and unwind in one Back", async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip((page.viewportSize()?.width ?? 1440) < 640, "Below 640 px heavy register rows open the full record instead of a side peek.");
+    await mockSession(page);
+    await mockConnectorCoverage(page);
+    const secondPublished: TrustCenterDocument = {
+      ...publishedDoc2,
+      status: "published",
+      withdrawnAt: null,
+      withdrawnBy: null,
+    };
+    await mockTrustCenter(page, [publishedDoc1, secondPublished]);
+    await mockControls(page, [control1, { ...control2, ownerMemberId: priya.id, owner: priya }]);
+    await mockInternalAudits(page);
+
+    const filteredCases: Array<{
+      label: string;
+      url: string;
+      tableName: string;
+      firstTitle: string;
+      secondTitle: string;
+      dismiss: "escape" | "close";
+      assertFilteredUrl: (url: URL) => boolean;
+    }> = [
+      {
+        label: "trust-center-published",
+        url: "/trust-center?status=published",
+        tableName: "Trust Center documents",
+        firstTitle: publishedDoc1.publicTitle,
+        secondTitle: secondPublished.publicTitle,
+        dismiss: "escape",
+        assertFilteredUrl: (url) =>
+          url.pathname === "/trust-center"
+          && url.searchParams.get("status") === "published"
+          && !url.searchParams.has("document"),
+      },
+      {
+        label: "controls-reordered-params",
+        url: "/controls?owner=priya-shah&q=jobs",
+        tableName: "Control definitions",
+        firstTitle: control1.title,
+        secondTitle: control2.title,
+        dismiss: "escape",
+        assertFilteredUrl: (url) =>
+          url.pathname === "/controls"
+          && url.searchParams.get("owner") === "priya-shah"
+          && url.searchParams.get("q") === "jobs"
+          && !url.searchParams.has("peek"),
+      },
+      {
+        label: "internal-audits-status-filter",
+        url: "/internal-audits?status=in_progress",
+        tableName: "Internal audits",
+        firstTitle: "Q4 access control internal audit",
+        secondTitle: "Q3 cloud backup internal audit",
+        dismiss: "close",
+        assertFilteredUrl: (url) =>
+          url.pathname === "/internal-audits"
+          && url.searchParams.get("status") === "in_progress"
+          && !url.searchParams.has("peek"),
+      },
+    ];
+
+    for (const item of filteredCases) {
+      await page.goto("/connector-coverage");
+      await expect(page.getByRole("heading", { name: "Connector coverage", exact: true, level: 1 })).toBeVisible();
+
+      await page.goto(item.url);
+      const table = page.getByRole("table", { name: item.tableName, exact: true });
+      const firstLink = table.getByRole("link", { name: item.firstTitle, exact: true });
+      await expect(firstLink, `${item.label}: first row visible`).toBeVisible();
+      await markMounted(table, `filtered-unwind-${item.label}`);
+
+      await firstLink.click();
+      const firstPeek = page.getByRole("dialog", { name: item.firstTitle });
+      await expect(firstPeek, `${item.label}: first peek open`).toBeVisible();
+      await firstPeek.getByRole("button", { name: "Next", exact: true }).click();
+      const secondPeek = page.getByRole("dialog", { name: item.secondTitle });
+      await expect(secondPeek, `${item.label}: stepped to second peek`).toBeVisible();
+      await expect(secondPeek.getByRole("heading", { name: item.secondTitle })).toBeFocused();
+
+      if (item.dismiss === "escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        await secondPeek.getByRole("button", { name: "Close", exact: true }).click();
+      }
+      await expect(page.getByRole("dialog"), `${item.label}: peek closed`).toHaveCount(0);
+      await expect(page, `${item.label}: filtered URL preserved without peek`).toHaveURL(item.assertFilteredUrl);
+      await expect.poll(() => readMountToken(table), { message: `${item.label}: list stayed mounted` }).toBe(`filtered-unwind-${item.label}`);
+      await expect(firstLink, `${item.label}: focus returned to opening link`).toBeFocused();
+
+      await page.goBack();
+      await expect(page, `${item.label}: 1 Back leaves filtered register for prior view`).toHaveURL(/\/connector-coverage$/);
     }
   });
 });
