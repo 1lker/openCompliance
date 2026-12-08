@@ -1373,39 +1373,6 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
 
-    // Seed a complete device roster containing one managed computer lacking a serial number.
-    let mut tx = pool.begin().await.unwrap();
-    open_compliance_connectors::device_roster::record(
-        &mut tx,
-        &workspace,
-        open_compliance_connectors::connector_contract::Provider::Rippling,
-        &open_compliance_connectors::device_roster::Roster {
-            as_of: Utc::now(),
-            complete: true,
-            devices: vec![
-                open_compliance_connectors::device_roster::Device {
-                    id: "dev-serial".to_owned(),
-                    serial_number: Some("SN-COUNT-1".to_owned()),
-                    hostname: Some("mac-1.corp".to_owned()),
-                    entra_device_id: None,
-                    platform: open_compliance_connectors::device_roster::Platform::Macos,
-                    source_platform: Some("MACOS".to_owned()),
-                },
-                open_compliance_connectors::device_roster::Device {
-                    id: "dev-noserial".to_owned(),
-                    serial_number: None,
-                    hostname: Some("linux-noserial.corp".to_owned()),
-                    entra_device_id: None,
-                    platform: open_compliance_connectors::device_roster::Platform::Linux,
-                    source_platform: Some("LINUX".to_owned()),
-                },
-            ],
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-
     let fake_falcon = FakeFalcon::start().await;
     let recent = Utc::now() - Duration::hours(1);
     let page_body = hosts_page(
@@ -1440,6 +1407,39 @@ async fn max_computers_without_serial_count_setting_validates_evaluates_and_repl
     let config = Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, secret_path);
     let deployment = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // Seed a complete device roster containing one managed computer lacking a serial number.
+    let mut tx = pool.begin().await.unwrap();
+    open_compliance_connectors::device_roster::record(
+        &mut tx,
+        &workspace,
+        open_compliance_connectors::connector_contract::Provider::Rippling,
+        &open_compliance_connectors::device_roster::Roster {
+            as_of: Utc::now(),
+            complete: true,
+            devices: vec![
+                open_compliance_connectors::device_roster::Device {
+                    id: "dev-serial".to_owned(),
+                    serial_number: Some("SN-COUNT-1".to_owned()),
+                    hostname: Some("mac-1.corp".to_owned()),
+                    entra_device_id: None,
+                    platform: open_compliance_connectors::device_roster::Platform::Macos,
+                    source_platform: Some("MACOS".to_owned()),
+                },
+                open_compliance_connectors::device_roster::Device {
+                    id: "dev-noserial".to_owned(),
+                    serial_number: None,
+                    hostname: Some("linux-noserial.corp".to_owned()),
+                    entra_device_id: None,
+                    platform: open_compliance_connectors::device_roster::Platform::Linux,
+                    source_platform: Some("LINUX".to_owned()),
+                },
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
 
     let setting_path = format!(
         "/api/test-catalog/{}/settings/{}",
