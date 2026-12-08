@@ -453,7 +453,7 @@ pub(super) fn build_bounded_result(
     description: String,
     judged: serde_json::Value,
     settings: Option<&Settings>,
-    undecided: Option<Observation>,
+    undecided: Option<(Vec<&'static str>, Observation)>,
 ) -> CheckResult {
     let make = |items: &[Observation], truncated: bool| {
         let mut obs = summary_observations.clone();
@@ -472,8 +472,8 @@ pub(super) fn build_bounded_result(
             });
         }
         let mut res = CheckResult::new(collection.clone(), evaluated, obs, description.clone());
-        if let Some(note) = &undecided {
-            res = res.undecided(vec![note.clone()]);
+        if let Some((keys, note)) = &undecided {
+            res = res.undecided_for(keys.iter().copied(), vec![note.clone()]);
         }
         res = res.with_judged(judged.clone());
         if let Some(settings) = settings {
@@ -509,8 +509,8 @@ pub(super) fn build_bounded_result(
             }],
             minimal_desc,
         );
-        if let Some(note) = &undecided {
-            res = res.undecided(vec![note.clone()]);
+        if let Some((keys, note)) = &undecided {
+            res = res.undecided_for(keys.iter().copied(), vec![note.clone()]);
         }
         res = res.with_judged(judged);
         if let Some(settings) = settings {
@@ -1076,15 +1076,20 @@ pub(crate) fn evaluate_workspace_admins(
         }
     };
 
-    let undecided = approved_setting.is_none().then(|| Observation {
-        key: "setting-missing".to_owned(),
-        label: "Setting not set".to_owned(),
-        detail: format!(
-            "{} is not set. Set it on this test's page, or confirm none.",
-            APPROVED_WORKSPACE_ADMINS.label
-        ),
-        source: SOURCE_SETTINGS.to_owned(),
-        observed_at: finished_at,
+    let undecided = approved_setting.is_none().then(|| {
+        (
+            vec![APPROVED_WORKSPACE_ADMINS.key],
+            Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "{} is not set. Set it on this test's page, or confirm none.",
+                    APPROVED_WORKSPACE_ADMINS.label
+                ),
+                source: SOURCE_SETTINGS.to_owned(),
+                observed_at: finished_at,
+            },
+        )
     });
 
     build_bounded_result(
@@ -1552,15 +1557,20 @@ pub(crate) fn evaluate_accounts_linked(
 
     let undecided = (outcome == Outcome::InsufficientEvidence
         && payload.unmatched_pending_setting_count > 0)
-        .then(|| Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "{} is not set and unmatched Bitbucket accounts were found. Set it on this test's page, or confirm none.",
-                APPROVED_SERVICE_ACCOUNTS.label
-            ),
-            source: SOURCE_SETTINGS.to_owned(),
-            observed_at: finished_at,
+        .then(|| {
+            (
+                vec![APPROVED_SERVICE_ACCOUNTS.key],
+                Observation {
+                    key: "setting-missing".to_owned(),
+                    label: "Setting not set".to_owned(),
+                    detail: format!(
+                        "{} is not set and unmatched Bitbucket accounts were found. Set it on this test's page, or confirm none.",
+                        APPROVED_SERVICE_ACCOUNTS.label
+                    ),
+                    source: SOURCE_SETTINGS.to_owned(),
+                    observed_at: finished_at,
+                },
+            )
         });
 
     build_bounded_result(
@@ -1753,15 +1763,20 @@ pub(crate) fn evaluate_repository_visibility(
         }
     };
 
-    let undecided = (is_private == Some(false) && approved_list.is_none()).then(|| Observation {
-        key: "setting-missing".to_owned(),
-        label: "Setting not set".to_owned(),
-        detail: format!(
-            "{} is not set, and the verdict depends on it: {current_name} is public. Set it on this test's page, or confirm none.",
-            APPROVED_PUBLIC_REPOSITORIES.label
-        ),
-        source: SOURCE_SETTINGS.to_owned(),
-        observed_at: finished_at,
+    let undecided = (is_private == Some(false) && approved_list.is_none()).then(|| {
+        (
+            vec![APPROVED_PUBLIC_REPOSITORIES.key],
+            Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "{} is not set, and the verdict depends on it: {current_name} is public. Set it on this test's page, or confirm none.",
+                    APPROVED_PUBLIC_REPOSITORIES.label
+                ),
+                source: SOURCE_SETTINGS.to_owned(),
+                observed_at: finished_at,
+            },
+        )
     });
 
     build_bounded_result(

@@ -1422,7 +1422,9 @@ fn eval_team_owner_count(
         ),
         SOURCE,
     )];
+    let mut coverage = Coverage::complete();
     if settings.range(OWNER_COUNT_RANGE.key).is_none() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         base.push(ctx.observation(
             "parameter-unset",
             "Setting not set",
@@ -1456,11 +1458,12 @@ fn eval_team_owner_count(
     let judged_json = serde_json::to_value(&judged).unwrap_or_default();
     build_bounded(ctx, base, owner_facts, "Owners", |observations| {
         CheckResult::new(
-            ctx.collection(TEAM_OWNER_COUNT, scope.clone(), Coverage::complete()),
+            ctx.collection(TEAM_OWNER_COUNT, scope.clone(), coverage.clone()),
             outcome,
             observations,
             description.clone(),
         )
+        .with_blocking_settings([OWNER_COUNT_RANGE.key])
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })
@@ -1868,7 +1871,7 @@ fn eval_leavers_removed(
         .count();
     let mut coverage = Coverage::complete();
     if waiting > 0 {
-        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if !evaluated.is_empty() && has_missing_email {
         coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
@@ -2037,6 +2040,7 @@ fn eval_leavers_removed(
             observations,
             description.clone(),
         )
+        .with_blocking_settings((waiting > 0).then_some(LEAVER_GRACE_DAYS.key))
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })
@@ -2758,7 +2762,9 @@ fn eval_preview_deployment_protection(
         ),
         SOURCE,
     )];
+    let mut coverage = Coverage::complete();
     if !judged.unprotected.is_empty() && exempt.is_none() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
         base.push(ctx.observation(
             "parameter-unset",
             "Setting not set",
@@ -2827,12 +2833,13 @@ fn eval_preview_deployment_protection(
             ctx.collection(
                 PREVIEW_DEPLOYMENT_PROTECTION,
                 scope.clone(),
-                Coverage::complete(),
+                coverage.clone(),
             ),
             outcome,
             observations,
             description.clone(),
         )
+        .with_blocking_settings([PUBLIC_PREVIEW_PROJECTS.key])
         .with_judged(judged_json.clone())
         .with_settings(settings.clone())
     })

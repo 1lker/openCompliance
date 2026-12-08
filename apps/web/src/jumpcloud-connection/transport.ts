@@ -36,6 +36,7 @@ const COVERAGE_REASONS = new Set<string>([
   "source_unavailable",
   "out_of_licence",
   "unconfirmed_roster",
+  "setting_not_set",
 ]);
 const SOURCE_ERRORS = new Set<string>([
   "authentication",

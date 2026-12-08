@@ -368,6 +368,20 @@ fn unset_setting_labels(settings: &Settings) -> Vec<&'static str> {
     unset
 }
 
+fn unset_setting_keys(settings: &Settings) -> Vec<&'static str> {
+    let mut unset = Vec::new();
+    let marker = settings
+        .label(EMERGENCY_TITLE_MARKER.key)
+        .filter(|label| !label.trim().is_empty());
+    if marker.is_none() {
+        unset.push(EMERGENCY_TITLE_MARKER.key);
+    }
+    if settings.days(RETROSPECTIVE_WINDOW_DAYS.key).is_none() {
+        unset.push(RETROSPECTIVE_WINDOW_DAYS.key);
+    }
+    unset
+}
+
 /// Returns true only when both `emergency_title_marker` and `retrospective_approval_window_days`
 /// are configured so pull requests in the window can actually be judged.
 pub(crate) fn settings_configured(settings: &Settings) -> bool {
@@ -1121,15 +1135,21 @@ pub(crate) fn evaluate_repository(
         )
     };
 
-    let undecided = (!unset_settings.is_empty()).then(|| Observation {
-        key: "setting-missing".to_owned(),
-        label: "Setting not set".to_owned(),
-        detail: format!(
-            "{} must be set on this test's page before Bitbucket pull request approvals can be decided.",
-            unset_settings.join(" and ")
-        ),
-        source: SOURCE_SETTINGS.to_owned(),
-        observed_at: finished_at,
+    let blocking_keys = unset_setting_keys(settings);
+    let undecided = (!unset_settings.is_empty()).then(|| {
+        (
+            blocking_keys,
+            Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "{} must be set on this test's page before Bitbucket pull request approvals can be decided.",
+                    unset_settings.join(" and ")
+                ),
+                source: SOURCE_SETTINGS.to_owned(),
+                observed_at: finished_at,
+            },
+        )
     });
 
     let result = build_bounded_result(

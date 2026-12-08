@@ -1059,6 +1059,9 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
 
     // Default settings leave all operator parameters unset (including max_days_since_last_sync).
     let unset = observe_with_fetch(&graph, TENANT_ID, &RuleSettings::defaults()).await;
+    assert_eq!(unset.failure, None);
+    assert_eq!(unset.health.state, HealthState::Verified);
+    assert!(unset.receipt.coverage_complete());
     assert_eq!(
         unset.receipt.disk_encryption.outcome,
         Outcome::InsufficientEvidence
@@ -1071,6 +1074,18 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
         unset.receipt.defender_protection_state.outcome,
         Outcome::InsufficientEvidence
     );
+    assert_eq!(
+        unset.receipt.disk_encryption.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset.receipt.antimalware_policy.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset.receipt.defender_protection_state.coverage_reasons,
+        [CoverageReason::SettingNotSet]
+    );
     assert!(
         unset
             .receipt
@@ -1078,7 +1093,55 @@ async fn unset_operator_parameters_are_insufficient_and_inputs_are_normalized() 
             .missing_parameters
             .contains(&"maxDaysSinceLastSync".to_owned())
     );
+    let unset_checks = rules::results("acme", &unset.receipt, &unset.settings, unset.started_at);
+    for check in unset_checks.all() {
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster)
+        );
+        assert!(
+            !check
+                .blocking_settings()
+                .iter()
+                .any(|key| key == EXCLUDED_DEVICE_IDS.key)
+        );
+    }
+    assert_eq!(
+        unset_checks.disk_encryption.blocking_settings(),
+        [
+            MAX_DAYS_SINCE_LAST_SYNC.key,
+            INCLUDED_OWNER_TYPES.key,
+            INCLUDED_PLATFORMS.key,
+        ]
+    );
+    assert_eq!(
+        unset_checks.antimalware_policy.blocking_settings(),
+        [
+            SELECTED_COMPLIANCE_POLICY_IDS.key,
+            MAX_DAYS_SINCE_LAST_SYNC.key,
+            INCLUDED_OWNER_TYPES.key,
+        ]
+    );
+    assert_eq!(
+        unset_checks.defender_protection_state.blocking_settings(),
+        [MAX_DAYS_SINCE_LAST_SYNC.key, INCLUDED_OWNER_TYPES.key]
+    );
     assert_all_replay("acme", &unset);
+
+    // A real Graph error still marks coverage incomplete even when parameters are unset.
+    let failing_graph = FakeGraph::new()
+        .err(managed_devices_url(), GraphError::Unavailable)
+        .with_compliance_policies(Vec::new());
+    let failed_unset =
+        observe_with_fetch(&failing_graph, TENANT_ID, &RuleSettings::defaults()).await;
+    assert!(!failed_unset.receipt.coverage_complete());
 
     // Normalization: mixed case, whitespace, duplicates normalize to sorted lowercase unique form.
     let messy_owners = INCLUDED_OWNER_TYPES.normalized(SettingValue::Names {
@@ -2684,6 +2747,38 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
             .observations()
             .iter()
             .any(|obs| obs.key == "parameter-includedOwnerTypes")
+    );
+    assert!(collected.receipt.coverage_complete());
+    for check in checks.all() {
+        assert_eq!(
+            check.collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::UnconfirmedRoster)
+        );
+        assert!(
+            !check
+                .blocking_settings()
+                .iter()
+                .any(|key| key == EXCLUDED_DEVICE_IDS.key)
+        );
+    }
+    assert_eq!(
+        checks.disk_encryption.blocking_settings(),
+        [INCLUDED_OWNER_TYPES.key, INCLUDED_PLATFORMS.key]
+    );
+    assert_eq!(
+        checks.antimalware_policy.blocking_settings(),
+        [INCLUDED_OWNER_TYPES.key]
+    );
+    assert_eq!(
+        checks.defender_protection_state.blocking_settings(),
+        [INCLUDED_OWNER_TYPES.key]
     );
     assert_all_replay("acme", &collected);
 }

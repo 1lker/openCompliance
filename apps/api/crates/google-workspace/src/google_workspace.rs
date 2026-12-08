@@ -118,10 +118,10 @@ pub struct Scope {
 
 impl Scope {
     pub fn new(customer_id: String, mut user_ids: Vec<String>) -> Result<Self, SourceError> {
-        if !valid_id(&customer_id)
+        if !valid_directory_id(&customer_id)
             || customer_id == "my_customer"
             || !(1..=MAX_ACCOUNTS).contains(&user_ids.len())
-            || user_ids.iter().any(|id| !valid_id(id))
+            || user_ids.iter().any(|id| !valid_directory_id(id))
         {
             return Err(SourceError::Configuration);
         }
@@ -146,10 +146,15 @@ impl Scope {
 
 /// A permanent Google customer ID, never the `my_customer` alias.
 pub fn valid_customer(id: &str) -> bool {
-    valid_id(id) && id != "my_customer"
+    valid_directory_id(id) && id != "my_customer"
 }
 
-fn valid_id(id: &str) -> bool {
+/// Validates a Google Directory identifier (customer ID, user ID, role ID, group ID, or
+/// organizational unit ID): 1 to [`MAX_ID_LENGTH`] ASCII alphanumeric characters, hyphens, or
+/// underscores. Distinct from Open Compliance's lowercase workspace/member `valid_id` because
+/// Google Directory customer and resource IDs carry uppercase ASCII letters (for example `C01abc`)
+/// and may exceed 64 bytes.
+fn valid_directory_id(id: &str) -> bool {
     (1..=MAX_ID_LENGTH).contains(&id.len())
         && id
             .bytes()
