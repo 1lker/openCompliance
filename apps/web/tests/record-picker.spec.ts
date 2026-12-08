@@ -587,18 +587,6 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
     evidenceOn: "2026-11-15",
     pinnedAt: "2026-11-16T09:00:00Z",
   });
-  const docSiblingDuplicate = documentVersionCandidate({
-    controlId: "13",
-    controlTitle: "Privileged access review",
-    controlRevision: 1,
-    pinId: "42",
-    documentId: "70",
-    documentTitle: "Access review register",
-    version: 1,
-    fileName: "access-review-q4.pdf",
-    evidenceOn: "2026-11-15",
-    pinnedAt: "2026-11-16T08:00:00Z",
-  });
   const prowlerFindingItem = prowlerFindingCandidate({
     checkId: prowlerScanCheckId,
     scanId: "19",
@@ -636,12 +624,6 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
     entryCount: 42,
     createdAt: "2026-11-20T09:00:00Z",
   });
-  const statementSecond = statementCandidate({
-    id: "30",
-    title: "2025 ISO 27001 Statement of Applicability",
-    entryCount: 38,
-    createdAt: "2026-11-10T09:00:00Z",
-  });
   const auditItem = internalAuditCandidate({
     id: "51",
     title: "Q4 internal security audit",
@@ -673,12 +655,10 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
     reportItem,
     manualItem,
     docPrimary,
-    docSiblingDuplicate,
     prowlerFindingItem,
     prowlerLegacyItem,
     policyItem,
     statementPrimary,
-    statementSecond,
     auditItem,
     reviewItem,
     ncItem,
@@ -724,7 +704,6 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
       "report-01": { date: "2026-10-15", kind: "assessed" },
       "81": { date: "2026-11-14", kind: "evidence_dated" },
       "41": { date: "2026-11-15", kind: "evidence_dated" },
-      "42": { date: "2026-11-15", kind: "evidence_dated" },
       "91": { date: "2026-11-21", kind: "observed" },
       "7": { date: "2026-11-01", kind: "in_force" },
     },
@@ -786,16 +765,9 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   await chooseEvidenceTypes(page, ["Manual evidence"], drawer);
   await drawer.getByRole("checkbox", { name: manualItem.title, exact: true }).check();
 
-  // 4. Document version (Select all respects conflictGroup so only 1 sibling pin to same document+version is selectable)
+  // 4. Document version
   await chooseEvidenceTypes(page, ["Document version"], drawer);
-  const docRows = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox") });
-  await expect(docRows).toHaveCount(2);
-  const selectAllDocs = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
-  await expect(selectAllDocs).toBeVisible();
-  await selectAllDocs.check();
-  await expect(docRows.nth(0).getByRole("checkbox")).toBeChecked();
-  await expect(docRows.nth(1).getByRole("checkbox")).not.toBeChecked();
-  await expect(docRows.nth(1).getByRole("checkbox")).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: docPrimary.title, exact: true }).check();
 
   // 5. Prowler result (both #330 scan finding and legacy control Prowler result)
   await chooseEvidenceTypes(page, ["Prowler result"], drawer);
@@ -807,14 +779,9 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
   await chooseEvidenceTypes(page, ["Policy"], drawer);
   await drawer.getByRole("checkbox", { name: policyItem.title, exact: true }).check();
 
-  // 7. Applicability statement (Select all respects single-slot conflictGroup and disables second statement)
+  // 7. Applicability statement
   await chooseEvidenceTypes(page, ["Applicability statement"], drawer);
-  const selectAllStatements = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
-  await expect(selectAllStatements).toBeVisible();
-  await selectAllStatements.check();
-  await expect(drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true })).toBeChecked();
-  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).not.toBeChecked();
-  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true }).check();
 
   // 8. Internal audit
   await chooseEvidenceTypes(page, ["Internal audit"], drawer);
@@ -867,6 +834,214 @@ test("combined engagement evidence picker finds every evidence kind via Type fil
     internalAuditIds: ["51"],
     managementReviewIds: ["61"],
     nonconformityIds: ["71"],
+  });
+});
+
+test("select-all in the engagement picker picks one row per conflict group and disables conflicting siblings", async ({ page }) => {
+  const docPrimary = documentVersionCandidate({
+    controlId: "12",
+    controlTitle: control.title,
+    controlRevision: 2,
+    pinId: "41",
+    documentId: "70",
+    documentTitle: "Access review register",
+    version: 1,
+    fileName: "access-review-q4.pdf",
+    evidenceOn: "2026-11-15",
+    pinnedAt: "2026-11-16T09:00:00Z",
+  });
+  const docSiblingDuplicate = documentVersionCandidate({
+    controlId: "13",
+    controlTitle: "Privileged access review",
+    controlRevision: 1,
+    pinId: "42",
+    documentId: "70",
+    documentTitle: "Access review register",
+    version: 1,
+    fileName: "access-review-q4.pdf",
+    evidenceOn: "2026-11-15",
+    pinnedAt: "2026-11-16T08:00:00Z",
+  });
+  const statementPrimary = statementCandidate({
+    id: "31",
+    title: "2026 ISO 27001 Statement of Applicability",
+    entryCount: 42,
+    createdAt: "2026-11-20T09:00:00Z",
+  });
+  const statementSecond = statementCandidate({
+    id: "30",
+    title: "2025 ISO 27001 Statement of Applicability",
+    entryCount: 38,
+    createdAt: "2026-11-10T09:00:00Z",
+  });
+
+  await routeEvidenceCandidates(page, operator, [docPrimary, docSiblingDuplicate, statementPrimary, statementSecond]);
+  await prepareCheckPicker(page, [], {}, {
+    "41": { date: "2026-11-15", kind: "evidence_dated" },
+    "42": { date: "2026-11-15", kind: "evidence_dated" },
+  });
+  await openEngagementDrawer(page);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
+
+  await chooseEvidenceTypes(page, ["Document version"], drawer);
+  const docRows = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox") });
+  await expect(docRows).toHaveCount(2);
+  const selectAllDocs = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
+  await expect(selectAllDocs).toBeVisible();
+  await selectAllDocs.check();
+  await expect(docRows.nth(0).getByRole("checkbox")).toBeChecked();
+  await expect(docRows.nth(1).getByRole("checkbox")).not.toBeChecked();
+  await expect(docRows.nth(1).getByRole("checkbox")).toBeDisabled();
+  await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
+
+  await chooseEvidenceTypes(page, ["Applicability statement"], drawer);
+  const selectAllStatements = drawer.getByRole("checkbox", { name: "Select all 1 shown", exact: true });
+  await expect(selectAllStatements).toBeVisible();
+  await selectAllStatements.check();
+  await expect(drawer.getByRole("checkbox", { name: statementPrimary.title, exact: true })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).not.toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: statementSecond.title, exact: true })).toBeDisabled();
+  await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
+});
+
+test("mixed cached and uncached select-all commits cached checks immediately and blocks submit until pending checks resolve", async ({ page }) => {
+  const policyItem = policyCandidate({
+    id: "7",
+    title: "Change management policy",
+    latestPublishedRevision: 2,
+    effectiveFrom: "2026-11-01",
+    lastPublishedAt: "2026-11-02T09:00:00Z",
+  });
+  const cachedCheck = checkCandidate({
+    id: "check-cached-1",
+    title: "Cached production check",
+    repository: "northwind/core-api",
+    checkedAt: "2026-12-01T12:00:00Z",
+    status: "passed",
+  });
+  const pendingCheck = checkCandidate({
+    id: "check-pending-2",
+    title: "Slow resolving check",
+    repository: "northwind/core-api",
+    checkedAt: "2026-12-01T11:00:00Z",
+    status: "passed",
+  });
+
+  let releasePending = () => undefined;
+  const pendingGate = new Promise<void>((resolve) => { releasePending = resolve; });
+  let markPendingReached = () => undefined;
+  const pendingReached = new Promise<void>((resolve) => { markPendingReached = resolve; });
+  const createdPayloads: Array<Record<string, unknown>> = [];
+
+  await routeEvidenceCandidates(page, operator, [policyItem, cachedCheck, pendingCheck]);
+  await page.route(/\/api\/checks\/[^/]+\/review$/, async (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!);
+    if (id === pendingCheck.key) {
+      markPendingReached();
+      await pendingGate;
+    }
+    return route.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        role: operator.role,
+        checkId: id,
+        evidenceRevisionDigest: digest,
+        disposition: "pending_review",
+        currentDisposition: null,
+        dispositionHistory: [],
+        followUps: [],
+        evidence: {
+          id,
+          title: id === pendingCheck.key ? pendingCheck.title : cachedCheck.title,
+          repository: "northwind/core-api",
+          checkedAt: "2026-12-01T12:00:00Z",
+          status: "passed",
+          description: "Automated check.",
+          rule: "Rule.",
+          observations: [],
+        },
+      },
+    });
+  });
+
+  await prepareCheckPicker(
+    page,
+    [cachedCheck.key, pendingCheck.key],
+    { [cachedCheck.key]: "2026-12-01", [pendingCheck.key]: "2026-12-01" },
+    { [policyItem.key]: { date: "2026-11-01", kind: "in_force" } },
+  );
+  await page.route("**/api/audit-engagements", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    createdPayloads.push(body);
+    return route.fulfill({
+      status: 201,
+      json: {
+        ...releasedTeam,
+        id: "eng-mixed-select-all",
+        workspaceId: operator.workspaceId,
+        title: body.title,
+        accessStartsOn: body.accessStartsOn,
+        accessEndsOn: body.accessEndsOn,
+        periodFrom: body.periodFrom,
+        periodUntil: body.periodUntil,
+        createdByMemberId: operator.memberId,
+        createdAt: "2026-12-03T09:00:00Z",
+        periodState: "in_progress",
+        revokedAt: null,
+        revokedByMemberId: null,
+      },
+    });
+  });
+
+  await openEngagementDrawer(page);
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
+  const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
+
+  // Commit a policy so evidenceCount === 1 before any checks are selected.
+  await chooseEvidenceTypes(page, ["Policy"], drawer);
+  await drawer.getByRole("checkbox", { name: policyItem.title, exact: true }).check();
+  await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
+  await expect(submit).toBeEnabled();
+
+  // Warm the digest cache for cachedCheck by ticking and unticking it.
+  await chooseEvidenceTypes(page, ["Check"], drawer);
+  const cachedBox = drawer.getByRole("checkbox", { name: cachedCheck.title, exact: true });
+  await cachedBox.check();
+  await expect(trayCount(drawer)).toHaveText(`2 of ${LIMIT} selected`);
+  await cachedBox.uncheck();
+  await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
+
+  // Select all picks both the cached check and the slow uncached check.
+  await drawer.getByRole("checkbox", { name: "Select all 2 shown", exact: true }).check();
+  await pendingReached;
+
+  // Cached check commits immediately into the tray while pendingCheck is still resolving,
+  // and submit remains disabled so pendingCheck cannot be silently dropped.
+  await expect(trayCount(drawer)).toHaveText(`3 of ${LIMIT} selected`);
+  await showTrayItems(drawer);
+  await expect(tokens(drawer).filter({ hasText: cachedCheck.title })).toHaveCount(1);
+  await expect(cachedBox).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: pendingCheck.title, exact: true })).toBeChecked();
+  await expect(submit).toBeDisabled();
+
+  // Once pendingCheck resolves, submit enables and persists all three records.
+  releasePending();
+  await expect(tokens(drawer).filter({ hasText: pendingCheck.title })).toHaveCount(1);
+  await expect(submit).toBeEnabled();
+
+  await submit.click();
+  await expect(drawer).toBeHidden();
+  expect(createdPayloads).toHaveLength(1);
+  expect(createdPayloads[0]).toMatchObject({
+    policyIds: ["7"],
+    selections: expect.arrayContaining([
+      { kind: "check", checkId: cachedCheck.key, evidenceRevisionDigest: digest },
+      { kind: "check", checkId: pendingCheck.key, evidenceRevisionDigest: digest },
+    ]),
   });
 });
 
