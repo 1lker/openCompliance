@@ -20,23 +20,19 @@ use super::{
     schedule,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     checks::CheckStatus,
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    errors,
 };
 
 /// The activity event an operator's schedule change records.
 pub const SCHEDULE_CONFIGURED: &str = "entra_schedule_configured";
-
-fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -198,10 +194,10 @@ pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(Connection {
             access: member,
             configured: false,
@@ -222,8 +218,8 @@ pub async fn read(
     };
     let connection = describe(&mut tx, member, &config)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -348,17 +344,13 @@ pub async fn configure_schedule(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         crate::connector_inventory::require_connected(
@@ -376,7 +368,7 @@ pub async fn configure_schedule(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -385,11 +377,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = describe(&mut tx, member, &config)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -417,21 +409,21 @@ pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+) -> Result<(StatusCode, Json<RunStarted>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
-        return Err(hidden());
+        return Err(errors::not_found());
     };
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Entra)
         .await?;
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let client =
+        schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     let claim = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "entra_run_in_progress"))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::EntraRunInProgress))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let run_id = claim.id.to_string();
     let pool = state.pool.clone();
     tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, &claim).await });
