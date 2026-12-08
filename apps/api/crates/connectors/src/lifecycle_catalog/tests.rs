@@ -2376,3 +2376,513 @@ fn azure_vm_pre_22h2_windows_10_releases_fail_deterministically() {
             if entry_id == "azure-vm-windows-10-22h2-build"
     ));
 }
+
+#[test]
+fn azure_vm_windows_ltsc_uses_dedicated_channel_and_isolates_iot_and_uncatalogued() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // 1. Windows 11 Enterprise LTSC 2024: Supported (EOS 2029-10-09) and Latest (both running
+    //    osName forms and deallocated Azure Marketplace SKUs).
+    for (os_name, os_version, offer, sku, expected_id) in [
+        (
+            "Windows 11 Enterprise LTSC 2024",
+            "Microsoft Windows NT 10.0.26100.10248",
+            "windows-11",
+            "win11-24h2-ent-ltsc",
+            "azure-vm-windows-11-enterprise-ltsc-2024-build",
+        ),
+        (
+            "Microsoft Windows 11 Enterprise LTSC",
+            "Microsoft Windows NT 10.0.26100.10248",
+            "",
+            "",
+            "azure-vm-windows-11-enterprise-ltsc-2024-build",
+        ),
+        (
+            "",
+            "",
+            "windows-11",
+            "win11-24h2-ent-ltsc",
+            "azure-vm-windows-11-enterprise-ltsc-2024",
+        ),
+        (
+            "",
+            "",
+            "windows-11",
+            "win11-24h2-entn-ltsc",
+            "azure-vm-windows-11-enterprise-ltsc-2024",
+        ),
+    ] {
+        let eol = catalog.evaluate_azure_vm(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(
+            eol.status,
+            SupportStatus::Supported,
+            "LTSC 2024 ISM-1501 failed for ({os_name}, {sku})"
+        );
+        assert!(
+            matches!(
+                eol.provenance,
+                DecisionProvenance::LifecycleCatalog {
+                    ref entry_id,
+                    end_of_support_date: Some(eos),
+                    ..
+                } if entry_id == expected_id && eos == date(2029, 10, 9)
+            ),
+            "unexpected provenance for ({os_name}, {sku}): {:?}",
+            eol.provenance
+        );
+        let curr = catalog.evaluate_azure_vm_currency(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            &empty_curr,
+        );
+        assert_eq!(curr.status, CurrencyStatus::Current);
+        assert!(matches!(
+            curr.provenance,
+            CurrencyProvenance::LifecycleCatalog {
+                release_currency: Some(ReleaseCurrency::Latest),
+                ..
+            }
+        ));
+    }
+
+    // 2. Windows 10 Enterprise LTSC 2021: Supported (EOS 2027-01-12) and Previous (N-1 in LTSC).
+    for (os_name, os_version, offer, sku, expected_id) in [
+        (
+            "Windows 10 Enterprise LTSC 2021",
+            "Microsoft Windows NT 10.0.19044.7940",
+            "windows-10",
+            "win10-21h2-ent-ltsc",
+            "azure-vm-windows-10-enterprise-ltsc-2021-build",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "win10-21h2-ent-ltsc",
+            "azure-vm-windows-10-enterprise-ltsc-2021",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "win10-21h2-ent-ltsc-g2",
+            "azure-vm-windows-10-enterprise-ltsc-2021",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "win10-21h2-entn-ltsc-g2",
+            "azure-vm-windows-10-enterprise-ltsc-2021",
+        ),
+    ] {
+        let eol = catalog.evaluate_azure_vm(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(eol.status, SupportStatus::Supported);
+        assert!(
+            matches!(
+                eol.provenance,
+                DecisionProvenance::LifecycleCatalog {
+                    ref entry_id,
+                    end_of_support_date: Some(eos),
+                    ..
+                } if entry_id == expected_id && eos == date(2027, 1, 12)
+            ),
+            "unexpected provenance for ({os_name}, {sku}): {:?}",
+            eol.provenance
+        );
+        let curr = catalog.evaluate_azure_vm_currency(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            &empty_curr,
+        );
+        assert_eq!(curr.status, CurrencyStatus::Current);
+        assert!(matches!(
+            curr.provenance,
+            CurrencyProvenance::LifecycleCatalog {
+                release_currency: Some(ReleaseCurrency::Previous),
+                ..
+            }
+        ));
+    }
+
+    // 3. Windows 10 Enterprise LTSC 2019: Supported (Extended EOS 2029-01-09) and Older.
+    for (os_name, os_version, offer, sku, expected_id) in [
+        (
+            "Windows 10 Enterprise LTSC 2019",
+            "Microsoft Windows NT 10.0.17763.9623",
+            "windows-10",
+            "rs5-enterprise",
+            "azure-vm-windows-10-enterprise-ltsc-2019-build",
+        ),
+        (
+            "Windows 10 Enterprise 2019 LTSC",
+            "Microsoft Windows NT 10.0.17763.9623",
+            "",
+            "",
+            "azure-vm-windows-10-enterprise-ltsc-2019-build",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "rs5-enterprise",
+            "azure-vm-windows-10-enterprise-ltsc-2019",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "rs5-enterprise-g2",
+            "azure-vm-windows-10-enterprise-ltsc-2019",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "rs5-enterprisen-g2",
+            "azure-vm-windows-10-enterprise-ltsc-2019",
+        ),
+    ] {
+        let eol = catalog.evaluate_azure_vm(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(eol.status, SupportStatus::Supported);
+        assert!(
+            matches!(
+                eol.provenance,
+                DecisionProvenance::LifecycleCatalog {
+                    ref entry_id,
+                    end_of_support_date: Some(eos),
+                    ..
+                } if entry_id == expected_id && eos == date(2029, 1, 9)
+            ),
+            "unexpected provenance for ({os_name}, {sku}): {:?}",
+            eol.provenance
+        );
+        let curr = catalog.evaluate_azure_vm_currency(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            &empty_curr,
+        );
+        assert_eq!(curr.status, CurrencyStatus::Outdated);
+        assert!(matches!(
+            curr.provenance,
+            CurrencyProvenance::LifecycleCatalog {
+                release_currency: Some(ReleaseCurrency::Older),
+                ..
+            }
+        ));
+    }
+
+    // 4. Windows 10 Enterprise 2016 LTSB: Extended EOS 2026-10-13 (Unsupported on 2026-12-08) and Older.
+    for (os_name, os_version, offer, sku, expected_id) in [
+        (
+            "Windows 10 Enterprise 2016 LTSB",
+            "Microsoft Windows NT 10.0.14393.8000",
+            "",
+            "",
+            "azure-vm-windows-10-enterprise-ltsb-2016-build",
+        ),
+        (
+            "",
+            "",
+            "windows-10",
+            "win10-1607-ent-ltsb",
+            "azure-vm-windows-10-enterprise-ltsb-2016",
+        ),
+    ] {
+        let eol_today = catalog.evaluate_azure_vm(
+            os_name,
+            os_version,
+            offer,
+            sku,
+            run_date,
+            &empty_dates,
+        );
+        assert_eq!(eol_today.status, SupportStatus::Unsupported);
+        assert!(matches!(
+            eol_today.provenance,
+            DecisionProvenance::LifecycleCatalog {
+                ref entry_id,
+                end_of_support_date: Some(eos),
+                ..
+            } if entry_id == expected_id && eos == date(2026, 10, 13)
+        ));
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm(
+                    os_name,
+                    os_version,
+                    offer,
+                    sku,
+                    date(2026, 10, 13),
+                    &empty_dates,
+                )
+                .status,
+            SupportStatus::Supported
+        );
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm_currency(os_name, os_version, offer, sku, &empty_curr)
+                .status,
+            CurrencyStatus::Outdated
+        );
+    }
+
+    // 5. IoT Enterprise LTSC and uncatalogued LTSC/LTSB releases never map onto GAC or non-IoT
+    //    LTSC entries and stay Unknown (running and deallocated), while operator overrides win.
+    for (os_name, os_version, offer, sku) in [
+        (
+            "Windows 11 IoT Enterprise LTSC 2024",
+            "Microsoft Windows NT 10.0.26100.10248",
+            "windows-11",
+            "win11-24h2-iot-ent-ltsc",
+        ),
+        ("", "", "windows-11", "win11-24h2-iot-ent-ltsc"),
+        (
+            "Windows 10 IoT Enterprise LTSC 2021",
+            "Microsoft Windows NT 10.0.19044.7940",
+            "windows-10",
+            "win10-21h2-iot-ent-ltsc",
+        ),
+        ("", "", "windows-10", "win10-21h2-iot-ent-ltsc"),
+        (
+            "Windows 10 Enterprise 2015 LTSB",
+            "Microsoft Windows NT 10.0.10240.20000",
+            "",
+            "",
+        ),
+        (
+            "Windows 11 Enterprise LTSC 2027",
+            "Microsoft Windows NT 10.0.29000.1",
+            "",
+            "",
+        ),
+        ("", "", "windows-11", "win11-27h2-ent-ltsc"),
+    ] {
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm(os_name, os_version, offer, sku, run_date, &empty_dates)
+                .status,
+            SupportStatus::Unknown,
+            "IoT/uncatalogued LTSC must stay Unknown for ISM-1501: ({os_name}, {sku})"
+        );
+        assert_eq!(
+            catalog
+                .evaluate_azure_vm_currency(os_name, os_version, offer, sku, &empty_curr)
+                .status,
+            CurrencyStatus::Unknown,
+            "IoT/uncatalogued LTSC must stay Unknown for ISM-1407: ({os_name}, {sku})"
+        );
+    }
+
+    // Operator override on IoT LTSC wins, and GAC overrides do not bleed onto LTSC.
+    let mut iot_ovr = BTreeMap::new();
+    iot_ovr.insert(
+        "windows 11 iot enterprise ltsc:2024".to_owned(),
+        date(2034, 10, 10),
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm(
+                "Windows 11 IoT Enterprise LTSC 2024",
+                "Microsoft Windows NT 10.0.26100.10248",
+                "",
+                "",
+                run_date,
+                &iot_ovr,
+            )
+            .status,
+        SupportStatus::Supported
+    );
+    let mut gac_ovr = BTreeMap::new();
+    gac_ovr.insert(
+        "windows 11 enterprise:10.0.26100".to_owned(),
+        date(2025, 1, 1),
+    );
+    gac_ovr.insert("windows 10:10.0.19044".to_owned(), date(2025, 1, 1));
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm(
+                "Windows 11 Enterprise LTSC 2024",
+                "Microsoft Windows NT 10.0.26100.10248",
+                "",
+                "",
+                run_date,
+                &gac_ovr,
+            )
+            .status,
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        catalog
+            .evaluate_azure_vm(
+                "Windows 10 Enterprise LTSC 2021",
+                "Microsoft Windows NT 10.0.19044.7940",
+                "",
+                "",
+                run_date,
+                &gac_ovr,
+            )
+            .status,
+        SupportStatus::Supported
+    );
+}
+
+#[test]
+fn azure_vm_windows_11_deallocated_enterprise_and_avd_skus_match_running_verdicts() {
+    let catalog = shipped();
+    let empty_dates = BTreeMap::new();
+    let empty_curr = BTreeMap::new();
+    let run_date = date(2026, 12, 8);
+
+    // On 2026-12-08, Windows 11 24H2 Enterprise/Education is Supported (EOS 2027-10-12) while
+    // Home/Pro is Unsupported (EOS 2026-10-13); both are Older for ISM-1407. Running and
+    // deallocated hosts of the same official Azure Marketplace SKU must produce the same verdict.
+    for (os_name, offer, sku, expected_status, expected_eos) in [
+        (
+            "Windows 11 Enterprise",
+            "windows-11",
+            "win11-24h2-ent",
+            SupportStatus::Supported,
+            date(2027, 10, 12),
+        ),
+        (
+            "Windows 11 Enterprise N",
+            "windows-11",
+            "win11-24h2-entn",
+            SupportStatus::Supported,
+            date(2027, 10, 12),
+        ),
+        (
+            "Windows 11 Enterprise multi-session",
+            "windows-11",
+            "win11-24h2-avd",
+            SupportStatus::Supported,
+            date(2027, 10, 12),
+        ),
+        (
+            "Windows 11 Enterprise multi-session",
+            "office-365",
+            "win11-24h2-avd-m365",
+            SupportStatus::Supported,
+            date(2027, 10, 12),
+        ),
+        (
+            "Windows 11 Enterprise",
+            "windows-ent-cpc",
+            "win11-24h2-ent-cpc",
+            SupportStatus::Supported,
+            date(2027, 10, 12),
+        ),
+        (
+            "Windows 11 Pro",
+            "windows-11",
+            "win11-24h2-pro",
+            SupportStatus::Unsupported,
+            date(2026, 10, 13),
+        ),
+        (
+            "Windows 11 Pro N",
+            "windows-11",
+            "win11-24h2-pron",
+            SupportStatus::Unsupported,
+            date(2026, 10, 13),
+        ),
+        (
+            "Windows 11 Pro",
+            "windows-11",
+            "win11-24h2-pro-zh-cn",
+            SupportStatus::Unsupported,
+            date(2026, 10, 13),
+        ),
+    ] {
+        let running = catalog.evaluate_azure_vm(
+            os_name,
+            "Microsoft Windows NT 10.0.26100.10248",
+            offer,
+            sku,
+            run_date,
+            &empty_dates,
+        );
+        let deallocated = catalog.evaluate_azure_vm("", "", offer, sku, run_date, &empty_dates);
+        assert_eq!(
+            running.status, expected_status,
+            "running status mismatch for {offer}/{sku}"
+        );
+        assert_eq!(
+            deallocated.status, running.status,
+            "deallocated status flipped for {offer}/{sku}"
+        );
+        assert!(
+            matches!(
+                deallocated.provenance,
+                DecisionProvenance::LifecycleCatalog {
+                    end_of_support_date: Some(eos),
+                    ..
+                } if eos == expected_eos
+            ),
+            "deallocated EOS mismatch for {offer}/{sku}: {:?}",
+            deallocated.provenance
+        );
+        let running_curr = catalog.evaluate_azure_vm_currency(
+            os_name,
+            "Microsoft Windows NT 10.0.26100.10248",
+            offer,
+            sku,
+            &empty_curr,
+        );
+        let dealloc_curr = catalog.evaluate_azure_vm_currency("", "", offer, sku, &empty_curr);
+        assert_eq!(running_curr.status, CurrencyStatus::Outdated);
+        assert_eq!(dealloc_curr.status, running_curr.status);
+    }
+
+    // Education SKU token gets Enterprise/Education date, while Pro Education matches Pro first.
+    let edu = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "windows-11",
+        "win11-24h2-edu",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(edu.status, SupportStatus::Supported);
+    let pro_edu = catalog.evaluate_azure_vm(
+        "",
+        "",
+        "windows-11",
+        "win11-24h2-pro-edu",
+        run_date,
+        &empty_dates,
+    );
+    assert_eq!(pro_edu.status, SupportStatus::Unsupported);
+}

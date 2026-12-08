@@ -1377,7 +1377,52 @@ fn extract_windows_10_feature(text: &str) -> Option<&'static str> {
     None
 }
 
-/// Returns true when a Windows 11 edition string names Enterprise (including Enterprise
+fn has_alnum_token(text: &str, targets: &[&str]) -> bool {
+    text.split(|ch: char| !ch.is_ascii_alphanumeric())
+        .any(|tok| !tok.is_empty() && targets.contains(&tok))
+}
+
+fn is_windows_ltsc_or_ltsb(text: &str) -> bool {
+    has_alnum_token(text, &["ltsc", "ltsb"])
+}
+
+fn is_windows_iot(text: &str) -> bool {
+    has_alnum_token(text, &["iot"])
+}
+
+fn extract_windows_11_ltsc_year(text: &str) -> Option<&'static str> {
+    for token in text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '.')) {
+        match token {
+            "2024" | "24h2" => return Some("2024"),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn extract_windows_10_ltsc_year(text: &str) -> Option<&'static str> {
+    for token in text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '.')) {
+        match token {
+            "2021" | "21h2" => return Some("2021"),
+            "2019" | "1809" => return Some("2019"),
+            "2016" | "1607" => return Some("2016"),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Returns true for the official `MicrosoftWindowsDesktop:Windows-10` Marketplace SKUs that ship
+/// Windows 10 Enterprise (N) 2019 LTSC (`rs5-enterprise`, `rs5-enterprise-g2`, `rs5-enterprisen`,
+/// `rs5-enterprisen-g2`).
+fn is_azure_win10_rs5_ltsc_2019_sku(sku: &str) -> bool {
+    sku == "rs5-enterprise"
+        || sku.starts_with("rs5-enterprise-")
+        || sku == "rs5-enterprisen"
+        || sku.starts_with("rs5-enterprisen-")
+}
+
+/// Returns true when a running Windows 11 `osName` names Enterprise (including Enterprise
 /// multi-session) or Education without naming Home, Pro, Pro Education, Pro for Workstations, or
 /// SE. Home/Pro editions match first, and missing or unknown editions fall back to Home/Pro.
 fn windows_11_is_enterprise_or_education(text: &str) -> bool {
@@ -1394,6 +1439,29 @@ fn windows_11_is_enterprise_or_education(text: &str) -> bool {
     tokens
         .iter()
         .any(|&tok| matches!(tok, "enterprise" | "education"))
+}
+
+/// Returns true when a deallocated Azure Marketplace Windows 11 offer/SKU names Enterprise
+/// (`ent`, `entn`), Enterprise multi-session (`avd`), or Education (`edu`, `edun`) without naming
+/// Home, Pro (`pro`, `pron`), or SE. Home/Pro tokens match first, and unknown editions fall back
+/// to Home/Pro.
+fn windows_11_sku_is_enterprise_or_education(text: &str) -> bool {
+    let tokens: Vec<&str> = text
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|tok| !tok.is_empty())
+        .collect();
+    if tokens
+        .iter()
+        .any(|&tok| matches!(tok, "home" | "pro" | "pron" | "professional" | "se"))
+    {
+        return false;
+    }
+    tokens.iter().any(|&tok| {
+        matches!(
+            tok,
+            "enterprise" | "education" | "ent" | "entn" | "avd" | "edu" | "edun"
+        )
+    })
 }
 
 /// Extracted Azure VM lookup candidates: `(platform, version)` pairs plus optional license token
@@ -1451,35 +1519,75 @@ pub(crate) fn extract_azure_vm_target(
                 push_pair("windows server", year);
             }
         } else if name.contains("windows 11") || name.contains("windows11") {
-            let is_ent_or_edu = windows_11_is_enterprise_or_education(&name);
-            let mut push_win11 = |ver: &str| {
-                if is_ent_or_edu {
-                    push_pair("windows 11 enterprise", ver);
+            if is_windows_ltsc_or_ltsb(&name) {
+                let plat = if is_windows_iot(&name) {
+                    "windows 11 iot enterprise ltsc"
+                } else {
+                    "windows 11 enterprise ltsc"
+                };
+                if !version.is_empty() {
+                    push_pair(plat, &version);
+                    if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                        push_pair(plat, nt_ver);
+                    }
                 }
-                push_pair("windows 11", ver);
-            };
-            if !version.is_empty() {
-                push_win11(&version);
-                if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
-                    push_win11(nt_ver);
+                if let Some(year) = extract_windows_11_ltsc_year(&name)
+                    .or_else(|| extract_windows_11_ltsc_year(&version))
+                {
+                    push_pair(plat, year);
                 }
-            }
-            if let Some(feat) = extract_windows_client_feature(&name)
-                .or_else(|| extract_windows_client_feature(&version))
-            {
-                push_win11(feat);
+            } else {
+                let is_ent_or_edu = windows_11_is_enterprise_or_education(&name);
+                let mut push_win11 = |ver: &str| {
+                    if is_ent_or_edu {
+                        push_pair("windows 11 enterprise", ver);
+                    }
+                    push_pair("windows 11", ver);
+                };
+                if !version.is_empty() {
+                    push_win11(&version);
+                    if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                        push_win11(nt_ver);
+                    }
+                }
+                if let Some(feat) = extract_windows_client_feature(&name)
+                    .or_else(|| extract_windows_client_feature(&version))
+                {
+                    push_win11(feat);
+                }
             }
         } else if name.contains("windows 10") || name.contains("windows10") {
-            if !version.is_empty() {
-                push_pair("windows 10", &version);
-                if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
-                    push_pair("windows 10", nt_ver);
+            if is_windows_ltsc_or_ltsb(&name) {
+                let plat = if is_windows_iot(&name) {
+                    "windows 10 iot enterprise ltsc"
+                } else if has_alnum_token(&name, &["ltsb"]) {
+                    "windows 10 enterprise ltsb"
+                } else {
+                    "windows 10 enterprise ltsc"
+                };
+                if !version.is_empty() {
+                    push_pair(plat, &version);
+                    if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                        push_pair(plat, nt_ver);
+                    }
                 }
-            }
-            if let Some(feat) =
-                extract_windows_10_feature(&name).or_else(|| extract_windows_10_feature(&version))
-            {
-                push_pair("windows 10", feat);
+                if let Some(year) = extract_windows_10_ltsc_year(&name)
+                    .or_else(|| extract_windows_10_ltsc_year(&version))
+                {
+                    push_pair(plat, year);
+                }
+            } else {
+                if !version.is_empty() {
+                    push_pair("windows 10", &version);
+                    if let Some(nt_ver) = strip_windows_nt_prefix(&version) {
+                        push_pair("windows 10", nt_ver);
+                    }
+                }
+                if let Some(feat) = extract_windows_10_feature(&name)
+                    .or_else(|| extract_windows_10_feature(&version))
+                {
+                    push_pair("windows 10", feat);
+                }
             }
         } else if name.contains("ubuntu") {
             if !version.is_empty() {
@@ -1624,17 +1732,55 @@ pub(crate) fn extract_azure_vm_target(
             {
                 push_pair("windows server", year);
             }
-        } else if offer.contains("windows-11") || offer.contains("windows11") {
-            if let Some(feat) = extract_windows_client_feature(&sku)
+        } else if offer.contains("windows-11")
+            || offer.contains("windows11")
+            || sku.starts_with("win11-")
+        {
+            if is_windows_ltsc_or_ltsb(&combined) {
+                let plat = if is_windows_iot(&combined) {
+                    "windows 11 iot enterprise ltsc"
+                } else {
+                    "windows 11 enterprise ltsc"
+                };
+                if let Some(year) = extract_windows_11_ltsc_year(&sku)
+                    .or_else(|| extract_windows_11_ltsc_year(&offer))
+                {
+                    push_pair(plat, year);
+                }
+            } else if let Some(feat) = extract_windows_client_feature(&sku)
                 .or_else(|| extract_windows_client_feature(&offer))
             {
-                if windows_11_is_enterprise_or_education(&combined) {
+                if windows_11_sku_is_enterprise_or_education(&combined) {
                     push_pair("windows 11 enterprise", feat);
                 }
                 push_pair("windows 11", feat);
             }
-        } else if offer.contains("windows-10") || offer.contains("windows10") {
-            if let Some(feat) =
+        } else if offer.contains("windows-10")
+            || offer.contains("windows10")
+            || sku.starts_with("win10-")
+        {
+            if is_windows_ltsc_or_ltsb(&combined) || is_azure_win10_rs5_ltsc_2019_sku(&sku) {
+                if is_windows_iot(&combined) {
+                    if let Some(year) = extract_windows_10_ltsc_year(&sku)
+                        .or_else(|| extract_windows_10_ltsc_year(&offer))
+                    {
+                        push_pair("windows 10 iot enterprise ltsc", year);
+                    }
+                } else if is_azure_win10_rs5_ltsc_2019_sku(&sku) {
+                    push_pair("windows 10 enterprise ltsc", "2019");
+                } else {
+                    let plat = if has_alnum_token(&combined, &["ltsb"]) {
+                        "windows 10 enterprise ltsb"
+                    } else {
+                        "windows 10 enterprise ltsc"
+                    };
+                    if let Some(year) = extract_windows_10_ltsc_year(&sku)
+                        .or_else(|| extract_windows_10_ltsc_year(&offer))
+                    {
+                        push_pair(plat, year);
+                    }
+                }
+            } else if let Some(feat) =
                 extract_windows_10_feature(&sku).or_else(|| extract_windows_10_feature(&offer))
             {
                 push_pair("windows 10", feat);

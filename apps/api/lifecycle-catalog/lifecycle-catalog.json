@@ -5183,6 +5183,162 @@
       "dateRead": "2026-12-08"
     },
     {
+      "id": "azure-vm-windows-11-enterprise-ltsc-2024",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 11 LTSC"
+      ],
+      "version": "2024",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-10-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "latest",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-11-enterprise-ltsc-2024",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-11-enterprise-ltsc-2024-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 11 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 11 LTSC"
+      ],
+      "version": "10.0.26100",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-10-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "latest",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsc-2021",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 10 LTSC"
+      ],
+      "version": "2021",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-01-12",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-10-enterprise-ltsc-2021",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsc-2021-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 10 LTSC"
+      ],
+      "version": "10.0.19044",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2027-01-12",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "previous",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsc-2019",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 10 LTSC"
+      ],
+      "version": "2019",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-01-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-10-enterprise-ltsc-2019",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsc-2019-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSC",
+      "platformAliases": [
+        "Windows 10 LTSC"
+      ],
+      "version": "10.0.17763",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2029-01-09",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/windows/release-health/release-information",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsb-2016",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSB",
+      "platformAliases": [
+        "Windows 10 Enterprise LTSC",
+        "Windows 10 LTSB",
+        "Windows 10 LTSC"
+      ],
+      "version": "2016",
+      "versionMatch": "exact",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2026-10-13",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-10-2016-ltsb",
+      "dateRead": "2026-12-08"
+    },
+    {
+      "id": "azure-vm-windows-10-enterprise-ltsb-2016-build",
+      "service": "azure-vm",
+      "vendor": "microsoft",
+      "platform": "Windows 10 Enterprise LTSB",
+      "platformAliases": [
+        "Windows 10 Enterprise LTSC",
+        "Windows 10 LTSB",
+        "Windows 10 LTSC"
+      ],
+      "version": "10.0.14393",
+      "versionMatch": "prefix",
+      "imageFamily": null,
+      "licenses": [],
+      "endOfSupportDate": "2026-10-13",
+      "noPublishedEndDateReason": null,
+      "releaseCurrency": "older",
+      "noReleaseCurrencyReason": null,
+      "sourceUrl": "https://learn.microsoft.com/en-us/lifecycle/products/windows-10-2016-ltsb",
+      "dateRead": "2026-12-08"
+    },
+    {
       "id": "azure-vm-windows-10-22h2",
       "service": "azure-vm",
       "vendor": "microsoft",
