@@ -1755,7 +1755,7 @@ Configure operator parameters on each test's **Settings** page under **Tests**:
 
 ## Heroku setup
 
-The Heroku connector reads configuration and identity posture from the Heroku Platform API v3 (`https://api.heroku.com/`) using strictly read-only OAuth scopes (`identity` and `read`). It never requests `read-protected`, `global`, `write`, or `write-protected`, and it never reads runtime config vars (`GET /apps/{app}/config-vars`). Embedded credentials in Cedar log-drain URLs are stripped before storage, Fir telemetry `exporter.headers` values are omitted, and OAuth token values returned by `GET /oauth/authorizations` are never retained.
+The Heroku connector reads configuration and identity posture from the Heroku Platform API v3 (`https://api.heroku.com/`) using strictly read-only OAuth scopes (`identity` and `read`). It never requests `read-protected`, `global`, `write`, or `write-protected`, and it never reads runtime config vars (`GET /apps/{app}/config-vars`). Embedded credentials in Cedar log-drain URLs are stripped before storage, Fir telemetry `exporter.headers` values are omitted, and OAuth token values returned by `GET /oauth/authorizations` are never retained. Note that `GET /oauth/authorizations` and `GET /account/keys` inspect only the calling connector account (never the whole team) and may return HTTP 403 under `identity` + `read`, recording **Insufficient evidence** rather than failing; never escalate the token to `global`.
 
 ### Read-only OAuth scopes and RBAC presets
 
@@ -1769,14 +1769,15 @@ Start with the **minimal read-only preset** first and widen only the RBAC role (
 
 | Layer | Scope or role | Purpose |
 | --- | --- | --- |
-| OAuth scope (required) | `identity` | Verifies the connection via `GET /account` and establishes the personal-app collaborator baseline. |
-| OAuth scope (required) | `read` | Read-only access to teams, members, apps, spaces, domains, SNI endpoints, log/telemetry drains, add-ons, stacks, features, and preferences. Excludes writes and runtime config vars. |
+| OAuth scope (required) | `identity` | Verifies authenticated account identity via `GET /account` and establishes the personal-app collaborator baseline. |
+| OAuth scope (required) | `read` | Verified on connect, verify, and `--live` readiness checks via `GET /apps` (`Range: id ..; max=1;`). Grants read-only access to teams, members, apps, spaces, domains, SNI endpoints, log/telemetry drains, add-ons, stacks, features, and preferences. Excludes writes and runtime config vars. |
 | RBAC — Minimal preset (recommended start) | Team `viewer` + Enterprise `view` | Strictly read-only at both OAuth and RBAC layers. Covers member MFA/SSO, leavers, admin bounds, default roles, collaborators, invitations, app locking, stacks, Private Space placement, Internal Routing, custom domains, and Cedar TLS cipher features. |
 | RBAC — Optional SAML cert inspection | Team `member` | Adds `GET /teams/{team}/identity-providers` to inspect SAML signing certificate expiry (still constrained to OAuth `read`). |
-| RBAC — Optional full platform preset | Team `admin` (or per-app `Manage` + `Deploy`/`Operate`) | Adds SNI endpoints (`Manage`), log/telemetry drains (`Manage`), app/team add-ons (`Deploy`/`Operate`), inbound rulesets, and Add-on Controls allowlist exception checks while OAuth `read` prevents any write mutation. |
+| RBAC — Optional per-app platform coverage | Per-app `Manage` + `Deploy`/`Operate` | For non-admin accounts: `Manage` reads SNI endpoints (`GET /apps/{app}/sni-endpoints`) and log/telemetry drains (`GET /apps/{app}/log-drains`, `/telemetry-drains`); `Deploy` or `Operate` reads per-app add-ons (`GET /apps/{app}/addons`), while OAuth `read` prevents any write mutation. |
+| RBAC — Optional team-level platform coverage | Team `admin` | Required for Private Space inbound rulesets (`GET /spaces/{space}/inbound-ruleset`), team add-ons (`GET /teams/{team}/addons`), and Team Add-on Controls allowlists (`GET /teams/{team}/allowed-addon-services`), while OAuth `read` prevents any write mutation. |
 | RBAC — Optional Enterprise Audit Trail | Enterprise `manage` | Adds `GET /enterprise-accounts/{id}/events`, `/archives`, and all-teams discovery (`GET /enterprise-accounts/{id}/teams`). Omit if you prefer Audit Trail tests to stay **Insufficient evidence**. |
 
-Do not grant `read-protected`, `global`, `write`, or `write-protected`, and do not use a single-team authorization (`--team`) for organisation-wide checks (`heroku-connector-account-oauth-tokens-scoped-and-rotated` flags `read-protected` alongside `global`, `write`, and `write-protected`). Use `open-compliance-api check-deployment` (and `--live` / **Setup check**) to verify the settings and token file before connecting.
+Do not grant `read-protected`, `global`, `write`, or `write-protected`, and do not use a single-team authorization (`--team`) for organisation-wide checks (`heroku-connector-account-oauth-tokens-scoped-and-rotated` flags `read-protected` alongside `global`, `write`, and `write-protected`). Note that `heroku-connector-account-oauth-tokens-scoped-and-rotated` (`GET /oauth/authorizations`) and `heroku-connector-account-no-stale-ssh-keys` (`GET /account/keys`) inspect only the calling connector account (never other team members) and record **Insufficient evidence** if Heroku returns HTTP 403 under `identity` + `read`; do **not** escalate the token to `global`. Use `open-compliance-api check-deployment` (and `--live` / **Setup check**) to verify the settings, token file, and both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`) scopes before connecting.
 
 ### Environment settings
 
@@ -1790,8 +1791,8 @@ Configure shared OIDC sign-in, a server encryption secret (`OPEN_COMPLIANCE_ENCR
 
 ### Connect, run, schedule, and disconnect
 
-1. **Connect** (`POST /api/connectors/heroku/connect`): supply any optional `plan` and rule `parameters` (`productionApps`, `leaverGraceDays`, `minTeamAdmins`, `maxTeamAdmins`, `allowedEmailDomains`, etc.) — never a raw token in the request body. Open Compliance reads the token from `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`, verifies it against `GET /account`, infers the Heroku plan (`personal`, `teams`, or `enterprise`), seals the token at rest, and records connection health as **Configured**.
-2. **Verify** (`POST /api/connectors/heroku/verify`): re-validates the sealed token against `GET /account` and refreshes connection health without altering stored check outcomes.
+1. **Connect** (`POST /api/connectors/heroku/connect`): supply any optional `plan` and rule `parameters` (`productionApps`, `leaverGraceDays`, `minTeamAdmins`, `maxTeamAdmins`, `allowedEmailDomains`, etc.) — never a raw token in the request body. Open Compliance reads the token from `OPEN_COMPLIANCE_HEROKU_TOKEN_FILE`, verifies both `identity` (`GET /account`) and `read` (`GET /apps` with `Range: id ..; max=1;`) scopes, infers the Heroku plan (`personal`, `teams`, or `enterprise`), seals the token at rest, and records connection health as **Configured**.
+2. **Verify** (`POST /api/connectors/heroku/verify`): re-validates the sealed token against both `GET /account` (`identity`) and `GET /apps` with `Range: id ..; max=1;` (`read`) — matching `check-deployment --live` / **Setup check** readiness probing — and refreshes connection health without altering stored check outcomes.
 3. **Run tests** (`POST /api/connectors/heroku/runs`): reads the latest workspace HR roster (for `heroku-leavers-removed`), collects read-only Platform API v3 evidence across all 28 checks, stores an offline-replayable receipt, and records every check through the shared connector contract.
 4. **Schedule** (`POST /api/connectors/heroku/schedule`): configures an hourly cadence between 1 and 168 hours and optionally updates rule parameters.
 5. **Disconnect** (`POST /api/connectors/heroku/disconnect` or `POST /api/connectors/inventory/heroku/disconnect`): deletes the sealed token from `heroku_connections`, disables the schedule, marks the connector disconnected in the connector inventory so no further runs execute, records `NotConfigured` health, and retains earlier check records and receipts for audit history.
@@ -1803,8 +1804,8 @@ Absent paid plans always record **Insufficient evidence** (`out_of_licence`) and
 - **Personal accounts (no Heroku Teams):** team member MFA/SSO, admin bounds, default team roles, SAML SSO, app locking, pending invitations, and Team Add-on Controls stay **Insufficient evidence**.
 - **Common Runtime (no Private Spaces / Shield Spaces):** inbound rulesets, Private Space app isolation, Internal Routing (Cedar-only), Private/Shield data add-on isolation, and Cedar TLS cipher features stay **Insufficient evidence**.
 - **Non-Enterprise workspaces:** Enterprise Audit Trail activity/retention and `required_email_domains` stay **Insufficient evidence**. If a non-Enterprise Team omits `two_factor_authentication` on team members, MFA rules also stay **Insufficient evidence**.
-- **Entry datastore tiers:** Postgres High Availability (`heroku-postgres-high-availability-tier`) stays **Insufficient evidence** when no Premium/Private/Shield/Advanced Postgres database exists; Key-Value Store persistence & HA (`heroku-kvs-persistence-and-ha-tier`) stays **Insufficient evidence** when only `mini` plans exist.
-- **Outside documented Platform API v3:** PGBackups schedules/restore drills, Postgres major versions, live Postgres Advanced HA toggles, BYOK AWS KMS keys, Shield space-level log drains (`heroku drains:get --space`), org-wide user OAuth tokens/SSH keys, and downstream SIEM log retention remain manual evidence.
+- **Entry datastore tiers & Postgres follower exemptions:** Postgres High Availability (`heroku-postgres-high-availability-tier`) verifies HA-eligible Classic plan tiers (Premium, Private, or Shield) on non-exempt production databases and stays **Insufficient evidence** when no HA-eligible Classic Postgres tier exists (or when all production Postgres add-ons are exempted). Because Platform API v3 `/addons` cannot distinguish read followers (which lack standby failover until unfollowed) or verify live `HA Status` (run `heroku pg:info`), operators may list known follower add-ons in `exemptAddons`; note that `exemptAddons` is shared with `heroku-private-space-data-addons-isolated`, so listing a follower exempts it from both HA tier and Private Space data add-on isolation checks (only exempt followers already confirmed isolated in Private/Shield Spaces). Key-Value Store persistence & HA (`heroku-kvs-persistence-and-ha-tier`) stays **Insufficient evidence** when only `mini` plans exist.
+- **Outside documented Platform API v3:** PGBackups schedules/restore drills, Postgres major versions, live Postgres `HA Status` (`heroku pg:info`) and live Postgres Advanced HA toggles, BYOK AWS KMS keys, Shield space-level log drains (`heroku drains:get --space`), org-wide user OAuth tokens/SSH keys, and downstream SIEM log retention remain manual evidence.
 
 ## Render setup
 
@@ -1948,7 +1949,7 @@ Runner-up single-scope check: add `security:read` (0 companions, $0 CSPM Free pl
 ### 2. Custom Read-Only Token Scopes & Mandatory Companion Scopes
 
 Create a Personal Access Token in the target DigitalOcean Team context:
-**Control Panel -> Switch to target Team -> Account -> API -> Applications & API -> Tokens -> Generate New Token -> Custom Scopes**.
+**Control Panel -> Switch to target Team -> Account -> API -> Personal access tokens -> Generate New Token -> Custom Scopes** (clicking **Account -> API** opens **Applications & API** on the **Tokens** tab).
 
 Token scopes cannot be edited after creation, and narrowing the creator's team role immediately revokes those permissions from existing tokens. Each team PAT accesses one team.
 
@@ -1982,12 +1983,17 @@ Missing a scope causes only the affected rule(s) to return `insufficient_evidenc
 
 ### 3. Environment Variables
 
-The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), shared OIDC sign-in, the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB; raw tokens are never accepted in HTTP request bodies). With Docker Compose, layer `compose.digitalocean.yaml` alongside `compose.encryption-secret.yaml`:
+The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), shared OIDC sign-in, the server encryption secret used to seal tokens at rest under HKDF purpose `open-compliance/digitalocean-token/v1`, and a server-managed PAT file (validated at startup as a readable regular file within 4 KiB; raw tokens are never accepted in HTTP request bodies).
+
+- **With Docker Compose** (`compose.digitalocean.yaml` layered alongside `compose.encryption-secret.yaml`): set `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` on the **host** to the host-side PAT file path. Compose bind-mounts that file read-only into the container at `/run/secrets/digitalocean_api_token` and sets the container's `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` environment variable to `/run/secrets/digitalocean_api_token`.
+- **Outside Docker Compose** (running the API binary directly): `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` is the filesystem path read directly by the API process.
 
 ```bash
 OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE=<private-workspace-id>
-OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/run/secrets/encryption-secret
-OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/run/secrets/digitalocean-pat
+OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret
+# Host path when using compose.digitalocean.yaml (mounted inside the container at
+# /run/secrets/digitalocean_api_token), or direct path when running the API binary:
+OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/secure/open-compliance/digitalocean-pat
 ```
 
 ---
@@ -1998,32 +2004,32 @@ OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE=/run/secrets/digitalocean-pat
 2. **Verify (`POST /api/connectors/digitalocean/verify`)**: Unseals the stored PAT, verifies it against `GET /v2/account` (refusing if the returned account/team `target_id` no longer matches the sealed target), refreshes target display metadata, and records `HealthState::Verified`.
 3. **Run Now (`POST /api/connectors/digitalocean/runs`)**: Checks inventory connection state, acquires a fenced lease in `digitalocean_check_schedules`, runs all read-only DigitalOcean API v2 reads with no database transaction open, then opens a guarded transaction to record all 32 `CheckResult` records, connector health, offline-replayable `Receipt`, and `digitalocean_collected`.
 4. **Schedule (`POST /api/connectors/digitalocean/schedule`)**: Configures recurring collection (`intervalHours` between `1` and `168`, `enabled: true|false`) and logs `digitalocean_schedule_configured`.
-5. **Disconnect (`POST /api/connectors/digitalocean/disconnect` or `POST /api/connectors/inventory/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Tokens**.
+5. **Disconnect (`POST /api/connectors/digitalocean/disconnect` or `POST /api/connectors/inventory/digitalocean/disconnect`)**: Deletes the sealed PAT from `digitalocean_connections`, disables the schedule, marks `connector_inventory` disconnected (preserving all prior checks and receipts), records `HealthState::NotConfigured`, and logs `digitalocean_disconnected`. Also revoke the PAT in DigitalOcean **Account -> API -> Personal access tokens**.
 
 ---
 
-### 5. Paid-Plan & Invite-Only Gates (Always `insufficient_evidence`, Never `failed`)
+### 5. Paid-Plan Gates (Always `insufficient_evidence`, Never `failed`)
 
-Unsubscribed paid add-ons and invite-only features always evaluate to `insufficient_evidence` with `CoverageReason::OutOfLicence`:
+Unsubscribed paid add-ons always evaluate to `insufficient_evidence` with `CoverageReason::OutOfLicence`:
 
-- **CSPM Basic ($5/workload/month)**: Workload rules (Droplets, Managed Databases, DOKS) and suppressions. CSPM Free ($0/month) covers Standard rules (IAM, tokens, Firewalls, VPCs, Volumes, Load Balancers, DOCR, public-write Spaces buckets); all CSPM scans are manual only.
+- **CSPM Basic ($5/workload/month)**: Workload rules (Droplets, Managed Databases, DOKS) and suppressions. CSPM Free ($0/month) covers Standard rules (IAM configurations, Volumes, Load balancers, Firewalls, VPCs, DOCR repositories, access tokens, and domains); all CSPM scans are manual only.
 - **DOKS HA Control Plane ($40/month/cluster)**: Surge upgrades ($0) fail if disabled, while absent paid HA returns `insufficient_evidence`.
-- **DOKS Control Plane Firewall & Isolated Workers**: Control Plane Firewall is invite-only early availability; Isolated Worker Nodes require a paid VPC NAT Gateway.
+- **DOKS Isolated Workers**: Isolated Worker Nodes require a paid VPC NAT Gateway (missing isolation when `requireIsolatedWorkers` is true returns `insufficient_evidence`). DOKS Control Plane Firewall and DOKS OIDC SSO are both free GA features ($0 on all DOKS clusters) and therefore evaluate to `failed` when disabled or unconfigured.
 - **Managed Database Standby HA**: Paid standby nodes; Standard Edition PostgreSQL/MySQL clusters (under DigitalOcean's Oct/Nov 2026 plan rules) cannot add standby nodes (Advanced Edition required).
-- **External Log Forwarding**: Insights log forwarding ($0.10/GB, blocked for HIPAA BAA teams), Monitoring OpenSearch sinks, and Managed Database/App Platform external Logsinks.
+- **External Log Forwarding**: Insights log forwarding ($0.10/GB, blocked for HIPAA BAA teams) and paid DO-hosted Monitoring OpenSearch sinks (absence of paid log forwarding in `digitalocean-log-export-configured` returns `insufficient_evidence`). Managed Database Logsinks (`digitalocean-database-logsink-and-audit-logging`) are free GA ($0, not counted against outbound bandwidth) and therefore evaluate to `failed` when zero Logsinks are configured.
 - **Secrets Manager & MicroVMs**: Optional usage-based Secrets Manager (0 secrets -> `insufficient_evidence`) and MicroVMs unavailable on free-trial accounts.
 
 ---
 
 ### 6. Manual-Only Team & Access Checks (Excluded from Automated Rules)
 
-DigitalOcean's REST API v2 exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence:
+While DigitalOcean's REST API v2 exposes organization-level team list/create endpoints (`GET /v2/organizations/teams` and `POST /v2/organizations/team`), it exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO configuration, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence:
 
 1. `digitalocean-team-secure-sign-in-and-mfa` — Control Panel -> **Settings -> Team -> Secure sign-in & Team Members** (viewed as Team Owner; pair upstream IdP 2FA evidence for Google/GitHub sign-ins).
-2. `digitalocean-team-sso-enforced` — Control Panel -> **Settings -> Team -> Single sign-on (OIDC) -> Edit SSO -> Secure Settings** ("Require sign-in via SSO only") and **View SSO Activity**.
+2. `digitalocean-team-sso-enforced` — Control Panel -> **Settings -> Team -> Single sign-on (OIDC) -> Edit SSO -> Secure Settings** ("Require sign-in via SSO only") and **Settings -> Team -> Single sign-on (OIDC) -> Show more -> View SSO Activity**.
 3. `digitalocean-team-members-and-roles-reviewed` — Control Panel -> **Settings -> Team -> Team Members** and **Settings -> Role Access** (custom roles matrix).
 4. `digitalocean-leavers-removed` — Team removal plus Droplet OS-level `~/.ssh/authorized_keys` revocation (removing a member from a team does NOT remove their SSH keys from existing Droplets) and Organization Security/Billing Contact Email cleanup.
-5. `digitalocean-personal-access-tokens-reviewed` — Control Panel -> **Account -> API -> Tokens** (PAT scopes, last-used status, expiry) and Authorized OAuth Applications.
+5. `digitalocean-personal-access-tokens-reviewed` — Control Panel -> **Account -> API -> Personal access tokens** (PAT scopes, last-used status, expiry) and Authorized OAuth Applications.
 6. `digitalocean-security-history-reviewed` — Control Panel -> **Settings -> Security -> Security History** (actor, IP, action, timestamp) and **My Account -> Activity**.
 
 ## MongoDB Atlas setup
