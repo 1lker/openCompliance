@@ -37,9 +37,9 @@ export type ProwlerFindingsPage =
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
 export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
-/** Matches `MAX_REPORT_BYTES` in `apps/api/src/control_register/prowler/report.rs`. */
+/** Matches `MAX_REPORT_BYTES` in `apps/api/crates/controls/src/control_register/prowler/report.rs`. */
 export const PROWLER_MAX_REPORT_BYTES = 256 * 1024;
-export const PROWLER_SCANNER_VERSION = "5.53.0";
+export const PROWLER_SCANNER_VERSION_RANGE = "5.51.0–5.54.0";
 export const PROWLER_CHECK_ID = "s3_account_level_public_access_blocks";
 export const PROWLER_VERIFICATION_FORMAT_V1 = "open-compliance.prowler-finding.v1";
 
@@ -1015,7 +1015,7 @@ export function mapProwlerAttachError(
           return {
             kind: "rejected",
             code: failure.code,
-            message: `Only Prowler ${PROWLER_SCANNER_VERSION} AWS ${PROWLER_CHECK_ID} OCSF findings (class 2004, status New, PASS or FAIL) are supported.`,
+            message: `Only Prowler ${PROWLER_SCANNER_VERSION_RANGE} AWS ${PROWLER_CHECK_ID} OCSF findings (class 2004, status New, PASS or FAIL) are supported.`,
           };
         case "prowler_finding_missing":
           return {

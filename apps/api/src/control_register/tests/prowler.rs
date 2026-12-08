@@ -8,16 +8,20 @@ use crate::control_register::prowler::ImportScope;
 const ACCOUNT: &str = "111122223333";
 const CHECK: &str = "s3_account_level_public_access_blocks";
 
-fn report(observed: DateTime<Utc>, result: &str) -> Value {
+fn report_with_version(observed: DateTime<Utc>, result: &str, version: &str) -> Value {
     json!({
         "class_uid":2004,"status":"New","status_id":1,"status_code":result,
         "time":observed.timestamp(),
         "cloud":{"provider":"aws","account":{"uid":ACCOUNT}},
-        "metadata":{"product":{"uid":"prowler","version":"5.53.0"},"event_code":CHECK},
+        "metadata":{"product":{"uid":"prowler","version":version},"event_code":CHECK},
         "resources":[{"uid":"arn:aws:s3:us-east-1:111122223333:account"}],
         "unmapped":{"password":"synthetic-secret-marker"},
         "message":"Synthetic discard marker."
     })
+}
+
+fn report(observed: DateTime<Utc>, result: &str) -> Value {
+    report_with_version(observed, result, "5.53.0")
 }
 
 #[tokio::test]
@@ -290,4 +294,97 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
     .await
     .unwrap();
     assert_eq!(revisions, [1, 2]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn attaches_supported_prowler_versions_5_51_through_5_54_and_rejects_out_of_range() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+    .layer(Extension(ImportScope {
+        workspace: workspace.clone(),
+        account_id: ACCOUNT.into(),
+    }));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let control_input = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"control-versions",
+        "title":"AWS S3 access versions","objective":"Verify supported Prowler versions.",
+        "scope":"AWS account","ownerMemberId":"operator","applicability":"applicable",
+        "nextReviewOn":"2035-01-01"
+    });
+    let (status, control) = call(&app, CONTROLS, Some(&operator), Some(control_input)).await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let path = format!(
+        "{CONTROLS}/{}/prowler-evidence",
+        control["control"]["id"].as_str().unwrap()
+    );
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    for (idx, version) in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"].into_iter().enumerate() {
+        let raw = json!([report_with_version(
+            now - TimeDelta::minutes(10 + idx as i64),
+            "PASS",
+            version
+        )])
+        .to_string();
+        let body = json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "requestId": format!("ver-ok-{idx}"),
+            "collectionComplete": true,
+            "report": raw,
+        });
+        let (status, saved) = call(&app, &path, Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "version {version}: {saved}");
+        assert_eq!(saved["evidence"]["scannerVersion"], version);
+    }
+
+    for (idx, unsupported) in ["5.50.0", "5.55.0"].into_iter().enumerate() {
+        let raw = json!([report_with_version(
+            now - TimeDelta::minutes(30 + idx as i64),
+            "PASS",
+            unsupported
+        )])
+        .to_string();
+        let body = json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "expectedRevision": 1,
+            "requestId": format!("ver-bad-{idx}"),
+            "collectionComplete": true,
+            "report": raw,
+        });
+        let (status, rejected) = call(&app, &path, Some(&operator), Some(body)).await;
+        assert_eq!(
+            (status, rejected),
+            (
+                StatusCode::BAD_REQUEST,
+                json!({"error": "unsupported_prowler_report"})
+            ),
+            "version {unsupported} must be rejected"
+        );
+    }
 }

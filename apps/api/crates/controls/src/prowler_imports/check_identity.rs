@@ -63,11 +63,11 @@ pub struct FindingIdentityInput<'a> {
 /// checks use `prowler.<prowler_check_id>` bounded strictly to `<= 126` characters so
 /// `{rule_id}@1` is always `<= 128` characters.
 pub fn bounded_rule_identity(prowler_check_id: &str) -> (String, String) {
-    if let Some(entry) = catalog::find_check(prowler_check_id) {
-        return (
-            entry.catalog_rule_id.to_owned(),
-            entry.catalog_rule_version.to_owned(),
-        );
+    if let Some(entry) = catalog::find_check(prowler_check_id)
+        && let (Some(rule_id), Some(rule_version)) =
+            (entry.catalog_rule_id, entry.catalog_rule_version)
+    {
+        return (rule_id.to_owned(), rule_version.to_owned());
     }
     let raw = format!("prowler.{prowler_check_id}");
     let rule_id = bound_with_sha256(&raw, MAX_UNMAPPED_RULE_ID_CHARS, RULE_ID_HASH_HEX_LEN);
@@ -103,7 +103,8 @@ pub fn bounded_target_name(
 pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
     let (rule_id, rule_version) = bounded_rule_identity(input.prowler_check_id);
     let (title, statement) = match catalog::find_check(input.prowler_check_id)
-        .and_then(|entry| test_catalog::find(test_catalog::SHIPPED, entry.catalog_rule_id))
+        .and_then(|entry| entry.catalog_rule_id)
+        .and_then(|rule_id| test_catalog::find(test_catalog::SHIPPED, rule_id))
     {
         Some(catalog_rule) => (
             catalog_rule.rule.title.to_owned(),

@@ -58,9 +58,13 @@ impl ReportedVerdict {
 
 /// Deterministic scanner-suppression explanation attached to every muted finding.
 pub fn suppression_note_for(raw_status_code: &str) -> String {
-    format!(
-        "Muted in Prowler scan (raw status_code: {raw_status_code}); scanner suppression does not waive this failure without an approved Open Compliance exception."
-    )
+    match raw_status_code {
+        "PASS" => "Muted in Prowler scan (raw status_code: PASS); the underlying Prowler check passed, and scanner muting is recorded for transparency.".to_owned(),
+        "MANUAL" => "Muted in Prowler scan (raw status_code: MANUAL); Prowler requires manual verification, so this finding is recorded as insufficient evidence.".to_owned(),
+        _ => format!(
+            "Muted in Prowler scan (raw status_code: {raw_status_code}); scanner suppression does not waive this failure without an approved Open Compliance exception."
+        ),
+    }
 }
 
 /// One deduplicated SOC 2, ISO 27001, or GDPR suggestion per scan requirement extracted from
@@ -1280,7 +1284,16 @@ impl<'a> FindingCollector<'a> {
 
         let scanner_suppressed = status_id == 3;
         let reported_verdict = if scanner_suppressed {
-            ReportedVerdict::Fail
+            match raw_status_code {
+                "PASS" => ReportedVerdict::Pass,
+                "FAIL" | "MUTED" => ReportedVerdict::Fail,
+                "MANUAL" => ReportedVerdict::InsufficientEvidence,
+                _ => {
+                    return Err(ParseError::SchemaMismatch {
+                        detail: "status_code: unsupported suppressed status_code".to_owned(),
+                    });
+                }
+            }
         } else {
             match raw_status_code {
                 "PASS" => ReportedVerdict::Pass,
@@ -1345,8 +1358,8 @@ impl<'a> FindingCollector<'a> {
             finding_index,
             finding_uid: finding_uid.trim().to_owned(),
             prowler_check_id: prowler_check_id.to_owned(),
-            catalog_rule_id: catalog_entry.map(|entry| entry.catalog_rule_id),
-            catalog_rule_version: catalog_entry.map(|entry| entry.catalog_rule_version),
+            catalog_rule_id: catalog_entry.and_then(|entry| entry.catalog_rule_id),
+            catalog_rule_version: catalog_entry.and_then(|entry| entry.catalog_rule_version),
             region,
             service: service.to_owned(),
             resource_id: resource_id.trim().to_owned(),

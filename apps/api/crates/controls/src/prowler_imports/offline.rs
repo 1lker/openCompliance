@@ -644,4 +644,44 @@ mod tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn verifies_muted_pass_and_muted_manual_findings_offline() {
+        let rows = [
+            finding_json(
+                "ec2_ebs_default_encryption",
+                "ec2",
+                "us-east-1",
+                "arn:aws:ec2:us-east-1:111122223333:account",
+                true,
+                "PASS",
+                SAMPLE_EPOCH,
+            ),
+            finding_json(
+                "rds_instance_storage_encrypted",
+                "rds",
+                "eu-west-1",
+                "arn:aws:rds:eu-west-1:111122223333:db:prod-db",
+                true,
+                "MANUAL",
+                SAMPLE_EPOCH + 60,
+            ),
+        ];
+        let report_bytes = serde_json::to_vec(&rows).expect("serialize muted report");
+
+        for (index, raw_code, expected_verdict) in [
+            (0_usize, "PASS", "pass"),
+            (1_usize, "MANUAL", "insufficient_evidence"),
+        ] {
+            let receipt = receipt_for(&report_bytes, index);
+            let receipt_value = serde_json::to_value(&receipt).expect("serialize receipt");
+            let mut source = Cursor::new(report_bytes.as_slice());
+            let verified = verify_value(&receipt_value, &mut source)
+                .unwrap_or_else(|err| panic!("muted {raw_code} should verify: {err}"));
+            assert_eq!(verified["sourceVerified"], true);
+            assert_eq!(verified["rawStatusCode"], raw_code);
+            assert_eq!(verified["scannerSuppressed"], true);
+            assert_eq!(verified["reportedVerdict"], expected_verdict);
+        }
+    }
 }

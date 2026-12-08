@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import {
   PROWLER_MAX_REPORT_BYTES,
+  PROWLER_SCANNER_VERSION_RANGE,
   PROWLER_VERIFICATION_FORMAT_V1,
   attachProwlerEvidence,
   coverageToCollectionComplete,
@@ -260,6 +261,10 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     expect(JSON.stringify(decoded)).not.toContain("synthetic-secret-marker");
     expect(JSON.stringify(decoded)).not.toContain("Synthetic raw message");
 
+    for (const version of ["5.51.0", "5.52.0", "5.53.0", "5.54.0"]) {
+      expect(decodeProwlerEvidence({ ...validRecord, scannerVersion: version }).scannerVersion).toBe(version);
+    }
+
     const invalidCases: unknown[] = [
       null,
       [],
@@ -341,6 +346,40 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     });
     expect(decodedFinding).toEqual(validFinding);
     expect(JSON.stringify(decodedFinding)).not.toContain("must-strip");
+
+    // Unmapped Prowler checks and muted PASS / muted MANUAL findings decode with exact verdicts
+    const unmappedMutedPass = decodeProwlerFinding({
+      ...validFinding,
+      id: "904",
+      catalogRuleId: null,
+      catalogRuleVersion: null,
+      rawStatusCode: "PASS",
+      scannerSuppressed: true,
+      suppressionNote: "Muted in Prowler allowlist; underlying check passed.",
+      reportedVerdict: "pass",
+      effectiveVerdict: "passed",
+      countsAsFailure: false,
+    });
+    expect(unmappedMutedPass.catalogRuleId).toBeNull();
+    expect(unmappedMutedPass.catalogRuleVersion).toBeNull();
+    expect(unmappedMutedPass.scannerSuppressed).toBe(true);
+    expect(unmappedMutedPass.reportedVerdict).toBe("pass");
+
+    const mutedManual = decodeProwlerFinding({
+      ...validFinding,
+      id: "905",
+      catalogRuleId: null,
+      catalogRuleVersion: null,
+      rawStatusCode: "MANUAL",
+      scannerSuppressed: true,
+      suppressionNote: "Muted in Prowler allowlist; Prowler requires manual verification.",
+      reportedVerdict: "insufficient_evidence",
+      effectiveVerdict: "insufficient_evidence",
+      countsAsFailure: false,
+    });
+    expect(mutedManual.scannerSuppressed).toBe(true);
+    expect(mutedManual.reportedVerdict).toBe("insufficient_evidence");
+    expect(mutedManual.countsAsFailure).toBe(false);
 
     expect(() => decodeProwlerFinding({ ...validFinding, id: "0" })).toThrow(ControlScopeError);
     expect(() => decodeProwlerFinding({ ...validFinding, effectiveVerdict: "compliant" })).toThrow(ControlScopeError);
@@ -435,6 +474,30 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
     });
     expect(decodedReceipt).toEqual(validReceipt);
     expect(JSON.stringify(decodedReceipt)).not.toContain("strip-me");
+    expect(
+      decodeFindingVerificationReceipt({
+        ...validReceipt,
+        finding: {
+          ...validReceipt.finding,
+          scannerVersion: "5.54.0",
+          rawStatusCode: "PASS",
+          scannerSuppressed: true,
+          reportedVerdict: "pass",
+        },
+      }).finding.reportedVerdict,
+    ).toBe("pass");
+    expect(
+      decodeFindingVerificationReceipt({
+        ...validReceipt,
+        finding: {
+          ...validReceipt.finding,
+          scannerVersion: "5.54.0",
+          rawStatusCode: "MANUAL",
+          scannerSuppressed: true,
+          reportedVerdict: "insufficient_evidence",
+        },
+      }).finding.reportedVerdict,
+    ).toBe("insufficient_evidence");
     expect(() => decodeFindingVerificationReceipt({ ...validReceipt, format: "wrong.format" })).toThrow(ControlScopeError);
 
     const mergedFindings = mergeProwlerFindings(
@@ -471,6 +534,19 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
       const mapped = mapProwlerAttachError(new ControlApiError(400, code), "111122223333", 2);
       expect(mapped.kind).toBe("rejected");
       if (mapped.kind === "rejected") expect(mapped.code).toBe(code);
+    }
+
+    expect(PROWLER_SCANNER_VERSION_RANGE).toContain("5.51.0");
+    expect(PROWLER_SCANNER_VERSION_RANGE).toContain("5.54.0");
+    const unsupported = mapProwlerAttachError(
+      new ControlApiError(400, "unsupported_prowler_report"),
+      "111122223333",
+      2,
+    );
+    expect(unsupported.kind).toBe("rejected");
+    if (unsupported.kind === "rejected") {
+      expect(unsupported.message).toContain("5.51.0");
+      expect(unsupported.message).toContain("5.54.0");
     }
 
     const tooBigPayload = mapProwlerAttachError(new ControlApiError(413), "111122223333", 2);

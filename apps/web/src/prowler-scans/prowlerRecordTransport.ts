@@ -113,6 +113,10 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+function isNullableNonEmptyString(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && value.length > 0);
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isString);
 }
@@ -397,8 +401,8 @@ function decodeCatalogCheck(raw: unknown): ProwlerCatalogCheckView {
     || !isString(raw.scopeKind)
     || !VALID_CHECK_SCOPES.has(raw.scopeKind)
     || !isNonEmptyString(raw.minProwlerVersion)
-    || !isNonEmptyString(raw.catalogRuleId)
-    || !isNonEmptyString(raw.catalogRuleVersion)
+    || !isNullableNonEmptyString(raw.catalogRuleId)
+    || !isNullableNonEmptyString(raw.catalogRuleVersion)
     || !Array.isArray(raw.matchedControls)
   ) {
     throw new Error("Invalid Prowler catalog check payload");

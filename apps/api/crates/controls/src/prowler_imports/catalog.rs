@@ -1,9 +1,9 @@
 //! Verified Prowler AWS check catalog and framework-tag suggestion normalizer.
 //!
 //! Maps verified Prowler `5.51.0..=5.54.0` AWS check identifiers onto Open Compliance's
-//! shipped AWS catalog rules (`test_catalog::SHIPPED`), records global vs. regional scope
-//! semantics, and normalizes SOC 2, ISO 27001, and GDPR compliance tags strictly as
-//! operator-confirmable suggestions validated against shipped framework packs.
+//! shipped AWS catalog rules (`test_catalog::SHIPPED`) where check semantics match, records
+//! global vs. regional scope semantics, and normalizes SOC 2, ISO 27001, and GDPR compliance
+//! tags strictly as operator-confirmable suggestions validated against shipped framework packs.
 
 use std::{collections::HashSet, sync::OnceLock};
 
@@ -30,15 +30,15 @@ impl ProwlerCheckScope {
     }
 }
 
-/// One verified Prowler AWS check mapped to a shipped Open Compliance AWS catalog rule.
+/// One verified Prowler AWS check, optionally mapped to a shipped Open Compliance AWS catalog rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProwlerCatalogEntry {
     pub prowler_check_id: &'static str,
     pub service: &'static str,
     pub scope_kind: ProwlerCheckScope,
     pub min_prowler_version: &'static str,
-    pub catalog_rule_id: &'static str,
-    pub catalog_rule_version: &'static str,
+    pub catalog_rule_id: Option<&'static str>,
+    pub catalog_rule_version: Option<&'static str>,
 }
 
 const fn entry(
@@ -54,36 +54,60 @@ const fn entry(
         service,
         scope_kind,
         min_prowler_version,
-        catalog_rule_id,
-        catalog_rule_version,
+        catalog_rule_id: Some(catalog_rule_id),
+        catalog_rule_version: Some(catalog_rule_version),
     }
 }
 
-/// Verified Prowler `5.51.0..=5.54.0` AWS checks mapped to shipped AWS catalog rules.
+const fn unmapped_entry(
+    prowler_check_id: &'static str,
+    service: &'static str,
+    scope_kind: ProwlerCheckScope,
+    min_prowler_version: &'static str,
+) -> ProwlerCatalogEntry {
+    ProwlerCatalogEntry {
+        prowler_check_id,
+        service,
+        scope_kind,
+        min_prowler_version,
+        catalog_rule_id: None,
+        catalog_rule_version: None,
+    }
+}
+
+/// Verified Prowler `5.51.0..=5.54.0` AWS checks with scope metadata and exact-semantics
+/// mappings to shipped AWS catalog rules.
 pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
-    entry(
+    // Unmapped from `aws-s3-account-public-access-block@1`: in Prowler 5.54.0
+    // (`s3_account_level_public_access_blocks.py`), this check only verifies
+    // `ignore_public_acls` and `restrict_public_buckets`, whereas the native AWS catalog rule
+    // requires all four account-level S3 Block Public Access settings. Kept in the catalog to
+    // preserve `Global` scope semantics.
+    unmapped_entry(
         "s3_account_level_public_access_blocks",
         "s3",
         ProwlerCheckScope::Global,
         "5.51.0",
-        "aws-s3-account-public-access-block",
-        "aws-s3-account-public-access-block@1",
     ),
-    entry(
+    // Unmapped from `aws-s3-object-lock-compliance@1/@2`: in Prowler 5.54.0
+    // (`s3_bucket_object_lock.py`), this check only inspects the boolean `bucket.object_lock`
+    // flag without checking `COMPLIANCE` mode or positive default retention days, whereas the
+    // native AWS catalog rule requires `COMPLIANCE` mode and fails `GOVERNANCE` mode.
+    unmapped_entry(
         "s3_bucket_object_lock",
         "s3",
         ProwlerCheckScope::Regional,
         "5.51.0",
-        "aws-s3-object-lock-compliance",
-        "aws-s3-object-lock-compliance@1",
     ),
-    entry(
+    // Unmapped from `aws-cloudtrail-all-regions@1`: in Prowler 5.54.0
+    // (`cloudtrail_multi_region_enabled.py`), this check passes any logging trail (including
+    // single-region trails) without verifying multi-region read/write management events or
+    // delivery health, whereas the native AWS catalog rule requires all three.
+    unmapped_entry(
         "cloudtrail_multi_region_enabled",
         "cloudtrail",
         ProwlerCheckScope::Regional,
         "5.51.0",
-        "aws-cloudtrail-all-regions",
-        "aws-cloudtrail-all-regions@1",
     ),
     entry(
         "iam_root_mfa_enabled",
@@ -461,13 +485,16 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-backup-plan-coverage-and-jobs",
         "aws-backup-plan-coverage-and-jobs@1",
     ),
-    entry(
+    // Unmapped from `aws-backup-vault-lock-immutability@1/@2`: in Prowler 5.54.0
+    // (`backup_vaults_lock_enabled.py`), this check passes Governance-mode and Compliance-mode
+    // locks alike (`vault.locked`), whereas the native AWS catalog rule fails Governance mode
+    // and requires Compliance mode with an expired `LockDate` and `MinRetentionDays`. Kept in
+    // the catalog to preserve `Regional` scope and `min_prowler_version = "5.52.0"`.
+    unmapped_entry(
         "backup_vaults_lock_enabled",
         "backup",
         ProwlerCheckScope::Regional,
         "5.52.0",
-        "aws-backup-vault-lock-immutability",
-        "aws-backup-vault-lock-immutability@1",
     ),
 ];
 
@@ -507,7 +534,7 @@ pub fn services_for_version(version: &str) -> Vec<&'static str> {
 pub fn checks_for_catalog_rule(rule_id: &str) -> Vec<&'static ProwlerCatalogEntry> {
     PROWLER_AWS_CATALOG
         .iter()
-        .filter(|item| item.catalog_rule_id == rule_id)
+        .filter(|item| item.catalog_rule_id == Some(rule_id))
         .collect()
 }
 

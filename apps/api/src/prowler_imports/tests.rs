@@ -451,14 +451,14 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
     let now = f.db_now().await;
     let canary = "SYNTHETIC_SECRET_CANARY_IAN91_DO_NOT_STORE";
 
-    let s3_control = create_control(
+    let iam_control = create_control(
         &f.app,
         &f.workspace,
         &f.operator,
-        "ctrl-s3",
-        "S3 public access block",
+        "ctrl-iam-mfa",
+        "IAM root MFA",
         "operator",
-        Some("aws-s3-account-public-access-block@1"),
+        Some("aws-root-mfa@1"),
     )
     .await;
 
@@ -469,7 +469,7 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
         &f.operator,
         Some(json!({
             "awsAccountId": ACCOUNT_A,
-            "catalogRuleIds": ["aws-s3-account-public-access-block", "aws-ec2-ebs-default-encryption"],
+            "catalogRuleIds": ["aws-root-mfa", "aws-ec2-ebs-default-encryption"],
             "expectedRegions": ["us-east-1", "eu-west-1", "ap-southeast-2"],
             "expectedServices": ["s3", "ec2", "rds"],
         })),
@@ -562,22 +562,19 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
     let (status, by_control) = send_json(
         &f.app,
         Method::GET,
-        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &format!("{CONTROLS}/{iam_control}/prowler-findings"),
         &f.operator,
         None,
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{by_control}");
-    assert_eq!(
-        by_control["catalogRuleIds"],
-        json!(["aws-s3-account-public-access-block"])
-    );
+    assert_eq!(by_control["catalogRuleIds"], json!(["aws-root-mfa"]));
     let control_findings = by_control["findings"].as_array().unwrap();
     assert!(!control_findings.is_empty());
     assert!(
         control_findings
             .iter()
-            .all(|row| row["prowlerCheckId"] == "s3_account_level_public_access_blocks")
+            .all(|row| row["prowlerCheckId"] == "iam_root_mfa_enabled")
     );
     assert!(!by_control.to_string().contains(canary));
 
@@ -1107,7 +1104,7 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
     let observed = f.db_now().await - TimeDelta::minutes(15);
 
     // Three controls:
-    // C1 -> global S3 check (will pass)
+    // C1 -> global IAM root access key check (will pass)
     // C2 -> GuardDuty check (expected, ZERO findings in scan)
     // C3 -> regional EBS default encryption check (expected in us-east-1 AND eu-west-1, only us-east-1 scanned)
     let ctrl_c1 = create_control(
@@ -1115,9 +1112,9 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
         &f.workspace,
         &f.operator,
         "c1",
-        "S3 block public access",
+        "No root access keys",
         "operator",
-        Some("aws-s3-account-public-access-block@1"),
+        Some("aws-root-no-access-keys@1"),
     )
     .await;
     let ctrl_c2 = create_control(
@@ -1214,12 +1211,12 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
         Some(json!({
             "awsAccountId": ACCOUNT_A,
             "catalogRuleIds": [
-                "aws-s3-account-public-access-block",
+                "aws-root-no-access-keys",
                 "aws-guardduty-enabled",
                 "aws-ec2-ebs-default-encryption",
             ],
             "expectedRegions": ["us-east-1", "eu-west-1", "ap-southeast-2"],
-            "expectedServices": ["s3", "ec2", "kms"],
+            "expectedServices": ["iam", "ec2", "kms"],
         })),
     )
     .await;
@@ -1247,15 +1244,15 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
     );
 
     // Import scan:
-    // - Global S3 check passes in us-east-1
+    // - Global IAM root access key check passes in us-east-1
     // - Regional EBS encryption check passes ONLY in us-east-1 (NOT in eu-west-1 or ap-southeast-2)
     // - Another unrelated check runs in eu-west-1 (so eu-west-1 region is assessed, yet EBS@eu-west-1 is NOT!)
     // - GuardDuty has ZERO findings; ap-southeast-2 has ZERO findings; kms has ZERO findings.
     let report = encode_findings(&[
         FindingSpec::new(
             ACCOUNT_A,
-            "s3_account_level_public_access_blocks",
-            "s3",
+            "iam_no_root_access_key",
+            "iam",
             "us-east-1",
             observed,
         ),
@@ -1299,11 +1296,11 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
     }
 
     assert_eq!(
-        find_scope("check", "s3_account_level_public_access_blocks")["assessmentState"],
+        find_scope("check", "iam_no_root_access_key")["assessmentState"],
         "assessed"
     );
     assert_eq!(
-        find_scope("check", "s3_account_level_public_access_blocks")["verdict"],
+        find_scope("check", "iam_no_root_access_key")["verdict"],
         "passed"
     );
     assert_eq!(
@@ -1326,7 +1323,7 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
     );
     assert!(find_scope("region", "ap-southeast-2")["verdict"].is_null());
 
-    assert_eq!(find_scope("service", "s3")["assessmentState"], "assessed");
+    assert_eq!(find_scope("service", "iam")["assessmentState"], "assessed");
     assert_eq!(find_scope("service", "ec2")["assessmentState"], "assessed");
     assert_eq!(
         find_scope("service", "kms")["assessmentState"],
@@ -1764,19 +1761,19 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     activate_pack(&f.app, &f.workspace, &f.operator, SOC2_PACK, "act-soc2").await;
     activate_pack(&f.app, &f.workspace, &f.operator, ISO_PACK, "act-iso").await;
 
-    // Link #1: Control with `automatedRule` (aws-s3-account-public-access-block@1).
+    // Link #1: Control with `automatedRule` (aws-root-no-access-keys@1).
     let ctrl_auto = create_control(
         &f.app,
         &f.workspace,
         &f.operator,
         "ctrl-auto",
-        "S3 automated rule control",
+        "Root access key automated rule control",
         "operator",
-        Some("aws-s3-account-public-access-block@1"),
+        Some("aws-root-no-access-keys@1"),
     )
     .await;
 
-    // Link #2: Adopted starter control (`logging-and-monitoring` -> aws-cloudtrail-all-regions@1, aws-guardduty-enabled@1).
+    // Link #2: Adopted starter control (`logging-and-monitoring` -> aws-guardduty-enabled@1, ...).
     let library_version = crate::control_register::starter_controls::library::require_valid()
         .unwrap()
         .version;
@@ -1860,19 +1857,19 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     assert_eq!(status, StatusCode::OK);
 
     // Build findings:
-    // - S3 finding with SOC2, ISO27001-2022, ISO27001-2013 (legacy unmatched code -> dropped at parse time),
+    // - IAM root access key finding with SOC2, ISO27001-2022, ISO27001-2013 (legacy unmatched code -> dropped at parse time),
     //   GDPR, and CIS-3.0 (ignored)
-    // - TWO findings on the SAME CloudTrail ARN in one scan -> must produce TWO distinct IAN-82 check IDs
+    // - TWO findings on the SAME GuardDuty detector ARN in one scan -> must produce TWO distinct IAN-82 check IDs
     // - KMS finding (maps to ctrl_item)
     // - Unmapped >120-char custom Prowler check ID -> rule_id <= 126, rule_version <= 128
-    let mut s3_spec = FindingSpec::new(
+    let mut iam_spec = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         observed,
     );
-    s3_spec.compliance = Some(json!({
+    iam_spec.compliance = Some(json!({
         "SOC2": ["cc_6_1"],
         "ISO27001-2022": ["A.8.24"],
         "ISO27001-2013": ["A.10.1.A"],
@@ -1880,26 +1877,26 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
         "CIS-3.0": ["2.1.4"],
     }));
 
-    let mut ct_one = FindingSpec::new(
+    let mut gd_one = FindingSpec::new(
         ACCOUNT_A,
-        "cloudtrail_multi_region_enabled",
-        "cloudtrail",
+        "guardduty_is_enabled",
+        "guardduty",
         "us-east-1",
         observed,
     );
-    ct_one.resource_uid = format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT_A}:trail/main");
-    ct_one.finding_uid = "prowler-ct-finding-1".to_owned();
+    gd_one.resource_uid = format!("arn:aws:guardduty:us-east-1:{ACCOUNT_A}:detector/main");
+    gd_one.finding_uid = "prowler-gd-finding-1".to_owned();
 
-    let mut ct_two = FindingSpec::new(
+    let mut gd_two = FindingSpec::new(
         ACCOUNT_A,
-        "cloudtrail_multi_region_enabled",
-        "cloudtrail",
+        "guardduty_is_enabled",
+        "guardduty",
         "us-east-1",
         observed,
     );
-    ct_two.resource_uid = format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT_A}:trail/main");
-    ct_two.finding_uid = "prowler-ct-finding-2".to_owned();
-    ct_two.status_code = "FAIL";
+    gd_two.resource_uid = format!("arn:aws:guardduty:us-east-1:{ACCOUNT_A}:detector/main");
+    gd_two.finding_uid = "prowler-gd-finding-2".to_owned();
+    gd_two.status_code = "FAIL";
 
     let kms_spec = FindingSpec::new(
         ACCOUNT_A,
@@ -1932,7 +1929,7 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
         &f.app,
         &f.operator,
         None,
-        encode_findings(&[s3_spec, ct_one, ct_two, kms_spec, long_spec]),
+        encode_findings(&[iam_spec, gd_one, gd_two, kms_spec, long_spec]),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
@@ -1976,7 +1973,7 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
         );
     }
 
-    // Two findings on the same CloudTrail ARN produced two distinct check IDs, and long check rule_version <= 128.
+    // Two findings on the same GuardDuty detector ARN produced two distinct check IDs, and long check rule_version <= 128.
     let (_, scan_findings) = send_json(
         &f.app,
         Method::GET,
@@ -2036,7 +2033,7 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     assert_eq!(soc2_sugg["suggestedRequirementIdentifier"], "CC6.1");
     assert_eq!(
         soc2_sugg["prowlerCheckIds"],
-        json!(["s3_account_level_public_access_blocks"])
+        json!(["iam_no_root_access_key"])
     );
     assert_eq!(iso2022_sugg["suggestedRequirementIdentifier"], "A.8.24");
     assert_eq!(gdpr_sugg["suggestedRequirementIdentifier"], "ART-32");
@@ -2085,7 +2082,7 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     assert_eq!(confirmed["suggestion"]["confirmedControlId"], ctrl_target);
     assert_eq!(
         confirmed["suggestion"]["prowlerCheckIds"],
-        json!(["s3_account_level_public_access_blocks"])
+        json!(["iam_no_root_access_key"])
     );
 
     let (status, retry_confirmed) = send_json(
@@ -2217,14 +2214,14 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     let f = Fixture::new(None).await;
     let now = f.db_now().await;
 
-    let s3_control = create_control(
+    let iam_control = create_control(
         &f.app,
         &f.workspace,
         &f.operator,
-        "ctrl-s3-history",
-        "S3 history control",
+        "ctrl-iam-history",
+        "IAM history control",
         "operator",
-        Some("aws-s3-account-public-access-block@1"),
+        Some("aws-root-no-access-keys@1"),
     )
     .await;
 
@@ -2235,7 +2232,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
         &f.operator,
         Some(json!({
             "awsAccountId": ACCOUNT_A,
-            "expectedChecks": ["s3_account_level_public_access_blocks"],
+            "expectedChecks": ["iam_no_root_access_key"],
             "expectedRegions": ["us-east-1"],
         })),
     )
@@ -2272,8 +2269,8 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     // Scan T1 (FAIL at now - 2h).
     let mut t1_spec = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         now - TimeDelta::hours(2),
     );
@@ -2298,8 +2295,8 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     // Concurrent duplicate upload of newer scan T2 (PASS at now - 30m): exactly one 201 and one 200 deduplicated.
     let t2_spec = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         now - TimeDelta::minutes(30),
     );
@@ -2346,7 +2343,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     let (_, current_ctrl) = send_json(
         &f.app,
         Method::GET,
-        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &format!("{CONTROLS}/{iam_control}/prowler-findings"),
         &f.operator,
         None,
     )
@@ -2360,7 +2357,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     let (_, history_ctrl) = send_json(
         &f.app,
         Method::GET,
-        &format!("{CONTROLS}/{s3_control}/prowler-findings?includeSuperseded=true"),
+        &format!("{CONTROLS}/{iam_control}/prowler-findings?includeSuperseded=true"),
         &f.operator,
         None,
     )
@@ -2375,8 +2372,8 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     // Older backfill scan T0 (FAIL at now - 5h) is preserved in history and does NOT supersede T2 or T1!
     let mut t0_spec = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         now - TimeDelta::hours(5),
     );
@@ -2391,7 +2388,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     let (_, ctrl_after_backfill) = send_json(
         &f.app,
         Method::GET,
-        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &format!("{CONTROLS}/{iam_control}/prowler-findings"),
         &f.operator,
         None,
     )
@@ -2416,15 +2413,15 @@ async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isola
     let f = Fixture::new(Some(ACCOUNT_A)).await;
     let observed = f.db_now().await - TimeDelta::minutes(15);
 
-    // Import multiple Prowler findings mapped to native AWS rules (including a failed S3 finding).
-    let mut failed_s3 = FindingSpec::new(
+    // Import multiple Prowler findings mapped to native AWS rules (including a failed IAM root access key finding).
+    let mut failed_iam = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         observed,
     );
-    failed_s3.status_code = "FAIL";
+    failed_iam.status_code = "FAIL";
     let pass_ebs = FindingSpec::new(
         ACCOUNT_A,
         "ec2_ebs_default_encryption",
@@ -2443,7 +2440,7 @@ async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isola
         &f.app,
         &f.operator,
         None,
-        encode_findings(&[failed_s3, pass_ebs, pass_rds]),
+        encode_findings(&[failed_iam, pass_ebs, pass_rds]),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
@@ -2453,13 +2450,13 @@ async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isola
     let (status, catalog_list) =
         send_json(&f.app, Method::GET, "/api/test-catalog", &f.operator, None).await;
     assert_eq!(status, StatusCode::OK, "{catalog_list}");
-    let s3_rule = catalog_list["entries"]
+    let iam_rule = catalog_list["entries"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|entry| entry["ruleId"] == "aws-s3-account-public-access-block")
+        .find(|entry| entry["ruleId"] == "aws-root-no-access-keys")
         .unwrap();
-    assert_eq!(s3_rule["state"], "never_run", "{s3_rule}");
+    assert_eq!(iam_rule["state"], "never_run", "{iam_rule}");
     assert!(
         !catalog_list.to_string().contains("prowler:"),
         "native catalog must not leak prowler targets"
@@ -2468,7 +2465,7 @@ async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isola
     let (status, rule_detail) = send_json(
         &f.app,
         Method::GET,
-        "/api/test-catalog/aws-s3-account-public-access-block",
+        "/api/test-catalog/aws-root-no-access-keys",
         &f.operator,
         None,
     )
@@ -2601,7 +2598,7 @@ async fn enforces_role_and_cross_workspace_boundaries() {
         "ctrl-role",
         "Role test control",
         "owner",
-        Some("aws-s3-account-public-access-block@1"),
+        Some("aws-root-no-access-keys@1"),
     )
     .await;
     let (status, _) = send_json(
@@ -2616,8 +2613,8 @@ async fn enforces_role_and_cross_workspace_boundaries() {
 
     let mut spec = FindingSpec::new(
         ACCOUNT_A,
-        "s3_account_level_public_access_blocks",
-        "s3",
+        "iam_no_root_access_key",
+        "iam",
         "us-east-1",
         observed,
     );
@@ -3142,7 +3139,21 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         "{mfa_view}"
     );
 
-    // Version-gated check (`backup_vaults_lock_enabled` with 5.51.0 scan) -> not_assessed!
+    // Version-gated check (`backup_vaults_lock_enabled` with 5.51.0 scan) -> not_assessed on the scan,
+    // while `ctrl_lock` (`aws-backup-vault-lock-immutability@1`) stays unlinked from the weaker check.
+    assert!(
+        t2["scopeAssessments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row["itemKind"] == "check"
+                    && row["itemKey"] == "backup_vaults_lock_enabled"
+                    && row["catalogRuleId"].is_null()
+                    && row["assessmentState"] == "not_assessed"
+            }),
+        "{t2}"
+    );
     let (status, lock_view) = send_json(
         &f.app,
         Method::GET,
@@ -3152,10 +3163,7 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{lock_view}");
-    assert!(
-        lock_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
-        "{lock_view}"
-    );
+    assert_eq!(lock_view["findings"].as_array().unwrap().len(), 0);
     assert_eq!(
         lock_view["summary"]["hasPassingEvidence"], false,
         "{lock_view}"
@@ -3334,28 +3342,33 @@ async fn resets_exception_coverage_after_unmuted_pass_and_enforces_muted_variant
     assert_eq!(f3["effectiveVerdict"], "failed", "{f3}");
     assert_eq!(f3["countsAsFailure"], true, "{f3}");
 
-    // Muted PASS, MANUAL, and MUTED (`status_id == 3`) all persist as failed with suppression note.
+    // Muted PASS, MANUAL, FAIL, and MUTED (`status_id == 3`) persist with their underlying
+    // verdicts (migration 0166) and deterministic suppression notes.
     let mut variants = Vec::new();
-    for (idx, code) in ["PASS", "MANUAL", "MUTED"].into_iter().enumerate() {
+    for (idx, code) in ["PASS", "MANUAL", "FAIL", "MUTED"].into_iter().enumerate() {
         let mut spec = FindingSpec::new(
             ACCOUNT_A,
-            "s3_account_level_public_access_blocks",
-            "s3",
+            "guardduty_is_enabled",
+            "guardduty",
             "us-east-1",
             now - TimeDelta::minutes(5),
         );
         spec.version = "5.54.0";
-        spec.resource_uid = format!("arn:aws:s3:us-east-1:{ACCOUNT_A}:bucket/muted-{idx}");
+        spec.resource_uid = format!("arn:aws:guardduty:us-east-1:{ACCOUNT_A}:detector/muted-{idx}");
         spec.finding_uid = format!("prowler-muted-variant-{code}");
         spec.muted = true;
         spec.status_code = code;
         variants.push(spec);
     }
+    let variant_bytes = encode_findings(&variants);
     let (status, variant_scan) =
-        upload_report(&f.app, &f.operator, None, encode_findings(&variants)).await;
+        upload_report(&f.app, &f.operator, None, variant_bytes.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{variant_scan}");
-    assert_eq!(variant_scan["import"]["failedCount"], 3);
-    assert_eq!(variant_scan["import"]["mutedCount"], 3);
+    assert_eq!(variant_scan["import"]["findingCount"], 4);
+    assert_eq!(variant_scan["import"]["passedCount"], 1);
+    assert_eq!(variant_scan["import"]["failedCount"], 2);
+    assert_eq!(variant_scan["import"]["insufficientEvidenceCount"], 1);
+    assert_eq!(variant_scan["import"]["mutedCount"], 4);
     let variant_scan_id = variant_scan["import"]["id"].as_str().unwrap().to_owned();
 
     let (_, variant_page) = send_json(
@@ -3367,17 +3380,68 @@ async fn resets_exception_coverage_after_unmuted_pass_and_enforces_muted_variant
     )
     .await;
     let rows = variant_page["findings"].as_array().unwrap();
-    assert_eq!(rows.len(), 3);
-    for row in rows {
-        assert_eq!(row["reportedVerdict"], "fail", "{row}");
+    assert_eq!(rows.len(), 4);
+
+    let expected_variants = [
+        ("PASS", "pass", "passed", false, "passed"),
+        (
+            "MANUAL",
+            "insufficient_evidence",
+            "insufficient_evidence",
+            false,
+            "insufficient_evidence",
+        ),
+        ("FAIL", "fail", "failed", true, "failed"),
+        ("MUTED", "fail", "failed", true, "failed"),
+    ];
+    for (raw_code, reported, effective, counts_as_failure, check_status) in expected_variants {
+        let row = rows
+            .iter()
+            .find(|item| item["rawStatusCode"] == raw_code)
+            .unwrap_or_else(|| panic!("missing muted variant {raw_code}: {rows:?}"));
+        assert_eq!(row["reportedVerdict"], reported, "{row}");
+        assert_eq!(row["effectiveVerdict"], effective, "{row}");
+        assert_eq!(row["countsAsFailure"], counts_as_failure, "{row}");
         assert_eq!(row["scannerSuppressed"], true, "{row}");
         assert!(
             row["suppressionNote"]
                 .as_str()
-                .is_some_and(|note| !note.is_empty()),
+                .is_some_and(|note| note.contains(raw_code)),
             "{row}"
         );
-        assert_eq!(row["countsAsFailure"], true, "{row}");
+
+        let check_id = row["checkId"].as_str().unwrap();
+        let (status, check_detail) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("/api/checks/{check_id}"),
+            &f.operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{check_detail}");
+        assert_eq!(check_detail["check"]["status"], check_status, "{check_detail}");
+
+        let finding_id = row["id"].as_str().unwrap();
+        let (status, receipt) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{IMPORTS}/{variant_scan_id}/findings/{finding_id}/verification"),
+            &f.operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{receipt}");
+        let receipt_bytes = serde_json::to_vec(&receipt).unwrap();
+        let verified = legacy_offline::verify_json(
+            Cursor::new(receipt_bytes.as_slice()),
+            Cursor::new(variant_bytes.as_slice()),
+        )
+        .unwrap();
+        assert_eq!(verified["sourceVerified"], true);
+        assert_eq!(verified["rawStatusCode"], raw_code);
+        assert_eq!(verified["scannerSuppressed"], true);
+        assert_eq!(verified["reportedVerdict"], reported);
     }
 }
 
@@ -3784,16 +3848,16 @@ async fn handles_declined_starter_controls_and_imported_controls_without_error()
         Some(json!({
             "workspaceId": f_imported.workspace,
             "memberId": "operator",
-            "requestId": "item-s3-imported-330-1",
-            "name": "S3 account public access block",
-            "description": "Checks S3 account-level public access block settings.",
+            "requestId": "item-iam-imported-330-1",
+            "name": "IAM root access keys absent",
+            "description": "Checks that the AWS root account has no access keys.",
             "type": "automated",
             "cadence": "continuous",
             "interval": null,
             "providingRole": "Security",
             "need": "suggested",
             "requiredWhen": null,
-            "rule": "aws-s3-account-public-access-block@1",
+            "rule": "aws-root-no-access-keys@1",
         })),
     )
     .await;
@@ -3815,8 +3879,8 @@ async fn handles_declined_starter_controls_and_imported_controls_without_error()
         None,
         encode_findings(&[FindingSpec::new(
             ACCOUNT_A,
-            "s3_account_level_public_access_blocks",
-            "s3",
+            "iam_no_root_access_key",
+            "iam",
             "us-east-1",
             observed,
         )]),
@@ -3835,19 +3899,19 @@ async fn handles_declined_starter_controls_and_imported_controls_without_error()
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{catalog_imported}");
-    let s3_entry = catalog_imported["checks"]
+    let iam_entry = catalog_imported["checks"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["prowlerCheckId"] == "s3_account_level_public_access_blocks")
+        .find(|row| row["prowlerCheckId"] == "iam_no_root_access_key")
         .unwrap();
     assert!(
-        s3_entry["matchedControls"]
+        iam_entry["matchedControls"]
             .as_array()
             .unwrap()
             .iter()
             .any(|ctrl| ctrl["controlId"] == imported_ctrl_id),
-        "{s3_entry}"
+        "{iam_entry}"
     );
 
     let (status, ctrl_findings) = send_json(
@@ -3861,7 +3925,7 @@ async fn handles_declined_starter_controls_and_imported_controls_without_error()
     assert_eq!(status, StatusCode::OK, "{ctrl_findings}");
     assert_eq!(
         ctrl_findings["catalogRuleIds"],
-        json!(["aws-s3-account-public-access-block"])
+        json!(["aws-root-no-access-keys"])
     );
     assert_eq!(ctrl_findings["findings"].as_array().unwrap().len(), 1);
 
@@ -3904,7 +3968,7 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
         &f.operator,
         Some(json!({
             "awsAccountId": ACCOUNT_A,
-            "catalogRuleIds": ["aws-cloudtrail-all-regions"],
+            "expectedChecks": ["cloudtrail_multi_region_enabled"],
             "expectedRegions": ["us-east-1", "eu-west-1"],
         })),
     )
@@ -3938,6 +4002,7 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
     let eu_pair = find_scope("check_region", "cloudtrail_multi_region_enabled@eu-west-1");
     assert_eq!(eu_pair["assessmentState"], "not_assessed", "{eu_pair}");
     assert!(eu_pair["verdict"].is_null(), "{eu_pair}");
+    assert!(eu_pair["catalogRuleId"].is_null(), "{eu_pair}");
     assert_eq!(eu_pair["findingCount"], 0, "{eu_pair}");
 
     let parent_check = find_scope("check", "cloudtrail_multi_region_enabled");
@@ -3945,6 +4010,7 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
         parent_check["assessmentState"], "assessed",
         "{parent_check}"
     );
+    assert!(parent_check["catalogRuleId"].is_null(), "{parent_check}");
     assert_eq!(
         parent_check["verdict"], "insufficient_evidence",
         "{parent_check}"
@@ -3954,6 +4020,8 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
         "{parent_check}"
     );
 
+    // Control linked to stricter `aws-cloudtrail-all-regions@1` does not receive passing evidence
+    // from the weaker `cloudtrail_multi_region_enabled` Prowler check.
     let (status, ctrl_view) = send_json(
         &f.app,
         Method::GET,
@@ -3963,24 +4031,9 @@ async fn marks_cloudtrail_multi_region_enabled_not_assessed_in_unscanned_expecte
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{ctrl_view}");
-    assert!(
-        ctrl_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
-        "{ctrl_view}"
-    );
+    assert_eq!(ctrl_view["findings"].as_array().unwrap().len(), 0);
     assert_eq!(
         ctrl_view["summary"]["hasPassingEvidence"], false,
-        "{ctrl_view}"
-    );
-    assert!(
-        ctrl_view["scopeAssessments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| {
-                item["itemKind"] == "check_region"
-                    && item["itemKey"] == "cloudtrail_multi_region_enabled@eu-west-1"
-                    && item["assessmentState"] == "not_assessed"
-            }),
         "{ctrl_view}"
     );
 }
@@ -4871,4 +4924,269 @@ async fn groups_framework_suggestions_per_requirement_with_ordered_check_ids_and
         dismissed["suggestion"]["prowlerCheckIds"],
         expected_iso_checks
     );
+}
+
+#[test]
+fn openapi_contract_marks_catalog_rule_fields_nullable_and_required() {
+    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
+    let check_schema = &contract["components"]["schemas"]["ProwlerCatalogCheckView"];
+    let required = check_schema["required"]
+        .as_array()
+        .expect("ProwlerCatalogCheckView required");
+    for field in ["catalogRuleId", "catalogRuleVersion"] {
+        assert!(
+            required.iter().any(|item| item == field),
+            "{field} must remain required: {check_schema}"
+        );
+        assert_eq!(
+            check_schema["properties"][field]["type"],
+            json!(["string", "null"]),
+            "{field} must be nullable string: {check_schema}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unmapped_overclaiming_prowler_checks_never_auto_link_to_stricter_aws_controls() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(10);
+
+    let stricter_controls = [
+        (
+            "s3_account_level_public_access_blocks",
+            "s3",
+            "global",
+            "5.51.0",
+            "aws-s3-account-public-access-block",
+            create_control(
+                &f.app,
+                &f.workspace,
+                &f.operator,
+                "ctrl-s3-bpa",
+                "S3 all four BPA settings",
+                "operator",
+                Some("aws-s3-account-public-access-block@1"),
+            )
+            .await,
+        ),
+        (
+            "s3_bucket_object_lock",
+            "s3",
+            "regional",
+            "5.51.0",
+            "aws-s3-object-lock-compliance",
+            create_control(
+                &f.app,
+                &f.workspace,
+                &f.operator,
+                "ctrl-s3-lock",
+                "S3 Object Lock compliance mode",
+                "operator",
+                Some("aws-s3-object-lock-compliance@1"),
+            )
+            .await,
+        ),
+        (
+            "backup_vaults_lock_enabled",
+            "backup",
+            "regional",
+            "5.52.0",
+            "aws-backup-vault-lock-immutability",
+            create_control(
+                &f.app,
+                &f.workspace,
+                &f.operator,
+                "ctrl-backup-lock",
+                "Backup Vault Lock immutability",
+                "operator",
+                Some("aws-backup-vault-lock-immutability@1"),
+            )
+            .await,
+        ),
+        (
+            "cloudtrail_multi_region_enabled",
+            "cloudtrail",
+            "regional",
+            "5.51.0",
+            "aws-cloudtrail-all-regions",
+            create_control(
+                &f.app,
+                &f.workspace,
+                &f.operator,
+                "ctrl-ct-all",
+                "CloudTrail all regions management events",
+                "operator",
+                Some("aws-cloudtrail-all-regions@1"),
+            )
+            .await,
+        ),
+    ];
+
+    let mapped_control = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-gd-mapped",
+        "GuardDuty enabled",
+        "operator",
+        Some("aws-guardduty-enabled@1"),
+    )
+    .await;
+
+    // Catalog keeps all 4 checks with scope/minVersion metadata, null catalogRuleId/Version, and empty matchedControls.
+    let (status, cat) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CATALOG}?version=5.54.0"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cat}");
+    let checks = cat["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 51);
+    for (check_id, service, scope_kind, min_ver, _, _) in &stricter_controls {
+        let entry = checks
+            .iter()
+            .find(|row| row["prowlerCheckId"] == *check_id)
+            .unwrap_or_else(|| panic!("missing catalog check {check_id}"));
+        assert_eq!(entry["service"], *service, "{entry}");
+        assert_eq!(entry["scopeKind"], *scope_kind, "{entry}");
+        assert_eq!(entry["minProwlerVersion"], *min_ver, "{entry}");
+        assert!(entry["catalogRuleId"].is_null(), "{entry}");
+        assert!(entry["catalogRuleVersion"].is_null(), "{entry}");
+        assert_eq!(entry["matchedControls"], json!([]), "{entry}");
+    }
+    let gd_entry = checks
+        .iter()
+        .find(|row| row["prowlerCheckId"] == "guardduty_is_enabled")
+        .unwrap();
+    assert_eq!(gd_entry["catalogRuleId"], "aws-guardduty-enabled");
+    assert_eq!(gd_entry["catalogRuleVersion"], "aws-guardduty-enabled@1");
+    assert!(
+        gd_entry["matchedControls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ctrl| ctrl["controlId"] == mapped_control),
+        "{gd_entry}"
+    );
+
+    // Expanding any of the 4 stricter AWS catalog rules in settings is rejected (no Prowler check maps to them).
+    for (_, _, _, _, rule_id, _) in &stricter_controls {
+        let (status, err) = send_json(
+            &f.app,
+            Method::PUT,
+            SETTINGS,
+            &f.operator,
+            Some(json!({
+                "awsAccountId": ACCOUNT_A,
+                "catalogRuleIds": [rule_id],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{rule_id}: {err}");
+    }
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Import passing findings for all 4 unmapped checks plus the validly mapped GuardDuty check.
+    let mut specs: Vec<FindingSpec<'_>> = stricter_controls
+        .iter()
+        .enumerate()
+        .map(|(idx, (check_id, service, _, _, _, _))| {
+            let mut spec = FindingSpec::new(
+                ACCOUNT_A,
+                check_id,
+                service,
+                "us-east-1",
+                observed + TimeDelta::seconds(idx as i64),
+            );
+            spec.version = "5.54.0";
+            spec
+        })
+        .collect();
+    let mut gd_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "guardduty_is_enabled",
+        "guardduty",
+        "us-east-1",
+        observed + TimeDelta::seconds(10),
+    );
+    gd_spec.version = "5.54.0";
+    specs.push(gd_spec);
+
+    let (status, imported) = upload_report(&f.app, &f.operator, None, encode_findings(&specs)).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+
+    let (status, findings_page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{findings_page}");
+    let finding_rows = findings_page["findings"].as_array().unwrap();
+    assert_eq!(finding_rows.len(), 5);
+
+    for (check_id, _, _, _, _, ctrl_id) in &stricter_controls {
+        let row = finding_rows
+            .iter()
+            .find(|item| item["prowlerCheckId"] == *check_id)
+            .unwrap();
+        assert!(row["catalogRuleId"].is_null(), "{row}");
+        assert!(row["catalogRuleVersion"].is_null(), "{row}");
+
+        let check_record_id = row["checkId"].as_str().unwrap();
+        let (stored_rule_id, stored_rule_version): (String, String) = sqlx::query_as(
+            "SELECT rule_id, rule_version FROM connector_check_records
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(check_record_id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(stored_rule_id, format!("prowler.{check_id}"));
+        assert_eq!(stored_rule_version, format!("prowler.{check_id}@1"));
+
+        let (status, ctrl_view) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+            &f.operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{ctrl_view}");
+        assert_eq!(ctrl_view["findings"], json!([]), "{check_id}: {ctrl_view}");
+        assert_eq!(ctrl_view["summary"]["passingCount"], 0);
+        assert_eq!(ctrl_view["summary"]["hasPassingEvidence"], false);
+    }
+
+    // Validly mapped GuardDuty check still links to its AWS control and adds passing evidence.
+    let (status, gd_ctrl_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{mapped_control}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gd_ctrl_view}");
+    assert_eq!(gd_ctrl_view["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(gd_ctrl_view["summary"]["passingCount"], 1);
+    assert_eq!(gd_ctrl_view["summary"]["hasPassingEvidence"], true);
 }

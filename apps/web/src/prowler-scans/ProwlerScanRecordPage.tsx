@@ -353,6 +353,7 @@ export function ProwlerScanRecordPage({
       id="prowler-scan-record"
       breadcrumbs={breadcrumbs}
       title={scan.fileName}
+      mark={{ kind: "scanner", id: "prowler" }}
       status={headerStatus}
       description={description}
       headingRef={headingRef}

@@ -59,6 +59,22 @@ function renderReportedVerdict(verdict: ProwlerReportedVerdict) {
   }
 }
 
+function suppressionDescription(
+  reportedVerdict: ProwlerReportedVerdict,
+  exceptionActive: boolean,
+): string {
+  switch (reportedVerdict) {
+    case "pass":
+      return "Suppressed in Prowler. The underlying Prowler check passed; scanner muting is recorded for transparency.";
+    case "insufficient_evidence":
+      return "Suppressed in Prowler. Prowler requires manual verification, so this finding is recorded as insufficient evidence.";
+    case "fail":
+      return exceptionActive
+        ? "Suppressed in Prowler and covered by an active approved check exception."
+        : "Suppressed in Prowler. Imported as failed until an approved Open Compliance check exception covers it.";
+  }
+}
+
 export function ProwlerFindingVerificationDrawer({
   access,
   scanId,
@@ -185,9 +201,10 @@ export function ProwlerFindingVerificationDrawer({
 
               {suppressed && (
                 <Text color="secondary">
-                  {finding?.exceptionActive
-                    ? "Suppressed in Prowler and covered by an active approved check exception."
-                    : "Suppressed in Prowler. Imported as failed until an approved Open Compliance check exception covers it."}
+                  {suppressionDescription(
+                    finding?.reportedVerdict ?? receipt.finding.reportedVerdict,
+                    Boolean(finding?.exceptionActive),
+                  )}
                 </Text>
               )}
 

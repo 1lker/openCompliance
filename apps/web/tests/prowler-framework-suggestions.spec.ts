@@ -141,7 +141,7 @@ function makeScanDetail(
       {
         itemKind: "check",
         itemKey: "s3_account_level_public_access_blocks",
-        catalogRuleId: "aws-s3-account-public-access-block",
+        catalogRuleId: null,
         assessmentState: "assessed",
         verdict: "passed",
         effectiveVerdict: "passed",

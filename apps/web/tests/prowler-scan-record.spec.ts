@@ -357,6 +357,15 @@ function makeCatalogResponse(access: WorkspaceAccess): ProwlerCatalogResponse {
         catalogRuleVersion: "1",
         matchedControls: [{ controlId: "15", title: "Root account MFA protection" }],
       },
+      {
+        prowlerCheckId: "s3_bucket_object_lock",
+        service: "s3",
+        scopeKind: "regional",
+        minProwlerVersion: "5.51.0",
+        catalogRuleId: null,
+        catalogRuleVersion: null,
+        matchedControls: [],
+      },
     ],
     services: ["s3", "cloudtrail", "iam"],
   };
@@ -1232,4 +1241,191 @@ test("shell-quotes scan filenames with spaces, parentheses, and quotes in the ve
   await expect(drawer78).toContainText(
     "open-compliance-api verify-prowler-evidence prowler-finding-f-1-receipt.json 'ops'\\''s prod scan.ocsf.json'",
   );
+});
+
+test("renders unmapped checks with null catalogRuleId and verdict-accurate copy for suppressed PASS, MANUAL, and FAIL findings", async ({ page }) => {
+  await mockBaseSession(page, complianceManager);
+
+  const unmappedAssessment: ProwlerScopeAssessmentView = {
+    itemKind: "check",
+    itemKey: "s3_account_level_public_access_blocks",
+    catalogRuleId: null,
+    assessmentState: "assessed",
+    verdict: "passed",
+    effectiveVerdict: "passed",
+    findingCount: 1,
+    passedCount: 1,
+    failedCount: 0,
+    mutedCount: 1,
+    exceptedCount: 0,
+    insufficientEvidenceCount: 0,
+  };
+
+  const findingMutedPass: ProwlerFindingView = {
+    ...findingPassed,
+    id: "f-muted-pass",
+    findingIndex: 0,
+    catalogRuleId: null,
+    catalogRuleVersion: null,
+    checkTitle: "S3 account-level Block Public Access muted pass",
+    rawStatusCode: "PASS",
+    scannerSuppressed: true,
+    suppressionNote: "Muted in Prowler scan (raw status_code: PASS); the underlying Prowler check passed, and scanner muting is recorded for transparency.",
+    reportedVerdict: "pass",
+    exceptionActive: false,
+    effectiveVerdict: "passed",
+    countsAsFailure: false,
+  };
+
+  const findingMutedManual: ProwlerFindingView = {
+    ...findingPassed,
+    id: "f-muted-manual",
+    findingIndex: 1,
+    prowlerCheckId: "s3_bucket_object_lock",
+    catalogRuleId: null,
+    catalogRuleVersion: null,
+    checkTitle: "S3 bucket Object Lock muted manual check",
+    rawStatusCode: "MANUAL",
+    scannerSuppressed: true,
+    suppressionNote: "Muted in Prowler scan (raw status_code: MANUAL); Prowler requires manual verification, so this finding is recorded as insufficient evidence.",
+    reportedVerdict: "insufficient_evidence",
+    exceptionActive: false,
+    effectiveVerdict: "insufficient_evidence",
+    countsAsFailure: false,
+  };
+
+  const findingMutedFail: ProwlerFindingView = {
+    ...findingMutedFailed,
+    id: "f-muted-fail",
+    findingIndex: 2,
+    catalogRuleId: null,
+    catalogRuleVersion: null,
+    checkTitle: "CloudTrail multi-region muted fail check",
+    rawStatusCode: "FAIL",
+    scannerSuppressed: true,
+    suppressionNote: "Muted in Prowler scan (raw status_code: FAIL); scanner suppression does not waive this failure without an approved Open Compliance exception.",
+    reportedVerdict: "fail",
+    exceptionActive: false,
+    effectiveVerdict: "failed",
+    countsAsFailure: true,
+  };
+
+  const receipts = new Map<string, FindingVerificationReceipt>([
+    [
+      findingMutedPass.id,
+      {
+        format: "open-compliance.prowler-finding.v1",
+        finding: {
+          ...verificationReceiptF1.finding,
+          findingIndex: 0,
+          prowlerCheckId: findingMutedPass.prowlerCheckId,
+          rawStatusCode: "PASS",
+          scannerSuppressed: true,
+          reportedVerdict: "pass",
+          checkId: findingMutedPass.checkId,
+        },
+      },
+    ],
+    [
+      findingMutedManual.id,
+      {
+        format: "open-compliance.prowler-finding.v1",
+        finding: {
+          ...verificationReceiptF1.finding,
+          findingIndex: 1,
+          prowlerCheckId: findingMutedManual.prowlerCheckId,
+          rawStatusCode: "MANUAL",
+          scannerSuppressed: true,
+          reportedVerdict: "insufficient_evidence",
+          checkId: findingMutedManual.checkId,
+        },
+      },
+    ],
+    [
+      findingMutedFail.id,
+      {
+        format: "open-compliance.prowler-finding.v1",
+        finding: {
+          ...verificationReceiptF1.finding,
+          findingIndex: 2,
+          prowlerCheckId: findingMutedFail.prowlerCheckId,
+          rawStatusCode: "FAIL",
+          scannerSuppressed: true,
+          reportedVerdict: "fail",
+          checkId: findingMutedFail.checkId,
+        },
+      },
+    ],
+  ]);
+
+  await page.route("**/api/prowler-imports/77", (route) =>
+    route.fulfill({
+      json: makeDetailResponse(
+        complianceManager,
+        { findingCount: 3, passedCount: 1, failedCount: 1, mutedCount: 3, insufficientEvidenceCount: 1 },
+        [unmappedAssessment],
+      ),
+    }),
+  );
+  await page.route("**/api/prowler-imports/catalog*", (route) =>
+    route.fulfill({ json: makeCatalogResponse(complianceManager) }),
+  );
+  await page.route("**/api/prowler-imports/77/findings*", (route) => {
+    const url = route.request().url();
+    const match = /\/findings\/([^/]+)\/verification/.exec(url);
+    if (match?.[1] && receipts.has(match[1])) {
+      return route.fulfill({ json: receipts.get(match[1]) });
+    }
+    return route.fulfill({
+      json: {
+        access: complianceManager,
+        findings: [findingMutedPass, findingMutedManual, findingMutedFail],
+        nextAfter: null,
+      } satisfies ProwlerFindingsPage,
+    });
+  });
+
+  await page.goto("/prowler-scans/77");
+
+  // Unmapped scope assessment does not print "null".
+  const scopeSection = page.getByRole("region", { name: "Expected scope" });
+  await expect(scopeSection).toContainText("s3_account_level_public_access_blocks");
+  await expect(scopeSection).not.toContainText("null");
+
+  const findingsSection = page.getByRole("region", { name: "Findings" });
+
+  // 1) Muted PASS: preserves Passed verdict, never says "counts as failed".
+  const passRow = findingsSection.getByRole("row", { name: /S3 account-level Block Public Access muted pass/ });
+  await expect(passRow).toContainText("Passed");
+  await expect(passRow).toContainText(/underlying check passed/i);
+  await expect(passRow).not.toContainText(/counts as failed/i);
+  await expect(passRow).not.toContainText("null");
+
+  await passRow.getByRole("button", { name: "Verify" }).click();
+  const passDrawer = page.getByRole("dialog", { name: findingMutedPass.checkTitle });
+  await expect(passDrawer).toContainText(/underlying Prowler check passed/i);
+  await expect(passDrawer).not.toContainText(/Imported as failed/i);
+  await passDrawer.getByRole("button", { name: "Close" }).first().click();
+
+  // 2) Muted MANUAL: records Insufficient evidence, never says "counts as failed".
+  const manualRow = findingsSection.getByRole("row", { name: /S3 bucket Object Lock muted manual check/ });
+  await expect(manualRow).toContainText("Insufficient evidence");
+  await expect(manualRow).toContainText(/manual verification required/i);
+  await expect(manualRow).not.toContainText(/counts as failed/i);
+
+  await manualRow.getByRole("button", { name: "Verify" }).click();
+  const manualDrawer = page.getByRole("dialog", { name: findingMutedManual.checkTitle });
+  await expect(manualDrawer).toContainText(/manual verification/i);
+  await expect(manualDrawer).not.toContainText(/Imported as failed/i);
+  await manualDrawer.getByRole("button", { name: "Close" }).first().click();
+
+  // 3) Muted FAIL: counts as failed until covered by an approved check exception.
+  const failRow = findingsSection.getByRole("row", { name: /CloudTrail multi-region muted fail check/ });
+  await expect(failRow).toContainText("Failed");
+  await expect(failRow).toContainText(/counts as failed/i);
+
+  await failRow.getByRole("button", { name: "Verify" }).click();
+  const failDrawer = page.getByRole("dialog", { name: findingMutedFail.checkTitle });
+  await expect(failDrawer).toContainText(/approved Open Compliance check exception/i);
+  await failDrawer.getByRole("button", { name: "Close" }).first().click();
 });

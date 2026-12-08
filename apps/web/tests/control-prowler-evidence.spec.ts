@@ -184,16 +184,20 @@ const historicalRecord: ProwlerEvidence = {
   recordedAt: "2026-12-02T11:20:00Z",
 };
 
-function makeSyntheticOcsfReport(extraPadding = ""): string {
+function makeSyntheticOcsfReport(extraPadding = "", version = "5.54.0"): string {
   // Include trailing whitespace and newline to verify exact bytes are preserved unchanged.
-  return `[{"class_uid":2004,"status":"New","status_id":1,"status_code":"PASS","time":1767225600,"cloud":{"provider":"aws","account":{"uid":"${ACCOUNT}"}},"metadata":{"event_code":"${CHECK_ID}","product":{"uid":"prowler","version":"5.53.0"}},"resources":[{"uid":"${RESOURCE_ARN}"}],"unmapped":{"marker":"synthetic-secret-marker-must-not-render","pad":"${extraPadding}"}}]  \r\n`;
+  return `[{"class_uid":2004,"status":"New","status_id":1,"status_code":"PASS","time":1767225600,"cloud":{"provider":"aws","account":{"uid":"${ACCOUNT}"}},"metadata":{"event_code":"${CHECK_ID}","product":{"uid":"prowler","version":"${version}"}},"resources":[{"uid":"${RESOURCE_ARN}"}],"unmapped":{"marker":"synthetic-secret-marker-must-not-render","pad":"${extraPadding}"}}]  \r\n`;
 }
 
-function makeAttachedRecord(input: AttachProwler, id: string): ProwlerEvidence {
+function makeAttachedRecord(
+  input: AttachProwler,
+  id: string,
+  scannerVersion = "5.54.0",
+): ProwlerEvidence {
   return {
     id,
     controlRevision: input.expectedRevision,
-    scannerVersion: "5.53.0",
+    scannerVersion,
     accountId: ACCOUNT,
     checkId: CHECK_ID,
     resourceId: RESOURCE_ARN,
@@ -344,6 +348,9 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
     await section.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
     await expect(form).toBeVisible();
+    await expect(form).toContainText("5.51.0");
+    await expect(form).toContainText("5.54.0");
+    await expect(form).toContainText("--scan-unused-services");
 
     const fileInput = form.locator('input[type="file"]');
 
@@ -402,6 +409,7 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
     // Verify newly attached row displays all required fields and NO raw report text or secrets
     const list = section.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
     const row = list.getByRole("listitem").first();
+    await expect(row).toContainText("Prowler 5.54.0");
     await expect(row).toContainText("Scanner reported: Pass");
     await expect(row).toContainText("Coverage: Complete");
     await expect(row).toContainText("Freshness at import: Recent");
@@ -447,6 +455,7 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
   await mockWorkspace(page);
   const writes: AttachProwler[] = [];
   const responses: Array<{ status: number; error: string }> = [
+    { status: 400, error: "unsupported_prowler_report" },
     { status: 400, error: "prowler_scope_mismatch" },
     { status: 400, error: "prowler_finding_suppressed" },
     { status: 409, error: "prowler_report_already_attached" },
@@ -476,15 +485,22 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
   const form = page.getByRole("dialog", { name: "Attach Prowler report", exact: true });
   const submit = form.getByRole("button", { name: "Attach Prowler report", exact: true });
 
+  await selectValidFile(form, "unsupported-version.ocsf.json", makeSyntheticOcsfReport("ver", "5.50.0"));
+  await submit.click();
+  const unsupportedAlert = form.getByRole("alert");
+  await expect(unsupportedAlert).toContainText("5.51.0");
+  await expect(unsupportedAlert).toContainText("5.54.0");
+
   await selectValidFile(form, "wrong-account.ocsf.json", makeSyntheticOcsfReport("a"));
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: `configured account ${ACCOUNT}` })).toBeVisible();
+  expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
 
   // Changing file rotates retry ID
   await selectValidFile(form, "suppressed.ocsf.json", makeSyntheticOcsfReport("b"));
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Suppressed Prowler findings cannot be attached" })).toBeVisible();
-  expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
+  expect(writes[2]?.requestId).not.toBe(writes[1]?.requestId);
 
   // Duplicate report 409
   await selectValidFile(form, "duplicate.ocsf.json", makeSyntheticOcsfReport("c"));
@@ -497,7 +513,7 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
   await expect(form.getByRole("alert").filter({ hasText: "conflicts with an earlier scanner attachment" })).toBeVisible();
   await submit.click();
   await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
-  expect(writes[4]?.requestId).not.toBe(writes[3]?.requestId);
+  expect(writes[5]?.requestId).not.toBe(writes[4]?.requestId);
 });
 
 test("enforces explicit revision reload on 409 revision_changed without silently retargeting", async ({ page }) => {

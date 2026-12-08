@@ -339,8 +339,10 @@ pub struct ProwlerCatalogCheckView {
     pub service: &'static str,
     pub scope_kind: ProwlerCheckScope,
     pub min_prowler_version: &'static str,
-    pub catalog_rule_id: &'static str,
-    pub catalog_rule_version: &'static str,
+    #[schema(required = true)]
+    pub catalog_rule_id: Option<String>,
+    #[schema(required = true)]
+    pub catalog_rule_version: Option<String>,
     pub matched_controls: Vec<ProwlerCatalogMatchedControl>,
 }
 
