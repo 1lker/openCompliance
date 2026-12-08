@@ -113,10 +113,18 @@ export async function openCheckPicker(
  * (DESIGN.md pattern 9). This opens the count so the items can be read; it does nothing when the line shows them.
  */
 export async function showTrayItems(scope: Page | Locator) {
-  // The tray folds as soon as something is chosen that does not fit its line, so look once an item is in it.
+  // The tray folds as soon as something is chosen that does not fit its line, so wait until
+  // at least one resolved item is rendered in the tray (pending checks increment the count
+  // before their revision resolves and populates items) before checking the fold toggle.
+  const tray = scope.getByLabel("Selected items", { exact: true });
   await expect(trayCount(scope)).not.toHaveText(/^0 of /);
-  const count = scope.getByLabel("Selected items", { exact: true }).getByRole("button", { name: /^\d+ of \d+ selected$/ });
+  const firstItem = tray.locator("[data-tray-key]").first();
+  await expect(firstItem).toBeAttached();
+  const count = tray.getByRole("button", { name: /^\d+ of \d+ selected$/ });
   if ((await count.count()) > 0 && (await count.getAttribute("aria-expanded")) === "false") await count.click();
+  if (!(await firstItem.isVisible()) && (await count.count()) > 0 && (await count.getAttribute("aria-expanded")) === "false") {
+    await count.click();
+  }
 }
 
 /**
