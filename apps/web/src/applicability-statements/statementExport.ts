@@ -1,9 +1,9 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError } from "../shared/apiError";
+import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { verifyStatementExport, type Statement, type StatementEntry } from "./transport";
-
-const maxBytes = 8 * 1024 * 1024;
 
 async function readArtifact(response: Response) {
   const reader = response.body?.getReader();
@@ -15,7 +15,7 @@ async function readArtifact(response: Response) {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > maxBytes) {
+      if (total > EVIDENCE_OBJECT_MAX_BYTES) {
         void reader.cancel().catch(() => undefined);
         throw new ControlScopeError();
       }

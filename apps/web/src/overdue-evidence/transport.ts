@@ -1,10 +1,13 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { personOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp, isValidText } from "../shared/decoders";
+import { REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
 type Query = paths["/api/workspace/readiness/evidence-requests"]["get"]["parameters"]["query"];
@@ -15,12 +18,8 @@ export type OverdueRequest = OptionalPeople<Schemas["OverdueEvidenceRequest"], "
 type Cursor = Schemas["OverdueCursor"];
 
 function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function validText(value: unknown, max: number): value is string {
-  return typeof value === "string" && Boolean(value) && [...value].length <= max && !value.includes("\0");
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function compareIds(left: string, right: string) {
@@ -40,10 +39,10 @@ function decodeCursor(value: unknown, asOf: string): Cursor {
 
 function decodeRequest(value: unknown, asOf: string, mine?: string): OverdueRequest {
   const { controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, requestedAt, requestedByMemberId } = record(value);
-  if (typeof controlRevision !== "number" || !Number.isInteger(controlRevision) || controlRevision < 1 || controlRevision > 2147483647
-    || !validText(controlTitle, 160) || !validText(prompt, 2000) || !isValidMemberId(assigneeMemberId)
+  if (!isRevisionNumber(controlRevision)
+    || !isValidText(controlTitle, TITLE_MAX) || !isValidText(prompt, TEXT_MAX) || !isValidMemberId(assigneeMemberId)
     || (mine !== undefined && assigneeMemberId !== mine) || typeof assigneeActive !== "boolean"
-    || !isValidMemberId(requestedByMemberId) || typeof requestedAt !== "string" || !Number.isFinite(Date.parse(requestedAt))) {
+    || !isValidMemberId(requestedByMemberId) || !isTimestamp(requestedAt)) {
     throw new ControlScopeError();
   }
   const assignee = personOf(record(value).assignee, assigneeMemberId);
@@ -58,8 +57,8 @@ export async function listOverdueEvidence(access: WorkspaceAccess, scope: Overdu
   const query: NonNullable<Query> = after ? { scope, afterDueOn: after.dueOn, afterId: after.id, afterControlId: after.controlId } : { scope };
   const { payload, status } = await requestControlResponse(`/api/workspace/readiness/evidence-requests?${new URLSearchParams(query)}`, access, { signal });
   const { asOf, requests, totalOverdue, nextAfter } = payload;
-  if (status !== 200 || payload.scope !== scope || !isControlDate(asOf) || !Array.isArray(requests) || requests.length > 30
-    || typeof totalOverdue !== "number" || !Number.isSafeInteger(totalOverdue) || totalOverdue < requests.length) throw new ControlScopeError();
+  if (status !== 200 || payload.scope !== scope || !isControlDate(asOf) || !Array.isArray(requests) || requests.length > REGISTER_PAGE_SIZE
+    || !isNonNegativeSafeInteger(totalOverdue) || totalOverdue < requests.length) throw new ControlScopeError();
   const rows = requests.map((value) => decodeRequest(value, asOf, scope === "mine" ? access.memberId : undefined));
   let previous = after;
   for (const row of rows) {

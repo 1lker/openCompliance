@@ -1,7 +1,17 @@
-import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import type { components } from "../generated/schema";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNonEmptyString,
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
+import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { meets } from "../workspace-session/capabilities";
 import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
 
@@ -27,8 +37,6 @@ export type ProwlerSupportedRelease = components["schemas"]["ProwlerSupportedRel
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
 export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
-export const REQUEST_TIMEOUT_MS = 15_000;
-
 /**
  * Capability requirement matching `route_guard::READ_PROWLER_IMPORTS` in `apps/api/crates/core/src/route_guard.rs`
  * for reading full Prowler scan records, findings, verification receipts, catalog, and source downloads.
@@ -45,8 +53,8 @@ export function canReadProwlerImports(access: WorkspaceAccess): boolean {
 
 /** API error carrying the server's structured error code when present. */
 export class ProwlerRecordApiError extends ApiError {
-  constructor(status: number, readonly code?: string, readonly detail?: string) {
-    super(status);
+  constructor(status: number, code?: string, readonly detail?: string) {
+    super(status, code);
     this.name = "ProwlerRecordApiError";
   }
 }
@@ -92,11 +100,7 @@ const VALID_REPORTED_VERDICTS = new Set<string>(["pass", "fail", "insufficient_e
 const VALID_CHECK_SCOPES = new Set<string>(["global", "regional"]);
 
 function assertSameScope(actual: WorkspaceAccess, expected: WorkspaceAccess) {
-  if (
-    actual.workspaceId !== expected.workspaceId
-    || actual.memberId !== expected.memberId
-    || actual.role !== expected.role
-  ) {
+  if (!sameMemberScope(actual, expected)) {
     throw new ControlScopeError("Prowler response did not match the signed-in workspace session.");
   }
 }
@@ -105,31 +109,15 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(isString);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function timedSignal(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+  return withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS);
 }
 
 async function readApiFailure(response: Response): Promise<ProwlerRecordApiError> {
   try {
     const body: unknown = await response.json();
     if (isRecord(body)) {
-      const code = typeof body.error === "string" ? body.error : undefined;
+      const code = errorCodeFromPayload(body);
       const detail = typeof body.detail === "string" ? body.detail : undefined;
       return new ProwlerRecordApiError(response.status, code, detail);
     }

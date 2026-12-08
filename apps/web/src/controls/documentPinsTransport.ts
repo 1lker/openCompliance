@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { isNonBlankString, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
 export type DocumentPin = components["schemas"]["DocumentPin"];
@@ -10,26 +11,21 @@ export type PinChoice = Pick<PinInput, "documentId" | "version" | "evidenceOn">;
 const recordId = /^[1-9][0-9]*$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 
-function isPositive(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
 export function isDocumentPin(value: unknown): value is DocumentPin {
-  if (typeof value !== "object" || value === null) return false;
-  const pin = value as Record<string, unknown>;
-  return typeof pin.id === "string" && recordId.test(pin.id)
-    && typeof pin.controlId === "string" && recordId.test(pin.controlId)
-    && typeof pin.documentId === "string" && recordId.test(pin.documentId)
-    && typeof pin.documentTitle === "string" && typeof pin.fileName === "string"
-    && isPositive(pin.version) && isPositive(pin.latestVersion) && isPositive(pin.controlRevision)
-    && typeof pin.digest === "string" && digest.test(pin.digest)
-    && isControlDate(pin.evidenceOn)
-    && typeof pin.uploadedAt === "string" && Number.isFinite(Date.parse(pin.uploadedAt))
-    && typeof pin.pinnedAt === "string" && Number.isFinite(Date.parse(pin.pinnedAt))
-    && typeof pin.pinnedByMemberId === "string"
-    && (pin.pinnedByName == null || typeof pin.pinnedByName === "string")
-    && (pin.uploadedThrough === undefined || (typeof pin.uploadedThrough === "string" && pin.uploadedThrough.trim() !== ""))
-    && typeof pin.newerVersionExists === "boolean";
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string" && recordId.test(value.id)
+    && typeof value.controlId === "string" && recordId.test(value.controlId)
+    && typeof value.documentId === "string" && recordId.test(value.documentId)
+    && typeof value.documentTitle === "string" && typeof value.fileName === "string"
+    && isPositiveSafeInteger(value.version) && isPositiveSafeInteger(value.latestVersion) && isPositiveSafeInteger(value.controlRevision)
+    && typeof value.digest === "string" && digest.test(value.digest)
+    && isControlDate(value.evidenceOn)
+    && isTimestamp(value.uploadedAt)
+    && isTimestamp(value.pinnedAt)
+    && typeof value.pinnedByMemberId === "string"
+    && (value.pinnedByName == null || typeof value.pinnedByName === "string")
+    && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough))
+    && typeof value.newerVersionExists === "boolean";
 }
 
 function pinsPath(controlId: string) {

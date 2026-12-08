@@ -1,6 +1,8 @@
-import { isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonBlankString, isNonNegativeSafeInteger, isRecord, isStringArray } from "../shared/decoders";
 import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 
@@ -87,8 +89,8 @@ export function canonicalOption(raw: string, options?: readonly string[]): strin
 export function decodeValue(value: unknown): ParameterValue {
   if (!isRecord(value)) throw new Error("Invalid test setting");
   if (value.kind === "days" && wholeNumber(value.days)) return { kind: "days", days: value.days };
-  if (value.kind === "names" && Array.isArray(value.names) && value.names.every((name) => typeof name === "string")) {
-    return { kind: "names", names: value.names as string[] };
+  if (value.kind === "names" && isStringArray(value.names)) {
+    return { kind: "names", names: value.names };
   }
   if (value.kind === "range" && wholeNumber(value.min) && wholeNumber(value.max)) {
     return { kind: "range", min: value.min, max: value.max };
@@ -135,9 +137,7 @@ function decodeBounds(value: unknown, control: ParameterControl): ParameterBound
   const ceiling = boundsCeiling(control);
   if (
     !isRecord(value)
-    || typeof value.min !== "number"
-    || !Number.isSafeInteger(value.min)
-    || value.min < 0
+    || !isNonNegativeSafeInteger(value.min)
     || (ceiling !== null && value.min > ceiling)
   ) {
     throw new Error("Invalid test setting");
@@ -162,7 +162,7 @@ function decodeOptions(value: unknown, control: ParameterControl): string[] | un
     if (required) throw new Error("Invalid test setting");
     return undefined;
   }
-  if (!Array.isArray(value) || !value.every((option) => typeof option === "string" && option.trim().length > 0)) {
+  if (!Array.isArray(value) || !value.every(isNonBlankString)) {
     throw new Error("Invalid test setting");
   }
   if (required && value.length === 0) throw new Error("Invalid test setting");
@@ -288,14 +288,14 @@ export function originText(state: SettingState): string {
  * server-provided validation detail; returns null for generic 400s or other errors.
  */
 export function invalidSettingError(error: unknown): InvalidTestSettingError | null {
-  if (!(error instanceof ControlApiError) || error.status !== 400 || !isRecord(error.payload)) {
+  if (!(error instanceof ApiError) || error.status !== 400 || !isRecord(error.payload)) {
     return null;
   }
   const { error: code, parameter, detail } = error.payload;
   if (
     code !== "invalid_test_setting"
-    || typeof parameter !== "string" || parameter.trim().length === 0
-    || typeof detail !== "string" || detail.trim().length === 0
+    || !isNonBlankString(parameter)
+    || !isNonBlankString(detail)
   ) {
     return null;
   }
@@ -323,11 +323,7 @@ export async function changeSetting(
   );
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(
-      response.status,
-      isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
-      payload,
-    );
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   if (!isRecord(payload) || payload.ruleId !== ruleId) throw new ControlScopeError();
   return decodeSettings(payload.settings);

@@ -1,10 +1,13 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import type { ScopePage } from "../program-scope/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   listStatements, readStatementDetailPage, type Statement, type StatementDetailPage, type StatementEntry,
 } from "./transport";
@@ -18,10 +21,6 @@ export const statementKeys = {
   detailPage: (access: WorkspaceAccess, statementId: string, before: string | null) =>
     [...statementKeys.detail(access, statementId), before] as const,
 };
-
-function isAuthError(failure: unknown): failure is ApiError {
-  return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
-}
 
 function isNotFoundError(failure: unknown): boolean {
   return failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
@@ -56,7 +55,7 @@ export function useStatementRegister(
 
   const query = useQuery({
     queryKey: statementKeys.listPage(access, before),
-    queryFn: ({ signal }) => listStatements(access, before, bounded(signal)),
+    queryFn: ({ signal }) => listStatements(access, before, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
     enabled: enabled && !unavailable,
   });
@@ -108,7 +107,7 @@ export function useStatementRegister(
     setCursors([]);
     queryClient.setQueryData<ScopePage<Statement>>(statementKeys.listPage(access, null), (existing) => {
       if (!existing) return { items: [saved], nextBefore: null };
-      const items = [saved, ...existing.items.filter((item) => item.id !== saved.id)].slice(0, 30);
+      const items = [saved, ...existing.items.filter((item) => item.id !== saved.id)].slice(0, REGISTER_PAGE_SIZE);
       return { ...existing, items };
     });
     void queryClient.invalidateQueries({ queryKey: statementKeys.list(access) });
@@ -218,7 +217,7 @@ export function useStatementDetail(
       const acceptedBefore = before === null ? 0 : countsByCursor.current.get(before);
       if (acceptedBefore === undefined) throw new ControlScopeError();
       const page = await readStatementDetailPage(
-        access, statementId, before, acceptedBefore, bounded(signal), expectedStatement.current,
+        access, statementId, before, acceptedBefore, withRequestTimeout(signal), expectedStatement.current,
       );
       const cachedPage: CachedStatementDetailPage = { ...page, pageStart: acceptedBefore };
       expectedStatement.current = page.statement;

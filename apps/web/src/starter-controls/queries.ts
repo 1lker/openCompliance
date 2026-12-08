@@ -1,8 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { listAssignmentMembers } from "../assignment-members/transport";
-import { sessionScopeKey } from "../data/queryClient";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { readLibrary } from "./transport";
 
 /** Query keys of the starter controls, all scoped to the signed-in session. */
@@ -16,7 +16,7 @@ export const starterKeys = {
 export function libraryQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: starterKeys.library(access),
-    queryFn: ({ signal }) => readLibrary(access, bounded(signal)),
+    queryFn: ({ signal }) => readLibrary(access, withRequestTimeout(signal)),
   });
 }
 
@@ -27,7 +27,7 @@ export function ownerQuery(access: WorkspaceAccess, memberId: string) {
     queryFn: async ({ signal }) => {
       const page = await listAssignmentMembers(
         { workspaceId: access.workspaceId, memberId: access.memberId, role: "operator", prefix: memberId },
-        bounded(signal),
+        withRequestTimeout(signal),
       );
       const member = page.members?.find((candidate) => candidate.memberId === memberId);
       return member ? { id: member.memberId, displayName: member.displayName } : null;

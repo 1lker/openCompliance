@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { ControlScopeError, listControlRevisions, listControls, type Control } from "./transport";
 
 export function isRevisionNumber(value: unknown): value is number {
@@ -7,7 +8,7 @@ export function isRevisionNumber(value: unknown): value is number {
 }
 
 function validatePage<T extends { id: string }>(items: T[], before: string | null, nextBefore: string | null) {
-  if (items.length > 30 || (nextBefore !== null && nextBefore !== items.at(-1)?.id)) throw new ControlScopeError();
+  if (items.length > REGISTER_PAGE_SIZE || (nextBefore !== null && nextBefore !== items.at(-1)?.id)) throw new ControlScopeError();
   let bound = before === null ? null : BigInt(before);
   for (const item of items) {
     if (!isProgramRecordId(item.id)) throw new ControlScopeError();
