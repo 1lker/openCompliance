@@ -11,12 +11,13 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { useActionToast } from "../ui/feedback";
+import { Actions, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { truncateMiddle } from "../ui/truncate";
 import {
   MAX_REASON_CHARS,
   isValidBracedUuid,
@@ -173,19 +174,30 @@ export function BitbucketEmergencySettingsSection({
 }: {
   state: EmergencySettingsState;
   busy: boolean;
-  onChangeSetting: (setting: TestSetting, change: SettingChange, doneMessage: string) => Promise<string | null>;
+  onChangeSetting: (
+    setting: TestSetting,
+    change: SettingChange,
+    doneMessage: string,
+    fromDialog: boolean,
+  ) => Promise<string | null>;
 }) {
+  const toast = useActionToast();
   const [editing, setEditing] = useState<TestSetting | null>(null);
   const [dialogError, setDialogError] = useState("");
 
   if (state.kind === "hidden") return null;
 
-  async function save(setting: TestSetting, change: SettingChange, doneMessage: string) {
+  async function save(
+    setting: TestSetting,
+    change: SettingChange,
+    doneMessage: string,
+    fromDialog: boolean,
+  ) {
     setDialogError("");
-    const failure = await onChangeSetting(setting, change, doneMessage);
+    const failure = await onChangeSetting(setting, change, doneMessage, fromDialog);
     if (failure) {
       setDialogError(failure);
-    } else {
+    } else if (fromDialog) {
       setEditing(null);
     }
   }
@@ -222,7 +234,7 @@ export function BitbucketEmergencySettingsSection({
 
   const aboutCell = (setting: TestSetting) => (
     <TightStack>
-      <Text>{setting.label}</Text>
+      <Text weight="semibold">{setting.label}</Text>
       <Text type="supporting" color="secondary">{setting.description}</Text>
     </TightStack>
   );
@@ -240,6 +252,7 @@ export function BitbucketEmergencySettingsSection({
         label: `Change ${setting.label.toLowerCase()}`,
         isDisabled: busy,
         onClick: () => {
+          toast.clearFailures();
           setDialogError("");
           setEditing(setting);
         },
@@ -249,7 +262,7 @@ export function BitbucketEmergencySettingsSection({
       items.push({
         label: "Clear setting",
         isDisabled: busy,
-        onClick: () => void save(setting, { state: "cleared" }, `${setting.label} cleared`),
+        onClick: () => void save(setting, { state: "cleared" }, `${setting.label} cleared`, false),
       });
     }
     return (
@@ -262,38 +275,33 @@ export function BitbucketEmergencySettingsSection({
     );
   };
 
+  const actionsColumn: TableColumn<TestSetting> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (setting) => <Actions align="end">{rowMenu(setting)}</Actions>,
+  };
+
   const narrowColumns: TableColumn<TestSetting>[] = [
     {
       key: "setting",
       header: "Setting",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (setting) => (
-        <ContentStack>
-          {canEdit ? (
-            <InlineRow justify="between" vAlign="start">
-              {aboutCell(setting)}
-              {rowMenu(setting)}
-            </InlineRow>
-          ) : aboutCell(setting)}
+        <TightStack>
+          {aboutCell(setting)}
           {valueCell(setting)}
-        </ContentStack>
+        </TightStack>
       ),
     },
+    ...(canEdit ? [actionsColumn] : []),
   ];
 
   const columns: TableColumn<TestSetting>[] = [
     { key: "setting", header: "Setting", width: proportional(1.5, { minWidth: 0 }), renderCell: aboutCell },
     { key: "value", header: "Value", width: proportional(1.5, { minWidth: 0 }), renderCell: valueCell },
-    ...(canEdit
-      ? [
-        {
-          key: "actions",
-          header: "Actions",
-          width: pixel(96),
-          renderCell: (setting: TestSetting) => <Actions align="end">{rowMenu(setting)}</Actions>,
-        },
-      ]
-      : []),
+    ...(canEdit ? [actionsColumn] : []),
   ];
 
   return (
@@ -320,7 +328,7 @@ export function BitbucketEmergencySettingsSection({
           setting={editing}
           busy={busy}
           error={dialogError}
-          onSave={(value) => void save(editing, { state: "operator", value }, `${editing.label} saved`)}
+          onSave={(value) => void save(editing, { state: "operator", value }, `${editing.label} saved`, true)}
           onClose={() => setEditing(null)}
         />
       )}
@@ -356,14 +364,7 @@ export function BitbucketRetrospectiveApprovalsSection({
     const repoName = repoNames.get(row.repositoryUuid);
     return (
       <TightStack>
-        {repoName
-          ? <MachineText>{`${repoName} #${row.pullRequestId}`}</MachineText>
-          : (
-            <InlineRow>
-              <Identifier value={row.repositoryUuid} label="repository UUID" />
-              <Text weight="semibold">#{row.pullRequestId}</Text>
-            </InlineRow>
-          )}
+        <MachineText>{`${repoName ?? truncateMiddle(row.repositoryUuid)} #${row.pullRequestId}`}</MachineText>
         <Text type="supporting" color="secondary">{row.reason}</Text>
       </TightStack>
     );
@@ -371,7 +372,7 @@ export function BitbucketRetrospectiveApprovalsSection({
 
   const approverCell = (row: RetrospectiveApprovalRow) => (
     row.approverBitbucketUuid
-      ? <Identifier value={row.approverBitbucketUuid} label="approver Bitbucket UUID" />
+      ? <MachineText>{truncateMiddle(row.approverBitbucketUuid)}</MachineText>
       : <Text color="secondary">Not recorded</Text>
   );
 

@@ -13,10 +13,10 @@ import { isCheckStatus } from "../api";
 import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { truncateMiddle } from "../ui/truncate";
 import {
   MANUAL_CUSTODIAN_REF_MAX,
   MANUAL_RULES,
@@ -87,7 +87,7 @@ export function BitbucketManualEvidenceSection({
             : null,
         ]}
       />
-      <Identifier value={record.digest} label="evidence digest" />
+      <MachineText type="supporting" color="secondary">{truncateMiddle(record.digest)}</MachineText>
       {record.notes && <Text color="secondary">{record.notes}</Text>}
     </TightStack>
   );

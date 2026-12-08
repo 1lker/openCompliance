@@ -11,7 +11,7 @@ import type {
 import type { components } from "../src/generated/schema";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
 import { expectNotSetUp } from "./support/notSetUp";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type RuleDetail = components["schemas"]["TestRuleDetail"];
 
@@ -633,6 +633,53 @@ test("shows unset emergency-change settings as 'Not set yet' and saves/clears vi
     { key: "retrospective_approval_window_days", body: { state: "operator", value: { kind: "days", days: 7 } } },
     { key: "emergency_title_marker", body: { state: "cleared" } },
   ]);
+});
+
+test("surfaces failure notification when clearing an emergency setting from the row menu fails", async ({ page }) => {
+  await mockSession(page, administrator);
+  const settings = makeEmergencySettings({
+    state: "operator",
+    value: { kind: "label", label: "[EMERGENCY]" },
+  });
+  const clearBodies: SettingChange[] = [];
+
+  await page.route(BITBUCKET_PATH, (route) => route.fulfill({ json: makeConnectionView(administrator) }));
+  await page.route(EMERGENCY_RULE_PATH, (route) =>
+    route.fulfill({ json: makeEmergencyRuleDetail(administrator, settings) }),
+  );
+  await page.route(`${EMERGENCY_RULE_PATH}/settings/*`, (route) => {
+    clearBodies.push(route.request().postDataJSON() as SettingChange);
+    if (clearBodies.length === 1) {
+      return route.fulfill({ status: 400, json: { error: "invalid_setting" } });
+    }
+    if (clearBodies.length === 2) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.abort("failed");
+  });
+
+  await page.goto("/bitbucket");
+
+  const emergencyRegion = page.getByRole("region", { name: "Emergency-change settings" });
+  const markerRow = emergencyRegion.getByRole("row").filter({ hasText: "Emergency change title marker" });
+  const toastRegion = notifications(page);
+  await expect(markerRow).toContainText("[EMERGENCY]");
+
+  // 400, 500, and network errors from in-place "Clear setting" each surface a failure toast
+  // when no dialog is open and keep the existing setting value intact.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    if (attempt > 1) await dismissToasts(page);
+    await markerRow.getByRole("button", { name: "Actions for emergency change title marker" }).click();
+    await page.getByRole("menuitem", { name: "Clear setting" }).click();
+
+    await expect.poll(() => clearBodies.length).toBe(attempt);
+    expect(clearBodies[attempt - 1]).toEqual({ state: "cleared" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toBeVisible();
+    await expect(toastRegion).not.toContainText(/cleared/i);
+    await expect(toastRegion).toContainText(/setting/i);
+    await expect(markerRow).toContainText("[EMERGENCY]");
+  }
 });
 
 test("records retrospective approvals without client timestamps and handles 400 approver rejection", async ({ page }) => {

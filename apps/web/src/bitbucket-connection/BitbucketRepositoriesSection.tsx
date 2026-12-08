@@ -9,7 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { DateText } from "../ui/DateText";
-import { Actions, Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -156,23 +156,27 @@ export function BitbucketRepositoriesSection({
     );
   };
 
+  const actionsColumn: TableColumn<BitbucketRepositoryView> = {
+    key: "actions",
+    header: "Actions",
+    width: pixel(96),
+    align: "end",
+    renderCell: (repo) => <Actions align="end">{rowMenu(repo)}</Actions>,
+  };
+
   const narrowColumns: TableColumn<BitbucketRepositoryView>[] = [
     {
       key: "repository",
       header: "Repository",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (repo) => (
         <TightStack>
-          {canManage ? (
-            <InlineRow justify="between" vAlign="start">
-              {nameCell(repo)}
-              {rowMenu(repo)}
-            </InlineRow>
-          ) : nameCell(repo)}
+          {nameCell(repo)}
           {decisionCell(repo)}
         </TightStack>
       ),
     },
+    ...(canManage ? [actionsColumn] : []),
   ];
 
   const columns: TableColumn<BitbucketRepositoryView>[] = [
@@ -188,16 +192,7 @@ export function BitbucketRepositoriesSection({
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: decisionCell,
     },
-    ...(canManage
-      ? [
-        {
-          key: "actions",
-          header: "Actions",
-          width: pixel(96),
-          renderCell: (repo: BitbucketRepositoryView) => <Actions align="end">{rowMenu(repo)}</Actions>,
-        },
-      ]
-      : []),
+    ...(canManage ? [actionsColumn] : []),
   ];
 
   return (

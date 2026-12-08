@@ -276,6 +276,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     setting: TestSetting,
     change: SettingChange,
     doneMessage: string,
+    fromDialog: boolean,
   ): Promise<string | null> => {
     try {
       await emergencySettingMutation.mutateAsync({ key: setting.key, change });
@@ -285,10 +286,12 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         return null;
       }
-      if (error instanceof ApiError && error.status === 400) {
-        return "This value does not fit the setting.";
-      }
-      return "Could not save the setting. Try again.";
+      const message = error instanceof ApiError && error.status === 400
+        ? "This value does not fit the setting."
+        : "Could not save the setting. Try again.";
+      if (fromDialog) return message;
+      toast.failed(message);
+      return null;
     }
   }, [emergencySettingMutation, toast]);
 
