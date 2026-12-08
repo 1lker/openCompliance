@@ -4,6 +4,7 @@ import type { components } from "../generated/schema";
 
 export type AwsConnection = components["schemas"]["AwsConnection"];
 export type AwsVerification = components["schemas"]["AwsVerification"];
+export type AwsNotCheckedPermission = components["schemas"]["AwsNotCheckedPermission"];
 export type AwsTest = components["schemas"]["AwsTest"];
 
 export const AWS_PATH = "/api/connectors/aws";
@@ -44,13 +45,25 @@ function decodeConnection(payload: Record<string, unknown>): AwsConnection {
   return payload as unknown as AwsConnection;
 }
 
+function isNotCheckedPermission(value: unknown): value is AwsNotCheckedPermission {
+  return isRecord(value)
+    && typeof value.action === "string" && value.action.trim().length > 0
+    && typeof value.reason === "string" && value.reason.trim().length > 0;
+}
+
 function decodeVerification(payload: Record<string, unknown>): AwsVerification {
+  const { notChecked } = payload;
   if (typeof payload.accountId !== "string" || !isStrings(payload.regions) || !isStrings(payload.missing)
     || !Array.isArray(payload.permissions)
-    || !payload.permissions.every((item) => isRecord(item) && typeof item.action === "string" && typeof item.granted === "boolean")) {
+    || !payload.permissions.every((item) => isRecord(item) && typeof item.action === "string" && typeof item.granted === "boolean")
+    || !Array.isArray(notChecked)
+    || !notChecked.every(isNotCheckedPermission)) {
     throw new Error("Invalid AWS verification");
   }
-  return payload as unknown as AwsVerification;
+  return {
+    ...(payload as unknown as AwsVerification),
+    notChecked,
+  };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object, signal?: AbortSignal) {
