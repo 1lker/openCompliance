@@ -25,7 +25,7 @@ const controlOwner: WorkspaceAccess = {
   memberId: "claire-bennett",
   role: "operator",
   presets: ["control_owner"],
-  capabilities: ["read:controls", "write:controls", "read:my_work"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
 };
 const participant: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -489,11 +489,11 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
 
-  await drawer.getByRole("combobox", { name: /^Audience groups/ }).click();
+  await drawer.getByRole("button", { name: /^Audience groups/ }).click();
   await page.getByRole("option", { name: /Engineering/ }).click();
   await page.keyboard.press("Escape");
 
-  await drawer.getByRole("combobox", { name: /^People/ }).click();
+  await drawer.getByRole("button", { name: /^People/ }).click();
   await page.getByRole("option", { name: /Samira Khan/ }).click();
   await page.getByRole("option", { name: /Nadia Patel/ }).click();
   await page.keyboard.press("Escape");
@@ -713,7 +713,7 @@ test(
     await expect(reassignDialog).toBeVisible();
     await reassignDialog.getByLabel("Due date (UTC)").fill("2026-12-24");
     await reassignDialog.getByLabel("Due date (UTC)").press("Enter");
-    await reassignDialog.getByRole("combobox", { name: /^Reassign to another person/ }).click();
+    await reassignDialog.getByRole("button", { name: /^Reassign to another person/ }).click();
     await page.getByRole("option", { name: /Nadia Patel/ }).click();
     await reassignDialog.getByLabel("Reason").fill("Role transfer to legal");
     await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();

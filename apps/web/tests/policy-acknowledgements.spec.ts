@@ -436,7 +436,7 @@ test("operators assign the exact published revision and retain active and revoke
   await page.getByRole("button", { name: "Assign", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("combobox", { name: /^People/ }).click();
+  await drawer.getByRole("button", { name: /^People/ }).click();
   await page.getByRole("option", { name: /Marco Alvarez/ }).click();
   await page.keyboard.press("Escape");
   const submit = drawer.getByRole("button", { name: "Assign policy", exact: true });

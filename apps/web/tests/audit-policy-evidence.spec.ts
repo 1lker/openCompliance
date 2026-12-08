@@ -433,7 +433,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   );
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
     route.fulfill({
-      json: { access: operator, policies: [publishedPolicy, draftOnlyPolicy], nextBefore: null },
+      json: { access: operator, policies: [draftOnlyPolicy, publishedPolicy], nextBefore: null },
     }),
   );
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
@@ -678,13 +678,16 @@ test(
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as Schemas["WriteAuditFeedback"];
         feedbackPosts.push(body);
+        if (body.action !== "disposition" && body.action !== "follow_up") {
+          return route.fulfill({ status: 400, json: { error: "invalid_action" } });
+        }
         const event: Schemas["AuditFeedbackEvent"] = {
           id: `fb-${feedbackPosts.length}`,
           kind: body.action === "disposition" ? "disposition" : "follow_up",
           selection: body.selection as Schemas["FeedbackSelection"],
           followUpId: body.action === "follow_up" ? `fup-${feedbackPosts.length}` : null,
-          disposition: body.action === "disposition" ? body.disposition ?? "accepted" : null,
-          message: body.action === "disposition" ? body.rationale ?? null : body.prompt ?? null,
+          disposition: body.action === "disposition" ? body.disposition : null,
+          message: body.action === "disposition" ? body.rationale : body.prompt,
           authorMemberId: reviewer.memberId,
           author: person(reviewer.memberId, "Daniel Okafor"),
           authorDisplayName: "Daniel Okafor",
@@ -700,7 +703,7 @@ test(
     await page.goto(`/?view=engagements&engagement=${engagement.id}`);
 
     // 1. Inspect pinned policy version and record disposition + follow-up without stacking drawers.
-    await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1` }).click();
+    await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true }).click();
     const policyDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
     await expect(policyDrawer).toBeVisible();
     await expect(policyDrawer).toContainText(
@@ -854,7 +857,7 @@ test("reviewer receives clean 403 refusal without content leakage or sign-out fo
   await page.goto(`/?view=engagements&engagement=${engagement.id}`);
   await expect(page.getByRole("heading", { level: 1, name: engagement.title })).toBeVisible();
 
-  await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1` }).click();
+  await page.getByRole("button", { name: `Inspect ${POLICY_TITLE}, version 1`, exact: true }).click();
   const policyDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
   await expect(policyDrawer.getByRole("heading", { name: "Policy revision not selected" })).toBeVisible();
   await expect(policyDrawer).not.toContainText("Approved policy text");

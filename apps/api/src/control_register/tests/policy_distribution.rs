@@ -1221,17 +1221,23 @@ async fn renewal_round_opens_fresh_pending_while_preserving_prior_acknowledgemen
 
     let mut tx1 = f.pool.begin().await.unwrap();
     let opened_first =
-        policies::distribution::open_due_renewals_in_tx(&mut tx1, Some(&f.workspace))
-            .await
-            .unwrap();
+        open_compliance_controls::control_register::policies::distribution::open_due_renewals_in_tx(
+            &mut tx1,
+            Some(&f.workspace),
+        )
+        .await
+        .unwrap();
     tx1.commit().await.unwrap();
     assert_eq!(opened_first, 1);
 
     let mut tx2 = f.pool.begin().await.unwrap();
     let opened_second =
-        policies::distribution::open_due_renewals_in_tx(&mut tx2, Some(&f.workspace))
-            .await
-            .unwrap();
+        open_compliance_controls::control_register::policies::distribution::open_due_renewals_in_tx(
+            &mut tx2,
+            Some(&f.workspace),
+        )
+        .await
+        .unwrap();
     tx2.commit().await.unwrap();
     assert_eq!(opened_second, 0);
 
