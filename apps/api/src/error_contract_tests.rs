@@ -3402,8 +3402,16 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
     )
     .await;
     for (label, table, path) in [
-        ("azure_claim_now", "azure_runs", "/api/connectors/azure/runs"),
-        ("entra_claim_now", "entra_runs", "/api/connectors/entra/runs"),
+        (
+            "azure_claim_now",
+            "azure_runs",
+            "/api/connectors/azure/runs",
+        ),
+        (
+            "entra_claim_now",
+            "entra_runs",
+            "/api/connectors/entra/runs",
+        ),
         (
             "google_cloud_claim_now",
             "google_cloud_runs",
