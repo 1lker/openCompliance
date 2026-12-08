@@ -1783,8 +1783,7 @@ mod tests {
                 entry.automated_rule.as_deref().unwrap_or(""),
             ]);
             assert_eq!(
-                entry_digest,
-                expected_entry_digest,
+                entry_digest, expected_entry_digest,
                 "v37 starter control {id} changed from main text or metadata"
             );
 
@@ -1806,8 +1805,7 @@ mod tests {
             }
             let evidence_digest = digest_fields(&parts);
             assert_eq!(
-                evidence_digest,
-                expected_evidence_digest,
+                evidence_digest, expected_evidence_digest,
                 "v37 starter control {id} shipped evidence items changed from main"
             );
         }
