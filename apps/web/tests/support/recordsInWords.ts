@@ -1,36 +1,40 @@
-import { expect, type Page, type Request } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
-const TRACKED_RESOURCES = new Set(["fetch", "xhr", "script"]);
-const inFlightRequests = new WeakMap<Page, Set<Request>>();
 
-/** Tracks in-flight fetch/xhr/script reads on `page` so live-backend settle helpers wait for silent queries such as `HomeCounts`. */
-export function trackInFlightReads(page: Page) {
-  if (inFlightRequests.has(page)) return;
-  const pending = new Set<Request>();
-  inFlightRequests.set(page, pending);
-  page.on("request", (request) => {
-    if (TRACKED_RESOURCES.has(request.resourceType())) pending.add(request);
+type TrackedWindow = Window & { __ocInFlightFetches?: number };
+
+/** Tracks in-flight browser `fetch` calls so live-backend settle helpers wait for silent queries such as `HomeCounts`. */
+export async function trackInFlightReads(page: Page) {
+  await page.addInitScript(() => {
+    const tracked = window as TrackedWindow;
+    if (tracked.__ocInFlightFetches !== undefined) return;
+    tracked.__ocInFlightFetches = 0;
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      tracked.__ocInFlightFetches = (tracked.__ocInFlightFetches ?? 0) + 1;
+      return nativeFetch(...args).finally(() => {
+        tracked.__ocInFlightFetches = Math.max(0, (tracked.__ocInFlightFetches ?? 1) - 1);
+      });
+    };
   });
-  const finish = (request: Request) => {
-    pending.delete(request);
-  };
-  page.on("requestfinished", finish);
-  page.on("requestfailed", finish);
+}
+
+async function inFlightFetches(page: Page): Promise<number> {
+  return page.evaluate(() => (window as TrackedWindow).__ocInFlightFetches ?? 0);
 }
 
 /** Waits for visible headings, loading statuses, skeletons, spinners, and any tracked in-flight reads to settle. */
 export async function waitForLivePageSettled(page: Page) {
-  const pending = inFlightRequests.get(page);
   await expect.poll(async () => {
-    if (pending && pending.size > 0) return "network";
+    if ((await inFlightFetches(page)) > 0) return "network";
     if ((await page.getByRole("heading", { level: 1 }).filter({ visible: true }).count()) === 0) return "heading";
     if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status";
     if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy";
     if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner";
     // Let React commit resolved responses and start any follow-up reads or spinners.
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    if (pending && pending.size > 0) return "network-after-frame";
+    if ((await inFlightFetches(page)) > 0) return "network-after-frame";
     if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status-after-frame";
     if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy-after-frame";
     if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner-after-frame";
