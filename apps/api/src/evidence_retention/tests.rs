@@ -1764,7 +1764,45 @@ async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survi
     assert!(txt_dl_str.contains("[REDACTED]"));
     assert!(!txt_dl_str.contains("secret.person@example.com"));
 
-    // 3. Check receipt redaction.
+    // 3. Check receipt redaction: create a partial derivative masking only `repository` first
+    //    (leaving unmasked author email in `redacted_payload` before retention), then the full
+    //    redaction masking `observations.detail` and `repository` (selected as latest by eng B).
+    let (status, partial_chk_red) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/checks/chk-red/revisions/{chk_digest}/redactions"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "red-chk-partial",
+            "redactedFields": ["repository"],
+            "reason": "Mask repository name only",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{partial_chk_red}");
+    let partial_red_id: i64 = partial_chk_red["redaction"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let pre_partial_payload: Value = sqlx::query_scalar(
+        "SELECT redacted_payload FROM evidence_redactions
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(partial_red_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        pre_partial_payload
+            .to_string()
+            .contains("secret.author@example.com"),
+        "partial derivative retains unmasked observation detail prior to tombstoning"
+    );
+
     let (status, chk_red) = send_json(
         &app,
         Method::POST,
@@ -1998,6 +2036,59 @@ async fn ac3_and_ac4_redacted_derivatives_and_offline_handoff_verification_survi
     // Confirm original blobs are truly deleted from EvidenceStore.
     assert!(store.read(&sha256_hex_bytes(&pdf_original)).await.is_err());
     assert!(store.read(&sha256_hex_bytes(&txt_original)).await.is_err());
+
+    // Confirm tombstoned check redactions scrub `redacted_payload` (including the partial
+    // derivative that originally retained `secret.author@example.com`) while keeping digest links.
+    let chk_red_rows: Vec<(Option<DateTime<Utc>>, String, String, Option<Value>)> =
+        sqlx::query_as(
+            "SELECT tombstoned_at, original_digest, redacted_digest, redacted_payload
+             FROM evidence_redactions
+             WHERE workspace_id = $1 AND target_kind = 'check_receipt' AND check_id = 'chk-red'
+             ORDER BY id ASC",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(chk_red_rows.len(), 2);
+    for (tombstoned_at, orig_digest, red_digest, payload) in &chk_red_rows {
+        assert!(tombstoned_at.is_some(), "check redaction must be tombstoned");
+        let payload = payload
+            .as_ref()
+            .expect("tombstoned check redaction keeps object marker");
+        assert_eq!(
+            *payload,
+            json!({
+                "tombstoned": true,
+                "originalDigest": orig_digest,
+                "redactedDigest": red_digest,
+            })
+        );
+        assert!(
+            !payload.to_string().contains("secret.author@example.com"),
+            "tombstoned check redaction payload must not retain personal fields: {payload}"
+        );
+    }
+
+    // Confirm tombstoned document redactions scrub `redacted_file_name` to `[deleted]`.
+    let doc_red_rows: Vec<(Option<DateTime<Utc>>, Option<String>)> = sqlx::query_as(
+        "SELECT tombstoned_at, redacted_file_name
+         FROM evidence_redactions
+         WHERE workspace_id = $1 AND target_kind = 'document_version'
+         ORDER BY id ASC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(doc_red_rows.len(), 2);
+    for (tombstoned_at, redacted_file_name) in &doc_red_rows {
+        assert!(
+            tombstoned_at.is_some(),
+            "document redaction must be tombstoned"
+        );
+        assert_eq!(redacted_file_name.as_deref(), Some("[deleted]"));
+    }
 
     // 6. AC 4: Offline verify-handoff STILL passes on BOTH unredacted AND redacted ZIPs!
     let report_a = handoff_package::verify::verify(&mut Cursor::new(&zip_unredacted), None);
@@ -3183,6 +3274,156 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{closed_err}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn dsr_erasure_retains_active_member_without_profile_row_with_legal_basis() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Create an active workspace member via CLI access-code issuance (inserts into
+    // `workspace_members` without creating a `workspace_member_profiles` row).
+    crate::members::codes::issue_code(&pool, &workspace, "cli-active-member", Role::Operator, None)
+        .await
+        .unwrap();
+    let has_profile: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_member_profiles
+             WHERE workspace_id = $1 AND member_id = 'cli-active-member'
+         )",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !has_profile,
+        "CLI-created active member must have no workspace_member_profiles row"
+    );
+
+    // Retention status recognizes the active member and reports the `active_member` blocker.
+    let (status, rec_status) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/records/people_records/member:cli-active-member/status",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rec_status}");
+    assert!(
+        rec_status["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["kind"] == "active_member"),
+        "expected active_member blocker: {rec_status}"
+    );
+
+    let (status, dsr_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "dsr-active-member-1",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Erasure request targeting an active workspace member without a profile row",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr_resp}");
+    let dsr_id = dsr_resp["request"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Without `retainedLegalBases`, returns 409 retention_legal_basis_required.
+    let (status, missing_basis) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "exec-cli-member-missing-basis",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": "member:cli-active-member" }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{missing_basis}");
+    assert_eq!(missing_basis["error"], "retention_legal_basis_required");
+    assert_eq!(
+        missing_basis["blockedItems"][0]["recordId"],
+        "member:cli-active-member"
+    );
+    assert_eq!(
+        missing_basis["blockedItems"][0]["blockers"][0]["kind"],
+        "active_member"
+    );
+
+    // 2. Supplying `legalBasis` succeeds with 200 OK and persists a valid sha256 digest.
+    let legal_basis =
+        "GDPR Art. 17(3)(b) active employment and workspace access audit accountability";
+    let (status, ok_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "exec-cli-member-with-basis",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": "member:cli-active-member" }
+            ],
+            "retainedLegalBases": [
+                {
+                    "evidenceClass": "people_records",
+                    "recordId": "member:cli-active-member",
+                    "legalBasis": legal_basis,
+                }
+            ],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ok_resp}");
+    assert!(ok_resp["tombstones"].as_array().unwrap().is_empty());
+    assert_eq!(ok_resp["retainedItems"].as_array().unwrap().len(), 1);
+    let item = &ok_resp["retainedItems"][0];
+    assert_eq!(item["evidenceClass"], "people_records");
+    assert_eq!(item["recordId"], "member:cli-active-member");
+    assert_eq!(item["legalBasis"], legal_basis);
+    let digest = item["originalDigest"].as_str().unwrap();
+    assert!(
+        digest.starts_with("sha256:") && digest.len() == 7 + 64,
+        "expected sha256:<64-hex> digest, got {digest}"
+    );
+
+    // Verify persisted row in `dsr_erasure_retained_items`.
+    let (stored_digest, stored_basis): (String, String) = sqlx::query_as(
+        "SELECT original_digest, legal_basis
+         FROM dsr_erasure_retained_items
+         WHERE workspace_id = $1 AND dsr_id = $2
+           AND evidence_class = 'people_records' AND record_id = 'member:cli-active-member'",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_digest, digest);
+    assert_eq!(stored_basis, legal_basis);
 }
 
 #[tokio::test]

@@ -24,7 +24,8 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineRow, MachineText, Page, Rows, TightStack } from "../ui/layout";
+import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, InlineRow, Page, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageHeaderMenu } from "../ui/PageHeader";
@@ -55,7 +56,6 @@ import {
   formatSelectionLabel,
   isAuthError,
   pinnedSelectionLabel,
-  restrictedExportClassLabel,
   selectionKey,
   selectionMatches,
   selectionTitles,
@@ -556,11 +556,6 @@ export function EngagementDetailSheet({
           <Text>{engagement.auditorFirm}</Text>
         </MetadataListItem>
       )}
-      {restrictedClasses.length > 0 && (
-        <MetadataListItem label="Restricted export">
-          <Text>{restrictedClasses.map(restrictedExportClassLabel).join(", ")}</Text>
-        </MetadataListItem>
-      )}
     </Facts>
   );
 
@@ -857,16 +852,16 @@ export function EngagementDetailSheet({
                                 </InlineRow>
                                 <InlineRow>
                                   <Text type="supporting" color="secondary">Redacted digest</Text>
-                                  <MachineText type="supporting">{redaction.redactedDigest}</MachineText>
+                                  <Identifier value={redaction.redactedDigest} label="redacted digest" />
                                 </InlineRow>
                                 <InlineRow>
                                   <Text type="supporting" color="secondary">Original digest</Text>
-                                  <MachineText type="supporting">{redaction.originalDigest}</MachineText>
+                                  <Identifier value={redaction.originalDigest} label="original digest" />
                                 </InlineRow>
                               </>
                             )}
                             {isRedactionMissing && !isWithdrawn && (
-                              <Text type="supporting" color="secondary">
+                              <Text color="secondary">
                                 A redacted derivative has not yet been prepared for this check.
                               </Text>
                             )}
@@ -897,7 +892,7 @@ export function EngagementDetailSheet({
                                   </Text>
                                 </InlineRow>
                                 {selection.withdrawnReason && (
-                                  <Text type="supporting" color="secondary">
+                                  <Text color="secondary">
                                     Reason: {selection.withdrawnReason}
                                   </Text>
                                 )}

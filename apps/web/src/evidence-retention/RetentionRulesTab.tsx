@@ -60,7 +60,7 @@ export function RetentionRulesTab({
       renderCell: (rule) => (
         <ItemLines
           lead={<Text weight="semibold">{EVIDENCE_CLASS_LABELS[rule.evidenceClass]}</Text>}
-          supporting={EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}
+          body={<Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>}
         />
       ),
     },

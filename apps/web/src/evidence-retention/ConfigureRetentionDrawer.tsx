@@ -3,11 +3,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { useUpdateRetentionRuleMutation } from "./queries";
-import { retentionErrorMessage } from "./transport";
+import { isRetentionScopeFailure, retentionErrorMessage, RetentionScopeError } from "./transport";
 import {
   EVIDENCE_CLASS_DESCRIPTIONS,
   EVIDENCE_CLASS_LABELS,
@@ -46,12 +46,14 @@ export function ConfigureRetentionDrawer({
   access,
   onClose,
   onSaved,
+  onAccessChange,
 }: {
   open: boolean;
   rule: RetentionRuleSummary | null;
   access: WorkspaceAccess;
   onClose: () => void;
   onSaved?: (response: RetentionRuleResponse) => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
   const mutation = useUpdateRetentionRuleMutation(access);
@@ -116,6 +118,13 @@ export function ConfigureRetentionDrawer({
           onClose();
         },
         onError: (failure) => {
+          if (isRetentionScopeFailure(failure)) {
+            if (failure instanceof RetentionScopeError) {
+              onAccessChange?.();
+            } else if (failure instanceof ApiError) {
+              onAccessChange?.(failure);
+            }
+          }
           setError(retentionErrorMessage(failure, "Retention rule could not be saved. Try again."));
         },
       },

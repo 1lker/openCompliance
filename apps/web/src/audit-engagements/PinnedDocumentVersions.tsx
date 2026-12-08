@@ -10,7 +10,7 @@ import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
@@ -44,11 +44,11 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
           </InlineRow>
           <InlineRow>
             <Text type="supporting" color="secondary">Redacted digest</Text>
-            <MachineText type="supporting">{redaction.redactedDigest}</MachineText>
+            <Identifier value={redaction.redactedDigest} label="redacted digest" />
           </InlineRow>
           <InlineRow>
             <Text type="supporting" color="secondary">Original digest</Text>
-            <MachineText type="supporting">{redaction.originalDigest}</MachineText>
+            <Identifier value={redaction.originalDigest} label="original digest" />
           </InlineRow>
         </>
       ) : (
@@ -58,7 +58,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
         </InlineRow>
       )}
       {item.redactionMissing && !item.withdrawnAt && (
-        <Text type="supporting" color="secondary">
+        <Text color="secondary">
           A redacted copy has not yet been prepared for this document version.
         </Text>
       )}
@@ -83,7 +83,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
             </Text>
           </InlineRow>
           {item.withdrawnReason && (
-            <Text type="supporting" color="secondary">
+            <Text color="secondary">
               Reason: {item.withdrawnReason}
             </Text>
           )}

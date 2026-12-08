@@ -12,10 +12,11 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { retentionKeys } from "../evidence-retention/queries";
+import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
@@ -412,7 +413,7 @@ export function DsrDetailRetentionSection({
                         <TightStack>
                           <InlineRow>
                             <Text type="supporting" color="secondary">Original digest</Text>
-                            <MachineText type="supporting">{tombstone.originalDigest}</MachineText>
+                            <Identifier value={tombstone.originalDigest} label="original digest" />
                           </InlineRow>
                           <InlineRow>
                             {tombstone.deletedBy && <Person person={tombstone.deletedBy} inline />}
@@ -420,7 +421,7 @@ export function DsrDetailRetentionSection({
                               <DateText value={tombstone.deletedAt} withTime />
                             </Text>
                           </InlineRow>
-                          <Text type="supporting" color="secondary">
+                          <Text color="secondary">
                             Reason: {tombstone.deletionReason}
                           </Text>
                         </TightStack>
@@ -456,7 +457,7 @@ export function DsrDetailRetentionSection({
                           )}
                           <InlineRow>
                             <Text type="supporting" color="secondary">Original digest</Text>
-                            <MachineText type="supporting">{item.originalDigest}</MachineText>
+                            <Identifier value={item.originalDigest} label="original digest" />
                           </InlineRow>
                           <InlineRow>
                             {item.recordedBy && <Person person={item.recordedBy} inline />}
@@ -488,10 +489,10 @@ export function DsrDetailRetentionSection({
               onExecuted={(message) => {
                 setErasureOpen(false);
                 toast.done(message);
+                invalidateRetentionRunQueries(queryClient, access);
                 void Promise.all([
                   queryClient.invalidateQueries({ queryKey: dsrKeys.detail(access, request.id) }),
                   queryClient.invalidateQueries({ queryKey: dsrKeys.lists(access) }),
-                  queryClient.invalidateQueries({ queryKey: retentionKeys.all(access) }),
                 ]);
               }}
               onAccessChange={onAccessChange}

@@ -8,7 +8,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import {
-  ContentStack,
   FilterBar,
   InlineFacts,
   ItemLines,
@@ -36,7 +35,7 @@ function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
         <ItemLines
           key={`${blocker.kind}:${blocker.id}`}
           lead={<Text weight="semibold">{blockerKindLabel(blocker.kind)}: {blocker.label}</Text>}
-          supporting={blocker.reason || undefined}
+          body={blocker.reason ? <Text color="secondary">{blocker.reason}</Text> : undefined}
         />
       ))}
     </TightStack>
@@ -180,7 +179,7 @@ export function RetentionPreviewTab({
     : undefined;
 
   return (
-    <ContentStack>
+    <>
       <FilterBar label="Filter deletion preview" count={filterCount}>
         <Selector
           label="Evidence class"
@@ -258,6 +257,6 @@ export function RetentionPreviewTab({
           </Region>
         </>
       ) : null}
-    </ContentStack>
+    </>
   );
 }

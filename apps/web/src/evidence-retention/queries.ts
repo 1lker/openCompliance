@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
+  isRetentionScopeFailure,
   placeLegalHold,
   readLegalHolds,
   readRecordRetentionStatus,
@@ -10,6 +12,7 @@ import {
   readRetentionPreview,
   readRetentionTombstones,
   releaseLegalHold,
+  RetentionScopeError,
   runRetention,
   updateRetentionRule,
 } from "./transport";
@@ -67,6 +70,55 @@ export function invalidateLegalHoldQueries(queryClient: QueryClient, access: Wor
   void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
 }
 
+/**
+ * Tracks session-scope failures (`RetentionScopeError` or 401/403) for the active retention scope:
+ * cancels and removes cached retention queries so stale rows are never kept after session drift,
+ * and forwards scope failures to `onAccessChange` so the workspace session revalidates.
+ */
+export function useRetentionScopeGuard(
+  access: WorkspaceAccess,
+  onAccessChange?: (error?: ApiError) => void,
+) {
+  const queryClient = useQueryClient();
+  const scope = retentionScope(access);
+  const [unavailableScope, setUnavailableScope] = useState<string | null>(null);
+  const unavailable = unavailableScope === scope;
+  const notifiedScopeRef = useRef<string | null>(null);
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+
+  const withdraw = useCallback(() => {
+    setUnavailableScope(scope);
+    void queryClient.cancelQueries({ queryKey: retentionKeys.all(scope) });
+    queryClient.removeQueries({ queryKey: retentionKeys.all(scope), type: "inactive" });
+  }, [queryClient, scope]);
+
+  const rejectScope = useCallback(
+    (failure: unknown): boolean => {
+      if (!isRetentionScopeFailure(failure)) return false;
+      withdraw();
+      if (notifiedScopeRef.current !== scope) {
+        notifiedScopeRef.current = scope;
+        if (failure instanceof RetentionScopeError) {
+          onAccessChangeRef.current?.();
+        } else if (failure instanceof ApiError) {
+          onAccessChangeRef.current?.(failure);
+        }
+      }
+      return true;
+    },
+    [scope, withdraw],
+  );
+
+  useEffect(() => {
+    if (!unavailable) return;
+    void queryClient.cancelQueries({ queryKey: retentionKeys.all(scope) });
+    queryClient.removeQueries({ queryKey: retentionKeys.all(scope) });
+  }, [queryClient, scope, unavailable]);
+
+  return { unavailable, rejectScope, withdraw } as const;
+}
+
 /** Reads scheduled retention date, tombstone marker and active holders for one evidence record. */
 export function useRecordRetentionStatus(
   access: WorkspaceAccess | null,
@@ -83,16 +135,17 @@ export function useRecordRetentionStatus(
   );
   return useQuery({
     queryKey: retentionKeys.recordStatus(scope, evidenceClass, recordId ?? ""),
-    queryFn: ({ signal }) => readRecordRetentionStatus(evidenceClass, recordId!, signal),
+    queryFn: ({ signal }) => readRecordRetentionStatus(evidenceClass, recordId!, signal, access),
     enabled: canRead,
   });
 }
 
-export function useRetentionOverview(access: WorkspaceAccess) {
+export function useRetentionOverview(access: WorkspaceAccess, enabled = true) {
   const scope = retentionScope(access);
   return useQuery({
     queryKey: retentionKeys.overview(scope),
     queryFn: ({ signal }) => readRetentionOverview(access, signal),
+    enabled,
   });
 }
 

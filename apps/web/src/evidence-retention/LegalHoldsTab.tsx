@@ -5,8 +5,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useLayoutEffect, useMemo, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -24,8 +24,8 @@ import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { useLegalHolds, useReleaseLegalHoldMutation } from "./queries";
-import { retentionErrorMessage } from "./transport";
+import { useLegalHolds, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
+import { isRetentionScopeFailure, retentionErrorMessage } from "./transport";
 import {
   EVIDENCE_CLASS_FILTER_OPTIONS,
   EVIDENCE_CLASS_LABELS,
@@ -45,7 +45,7 @@ function HoldStatusCell({ hold }: { hold: LegalHold }) {
       <LifecycleText kind="retention" state="released" date={hold.releasedAt} />
       {hold.releasedBy && <Person person={hold.releasedBy} size="supporting" inline />}
       {hold.releaseReason && (
-        <Text type="supporting" color="secondary">{hold.releaseReason}</Text>
+        <Text color="secondary">{hold.releaseReason}</Text>
       )}
     </TightStack>
   );
@@ -59,6 +59,7 @@ export function LegalHoldsTab({
   onStatusChange,
   onEvidenceClassChange,
   onOpenPlaceHold,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   status: LegalHoldStatusFilter;
@@ -67,9 +68,11 @@ export function LegalHoldsTab({
   onStatusChange: (next: LegalHoldStatusFilter) => void;
   onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
   onOpenPlaceHold: () => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const holdsQuery = useLegalHolds(access, status, evidenceClass, true);
+  const { unavailable: scopeUnavailable, rejectScope } = useRetentionScopeGuard(access, onAccessChange);
+  const holdsQuery = useLegalHolds(access, status, evidenceClass, !scopeUnavailable);
   const releaseMutation = useReleaseLegalHoldMutation(access);
 
   const [releasingHold, setReleasingHold] = useState<LegalHold | null>(null);
@@ -77,9 +80,16 @@ export function LegalHoldsTab({
   const [releaseSubmitted, setReleaseSubmitted] = useState(false);
   const [releaseError, setReleaseError] = useState("");
 
+  const holdsError = holdsQuery.error;
+  useLayoutEffect(() => {
+    if (holdsError) rejectScope(holdsError);
+  }, [holdsError, rejectScope]);
+
+  const unavailable = scopeUnavailable || isRetentionScopeFailure(holdsError);
+
   const holds = useMemo(
-    () => holdsQuery.data?.pages.flatMap((page) => page.holds) ?? [],
-    [holdsQuery.data],
+    () => (unavailable ? [] : holdsQuery.data?.pages.flatMap((page) => page.holds) ?? []),
+    [holdsQuery.data, unavailable],
   );
   const effectiveCanManage = holdsQuery.data?.pages[0]?.canManageLegalHolds ?? canManageLegalHolds;
 
@@ -121,6 +131,13 @@ export function LegalHoldsTab({
           setReleaseError("");
         },
         onError: (failure) => {
+          if (rejectScope(failure)) {
+            setReleasingHold(null);
+            setReleaseReason("");
+            setReleaseSubmitted(false);
+            setReleaseError("");
+            return;
+          }
           setReleaseError(retentionErrorMessage(failure, "Legal hold could not be released. Try again."));
         },
       },
@@ -135,7 +152,7 @@ export function LegalHoldsTab({
       renderCell: (hold) => (
         <ItemLines
           lead={<Text weight="semibold">{hold.title}</Text>}
-          supporting={hold.reason}
+          body={<Text color="secondary">{hold.reason}</Text>}
         />
       ),
     },
@@ -237,6 +254,20 @@ export function LegalHoldsTab({
       }]
       : []),
   ];
+
+  if (unavailable) {
+    return (
+      <Banner
+        status="warning"
+        role="alert"
+        title={<Heading level={2}>Legal holds unavailable</Heading>}
+        description="Could not confirm access to legal holds in this workspace."
+        endContent={onAccessChange
+          ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
+          : undefined}
+      />
+    );
+  }
 
   const countText = holdsQuery.data
     ? `${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}${holdsQuery.hasNextPage ? " shown" : ""}`

@@ -6,8 +6,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useLayoutEffect, useMemo } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -24,7 +24,8 @@ import {
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { useRetentionTombstones } from "./queries";
+import { useRetentionScopeGuard, useRetentionTombstones } from "./queries";
+import { isRetentionScopeFailure } from "./transport";
 import {
   DELETION_TRIGGER_LABELS,
   EVIDENCE_CLASS_FILTER_OPTIONS,
@@ -53,15 +54,26 @@ export function TombstonesTab({
   access,
   evidenceClass,
   onEvidenceClassChange,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   evidenceClass: EvidenceRetentionClass | "all";
   onEvidenceClassChange: (next: EvidenceRetentionClass | "all") => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
-  const tombstonesQuery = useRetentionTombstones(access, evidenceClass, true);
+  const { unavailable: scopeUnavailable, rejectScope } = useRetentionScopeGuard(access, onAccessChange);
+  const tombstonesQuery = useRetentionTombstones(access, evidenceClass, !scopeUnavailable);
+  const tombstonesError = tombstonesQuery.error;
+
+  useLayoutEffect(() => {
+    if (tombstonesError) rejectScope(tombstonesError);
+  }, [tombstonesError, rejectScope]);
+
+  const unavailable = scopeUnavailable || isRetentionScopeFailure(tombstonesError);
+
   const tombstones = useMemo(
-    () => tombstonesQuery.data?.pages.flatMap((page) => page.tombstones) ?? [],
-    [tombstonesQuery.data],
+    () => (unavailable ? [] : tombstonesQuery.data?.pages.flatMap((page) => page.tombstones) ?? []),
+    [tombstonesQuery.data, unavailable],
   );
 
   const columns: TableColumn<RetentionTombstone>[] = [
@@ -168,6 +180,20 @@ export function TombstonesTab({
       ),
     },
   ];
+
+  if (unavailable) {
+    return (
+      <Banner
+        status="warning"
+        role="alert"
+        title={<Heading level={2}>Tombstones unavailable</Heading>}
+        description="Could not confirm access to tombstones in this workspace."
+        endContent={onAccessChange
+          ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
+          : undefined}
+      />
+    );
+  }
 
   const countText = tombstonesQuery.data
     ? `${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "tombstone" : "tombstones"}${tombstonesQuery.hasNextPage ? " shown" : ""}`

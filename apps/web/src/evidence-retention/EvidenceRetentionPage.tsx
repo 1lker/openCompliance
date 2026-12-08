@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
@@ -11,11 +11,16 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ConfigureRetentionDrawer } from "./ConfigureRetentionDrawer";
 import { LegalHoldsTab } from "./LegalHoldsTab";
 import { PlaceLegalHoldDrawer } from "./PlaceLegalHoldDrawer";
-import { useRetentionOverview, useRetentionPreview, useRunRetentionMutation } from "./queries";
+import {
+  useRetentionOverview,
+  useRetentionPreview,
+  useRetentionScopeGuard,
+  useRunRetentionMutation,
+} from "./queries";
 import { RetentionPreviewTab } from "./RetentionPreviewTab";
 import { RetentionRulesTab } from "./RetentionRulesTab";
 import { TombstonesTab } from "./TombstonesTab";
-import { retentionErrorMessage } from "./transport";
+import { isRetentionScopeFailure, retentionErrorMessage } from "./transport";
 import {
   EVIDENCE_CLASS_LABELS,
   isEvidenceRetentionClass,
@@ -71,6 +76,7 @@ export default function EvidenceRetentionPage({
   access,
   search,
   onNavigateSearch,
+  onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
@@ -80,9 +86,10 @@ export default function EvidenceRetentionPage({
   const toast = useActionToast();
   const tabIdPrefix = useId();
   const route = useMemo(() => parseRetentionRoute(search), [search]);
+  const { unavailable: scopeUnavailable, rejectScope, withdraw } = useRetentionScopeGuard(access, onAccessChange);
 
-  const overviewQuery = useRetentionOverview(access);
-  const previewQuery = useRetentionPreview(access, route.evidenceClass, route.tab === "preview");
+  const overviewQuery = useRetentionOverview(access, !scopeUnavailable);
+  const previewQuery = useRetentionPreview(access, route.evidenceClass, route.tab === "preview" && !scopeUnavailable);
   const runMutation = useRunRetentionMutation(access);
 
   const [configuringRule, setConfiguringRule] = useState<RetentionRuleSummary | null>(null);
@@ -90,6 +97,24 @@ export default function EvidenceRetentionPage({
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const [runReason, setRunReason] = useState("");
   const [runError, setRunError] = useState("");
+
+  const scopeError = isRetentionScopeFailure(overviewQuery.error)
+    ? overviewQuery.error
+    : isRetentionScopeFailure(previewQuery.error)
+      ? previewQuery.error
+      : null;
+
+  useLayoutEffect(() => {
+    if (scopeError) rejectScope(scopeError);
+  }, [scopeError, rejectScope]);
+
+  const handleChildAccessChange = useCallback(
+    (error?: ApiError) => {
+      withdraw();
+      onAccessChange?.(error);
+    },
+    [onAccessChange, withdraw],
+  );
 
   const updateRoute = useCallback(
     (patch: Partial<RetentionRouteState>) => {
@@ -143,9 +168,36 @@ export default function EvidenceRetentionPage({
           setRunError("");
         },
         onError: (failure) => {
+          if (rejectScope(failure)) {
+            setRunDialogOpen(false);
+            setRunReason("");
+            setRunError("");
+            return;
+          }
           setRunError(retentionErrorMessage(failure, "Retention run could not be completed. Try again."));
         },
       },
+    );
+  }
+
+  const unavailable = scopeUnavailable || scopeError !== null;
+  if (unavailable) {
+    return (
+      <Page
+        type="register"
+        title="Evidence retention"
+        description={EVIDENCE_RETENTION_DESCRIPTION}
+      >
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>Evidence retention unavailable</Heading>}
+          description="Could not confirm access to evidence retention in this workspace."
+          endContent={onAccessChange
+            ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
+            : undefined}
+        />
+      </Page>
     );
   }
 
@@ -193,6 +245,7 @@ export default function EvidenceRetentionPage({
         rule={configuringRule}
         access={access}
         onClose={() => setConfiguringRule(null)}
+        onAccessChange={handleChildAccessChange}
       />
 
       <PlaceLegalHoldDrawer
@@ -200,6 +253,7 @@ export default function EvidenceRetentionPage({
         onClose={() => setPlaceHoldOpen(false)}
         access={access}
         defaultEvidenceClass={route.evidenceClass === "all" ? undefined : route.evidenceClass}
+        onAccessChange={handleChildAccessChange}
       />
 
       <ReasonDialog
@@ -280,6 +334,7 @@ export default function EvidenceRetentionPage({
             onStatusChange={(next) => updateRoute({ status: next })}
             onEvidenceClassChange={(next) => updateRoute({ evidenceClass: next })}
             onOpenPlaceHold={() => setPlaceHoldOpen(true)}
+            onAccessChange={handleChildAccessChange}
           />
         )}
 
@@ -288,6 +343,7 @@ export default function EvidenceRetentionPage({
             access={access}
             evidenceClass={route.evidenceClass}
             onEvidenceClassChange={(next) => updateRoute({ evidenceClass: next })}
+            onAccessChange={handleChildAccessChange}
           />
         )}
       </TabPanel>

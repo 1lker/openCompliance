@@ -5,7 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState, type Ref } from "react";
 import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
@@ -13,13 +13,13 @@ import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { sessionScopeKey } from "../data/queryClient";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
-import { retentionKeys, useRecordRetentionStatus } from "../evidence-retention/queries";
+import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import type { RetentionBlocker } from "../evidence-retention/types";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -29,9 +29,6 @@ import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
-
-const READ_RETENTION_REQUIRES =
-  "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace";
 
 function formatHolders(blockers: readonly RetentionBlocker[]): string {
   return blockers
@@ -96,16 +93,16 @@ function CheckRedactionsRegion({
                   <TightStack>
                     <InlineRow>
                       <Text type="supporting" color="secondary">Redacted digest</Text>
-                      <MachineText type="supporting">{redaction.redactedDigest}</MachineText>
+                      <Identifier value={redaction.redactedDigest} label="redacted digest" />
                     </InlineRow>
                     <InlineRow>
                       <Text type="supporting" color="secondary">Original digest</Text>
-                      <MachineText type="supporting">{redaction.originalDigest}</MachineText>
+                      <Identifier value={redaction.originalDigest} label="original digest" />
                     </InlineRow>
                     <Text type="supporting" color="secondary">
                       Redacted fields: {redaction.redactedFields.join(", ")}
                     </Text>
-                    <Text type="supporting" color="secondary">
+                    <Text color="secondary">
                       Reason: {redaction.reason}
                     </Text>
                   </TightStack>
@@ -159,12 +156,12 @@ export function CheckDetail({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const isCompact = useIsCompact();
-  const queryClient = useQueryClient();
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
-  const canReadRetention = access !== undefined && meets(access, READ_RETENTION_REQUIRES);
-  const canPlaceLegalHold = access !== undefined && meets(access, "legal_hold:workspace");
-  const canReadRedactions = access !== undefined && meets(access, "contribution:own_controls");
-  const canCreateRedactions = access !== undefined && meets(access, "program_management:workspace");
+  const notDemo = access !== undefined && access.workspaceId !== "demo";
+  const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
+  const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
+  const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
+  const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const [placingHold, setPlacingHold] = useState(false);
 
@@ -213,7 +210,7 @@ export function CheckDetail({
       <Facts placement="peek">
         <CheckSourceFacts check={check} />
         <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
-        {access && (
+        {notDemo && (
           <MetadataListItem label="Retention due">
             {effectiveRetentionDueAt ? (
               <DateText value={effectiveRetentionDueAt} withTime />
@@ -305,10 +302,7 @@ export function CheckDetail({
           access={access}
           defaultEvidenceClass="connector_receipts"
           defaultRecordId={check.id}
-          onPlaced={() => {
-            setPlacingHold(false);
-            void queryClient.invalidateQueries({ queryKey: retentionKeys.all(access) });
-          }}
+          onPlaced={() => setPlacingHold(false)}
         />
       )}
 

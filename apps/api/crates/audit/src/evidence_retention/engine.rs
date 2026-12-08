@@ -458,9 +458,23 @@ pub async fn compute_original_digest(
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
             Some(PeopleRecordRef::Member(member_id)) => {
                 let Some(row) = sqlx::query_as::<_, MemberProfileHashRow>(
-                    "SELECT display_name, contact_email, created_at, deactivated_at, retention_due_at
-                     FROM workspace_member_profiles
-                     WHERE workspace_id = $1 AND member_id = $2 AND tombstoned_at IS NULL",
+                    "SELECT p.display_name,
+                            p.contact_email,
+                            p.created_at,
+                            CASE WHEN m.member_id IS NULL THEN p.deactivated_at END
+                                AS deactivated_at,
+                            CASE WHEN m.member_id IS NULL THEN p.retention_due_at END
+                                AS retention_due_at
+                     FROM (
+                         SELECT * FROM workspace_members
+                         WHERE workspace_id = $1 AND member_id = $2
+                     ) m
+                     FULL JOIN (
+                         SELECT * FROM workspace_member_profiles
+                         WHERE workspace_id = $1 AND member_id = $2
+                     ) p USING (member_id)
+                     WHERE m.member_id IS NOT NULL
+                        OR (p.member_id IS NOT NULL AND p.tombstoned_at IS NULL)",
                 )
                 .bind(workspace_id)
                 .bind(member_id)
@@ -730,7 +744,12 @@ pub async fn delete_record_to_tombstone(
 
             sqlx::query(
                 "UPDATE evidence_redactions r
-                 SET tombstoned_at = statement_timestamp()
+                 SET redacted_payload = jsonb_build_object(
+                         'tombstoned', true,
+                         'originalDigest', r.original_digest,
+                         'redactedDigest', r.redacted_digest
+                     ),
+                     tombstoned_at = statement_timestamp()
                  WHERE r.workspace_id = $1
                    AND r.target_kind = 'check_receipt'
                    AND r.check_id = $2
@@ -819,7 +838,8 @@ pub async fn delete_record_to_tombstone(
 
             let redacted_digests: Vec<Option<String>> = sqlx::query_scalar(
                 "UPDATE evidence_redactions r
-                 SET tombstoned_at = statement_timestamp()
+                 SET tombstoned_at = statement_timestamp(),
+                     redacted_file_name = '[deleted]'
                  WHERE r.workspace_id = $1
                    AND r.target_kind = 'document_version'
                    AND r.document_id = $2

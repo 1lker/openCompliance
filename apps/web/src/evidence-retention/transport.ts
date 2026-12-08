@@ -62,7 +62,15 @@ export class RetentionApiError extends ApiError {
   }
 }
 
+export function isRetentionScopeFailure(error: unknown): boolean {
+  return error instanceof RetentionScopeError
+    || (error instanceof ApiError && (error.status === 401 || error.status === 403));
+}
+
 export function retentionErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof RetentionScopeError) {
+    return "Your workspace session changed. Refresh and try again.";
+  }
   if (error instanceof RetentionApiError) {
     switch (error.code) {
       case "role_not_allowed":
@@ -75,6 +83,7 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
         return "The named record could not be found in this workspace.";
       case "invalid_request":
         return "Check the entered values and try again.";
+      case "request_id_reused":
       case "conflict":
         return "This request conflicted with a recent change. Refresh and try again.";
       default:
@@ -82,13 +91,6 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
     }
   }
   return fallback;
-}
-
-export function retentionRequestId(prefix = "ret"): string {
-  const random = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID().replaceAll("-", "").toLowerCase()
-    : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
-  return `${prefix}_${random}`.slice(0, 64);
 }
 
 function isTimestamp(value: unknown): value is string {
@@ -613,10 +615,11 @@ export async function readRecordRetentionStatus(
   evidenceClass: EvidenceRetentionClass,
   recordId: string,
   signal?: AbortSignal,
+  expectedAccess: WorkspaceAccess | null = null,
 ): Promise<RecordRetentionStatusResponse> {
   const { access, payload } = await requestRetentionJson(
     `/api/retention/records/${encodeURIComponent(evidenceClass)}/${encodeURIComponent(recordId)}/status`,
-    null,
+    expectedAccess,
     { signal },
   );
   if (

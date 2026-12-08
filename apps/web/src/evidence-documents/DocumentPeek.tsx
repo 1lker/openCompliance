@@ -6,23 +6,23 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
-import { retentionKeys, useRecordRetentionStatus } from "../evidence-retention/queries";
+import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import type { RetentionBlocker } from "../evidence-retention/types";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { meets } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
 import {
@@ -37,9 +37,6 @@ import {
   type DocumentVersion,
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
-
-const READ_RETENTION_REQUIRES =
-  "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace";
 
 function formatHolders(blockers: readonly RetentionBlocker[]): string {
   return blockers
@@ -193,16 +190,16 @@ function DocumentVersionRedactions({
             <TightStack>
               <InlineRow>
                 <Text type="supporting" color="secondary">Redacted digest</Text>
-                <MachineText type="supporting">{redaction.redactedDigest}</MachineText>
+                <Identifier value={redaction.redactedDigest} label="redacted digest" />
               </InlineRow>
               <InlineRow>
                 <Text type="supporting" color="secondary">Original digest</Text>
-                <MachineText type="supporting">{redaction.originalDigest}</MachineText>
+                <Identifier value={redaction.originalDigest} label="original digest" />
               </InlineRow>
               <Text type="supporting" color="secondary">
                 Redacted fields: {redaction.redactedFields.join(", ")}
               </Text>
-              <Text type="supporting" color="secondary">
+              <Text color="secondary">
                 Reason: {redaction.reason}
               </Text>
             </TightStack>
@@ -249,10 +246,11 @@ function DocumentPeekBody({
   onCreateRedaction: (version: DocumentVersion) => void;
 }) {
   const { document } = detail;
-  const canReadRetention = access !== undefined && meets(access, READ_RETENTION_REQUIRES);
-  const canPlaceLegalHold = access !== undefined && meets(access, "legal_hold:workspace");
-  const canReadRedactions = access !== undefined && meets(access, "contribution:own_controls");
-  const canCreateRedaction = access !== undefined && meets(access, "program_management:workspace");
+  const notDemo = access !== undefined && access.workspaceId !== "demo";
+  const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
+  const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
+  const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
+  const canCreateRedaction = notDemo && meets(access, "program_management:workspace");
   const latestRedactionTarget = detail.versions.find((version) => !version.tombstonedAt) ?? null;
 
   return (
@@ -379,7 +377,6 @@ export function DocumentPeek({
   onNewVersion: (documentId: string, title: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const queryClient = useQueryClient();
   const lastTitle = useRef("Document");
   const [redactingVersion, setRedactingVersion] = useState<DocumentVersion | null>(null);
   const [holdingRecordId, setHoldingRecordId] = useState<string | null>(null);
@@ -388,6 +385,20 @@ export function DocumentPeek({
   useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);
 
   const readyDetail = detail.kind === "ready" ? detail.value : null;
+  const readyDocumentId = readyDetail?.document.id ?? null;
+
+  useEffect(() => {
+    if (!isOpen) {
+      setRedactingVersion(null);
+      setHoldingRecordId(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    setRedactingVersion(null);
+    setHoldingRecordId(null);
+  }, [readyDocumentId]);
+
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
   const subtitle = readyDetail ? "Document" : undefined;
   const footer = readyDetail && isStorageSetUp ? (
@@ -431,7 +442,7 @@ export function DocumentPeek({
       </InfoDrawer>
       {access && readyDetail && (
         <CreateDocumentRedactionDrawer
-          isOpen={redactingVersion !== null}
+          isOpen={isOpen && redactingVersion !== null}
           access={access}
           documentId={readyDetail.document.id}
           documentTitle={readyDetail.document.title}
@@ -442,17 +453,14 @@ export function DocumentPeek({
           onAccessChange={onAccessChange}
         />
       )}
-      {access && holdingRecordId !== null && (
+      {access && isOpen && holdingRecordId !== null && (
         <PlaceLegalHoldDrawer
-          open={holdingRecordId !== null}
+          open={isOpen && holdingRecordId !== null}
           onClose={() => setHoldingRecordId(null)}
           access={access}
           defaultEvidenceClass="uploaded_documents"
           defaultRecordId={holdingRecordId}
-          onPlaced={() => {
-            setHoldingRecordId(null);
-            void queryClient.invalidateQueries({ queryKey: retentionKeys.all(access) });
-          }}
+          onPlaced={() => setHoldingRecordId(null)}
         />
       )}
     </>

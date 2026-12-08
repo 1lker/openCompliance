@@ -5,6 +5,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { activityKeys } from "../activity/useWorkspaceActivity";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { useActionToast } from "../ui/feedback";
@@ -28,12 +29,15 @@ type RedactionMode = "file" | "text";
 const MAX_ITEMS = 50;
 const MAX_REASON_CHARS = 2000;
 
+const TEXT_MEDIA_TYPE_MESSAGE = "Server-side text redaction is only supported for plain text and CSV documents.";
+
 const redactionFailureMessages: Record<string, string> = {
   ...uploadFailureMessages,
   redaction_unchanged: "The redacted copy matches the original version. Remove or mask at least one field before saving.",
   evidence_tombstoned: "This document version was deleted under retention and cannot be redacted.",
-  unsupported_media_type: "Server-side text redaction is only supported for plain text and CSV documents.",
+  unsupported_media_type: TEXT_MEDIA_TYPE_MESSAGE,
   role_not_allowed: "Your role cannot create redacted document copies.",
+  request_id_reused: "This request conflicts with an earlier redaction submission. Submit again to retry.",
   conflict: "This request conflicts with an earlier redaction submission. Try again.",
 };
 
@@ -188,6 +192,9 @@ export function CreateDocumentRedactionDrawer({
         queryClient.invalidateQueries({
           queryKey: auditEngagementKeys.all(access),
         }),
+        queryClient.invalidateQueries({
+          queryKey: activityKeys.all(access),
+        }),
       ]);
       toast.done("Redacted copy created");
       onCreated(response.redaction);
@@ -198,8 +205,12 @@ export function CreateDocumentRedactionDrawer({
         return;
       }
       const code = failure instanceof DocumentApiError ? failure.reason : undefined;
-      if (code === "conflict") rotateRequestId();
-      setError((code && redactionFailureMessages[code]) ?? "The redacted copy could not be created. Try again.");
+      if (code === "request_id_reused" || code === "conflict") rotateRequestId();
+      if (mode === "text" && code === "document_type_not_allowed") {
+        setError(TEXT_MEDIA_TYPE_MESSAGE);
+      } else {
+        setError((code && redactionFailureMessages[code]) ?? "The redacted copy could not be created. Try again.");
+      }
     } finally {
       setBusy(false);
     }

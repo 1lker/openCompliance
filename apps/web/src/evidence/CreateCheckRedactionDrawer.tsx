@@ -4,6 +4,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { activityKeys } from "../activity/useWorkspaceActivity";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import type { RedactionRecord } from "../evidence-documents/transport";
@@ -31,6 +32,7 @@ const FAILURE_MESSAGES: Record<string, string> = {
   redaction_unchanged: "None of the selected fields changed the receipt payload. Choose at least one field present on this receipt.",
   evidence_tombstoned: "This check receipt was deleted under retention and cannot be redacted.",
   role_not_allowed: "Your role cannot create redacted check derivatives.",
+  request_id_reused: "This request conflicts with an earlier redaction submission. Submit again to retry.",
   conflict: "This request conflicts with an earlier redaction submission. Try again.",
 };
 
@@ -144,6 +146,9 @@ export function CreateCheckRedactionDrawer({
         queryClient.invalidateQueries({
           queryKey: auditEngagementKeys.all(access),
         }),
+        queryClient.invalidateQueries({
+          queryKey: activityKeys.all(access),
+        }),
       ]);
       toast.done("Redacted derivative created");
       onCreated(response.redaction);
@@ -154,7 +159,7 @@ export function CreateCheckRedactionDrawer({
         return;
       }
       const code = failure instanceof CheckRedactionApiError ? failure.reason : undefined;
-      if (code === "conflict") rotateRequestId();
+      if (code === "request_id_reused" || code === "conflict") rotateRequestId();
       setError((code && FAILURE_MESSAGES[code]) ?? "The redacted derivative could not be created. Try again.");
     } finally {
       setBusy(false);

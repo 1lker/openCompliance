@@ -4,11 +4,17 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { usePlaceLegalHoldMutation } from "./queries";
-import { retentionErrorMessage, retentionRequestId } from "./transport";
+import {
+  isRetentionScopeFailure,
+  RetentionApiError,
+  retentionErrorMessage,
+  RetentionScopeError,
+} from "./transport";
 import {
   EVIDENCE_CLASS_LABELS,
   EVIDENCE_RETENTION_CLASSES,
@@ -53,6 +59,7 @@ export function PlaceLegalHoldDrawer({
   defaultEvidenceClass,
   defaultRecordId,
   onPlaced,
+  onAccessChange,
 }: {
   open: boolean;
   onClose: () => void;
@@ -60,11 +67,11 @@ export function PlaceLegalHoldDrawer({
   defaultEvidenceClass?: EvidenceRetentionClass;
   defaultRecordId?: string;
   onPlaced?: () => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
   const mutation = usePlaceLegalHoldMutation(access);
   const formRef = useRef<HTMLFormElement | null>(null);
-  const requestIdRef = useRef(retentionRequestId("hold"));
 
   const initialClass: EvidenceRetentionClass = defaultEvidenceClass ?? "uploaded_documents";
   const initialScope: HoldScope = defaultRecordId ? "record" : "class";
@@ -79,6 +86,20 @@ export function PlaceLegalHoldDrawer({
   const [touched, setTouched] = useState({ recordId: false, title: false, reason: false });
   const [error, setError] = useState("");
 
+  const trimmedRecordId = recordId.trim();
+  const trimmedTitle = title.trim();
+  const trimmedReason = reason.trim();
+
+  const { getRequestId, rotateRequestId } = useStableRequestId(
+    JSON.stringify([
+      evidenceClass,
+      scope,
+      scope === "record" ? trimmedRecordId : "",
+      trimmedTitle,
+      trimmedReason,
+    ]),
+  );
+
   useEffect(() => {
     if (!open) return;
     setEvidenceClass(defaultEvidenceClass ?? "uploaded_documents");
@@ -89,12 +110,8 @@ export function PlaceLegalHoldDrawer({
     setSubmitted(false);
     setTouched({ recordId: false, title: false, reason: false });
     setError("");
-    requestIdRef.current = retentionRequestId("hold");
-  }, [open, defaultEvidenceClass, defaultRecordId]);
-
-  const trimmedRecordId = recordId.trim();
-  const trimmedTitle = title.trim();
-  const trimmedReason = reason.trim();
+    rotateRequestId();
+  }, [open, defaultEvidenceClass, defaultRecordId, rotateRequestId]);
 
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
@@ -131,7 +148,7 @@ export function PlaceLegalHoldDrawer({
     }
     mutation.mutate(
       {
-        requestId: requestIdRef.current,
+        requestId: getRequestId("hold"),
         evidenceClass,
         recordId: scope === "record" ? trimmedRecordId : null,
         title: trimmedTitle,
@@ -139,12 +156,27 @@ export function PlaceLegalHoldDrawer({
       },
       {
         onSuccess: (response) => {
-          requestIdRef.current = retentionRequestId("hold");
+          rotateRequestId();
           toast.done(`Legal hold "${response.hold.title}" placed.`);
           onPlaced?.();
           onClose();
         },
         onError: (failure) => {
+          if (isRetentionScopeFailure(failure)) {
+            if (failure instanceof RetentionScopeError) {
+              onAccessChange?.();
+            } else if (failure instanceof ApiError) {
+              onAccessChange?.(failure);
+            }
+            setError(retentionErrorMessage(failure, "Legal hold could not be placed. Try again."));
+            return;
+          }
+          if (
+            failure instanceof RetentionApiError
+            && (failure.code === "request_id_reused" || failure.code === "conflict")
+          ) {
+            rotateRequestId();
+          }
           setError(retentionErrorMessage(failure, "Legal hold could not be placed. Try again."));
         },
       },

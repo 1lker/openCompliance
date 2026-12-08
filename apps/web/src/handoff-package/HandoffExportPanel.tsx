@@ -3,14 +3,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, restrictedExportClassLabel } from "../audit-engagements/helpers";
-import {
-  EngagementApiError,
-  type MissingRedaction,
-  type RestrictedExportClass,
-} from "../audit-engagements/types";
+import { restrictedExportClassLabel } from "../audit-engagements/helpers";
+import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -22,24 +17,10 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import {
-  exportHandoffPackage,
-  PACKAGE_DOWNLOAD_TIMEOUT_MS,
-  PACKAGE_FILE_NAME,
-  type EngagementStateAtExport,
-  type HandoffExport,
-} from "./transport";
+import type { EngagementStateAtExport, HandoffExport } from "./transport";
 import { useHandoffExports } from "./useHandoffExports";
 
 const TITLE = "Export handoff package";
-
-const refusals: Record<string, string> = {
-  handoff_signing_not_configured: "Signing is not set up on this server, so no package can be exported.",
-  handoff_signing_key_unreadable: "The signing key cannot be opened with this server's secret. An operator can rotate the key in Setup check.",
-  audit_handoff_too_large: "This handoff exceeds the maximum export size.",
-  redacted_derivative_required: "Redacted derivatives are required before exporting this restricted handoff.",
-};
-const GENERIC_EXPORT_ERROR = "Could not export the package. Try again.";
 
 function formatMissingRedaction(item: MissingRedaction): string {
   if (item.targetKind === "document_version") return `Document ${item.recordId}`;
@@ -92,7 +73,7 @@ export function HandoffExportPanel({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const { history, status, loadingMore, retry, loadMore } = useHandoffExports({
+  const { history, status, busy, error, missingRedactions, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
     access,
     engagementId,
     isOpen,
@@ -100,68 +81,6 @@ export function HandoffExportPanel({
     onMissing,
     onAuthFailure,
   });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [missingRedactions, setMissingRedactions] = useState<readonly MissingRedaction[]>([]);
-  const exportController = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      exportController.current?.abort();
-      exportController.current = null;
-      return;
-    }
-    setError("");
-    setMissingRedactions([]);
-    return () => {
-      exportController.current?.abort();
-      exportController.current = null;
-    };
-  }, [isOpen, engagementId]);
-
-  async function handleExport() {
-    if (busy) return;
-    exportController.current?.abort();
-    const controller = new AbortController();
-    exportController.current = controller;
-    setBusy(true);
-    setError("");
-    setMissingRedactions([]);
-    try {
-      const blob = await exportHandoffPackage(
-        engagementId,
-        access,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(PACKAGE_DOWNLOAD_TIMEOUT_MS)]),
-      );
-      if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = PACKAGE_FILE_NAME;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.done("Package exported");
-      void retry();
-    } catch (failure) {
-      if (controller.signal.aborted) return;
-      if (isAuthError(failure)) {
-        onAuthFailure(failure);
-        return;
-      }
-      if (isNotFoundError(failure)) {
-        onMissing();
-        return;
-      }
-      const code = failure instanceof EngagementApiError ? failure.code : undefined;
-      setError((code && refusals[code]) || GENERIC_EXPORT_ERROR);
-      if (failure instanceof EngagementApiError && code === "redacted_derivative_required") {
-        setMissingRedactions(failure.missingRedactions);
-      }
-      if (code === "handoff_signing_not_configured") void retry();
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
 
   const notSetUp = history?.signingConfigured === false;
   const restricted = restrictedExportClasses ?? [];
@@ -181,7 +100,7 @@ export function HandoffExportPanel({
             variant="primary"
             isLoading={busy}
             isDisabled={busy || notSetUp || !history}
-            onClick={() => void handleExport()}
+            onClick={() => void exportPackage()}
           />
         </>
       )}

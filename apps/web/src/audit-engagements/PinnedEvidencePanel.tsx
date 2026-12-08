@@ -39,10 +39,10 @@ function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
   return (
     <Facts placement="stack" aria-label="Redacted derivative details">
       <MetadataListItem label="Redacted digest">
-        <MachineText>{redaction.redactedDigest}</MachineText>
+        <Identifier value={redaction.redactedDigest} label="redacted digest" />
       </MetadataListItem>
       <MetadataListItem label="Original digest">
-        <MachineText>{redaction.originalDigest}</MachineText>
+        <Identifier value={redaction.originalDigest} label="original digest" />
       </MetadataListItem>
       <MetadataListItem label="Redacted fields">
         <Text>{redaction.redactedFields.join(", ")}</Text>
