@@ -23,23 +23,19 @@ use super::{
     source::{Arm, Fetch, SourceError, list_all},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     checks::CheckStatus,
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    errors,
 };
 
 /// The activity event an operator's schedule change records.
 pub const SCHEDULE_CONFIGURED: &str = "azure_schedule_configured";
-
-fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -214,10 +210,10 @@ pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(Connection {
             access: member,
             configured: false,
@@ -236,8 +232,8 @@ pub async fn read(
     };
     let connection = describe(&mut tx, member, &config)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -383,17 +379,13 @@ pub async fn configure_schedule(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         crate::connector_inventory::require_connected(
@@ -411,7 +403,7 @@ pub async fn configure_schedule(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -420,11 +412,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = describe(&mut tx, member, &config)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -625,7 +617,7 @@ pub async fn verify(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Verification>, ApiFailure> {
+) -> Result<Json<Verification>, AppError> {
     verify_reading_inner(&state, config, &headers, read_azure).await
 }
 
@@ -634,9 +626,9 @@ pub(crate) type Reading = (CredentialState, Vec<SubscriptionCheck>);
 
 /// Verify connection's reads of Azure: a token for the identity, then each configured
 /// subscription and the identity's permissions there.
-async fn read_azure(config: &Config) -> Result<Reading, ApiFailure> {
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+async fn read_azure(config: &Config) -> Result<Reading, AppError> {
+    let client =
+        schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     Ok(
         match auth::token(&client, &config.tenant_id, &config.credentials).await {
             Ok(token) => (
@@ -662,8 +654,8 @@ pub async fn verify_reading(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
-    read: impl AsyncFnOnce(&Config) -> Result<Reading, ApiFailure>,
-) -> Result<Json<Verification>, ApiFailure> {
+    read: impl AsyncFnOnce(&Config) -> Result<Reading, AppError>,
+) -> Result<Json<Verification>, AppError> {
     verify_reading_inner(state, config, headers, read).await
 }
 
@@ -671,15 +663,19 @@ async fn verify_reading_inner(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
-    read: impl AsyncFnOnce(&Config) -> Result<Reading, ApiFailure>,
-) -> Result<Json<Verification>, ApiFailure> {
+    read: impl AsyncFnOnce(&Config) -> Result<Reading, AppError>,
+) -> Result<Json<Verification>, AppError> {
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(config, &member.workspace_id).ok_or_else(hidden)?;
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
     // A disconnected connector is not read. The inventory row's change time fences the
     // health write against a disconnect, or a disconnect and reconnect, during the reads.
     let fence = {
-        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         crate::connector_inventory::require_connected(
             &mut connection,
             &member.workspace_id,
@@ -692,7 +688,7 @@ async fn verify_reading_inner(
             Provider::Azure,
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     };
     let (credential, subscriptions) = read(config.as_ref()).await?;
     let change = match credential {
@@ -707,21 +703,25 @@ async fn verify_reading_inner(
         },
     };
     // The reads ran with no transaction open; the write rechecks the member and the connector.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, &member).await?;
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
         .await?;
     if crate::connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Azure)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         != fence
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     health::record_change(&mut tx, &member.workspace_id, Provider::Azure, change)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Verification {
         access: member,
         checked_at: Utc::now(),
@@ -758,7 +758,7 @@ pub async fn run_now(
     config: Option<Extension<Arc<Config>>>,
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: HeaderMap,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+) -> Result<(StatusCode, Json<RunStarted>), AppError> {
     run_now_inner(
         &state,
         config,
@@ -782,7 +782,7 @@ pub async fn run_now_with<F>(
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: &HeaderMap,
     spawn: F,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+) -> Result<(StatusCode, Json<RunStarted>), AppError>
 where
     F: FnOnce(
         sqlx::PgPool,
@@ -801,7 +801,7 @@ async fn run_now_inner<F>(
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: &HeaderMap,
     spawn: F,
-) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+) -> Result<(StatusCode, Json<RunStarted>), AppError>
 where
     F: FnOnce(
         sqlx::PgPool,
@@ -814,17 +814,17 @@ where
     state.access.require_origin(headers)?;
     let (mut tx, member) = access::guard(state, headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
-        return Err(hidden());
+        return Err(errors::not_found());
     };
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
         .await?;
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let client =
+        schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     let claim = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_run_in_progress"))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::AzureRunInProgress))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let run_id = claim.id.to_string();
     spawn(
         state.pool.clone(),
