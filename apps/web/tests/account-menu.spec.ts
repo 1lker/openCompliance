@@ -235,12 +235,15 @@ test.describe("account menu (IAN-332)", () => {
     });
 
     // Controls uses the standard shell header (hasOwnHeader = false); Migrations owns its page header (hasOwnHeader = true).
-    for (const [path, heading] of [
-      ["/controls", "Controls"],
-      ["/migrations", "Migrations"],
+    // The pending view shows the same heading before the screen mounts, so wait for something only the loaded screen renders.
+    for (const [path, heading, loadedAction] of [
+      ["/controls", "Controls", null],
+      ["/migrations", "Migrations", "New migration"],
     ] as const) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+      if (loadedAction) await expect(page.getByRole("button", { name: loadedAction, exact: true })).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
       await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 
       const area = await openAccountArea(page);
