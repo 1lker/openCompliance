@@ -78,15 +78,10 @@ async fn snapshot(pool: &PgPool, first: &str, second: &str) -> Value {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -346,15 +341,10 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_names_people_from_the_same_workspace_only() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -498,15 +488,10 @@ async fn activity_names_people_from_the_same_workspace_only() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_workspace_only() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {

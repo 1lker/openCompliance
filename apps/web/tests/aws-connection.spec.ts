@@ -104,7 +104,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-test("shows AWS with health in the header, facts strip, Tests table, Access section and unread Regions", { tag: "@matrix" }, async ({ page }) => {
+test("shows AWS with health in the header, facts strip, Tests table, Access section and unread Regions", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -140,7 +140,7 @@ test("shows AWS with health in the header, facts strip, Tests table, Access sect
   await expectAccessible(page);
 });
 
-test("Run now starts a first run, shows it in progress and switches to Run again when results arrive", { tag: "@matrix" }, async ({ page }) => {
+test("Run now starts a first run, shows it in progress and switches to Run again when results arrive", async ({ page }) => {
   // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
   const interval = 15_000;
   await page.clock.install();
@@ -252,7 +252,7 @@ test("a role that cannot be assumed is named, without the API's error code", asy
   await expect(page.getByText("aws_assume_role_failed")).toHaveCount(0);
 });
 
-test("verify names a role in another account, without the API's error code", { tag: "@matrix" }, async ({ page }) => {
+test("verify names a role in another account, without the API's error code", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/verify`, (route) =>
@@ -368,7 +368,7 @@ test("loads the disconnected state from the server across reloads and can reconn
   await expect(page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" })).toBeEnabled();
 });
 
-test("an operator whose server has no AWS account sees Not set up without repeating the page title", { tag: "@matrix" }, async ({ page }) => {
+test("an operator whose server has no AWS account sees Not set up without repeating the page title", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({ configured: false, accountId: null, roleName: null, regions: [], health: "not_configured", latestRun: null }),
@@ -395,7 +395,7 @@ test("reviewers have no AWS view and read nothing", async ({ page }) => {
   expect(reads).toBe(0);
 });
 
-test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and configured AWS pages", { tag: "@matrix" }, async ({ page }) => {
+test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and configured AWS pages", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let current = connection({
     configured: false,
@@ -433,7 +433,7 @@ test("shows the optional ISM-1660 scoped IAM policy on both unconfigured and con
   await expectAccessible(page);
 });
 
-test("verify shows notChecked opt-in permissions as Not checked yet alongside verified permissions without a missing warning", { tag: "@matrix" }, async ({ page }) => {
+test("verify shows notChecked opt-in permissions as Not checked yet alongside verified permissions without a missing warning", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({

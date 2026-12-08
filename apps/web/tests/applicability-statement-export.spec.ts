@@ -52,7 +52,7 @@ async function openStatementRecord(page: Page, target: Header = statement) {
   await expect(page.getByRole("heading", { name: target.title, level: 1 })).toBeVisible();
 }
 
-test("hands off the original complete statement bytes after the exact scoped request", { tag: "@matrix" }, async ({ page }) => {
+test("hands off the original complete statement bytes after the exact scoped request", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await mockWorkspace(page);
   const bodies: unknown[] = [];
   await page.route(exportPath, (route) => {
@@ -96,7 +96,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", { tag: "@matrix" }, async ({ page }) => {
+test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", async ({ page }) => {
   await mockWorkspace(page);
   let downloads = 0;
   page.on("download", () => { downloads += 1; });
@@ -128,7 +128,7 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
   expect(downloads).toBe(0);
 });
 
-test("aborts a held export after switching statements and clears detail on a permission failure", { tag: "@matrix" }, async ({ page }) => {
+test("aborts a held export after switching statements and clears detail on a permission failure", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page);
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });

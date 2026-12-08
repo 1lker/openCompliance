@@ -251,7 +251,8 @@ test("keeps the Controls register mounted across in-register URL updates without
 
     await page.goBack();
     await sessionStarted;
-    await page.waitForTimeout(150);
+    await page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))));
     expect(controlListCalls).toBe(0);
     expect(revisionCalls).toBe(0);
 

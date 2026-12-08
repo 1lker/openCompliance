@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ESLint } from "eslint";
 import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -13,7 +14,7 @@ async function lintFixture(
   const filePath = options?.filePath ?? "src/lint-fixture/Screen.tsx";
   const ruleFilter = options?.ruleFilter ?? (() => true);
   const source = readFileSync(new URL(`./lint-fixtures/${fixture}`, import.meta.url), "utf8");
-  const expected = source.split("\n").flatMap((line, index) => (/\/\/ caught$|\{\/\* caught \*\/\}$/.test(line) ? [index + 1] : []));
+  const expected = source.split(/\r?\n/).flatMap((line, index) => (/\/\/ caught$|\{\/\* caught \*\/\}$/.test(line) ? [index + 1] : []));
   expect(expected.length).toBeGreaterThan(0);
 
   const [result] = await new ESLint({ cwd: webRoot }).lintText(source, { filePath });
@@ -90,7 +91,7 @@ test("only src/ui/overlay may import Astryx's Drawer, and FormDrawer and InfoDra
   expect(await errors("src/handoff-package/Anything.tsx")).toBeGreaterThan(0);
 
   const results = await eslint.lintFiles(["src/ui/overlay/FormDrawer.tsx", "src/ui/overlay/InfoDrawer.tsx"]);
-  expect(results.map(({ filePath, errorCount }) => [filePath.slice(webRoot.length), errorCount])).toEqual([
+  expect(results.map(({ filePath, errorCount }) => [relative(webRoot, filePath).replaceAll("\\", "/"), errorCount])).toEqual([
     ["src/ui/overlay/FormDrawer.tsx", 0],
     ["src/ui/overlay/InfoDrawer.tsx", 0],
   ]);

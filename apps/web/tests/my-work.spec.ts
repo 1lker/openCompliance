@@ -209,7 +209,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
-test("shows the member's own work in groups, most urgent first, with a link to where it is done", { tag: "@matrix" }, async ({ page }) => {
+test("shows the member's own work in groups, most urgent first, with a link to where it is done", { tag: "@narrow" }, async ({ page }) => {
   await routeSession(page, operator, async () => ({ status: 200, json: operatorQueue }));
   await page.goto("/?view=my-work");
 
@@ -283,7 +283,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("lists decisions that wait on an approver by how long they have waited, never as overdue", { tag: "@matrix" }, async ({ page }) => {
+test("lists decisions that wait on an approver by how long they have waited, never as overdue", async ({ page }) => {
   await routeSession(page, operator, async () => ({ status: 200, json: approverQueue }));
   await page.goto("/?view=my-work");
 
@@ -301,7 +301,7 @@ test("lists decisions that wait on an approver by how long they have waited, nev
   await expectNoHorizontalOverflow(page);
 });
 
-test("shows the next page of one group on request and keeps the rows already shown", { tag: "@matrix" }, async ({ page }) => {
+test("shows the next page of one group on request and keeps the rows already shown", async ({ page }) => {
   const first = reviewControls(100, 30);
   const next = reviewControls(130, 5);
   const firstCursor = "2026-11-20|control_review|129";
@@ -384,7 +384,7 @@ for (const [access, text] of [
   [tester, "Findings assigned to you appear here. An operator of this workspace assigns them to you."],
   [participant, "Evidence requests and policies to acknowledge appear here. Your compliance team assigns them."],
 ] as const) {
-  test(`shows one neutral empty state for ${access.role}`, { tag: "@matrix" }, async ({ page }) => {
+  test(`shows one neutral empty state for ${access.role}`, async ({ page }) => {
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));
     await page.goto("/?view=my-work");
     await expect(page.getByRole("heading", { level: 2, name: "Nothing is assigned to you" })).toBeVisible();
@@ -430,7 +430,7 @@ test("treats a response for another member as unavailable and shows none of its 
   await expect(page.getByText("Production change approval", { exact: true })).toHaveCount(0);
 });
 
-test("is reachable from the navigation of every role", { tag: "@matrix" }, async ({ page }) => {
+test("is reachable from the navigation of every role", { tag: "@narrow" }, async ({ page }) => {
   for (const access of [operator, reviewer, tester]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));
@@ -445,7 +445,7 @@ test("is reachable from the navigation of every role", { tag: "@matrix" }, async
   }
 });
 
-test("lets a participant move between My work and Assigned policies", { tag: "@matrix" }, async ({ page }) => {
+test("lets a participant move between My work and Assigned policies", async ({ page }) => {
   await routeSession(page, participant, async () => ({
     status: 200,
     json: queue(participant, {
@@ -470,7 +470,7 @@ test("lets a participant move between My work and Assigned policies", { tag: "@m
   await expectNoHorizontalOverflow(page);
 });
 
-test("links operators and auditors to the program overview", { tag: "@matrix" }, async ({ page }) => {
+test("links operators and auditors to the program overview", async ({ page }) => {
   await routeSession(page, reviewer, async () => ({
     status: 200,
     json: queue(reviewer, {
@@ -497,7 +497,7 @@ test("asks a signed-out visitor to sign in and requests no queue", async ({ page
   expect(requested).toBe(false);
 });
 
-test("an Okta connection that needs attention is named Okta and opens the Okta screen", { tag: "@matrix" }, async ({ page }) => {
+test("an Okta connection that needs attention is named Okta and opens the Okta screen", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {
@@ -521,7 +521,7 @@ test("a JumpCloud connection that needs attention opens the JumpCloud screen", a
   await expect(rowLink(page, row, "JumpCloud", "Open connection")).toHaveAttribute("href", "/jumpcloud");
 });
 
-test("Microsoft Intune and Jamf Pro connections needing attention open their own screens", { tag: "@matrix" }, async ({ page }) => {
+test("Microsoft Intune and Jamf Pro connections needing attention open their own screens", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {
@@ -539,7 +539,7 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
   await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint connections needing attention open their own screens", { tag: "@matrix" }, async ({ page }) => {
+test("CrowdStrike Falcon and Microsoft Defender for Endpoint connections needing attention open their own screens", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {

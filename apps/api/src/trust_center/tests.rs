@@ -33,14 +33,7 @@ struct Fixture {
 }
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 fn router_with_store(pool: &PgPool, store: Option<EvidenceStore>, public_demo: bool) -> Router {

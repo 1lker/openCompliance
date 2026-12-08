@@ -50,7 +50,7 @@ async function mockRegister(page: Page, rows: Row[], writes: Array<{ path: strin
   });
 }
 
-test("administrators create an API token and see its value once", { tag: "@matrix" }, async ({ page }) => {
+test("administrators create an API token and see its value once", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockRegister(page, [], writes);
@@ -353,8 +353,10 @@ test("a refresh that answers late never replaces a page loaded after it", async 
 
   await retry.click();
   await expect.poll(() => events).toEqual(["refresh asked"]);
-  const loading = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Go to next page" }).click();
-  await page.waitForTimeout(300);
+  const nextPage = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Go to next page" });
+  await expect(nextPage).toBeDisabled();
+  const loading = nextPage.click();
+  expect(events).toEqual(["refresh asked"]);
   release();
   await loading;
   const table = page.getByRole("table", { name: "API tokens" });
@@ -471,6 +473,7 @@ const outOfScopeReplies: ReadonlyArray<{
 
 for (const { kind, reply } of outOfScopeReplies) {
   test(`an API token reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    await page.clock.install();
     let sessionReads = 0;
     let tokenReads = 0;
     let replyValid = false;
@@ -496,7 +499,8 @@ for (const { kind, reply } of outOfScopeReplies) {
     await expect(page.getByRole("table", { name: "API tokens" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Create API token", exact: true, disabled: false })).toHaveCount(0);
 
-    await page.waitForTimeout(300);
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(sessionReads).toBe(1);
     expect(tokenReads).toBe(1);
     await expect(unavailable).toBeVisible();

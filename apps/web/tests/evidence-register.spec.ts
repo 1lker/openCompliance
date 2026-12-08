@@ -76,7 +76,7 @@ function table(page: Page) {
   return page.getByRole("table", { name: "Evidence requests", exact: true });
 }
 
-test("lists every request with counts that add up and filters overdue requests that have no owner", { tag: "@matrix" }, async ({ page }) => {
+test("lists every request with counts that add up and filters overdue requests that have no owner", async ({ page }) => {
   const queries = await mockRegister(page);
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
@@ -108,7 +108,7 @@ test("lists every request with counts that add up and filters overdue requests t
   expect(queries.at(-1)!.get("owner")).toBe("none");
 });
 
-test("reassigns three selected requests in one step, then reads the register again", { tag: "@matrix" }, async ({ page }) => {
+test("reassigns three selected requests in one step, then reads the register again", async ({ page }) => {
   let reassigned = false;
   const queries = await mockRegister(page, () => reassigned
     ? rows.map((entry) => (["2", "3", "4"].includes(entry.id) ? { ...entry, assigneeMemberId: priya.id, assignee: priya } : entry))
@@ -321,7 +321,7 @@ test("a due date dialog keeps the request it was opened for when the register is
   expect(writes[0]).toMatchObject({ dueOn, reason: "The audit moved.", requests: [{ controlId: "41", id: "4" }] });
 });
 
-test("choosing a second state keeps the filter open and the list on screen", { tag: "@matrix" }, async ({ page }) => {
+test("choosing a second state keeps the filter open and the list on screen", async ({ page }) => {
   const queries = await mockRegister(page);
   await page.goto("/evidence?section=requests");
   await expect(table(page).getByRole("row")).toHaveCount(rows.length + 1);
@@ -335,7 +335,7 @@ test("choosing a second state keeps the filter open and the list on screen", { t
   expect(queries.at(-1)!.get("state")).toBe("overdue,stale");
 });
 
-test("a request keeps when it was last submitted at every width, and the register never scrolls sideways", { tag: "@matrix" }, async ({ page }) => {
+test("a request keeps when it was last submitted at every width, and the register never scrolls sideways", { tag: "@narrow" }, async ({ page }) => {
   await mockRegister(page);
   await page.goto("/evidence?section=requests");
   const list = table(page);
@@ -345,7 +345,7 @@ test("a request keeps when it was last submitted at every width, and the registe
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("below 640 px the selection toolbar stays at the bottom of the screen with one action and a menu", { tag: "@matrix" }, async ({ page }) => {
+test("below 640 px the selection toolbar stays at the bottom of the screen with one action and a menu", { tag: "@narrow" }, async ({ page }) => {
   const many = Array.from({ length: 12 }, (_, index) => row(String(index + 10), { dueOn: "2026-12-20" }));
   await mockRegister(page, () => many);
   await page.goto("/evidence?section=requests");

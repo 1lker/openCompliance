@@ -875,7 +875,7 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`meets WCAG 2.1 AA with no horizontal overflow in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`meets WCAG 2.1 AA with no horizontal overflow in ${mode} mode`, { tag: "@narrow" }, async ({ page }) => {
     await setAppearance(page, mode);
     await mockSession(page, operator);
     await page.route(connectionPath, (route) => route.fulfill({ json: makeConnection() }));

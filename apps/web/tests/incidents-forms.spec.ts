@@ -987,7 +987,7 @@ test("dirty-close confirmation guards typed input while untouched drawers close 
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Network outage");
 });
 
-test("record incident form drawer meets WCAG 2.2 AA accessibility across viewports", { tag: "@matrix" }, async ({ page }) => {
+test("record incident form drawer meets WCAG 2.2 AA accessibility across viewports", { tag: "@narrow" }, async ({ page }) => {
   await routeBaseSession(page);
   await page.route(/\/api\/incidents(?:\?.*)?$/, (route) =>
     route.fulfill({ json: makePage([], "exclude") }),

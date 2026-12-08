@@ -5,13 +5,7 @@ use super::*;
 const URL_VAR: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 async fn setup(due_soon_days: Option<u16>) -> (PgPool, Router) {
-    let pool = PgPool::connect(&std::env::var(URL_VAR).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(URL_VAR).await;
     let app = crate::app(
         AppState {
             pool: pool.clone(),

@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, process::Command, sync::Arc, time::Duration as StdDuration};
+use std::{num::NonZeroU64, sync::Arc, time::Duration as StdDuration};
 
 use axum::{Extension, body::to_bytes, http::Request};
 use chrono::{Days, Utc};
@@ -28,18 +28,7 @@ struct DisconnectedFixture {
 }
 
 fn rsa_pem() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 async fn connected_fixture() -> DisconnectedFixture {
@@ -47,13 +36,7 @@ async fn connected_fixture() -> DisconnectedFixture {
 }
 
 async fn connected_fixture_with_slack(slack: Option<Slack>) -> DisconnectedFixture {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let credentials = AppCredentials::new(
         NonZeroU64::new(1).unwrap(),

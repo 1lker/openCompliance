@@ -177,7 +177,7 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audit-engagements"],
 ];
 
-test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@matrix" }, async ({ page }) => {
+test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue", { tag: "@narrow" }, async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");
   await expect(region(page)).toBeVisible();
@@ -296,7 +296,8 @@ test("reviewers, testers, participants, contributors and members without program
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The role's own screen has loaded and read what it reads before the checklist is looked for.
     await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page), access.presets?.join() ?? access.role).toHaveCount(0);
     expect(reads, access.presets?.join() ?? access.role).toEqual([]);
     page.off("request", listener);
@@ -577,6 +578,7 @@ for (const [status, heading] of [
 }
 
 test("a checklist this server does not offer, or an answer that is not a checklist, leaves the rest of Home alone", async ({ page }) => {
+  await page.clock.install();
   const malformed = checklist({ owners_assigned: step("owners_assigned", [count(5, 3)]) });
   for (const answer of [{ status: 404 }, malformed]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -586,9 +588,13 @@ test("a checklist this server does not offer, or an answer that is not a checkli
     };
     page.on("request", listener);
     await routeHome(page, operator, answer);
+    const checklistRead = page.waitForResponse("**/api/workspace/setup-checklist");
     await page.goto("/");
+    await checklistRead;
     await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+    await page.clock.fastForward(500);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(region(page)).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: /setup checklist/i })).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: /setup checklist/i })).toHaveCount(0);
@@ -690,7 +696,8 @@ test("the demo workspace never reads the checklist", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(region(page)).toHaveCount(0);
   expect(reads).toEqual([]);
 });

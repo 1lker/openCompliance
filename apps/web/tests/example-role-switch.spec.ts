@@ -75,7 +75,7 @@ test("keeps the current session and reports a refused switch", async ({ page }) 
   await expect(chooser.getByRole("button", { name: /Lena Fischer · Tester/ })).toBeEnabled();
 });
 
-test("shows no role switch or example marker outside the example mode", { tag: "@matrix" }, async ({ page }) => {
+test("shows no role switch or example marker outside the example mode", { tag: "@narrow" }, async ({ page }) => {
   await mockWorkspace(page, { rosterStatus: 404 });
   await page.goto("/");
   await expect(page.getByLabel("Access code")).toBeVisible();
@@ -93,7 +93,7 @@ test("shows no role switch or example marker outside the example mode", { tag: "
   await expect(page.getByRole("menuitem", { name: "Switch role", exact: true })).toHaveCount(0);
 });
 
-test("switches role from the account area with keyboard dismissal and focus return", { tag: "@matrix" }, async ({ page }) => {
+test("switches role from the account area with keyboard dismissal and focus return", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
   await mockWorkspace(page, { access: operator });
   const switched: unknown[] = [];
   await page.route("**/api/example/session", (route) => {
@@ -130,7 +130,7 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([{ memberId: "example-participant" }]);
 });
 
-test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", { tag: "@matrix" }, async ({ page }) => {
+test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", { tag: "@narrow" }, async ({ page }) => {
   const participant = { workspaceId, memberId: "example-participant", role: "participant" } satisfies WorkspaceAccess;
   let access: WorkspaceAccess | undefined = participant;
   const rosterReads: string[] = [];

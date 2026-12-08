@@ -220,7 +220,7 @@ function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Vercel tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("configured Vercel page shows connection facts, all ten checks with links, and permission states", { tag: "@matrix" }, async ({ page }) => {
+test("configured Vercel page shows connection facts, all ten checks with links, and permission states", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -259,7 +259,7 @@ test("configured Vercel page shows connection facts, all ten checks with links, 
   await expectAccessible(page);
 });
 
-test("legacy view link redirects to /vercel and unconfigured Vercel shows Not set up", { tag: "@matrix" }, async ({ page }) => {
+test("legacy view link redirects to /vercel and unconfigured Vercel shows Not set up", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({
@@ -570,7 +570,7 @@ test("401 on Run again returns to sign-in and 403 revalidates session access", a
 const nonAdminMembers: readonly WorkspaceAccess[] = [reviewer, participant, controlOwner, complianceManager];
 for (const member of nonAdminMembers) {
   const label = member.presets ? member.presets.join(", ") : member.role;
-  test(`non-admin member (${label}) cannot open Vercel and sends zero connector requests`, { tag: "@matrix" }, async ({ page }) => {
+  test(`non-admin member (${label}) cannot open Vercel and sends zero connector requests`, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {
@@ -584,7 +584,7 @@ for (const member of nonAdminMembers) {
   });
 }
 
-test("Connectors table lists Vercel, links to /vercel and shows its token file reference", { tag: "@matrix" }, async ({ page }) => {
+test("Connectors table lists Vercel, links to /vercel and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem()] },

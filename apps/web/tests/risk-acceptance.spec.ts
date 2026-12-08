@@ -72,7 +72,7 @@ async function openDecision(page: Page, section: ReturnType<Page["getByRole"]>) 
   return drawer;
 }
 
-test("the risk owner accepts a residual risk as a separate step, and both the register and history show who accepted and when", { tag: "@matrix" }, async ({ page }) => {
+test("the risk owner accepts a residual risk as a separate step, and both the register and history show who accepted and when", async ({ page }) => {
   const writes: Record<string, unknown>[] = [];
   const acceptedAt = "2026-12-04T14:20:00Z";
   let currentRisk: Risk = risk;

@@ -14,11 +14,10 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, Utc};
+use futures_util::FutureExt;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
-use sqlx::{
-    PgPool,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tempfile::NamedTempFile;
 use tower::ServiceExt;
 
@@ -1389,122 +1388,133 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn gitlab_manual_run_refused_session_does_not_bump_claim_fence() {
-    let pool = database().await;
-    let workspace = access::random_token().unwrap();
-    let app_tag = format!("gl-fence-{}", &workspace[..workspace.len().min(16)]);
-    let app_options = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
-        .unwrap()
-        .parse::<PgConnectOptions>()
-        .unwrap()
-        .application_name(&app_tag);
-    let app_pool = PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(app_options)
-        .await
-        .unwrap();
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run_with_options(&base_url, "oc_gl_fence", 10, |pool, options| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let workspace = access::random_token().unwrap();
+        let app_tag = format!("gl-fence-{}", &workspace[..workspace.len().min(16)]);
+        let app_pool = PgPoolOptions::new()
+            .max_connections(4)
+            .connect_with(options.application_name(&app_tag))
+            .await
+            .unwrap();
+        let result = std::panic::AssertUnwindSafe(async {
+            let token = "glpat-router-fence-65";
+            let token_file = write_token_file(token);
+            let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+            let app = router(&app_pool, false, Some(config));
+            let op = sign_in(&pool, &app, &workspace, "op-fence", Role::Operator).await;
+            let fake = setup_full_fake_gitlab(token).await;
 
-    let token = "glpat-router-fence-65";
-    let token_file = write_token_file(token);
-    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
-    let app = router(&app_pool, false, Some(config));
-    let op = sign_in(&pool, &app, &workspace, "op-fence", Role::Operator).await;
-    let fake = setup_full_fake_gitlab(token).await;
+            let (status, _) = post_json(
+                &app,
+                "/api/connectors/gitlab/connect",
+                &op,
+                json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            let (decide_status, _) = post_json(
+                &app,
+                "/api/connectors/gitlab/projects/101",
+                &op,
+                json!({"decision": "selected", "productionBranch": "main"}),
+            )
+            .await;
+            assert_eq!(decide_status, StatusCode::OK);
+            fake.reset_hits();
 
-    let (status, _) = post_json(
-        &app,
-        "/api/connectors/gitlab/connect",
-        &op,
-        json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let (decide_status, _) = post_json(
-        &app,
-        "/api/connectors/gitlab/projects/101",
-        &op,
-        json!({"decision": "selected", "productionBranch": "main"}),
-    )
-    .await;
-    assert_eq!(decide_status, StatusCode::OK);
-    fake.reset_hits();
-
-    let fence_before: i64 =
-        sqlx::query_scalar("SELECT claim_fence FROM gitlab_connections WHERE workspace_id = $1")
+            let fence_before: i64 = sqlx::query_scalar(
+                "SELECT claim_fence FROM gitlab_connections WHERE workspace_id = $1",
+            )
             .bind(&workspace)
             .fetch_one(&pool)
             .await
             .unwrap();
 
-    // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged connection
-    // passes `session_member` in `access::current_member` and blocks on `oidc_session_policy`,
-    // then delete our workspace's row from `sessions` and commit. `current_member` succeeds, so
-    // `claim_manual_lease` MUST re-verify `access::require_same_member` BEFORE bumping
-    // `claim_fence`, setting `lease_until`, or calling GitLab (325-65).
-    let mut policy_tx = pool.begin().await.unwrap();
-    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *policy_tx)
-        .await
-        .unwrap();
-    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
-        .fetch_one(&mut *policy_tx)
-        .await
-        .unwrap();
+            // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged
+            // connection passes `session_member` in `access::current_member` and blocks on
+            // `oidc_session_policy`, then delete our workspace's row from `sessions` and commit.
+            // `current_member` succeeds, so `claim_manual_lease` MUST re-verify
+            // `access::require_same_member` BEFORE bumping `claim_fence`, setting `lease_until`,
+            // or calling GitLab (325-65).
+            let mut policy_tx = pool.begin().await.unwrap();
+            let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *policy_tx)
+                .await
+                .unwrap();
+            sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                .fetch_one(&mut *policy_tx)
+                .await
+                .unwrap();
 
-    let req = tokio::spawn({
-        let (app, op) = (app.clone(), op.clone());
-        async move { post_json(&app, "/api/connectors/gitlab/runs", &op, json!({})).await }
-    });
-    let deadline = tokio::time::Instant::now() + StdDuration::from_secs(15);
-    loop {
-        let blocked: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1
-                 FROM pg_stat_activity
-                 WHERE application_name = $2 AND $1 = ANY(pg_blocking_pids(pid))
-             )",
-        )
-        .bind(holder_pid)
-        .bind(&app_tag)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if blocked {
-            break;
+            let req = tokio::spawn({
+                let (app, op) = (app.clone(), op.clone());
+                async move { post_json(&app, "/api/connectors/gitlab/runs", &op, json!({})).await }
+            });
+            let deadline = tokio::time::Instant::now() + StdDuration::from_secs(15);
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1
+                         FROM pg_stat_activity
+                         WHERE application_name = $2 AND $1 = ANY(pg_blocking_pids(pid))
+                     )",
+                )
+                .bind(holder_pid)
+                .bind(&app_tag)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "timed out waiting for POST /runs ({app_tag}) to block on oidc_session_policy"
+                );
+                tokio::time::sleep(StdDuration::from_millis(5)).await;
+            }
+            sqlx::query("DELETE FROM sessions WHERE workspace_id = $1")
+                .bind(&workspace)
+                .execute(&mut *policy_tx)
+                .await
+                .unwrap();
+            policy_tx.commit().await.unwrap();
+
+            let (status, body) = req.await.unwrap();
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+            let (fence_after, lease_after): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
+                "SELECT claim_fence, lease_until FROM gitlab_connections WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                fence_after, fence_before,
+                "325-65: refused manual run session must NOT bump claim_fence"
+            );
+            assert!(
+                lease_after.is_none(),
+                "325-65: refused manual run session must NOT claim lease_until"
+            );
+            assert!(
+                fake.requests().is_empty(),
+                "325-65: refused manual run session must NOT trigger upstream GitLab HTTP requests, got: {:?}",
+                fake.requests()
+            );
+        })
+        .catch_unwind()
+        .await;
+        app_pool.close().await;
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "timed out waiting for POST /runs ({app_tag}) to block on oidc_session_policy"
-        );
-        tokio::time::sleep(StdDuration::from_millis(20)).await;
-    }
-    sqlx::query("DELETE FROM sessions WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&mut *policy_tx)
-        .await
-        .unwrap();
-    policy_tx.commit().await.unwrap();
-
-    let (status, body) = req.await.unwrap();
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-
-    let (fence_after, lease_after): (i64, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT claim_fence, lease_until FROM gitlab_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        fence_after, fence_before,
-        "325-65: refused manual run session must NOT bump claim_fence"
-    );
-    assert!(
-        lease_after.is_none(),
-        "325-65: refused manual run session must NOT claim lease_until"
-    );
-    assert!(
-        fake.requests().is_empty(),
-        "325-65: refused manual run session must NOT trigger upstream GitLab HTTP requests, got: {:?}",
-        fake.requests()
-    );
+    })
+    .await;
 }
