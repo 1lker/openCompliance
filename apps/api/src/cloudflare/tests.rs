@@ -45,14 +45,7 @@ const ORIGIN: &str = "http://localhost:3000";
 const ROUTER_ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn pool() -> PgPool {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
-    pool
+    crate::test_support::connect_and_migrate_env(DATABASE).await
 }
 
 fn app_state(pool: &PgPool) -> AppState {
@@ -176,7 +169,7 @@ async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
 }
 
 async fn wait_for_runs(pool: &PgPool, workspace: &str, runs: i64) {
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if count(
             pool,
             "SELECT count(*) FROM cloudflare_runs WHERE workspace_id = $1",
@@ -195,7 +188,7 @@ async fn wait_for_runs(pool: &PgPool, workspace: &str, runs: i64) {
         {
             return;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     panic!("Cloudflare run did not finish recording");
 }

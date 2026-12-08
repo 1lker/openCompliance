@@ -8,6 +8,8 @@ mod ops_metrics;
 mod recovery_tests;
 mod route_guard_app;
 mod setup_check;
+#[cfg(test)]
+mod test_support;
 
 /// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
 mod oidc_store {

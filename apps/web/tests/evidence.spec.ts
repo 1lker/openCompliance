@@ -287,7 +287,7 @@ test("opens a different check using the keyboard with visible focus", { tag: "@m
   }
 });
 
-test("opens a connector check and copies its full check ID", { tag: "@matrix" }, async ({ page }) => {
+test("opens a connector check and copies its full check ID", { tag: "@narrow" }, async ({ page }) => {
   const connectorCheck = {
     ...incompleteCheck,
     id: `google-directory-2sv-${"4f9a1c07".repeat(8)}`,
@@ -415,7 +415,7 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   await expect(main).toHaveCSS("color-scheme", "light");
 });
 
-test("shows loading until the request completes, then shows the empty workspace", { tag: "@matrix" }, async ({ page }) => {
+test("shows loading until the request completes, then shows the empty workspace", async ({ page }) => {
   let releaseResponse!: () => void;
   const responseReady = new Promise<void>((resolve) => {
     releaseResponse = resolve;
@@ -450,7 +450,7 @@ test("retries the request after a temporary server error", async ({ page }) => {
   await expect(page.getByRole("heading", { name: approvedCheck.title, exact: true })).toBeVisible();
 });
 
-test("renders a permission error without exposing evidence", { tag: "@matrix" }, async ({ page }) => {
+test("renders a permission error without exposing evidence", async ({ page }) => {
   await routeChecks(page, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
   await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();

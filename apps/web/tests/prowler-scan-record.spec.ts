@@ -625,7 +625,7 @@ test("sends all findings filter query parameters, renders muted failure note, an
   }).toBe(true);
 });
 
-test("opens finding verification peek, loads receipt endpoint, downloads receipt JSON, and retries on failure", { tag: "@matrix" }, async ({ page }) => {
+test("opens finding verification peek, loads receipt endpoint, downloads receipt JSON, and retries on failure", { tag: "@webkit" }, async ({ page }) => {
   await mockBaseSession(page, complianceManager);
 
   let verificationAttempts = 0;
@@ -683,7 +683,7 @@ test("opens finding verification peek, loads receipt endpoint, downloads receipt
   expect(downloaded).toEqual(verificationReceiptF1);
 });
 
-test("downloads stored original report via /source with SHA-256 verification and handles 404, 409, 500, and 503", { tag: "@matrix" }, async ({ page }) => {
+test("downloads stored original report via /source with SHA-256 verification and handles 404, 409, 500, and 503", { tag: "@webkit" }, async ({ page }) => {
   await mockBaseSession(page, complianceManager);
 
   let sourceStep = 0;
@@ -1018,7 +1018,7 @@ test("fails closed on access scope mismatch in scan record detail, findings, and
   await expect(page.getByText(findingPassed.checkTitle)).toHaveCount(0);
 });
 
-test("does not claim Matched when crypto.subtle is unavailable even if X-Content-SHA256 matches", { tag: "@matrix" }, async ({ page }) => {
+test("does not claim Matched when crypto.subtle is unavailable even if X-Content-SHA256 matches", async ({ page }) => {
   await page.addInitScript(() => {
     const proto = Object.getPrototypeOf(window.crypto);
     if (proto && Object.getOwnPropertyDescriptor(proto, "subtle")?.configurable) {
@@ -1129,7 +1129,7 @@ test("rejects a source download whose bytes do not match the stored SHA-256 dige
   await expect(sourceSection).not.toContainText(/\bMatched\b/i);
 });
 
-test("shows Superseded status and link on superseded findings at 360 px", { tag: "@matrix" }, async ({ page }) => {
+test("shows Superseded status and link on superseded findings at 360 px", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await mockBaseSession(page, complianceManager);
 

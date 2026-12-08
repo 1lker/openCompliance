@@ -545,15 +545,15 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_schedule_leases_scope_and_history() {
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
         )
         .await
         .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
         let workspace = crate::access::random_token().unwrap();
         let other = crate::access::random_token().unwrap();
         let scope = Scope {

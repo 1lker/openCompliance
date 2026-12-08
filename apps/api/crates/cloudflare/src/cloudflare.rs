@@ -167,7 +167,24 @@ impl Config {
             workspace: workspace.to_owned(),
             account_id: target.to_owned(),
             token_file,
-            cloudflare: Cloudflare::new(origin).unwrap(),
+            cloudflare: Cloudflare::new(origin)
+                .unwrap()
+                .with_backoff_unit(Duration::from_millis(1)),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn origin(&self) -> &Url {
+        self.cloudflare.origin()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_origin(&self, origin: Url) -> Arc<Self> {
+        Arc::new(Self {
+            workspace: self.workspace.clone(),
+            account_id: self.account_id.clone(),
+            token_file: self.token_file.clone(),
+            cloudflare: self.cloudflare.with_origin(origin),
         })
     }
 }

@@ -160,7 +160,7 @@ async function holdRegisterCheck(page: Page) {
   return () => release();
 }
 
-test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", { tag: "@matrix" }, async ({ page }) => {
+test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", async ({ page }) => {
   const { writes } = await openRegister(page);
   const drawer = await openAddDrawer(page);
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
@@ -234,7 +234,7 @@ test("the country is filled only when every legal entity names the same one", as
   await expect(country).toHaveValue("Ireland");
 });
 
-test("picking a vendor that is already in the register opens that vendor and adds none", { tag: "@matrix" }, async ({ page }) => {
+test("picking a vendor that is already in the register opens that vendor and adds none", async ({ page }) => {
   // The register's search matches part of a name, and its answer comes in pages: the same name decides, in any case and
   // spacing, on any page.
   const { reads, writes } = await openRegister(page, {
@@ -533,7 +533,7 @@ test("a link that is only too long is named as too long where the drawer says wh
   await expect(drawer.getByRole("button", { name: "Add vendor", exact: true })).toBeEnabled();
 });
 
-test("the vendor record shows the legal entity and the links it was saved with", { tag: "@matrix" }, async ({ page }) => {
+test("the vendor record shows the legal entity and the links it was saved with", async ({ page }) => {
   const saved = registered({
     id: "40", name: "Paperlane", legalEntity: "Paperlane GmbH", website: "https://paperlane.example",
     trustPageUrl: "https://trust.paperlane.example/", dpaUrl: null, subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
@@ -548,7 +548,7 @@ test("the vendor record shows the legal entity and the links it was saved with",
   await expect(page.getByRole("link", { name: /^Data processing agreement/ })).toHaveCount(0);
 });
 
-test("the vendor record offers only the links that are https addresses", { tag: "@matrix" }, async ({ page }) => {
+test("the vendor record offers only the links that are https addresses", async ({ page }) => {
   const saved = registered({
     id: "41", name: "Paperlane", website: "https://paperlane.example", trustPageUrl: "http://trust.paperlane.example/",
     dpaUrl: "https:paperlane.example/legal/dpa", subprocessorsUrl: "data:image/svg+xml,<svg/>",
@@ -569,7 +569,7 @@ test("the vendor record offers only the links that are https addresses", { tag: 
   await expect(links.getByRole("link")).toHaveCount(0);
 });
 
-test("the history shows the legal entity and each link a revision changed under its own name", { tag: "@matrix" }, async ({ page }) => {
+test("the history shows the legal entity and each link a revision changed under its own name", async ({ page }) => {
   const first = registered({
     id: "43", name: "Paperlane", status: "proposed", revision: 1, change: "created", legalEntity: "Paperlane GmbH",
     website: "https://paperlane.example", revisedAt: "2026-11-02T09:05:00Z",
@@ -608,7 +608,7 @@ test("the history shows the legal entity and each link a revision changed under 
   await expect(created.getByText("Data processing agreement link", { exact: true })).toHaveCount(0);
 });
 
-test("a long web address in the history wraps inside its revision at every width", { tag: "@matrix" }, async ({ page }) => {
+test("a long web address in the history wraps inside its revision at every width", { tag: "@narrow" }, async ({ page }) => {
   const address = `https://trust.paperlane.example/legal/data-processing-addendum/${"7f3a9c2e1b4d4f6a".repeat(4)}/document?download=${"7f3a9c2e1b4d4f6a".repeat(2)}`;
   const first = registered({
     id: "44", name: "Paperlane", status: "proposed", revision: 1, change: "created", dpaUrl: "https://paperlane.example/legal/dpa",
@@ -799,7 +799,7 @@ test("a register that answers with a page cursor it gave before ends the check i
   ]);
 });
 
-test("a member without program management cannot open the vendors view and never reads the catalog", { tag: "@matrix" }, async ({ page }) => {
+test("a member without program management cannot open the vendors view and never reads the catalog", async ({ page }) => {
   const controlOwner: WorkspaceAccess = {
     workspaceId: "vendor-fixture", memberId: "omar", role: "operator", presets: ["control_owner"],
     capabilities: [{ capability: "contribution", reach: "own_controls" }],

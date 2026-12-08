@@ -153,7 +153,7 @@ test("All policies shows state and in-force revision once per row", async ({ pag
   await expect(draftRow).not.toContainText(/in force\s+in force/i);
 });
 
-test("stacked All policies rows name each state and in-force revision once and open the record", { tag: "@matrix" }, async ({ page }) => {
+test("stacked All policies rows name each state and in-force revision once and open the record", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
   await fixture(page);
   const table = policiesTable(page);
@@ -178,7 +178,7 @@ test("stacked All policies rows name each state and in-force revision once and o
   await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 });
 
-test("All policies fits an overdue Next review date at 640 px without clipping or sideways scroll", { tag: "@matrix" }, async ({ page }) => {
+test("All policies fits an overdue Next review date at 640 px without clipping or sideways scroll", { tag: "@webkit" }, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 800 });
   await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
   const table = policiesTable(page);
@@ -206,7 +206,7 @@ test("All policies fits an overdue Next review date at 640 px without clipping o
   expect(await cell.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test("policy row triggers disable while older policies are loading", { tag: "@matrix" }, async ({ page }) => {
+test("policy row triggers disable while older policies are loading", async ({ page }) => {
   let releaseOlder!: () => void;
   const olderHeld = new Promise<void>((resolve) => { releaseOlder = resolve; });
   await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
@@ -252,7 +252,7 @@ test("policy row triggers disable while older policies are loading", { tag: "@ma
   await expect(table.getByRole("button", { name: inForcePolicy.title, exact: true })).toBeVisible();
 });
 
-test("stacked All policies rows describe their status, review date and metadata via aria-describedby and open on body tap", { tag: "@matrix" }, async ({ page }) => {
+test("stacked All policies rows describe their status, review date and metadata via aria-describedby and open on body tap", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Stacked policy rows render below 640 px.");
   await fixture(page, [draftPolicy, inReviewPolicy]);
   const table = policiesTable(page);

@@ -250,7 +250,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(table).toContainText(openPastDueFinding.title);
 });
 
-test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", { tag: "@matrix" }, async ({ page }) => {
+test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route(/\/api\/vulnerabilities\/(\d+)(?:\?|$)/, (route) => {
     const id = /\/api\/vulnerabilities\/(\d+)/.exec(route.request().url())?.[1];

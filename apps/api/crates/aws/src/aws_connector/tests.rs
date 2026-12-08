@@ -1561,7 +1561,7 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
         fake.now_utc,
-        lease(),
+        fake.started + Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap()),
     )
     .await;
     assert_eq!(evaluations.len(), rules::ALL.len());
@@ -6071,13 +6071,15 @@ mod lease {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn a_run_that_outlives_its_lease_records_nothing_once_another_run_claims() {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let url = std::env::var(DATABASE).unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await
+        .unwrap();
         let workspace = access::random_token().unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
             .bind(&workspace)
@@ -6157,13 +6159,15 @@ mod lease {
             test_settings::{self, Change, Value as SettingValue},
         };
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let url = std::env::var(DATABASE).unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await
+        .unwrap();
 
         let ws_a = access::random_token().unwrap();
         let ws_b = access::random_token().unwrap();
@@ -6449,13 +6453,15 @@ mod lease {
             }
         }
 
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let url = std::env::var(DATABASE).unwrap();
+        let pool = PgPool::connect(&url).await.unwrap();
+        open_compliance_core::test_support::migrate_once(
+            &url,
+            &pool,
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await
+        .unwrap();
 
         let ws_configured = access::random_token().unwrap();
         let ws_partial = access::random_token().unwrap();

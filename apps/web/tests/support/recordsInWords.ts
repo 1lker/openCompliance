@@ -1,5 +1,47 @@
 import { expect, type Page } from "@playwright/test";
 
+const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)/;
+
+type TrackedWindow = Window & { __ocInFlightFetches?: number };
+
+/** Tracks in-flight browser `fetch` calls so live-backend settle helpers wait for silent queries such as `HomeCounts`. */
+export async function trackInFlightReads(page: Page) {
+  await page.addInitScript(() => {
+    const tracked = window as TrackedWindow;
+    if (tracked.__ocInFlightFetches !== undefined) return;
+    tracked.__ocInFlightFetches = 0;
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      tracked.__ocInFlightFetches = (tracked.__ocInFlightFetches ?? 0) + 1;
+      return nativeFetch(...args).finally(() => {
+        tracked.__ocInFlightFetches = Math.max(0, (tracked.__ocInFlightFetches ?? 1) - 1);
+      });
+    };
+  });
+}
+
+async function inFlightFetches(page: Page): Promise<number> {
+  return page.evaluate(() => (window as TrackedWindow).__ocInFlightFetches ?? 0);
+}
+
+/** Waits for visible headings, loading statuses, skeletons, spinners, and any tracked in-flight reads to settle. */
+export async function waitForLivePageSettled(page: Page) {
+  await expect.poll(async () => {
+    if ((await inFlightFetches(page)) > 0) return "network";
+    if ((await page.getByRole("heading", { level: 1 }).filter({ visible: true }).count()) === 0) return "heading";
+    if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status";
+    if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy";
+    if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner";
+    // Let React commit resolved responses and start any follow-up reads or spinners.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    if ((await inFlightFetches(page)) > 0) return "network-after-frame";
+    if ((await page.getByRole("status").filter({ hasText: PENDING_STATUS }).count()) > 0) return "status-after-frame";
+    if ((await page.locator('[aria-busy="true"]').filter({ visible: true }).count()) > 0) return "busy-after-frame";
+    if ((await page.getByRole("progressbar").filter({ visible: true }).count()) > 0) return "spinner-after-frame";
+    return "settled";
+  }).toBe("settled");
+}
+
 /**
  * What a screen may never print for a record: a digest or ID in full, a time with seconds, a
  * calendar date in ISO form. A fingerprint reads `sha256:4be1a0…c09a`, a time `3 Dec 2026, 20:17 UTC`.
@@ -22,7 +64,6 @@ export function recordsInWordsViolations(text: string, where: string): string[] 
 
 /** The rendered text of the page, once nothing is loading. */
 export async function violationsOnPage(page: Page, where: string): Promise<string[]> {
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+  await waitForLivePageSettled(page);
   return recordsInWordsViolations(await page.locator("body").innerText(), where);
 }
