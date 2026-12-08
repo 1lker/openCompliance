@@ -1232,6 +1232,7 @@ mod control_reviews;
 mod evidence_register;
 mod evidence_schedule;
 mod evidence_type;
+mod iso27001_isms;
 mod people_in_links;
 mod policy_links;
 mod policy_templates;

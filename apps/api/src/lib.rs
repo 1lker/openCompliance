@@ -581,7 +581,8 @@ use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
 use open_compliance_views::{
-    connector_inventory_routes, needs_attention, test_catalog_routes, test_settings_routes,
+    connector_inventory_routes, iso27001_isms, needs_attention, test_catalog_routes,
+    test_settings_routes,
 };
 
 use access::{AccessPolicy, Role};
@@ -1124,7 +1125,33 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         prowler_imports::routes::download_source,
         prowler_imports::routes::list_framework_suggestions,
         prowler_imports::routes::decide_framework_suggestion,
-        prowler_imports::routes::list_control_findings
+        prowler_imports::routes::list_control_findings,
+        control_register::iso27001_soa::routes::list,
+        control_register::iso27001_soa::routes::create,
+        control_register::iso27001_soa::routes::seed_from_adopted,
+        control_register::iso27001_soa::routes::detail,
+        control_register::iso27001_soa::routes::update,
+        control_register::iso27001_soa::routes::approve,
+        control_register::iso27001_soa::export::download,
+        control_register::isms_objectives::list,
+        control_register::isms_objectives::create,
+        control_register::isms_objectives::update,
+        control_register::program_risks::method::read,
+        control_register::program_risks::method::upsert,
+        control_register::program_risks::treatment_items::list,
+        control_register::program_risks::treatment_items::create,
+        control_register::program_risks::treatment_items::update,
+        control_register::program_risks::snapshots::list,
+        control_register::program_risks::snapshots::create,
+        control_register::program_risks::snapshots::detail,
+        control_register::program_risks::snapshots::export_download,
+        audit_engagement::iso27001_soa::select,
+        audit_engagement::iso27001_soa::remove,
+        audit_engagement::iso27001_soa::read,
+        audit_engagement::risk_snapshots::select,
+        audit_engagement::risk_snapshots::remove,
+        audit_engagement::risk_snapshots::read,
+        iso27001_isms::read
     ),
     components(schemas(
         ops_health::Health,
@@ -4874,6 +4901,172 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(OWN_CONTROLS),
                 prowler_imports::routes::list_control_findings,
+            ),
+        )
+        .route(
+            "/iso-27001/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
+        )
+        .route(
+            "/iso-27001/soa-versions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/iso-27001/soa-versions/seed-from-adopted",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::seed_from_adopted,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::detail,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}/approve",
+            route_guard::post(
+                Members(APPROVE),
+                control_register::iso27001_soa::approve,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/soa-versions/{id}/export",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::iso27001_soa::export::download,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/objectives",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/objectives/{id}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::isms_objectives::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/method",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::method::read,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::method::upsert,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items/{item_id}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_items::update,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/snapshots",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/snapshots/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::detail,
+            ),
+        )
+        .route(
+            "/program/risks/snapshots/{id}/export",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::snapshots::export_download,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/iso-27001-soa",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::iso27001_soa::read,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::iso27001_soa::select,
+            )
+            .delete(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::iso27001_soa::remove,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/risk-snapshots",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::risk_snapshots::select,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/risk-snapshots/{snapshot_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::risk_snapshots::read,
+            )
+            .delete(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::risk_snapshots::remove,
             ),
         )
 }

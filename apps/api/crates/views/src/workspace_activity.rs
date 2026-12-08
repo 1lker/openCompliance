@@ -187,6 +187,22 @@ struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     restore_drill: Option<ActivityRestoreDrill>,
+    /// Title of the ISO/IEC 27001:2022 Statement of Applicability version an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    iso27001_soa_title: Option<String>,
+    /// Title of the frozen Risk Assessment Snapshot an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    risk_snapshot_title: Option<String>,
+    /// Title of the risk treatment plan item an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    risk_treatment_item_title: Option<String>,
+    /// Title of the Clause 6.2 ISMS objective an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    isms_objective_title: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -350,7 +366,34 @@ pub async fn list(
                      = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
                     AS risk_title,
                 {risk_acceptance},
-                {restore_drill}
+                {restore_drill},
+                CASE WHEN a.kind IN (
+                    'iso27001_soa_draft_created', 'iso27001_soa_draft_updated',
+                    'iso27001_soa_approved', 'iso27001_soa_exported',
+                    'audit_iso27001_soa_selected', 'audit_iso27001_soa_removed',
+                    'audit_iso27001_soa_read'
+                ) AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT soa.title FROM iso27001_soa_versions soa
+                           WHERE (soa.workspace_id, soa.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS iso27001_soa_title,
+                CASE WHEN a.kind IN (
+                    'risk_snapshot_created', 'risk_snapshot_exported',
+                    'audit_risk_snapshot_selected', 'audit_risk_snapshot_removed',
+                    'audit_risk_snapshot_read'
+                ) AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT snap.title FROM program_risk_assessment_snapshots snap
+                           WHERE (snap.workspace_id, snap.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS risk_snapshot_title,
+                CASE WHEN a.kind IN ('risk_treatment_item_created', 'risk_treatment_item_updated')
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT item.title FROM program_risk_treatment_items item
+                           WHERE (item.workspace_id, item.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS risk_treatment_item_title,
+                CASE WHEN a.kind = 'isms_objective_recorded'
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT obj.title FROM isms_objectives obj
+                           WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS isms_objective_title
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)

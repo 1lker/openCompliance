@@ -18,13 +18,16 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, governance_records, manual_evidence, policies, prowler,
-    risks, selected_check, selected_report, selections, team,
+    event, feedback, github_window_sample, governance_records, iso27001_soa, manual_evidence,
+    policies, prowler, risk_snapshots, risks, selected_check, selected_report, selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, check_review,
     check_review_store::Receipt,
-    control_register::applicability_statements::export::ApplicabilityStatementExport,
+    control_register::{
+        applicability_statements::export::ApplicabilityStatementExport,
+        iso27001_soa::Iso27001SoaExport, program_risks::snapshots::RiskAssessmentSnapshot,
+    },
     errors::{self, conflict, invalid},
     evidence_documents,
     external_findings::Report,
@@ -89,6 +92,16 @@ pub struct Handoff {
     /// Selected nonconformities and corrective actions at their pinned revisions.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     nonconformities: Vec<governance_records::SelectedNonconformity>,
+    /// Selected approved ISO/IEC 27001:2022 Statement of Applicability version, frozen without
+    /// live draft fields. People are named without their membership status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    iso27001_soa: Option<Iso27001SoaExport>,
+    /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
+    /// membership status.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    risk_snapshots: Vec<RiskAssessmentSnapshot>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -184,6 +197,8 @@ pub async fn export(
     let mut nonconformities =
         governance_records::selected_nonconformities(&mut tx, &engagement).await?;
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
+    let iso27001_soa = iso27001_soa::export_for_handoff(&mut tx, &engagement).await?;
+    let risk_snapshots = risk_snapshots::selected_for_handoff(&mut tx, &engagement).await?;
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
@@ -195,6 +210,8 @@ pub async fn export(
         + internal_audits.len()
         + management_reviews.len()
         + nonconformities.len()
+        + usize::from(iso27001_soa.is_some())
+        + risk_snapshots.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -343,7 +360,7 @@ pub async fn export(
     };
     let selected_sections = Selected {
         documents: !document_selections.is_empty(),
-        statement_of_applicability: applicability_statement.is_some(),
+        statement_of_applicability: applicability_statement.is_some() || iso27001_soa.is_some(),
     };
     let mut documents = Vec::new();
     let mut paths = BTreeSet::new();
@@ -400,6 +417,8 @@ pub async fn export(
         internal_audits,
         management_reviews,
         nonconformities,
+        iso27001_soa,
+        risk_snapshots,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each
     // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the

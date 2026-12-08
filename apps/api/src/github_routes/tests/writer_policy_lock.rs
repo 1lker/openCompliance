@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 99] {
+fn writers() -> [Writer; 115] {
     [
         Writer {
             name: "record a remediation fix",
@@ -878,6 +878,228 @@ fn writers() -> [Writer; 99] {
                 })
             },
             event: None,
+        },
+        Writer {
+            name: "create an ISO 27001 SoA draft",
+            method: Method::POST,
+            path: "/api/iso-27001/soa-versions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "iso-soa-lock-1",
+                })
+            },
+            event: Some("iso27001_soa_draft_created"),
+        },
+        Writer {
+            name: "seed an ISO 27001 SoA draft from adopted controls",
+            method: Method::POST,
+            path: "/api/iso-27001/soa-versions/seed-from-adopted",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "iso-soa-seed-lock-1",
+                })
+            },
+            event: Some("iso27001_soa_draft_created"),
+        },
+        Writer {
+            name: "update an ISO 27001 SoA draft",
+            method: Method::PUT,
+            path: "/api/iso-27001/soa-versions/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
+                    "entries": [],
+                })
+            },
+            event: Some("iso27001_soa_draft_updated"),
+        },
+        Writer {
+            name: "approve an ISO 27001 SoA draft",
+            method: Method::POST,
+            path: "/api/iso-27001/soa-versions/1/approve",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "iso-soa-approve-lock-1",
+                    "expectedRevision": 1,
+                    "singleOperator": true,
+                })
+            },
+            event: Some("iso27001_soa_approved"),
+        },
+        Writer {
+            name: "export an ISO 27001 SoA version",
+            method: Method::POST,
+            path: "/api/iso-27001/soa-versions/1/export",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                })
+            },
+            event: Some("iso27001_soa_exported"),
+        },
+        Writer {
+            name: "update the risk assessment method",
+            method: Method::PUT,
+            path: "/api/program/risks/method",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 0,
+                    "title": "Risk criteria",
+                    "likelihoodCriteria": {"low": "Rare", "medium": "Possible", "high": "Likely"},
+                    "impactCriteria": {"low": "Minor", "medium": "Moderate", "high": "Severe"},
+                    "ratingMatrixNote": "Likelihood x impact.",
+                    "acceptanceCriteria": "High risks require approval.",
+                    "reviewCadenceNote": "Reviewed annually.",
+                })
+            },
+            event: Some("risk_method_updated"),
+        },
+        Writer {
+            name: "create a risk treatment plan item",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-items",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "treatment-item-lock-1",
+                    "title": "Rotate keys",
+                    "ownerMemberId": member,
+                    "dueOn": "2027-01-15",
+                })
+            },
+            event: Some("risk_treatment_item_created"),
+        },
+        Writer {
+            name: "update a risk treatment plan item",
+            method: Method::PUT,
+            path: "/api/program/risks/1/treatment-items/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
+                    "title": "Rotate keys",
+                    "ownerMemberId": member,
+                    "dueOn": "2027-01-15",
+                    "status": "in_progress",
+                })
+            },
+            event: Some("risk_treatment_item_updated"),
+        },
+        Writer {
+            name: "create a frozen risk assessment snapshot",
+            method: Method::POST,
+            path: "/api/program/risks/snapshots",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "risk-snapshot-lock-1",
+                    "title": "Q4 snapshot",
+                })
+            },
+            event: Some("risk_snapshot_created"),
+        },
+        Writer {
+            name: "export a frozen risk assessment snapshot",
+            method: Method::POST,
+            path: "/api/program/risks/snapshots/1/export",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                })
+            },
+            event: Some("risk_snapshot_exported"),
+        },
+        Writer {
+            name: "create an ISMS objective",
+            method: Method::POST,
+            path: "/api/iso-27001/objectives",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "isms-objective-lock-1",
+                    "title": "Quarterly access review completion",
+                    "description": "Complete 100% of quarterly access reviews on schedule.",
+                    "measurementMethod": "Count completed reviews against scheduled reviews.",
+                    "targetOn": "2027-03-31",
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("isms_objective_recorded"),
+        },
+        Writer {
+            name: "update an ISMS objective",
+            method: Method::PUT,
+            path: "/api/iso-27001/objectives/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
+                    "title": "Quarterly access review completion",
+                    "description": "Complete 100% of quarterly access reviews on schedule.",
+                    "measurementMethod": "Count completed reviews against scheduled reviews.",
+                    "targetOn": "2027-03-31",
+                    "ownerMemberId": member,
+                    "status": "met",
+                })
+            },
+            event: Some("isms_objective_recorded"),
+        },
+        Writer {
+            name: "select an ISO 27001 SoA version for an engagement",
+            method: Method::PUT,
+            path: "/api/audit-engagements/1/iso-27001-soa",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "soaVersionId": "1",
+                })
+            },
+            event: Some("audit_iso27001_soa_selected"),
+        },
+        Writer {
+            name: "remove an ISO 27001 SoA version from an engagement",
+            method: Method::DELETE,
+            path: "/api/audit-engagements/1/iso-27001-soa",
+            body: |_, _| json!({}),
+            event: Some("audit_iso27001_soa_removed"),
+        },
+        Writer {
+            name: "select a risk assessment snapshot for an engagement",
+            method: Method::POST,
+            path: "/api/audit-engagements/1/risk-snapshots",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "snapshotId": "1",
+                })
+            },
+            event: Some("audit_risk_snapshot_selected"),
+        },
+        Writer {
+            name: "remove a risk assessment snapshot from an engagement",
+            method: Method::DELETE,
+            path: "/api/audit-engagements/1/risk-snapshots/1",
+            body: |_, _| json!({}),
+            event: Some("audit_risk_snapshot_removed"),
         },
     ]
 }

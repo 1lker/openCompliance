@@ -1317,6 +1317,7 @@ mod applicability_statement;
 mod assurance;
 mod document_versions;
 mod handoff_package;
+mod iso27001_scoping;
 mod period;
 mod prowler;
 mod statement_receipt_links;
