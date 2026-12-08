@@ -20,7 +20,7 @@ import { isBreachKind, type IncidentDetail } from "../types";
 import {
   focusFirstInvalid,
   isValidOptionalText,
-  isValidText,
+  isValidIncidentText,
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
@@ -166,13 +166,13 @@ export function CloseIncidentDrawer({
   }
 
   function validateRootCause(): FieldProblem<CloseField> | null {
-    return isValidText(rootCause, MAX_TEXT_CHARS)
+    return isValidIncidentText(rootCause, MAX_TEXT_CHARS)
       ? null
       : { field: "rootCause", message: `Enter the root cause in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }
 
   function validateCorrectiveActions(): FieldProblem<CloseField> | null {
-    return isValidText(correctiveActions, MAX_TEXT_CHARS)
+    return isValidIncidentText(correctiveActions, MAX_TEXT_CHARS)
       ? null
       : {
         field: "correctiveActions",
@@ -190,7 +190,7 @@ export function CloseIncidentDrawer({
   }
 
   function validateFollowUp(item: FollowUpDraft): FieldProblem<CloseField> | null {
-    if (!isValidText(item.title, MAX_TITLE_CHARS)) {
+    if (!isValidIncidentText(item.title, MAX_TITLE_CHARS)) {
       return {
         field: `followUp:${item.key}:title`,
         message: `Enter a follow-up action title of up to ${MAX_TITLE_CHARS} characters.`,

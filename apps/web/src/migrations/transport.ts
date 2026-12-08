@@ -1,9 +1,18 @@
-import { ApiError, type WorkspaceAccess } from "../api";
-import { isValidMemberId } from "../assignment-members/transport";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import type { Classification } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+  isValidId,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 
 export type SourcePlatform = components["schemas"]["MigrationSourcePlatform"];
@@ -49,15 +58,7 @@ export type MigrationOptions = {
   includeOutsidePeriodEvidence: boolean;
 }
 
-export class MigrationApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "MigrationApiError";
-  }
-}
-
 const MIGRATIONS_PATH = "/api/migrations";
-const READ_TIMEOUT_MS = 10_000;
 const POSITIVE_ID = /^[1-9][0-9]*$/;
 const UPLOAD_ID = /^[0-9a-f]{32}$/;
 const SOURCE_PLATFORMS: ReadonlySet<string> = new Set(["ciso_assistant", "drata"]);
@@ -71,24 +72,12 @@ const FINDING_CATEGORIES: ReadonlySet<string> = new Set([
   "no_inferred_pass",
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function isSourcePlatform(value: unknown): value is SourcePlatform {
   return typeof value === "string" && SOURCE_PLATFORMS.has(value);
 }
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && POSITIVE_ID.test(value);
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isPositiveCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function isClassification(value: unknown): value is Classification {
@@ -144,7 +133,7 @@ function decodeCounts(value: unknown): MigrationCounts | undefined {
     "provenanceOnlyItems",
   ] as const;
   for (const key of keys) {
-    if (!isCount(value[key])) return undefined;
+    if (!isNonNegativeSafeInteger(value[key])) return undefined;
   }
   return {
     controlsCreated: value.controlsCreated as number,
@@ -179,9 +168,8 @@ function decodeImportSummary(value: unknown): MigrationImportSummary | undefined
     || !isClassification(value.defaultClassification)
     || !isControlDate(value.defaultNextReviewOn)
     || value.status !== "completed"
-    || typeof value.importedAt !== "string"
-    || !Number.isFinite(Date.parse(value.importedAt))
-    || !isValidMemberId(value.importedByMemberId)
+    || !isTimestamp(value.importedAt)
+    || !isValidId(value.importedByMemberId)
   ) {
     return undefined;
   }
@@ -369,14 +357,9 @@ async function requestJson(path: string, options: RequestInit): Promise<{ payloa
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const code = isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined;
-    throw new MigrationApiError(response.status, code);
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
   }
   return { payload, status: response.status };
-}
-
-function readTimed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]);
 }
 
 function appendMigrationParams(params: URLSearchParams, options: MigrationOptions, fileName?: string) {
@@ -430,15 +413,15 @@ function decodeUploadSession(payload: unknown, access: WorkspaceAccess): Migrati
   const fileName = optionalString(payload.fileName);
   const maxStagedArchiveBytes = payload.maxStagedArchiveBytes === undefined || payload.maxStagedArchiveBytes === null
     ? null
-    : isPositiveCount(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
+    : isPositiveSafeInteger(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
   if (
     typeof payload.uploadId !== "string"
     || !UPLOAD_ID.test(payload.uploadId)
     || !isSourcePlatform(payload.sourcePlatform)
     || fileName === undefined
-    || !isCount(payload.uploadedBytes)
-    || !isCount(payload.chunkCount)
-    || !isPositiveCount(payload.maxChunkBytes)
+    || !isNonNegativeSafeInteger(payload.uploadedBytes)
+    || !isNonNegativeSafeInteger(payload.chunkCount)
+    || !isPositiveSafeInteger(payload.maxChunkBytes)
     || maxStagedArchiveBytes === undefined
   ) {
     throw new Error("Invalid migration upload session");
@@ -465,11 +448,6 @@ function uploadContentType(sourcePlatform: SourcePlatform, file: File): string {
   return "application/gzip";
 }
 
-/** Generates a 32-hex client request ID accepted by `valid_id` on write retries. */
-export function newMigrationRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 /** Lists past platform migrations for the workspace, newest first. */
 export async function listMigrations(
   access: WorkspaceAccess,
@@ -480,26 +458,25 @@ export async function listMigrations(
   const params = new URLSearchParams();
   if (before) params.set("before", before);
   const path = params.size > 0 ? `${MIGRATIONS_PATH}?${params}` : MIGRATIONS_PATH;
-  const { payload } = await requestJson(path, { signal: readTimed(signal) });
+  const { payload } = await requestJson(path, { signal: withRequestTimeout(signal) });
   requireOperatorScope(payload, access);
   const imports = decodeArray(payload.imports, decodeImportSummary);
   const nextBefore = payload.nextBefore === null || payload.nextBefore === undefined
     ? null
     : isId(payload.nextBefore) ? payload.nextBefore : undefined;
-  const allowedEvidenceTypes = Array.isArray(payload.allowedEvidenceTypes)
-    && payload.allowedEvidenceTypes.every((item): item is string => typeof item === "string")
+  const allowedEvidenceTypes = isStringArray(payload.allowedEvidenceTypes)
     ? payload.allowedEvidenceTypes
     : undefined;
   const maxChunkBytes = payload.maxChunkBytes === undefined
-    ? (isPositiveCount(payload.maxArchiveBytes) ? payload.maxArchiveBytes : undefined)
-    : (isPositiveCount(payload.maxChunkBytes) ? payload.maxChunkBytes : undefined);
+    ? (isPositiveSafeInteger(payload.maxArchiveBytes) ? payload.maxArchiveBytes : undefined)
+    : (isPositiveSafeInteger(payload.maxChunkBytes) ? payload.maxChunkBytes : undefined);
   const maxStagedArchiveBytes = payload.maxStagedArchiveBytes === undefined || payload.maxStagedArchiveBytes === null
     ? null
-    : isPositiveCount(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
+    : isPositiveSafeInteger(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
   if (
     typeof payload.documentStorageAvailable !== "boolean"
-    || !isCount(payload.maxArchiveBytes)
-    || !isCount(payload.maxEvidenceFileBytes)
+    || !isNonNegativeSafeInteger(payload.maxArchiveBytes)
+    || !isNonNegativeSafeInteger(payload.maxEvidenceFileBytes)
     || maxChunkBytes === undefined
     || maxStagedArchiveBytes === undefined
     || !allowedEvidenceTypes
@@ -590,12 +567,12 @@ export async function stageMigrationUpload(
   onProgress?: (progress: MigrationUploadProgress) => void,
 ): Promise<MigrationUploadSession> {
   if (access.role !== "operator") throw new ControlScopeError();
-  if (file.size === 0) throw new MigrationApiError(400, "archive_empty");
+  if (file.size === 0) throw new ApiError(400, "archive_empty");
   const created = await createMigrationUpload(access, sourcePlatform, file.name, signal);
   const chunkLimit = Math.max(1, Math.min(preferredMaxChunkBytes, created.maxChunkBytes));
   if (created.maxStagedArchiveBytes !== null && file.size > created.maxStagedArchiveBytes) {
     void deleteMigrationUpload(access, created.uploadId);
-    throw new MigrationApiError(413, "archive_too_large");
+    throw new ApiError(413, "archive_too_large");
   }
   const totalChunks = Math.ceil(file.size / chunkLimit);
   let session = created;
@@ -617,7 +594,7 @@ export async function stageMigrationUpload(
       session = await appendMigrationUploadChunk(access, created.uploadId, offset, slice, signal);
       if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       if (session.uploadedBytes !== end) {
-        throw new MigrationApiError(409, "upload_offset_mismatch");
+        throw new ApiError(409, "upload_offset_mismatch");
       }
       offset = end;
       completedChunks += 1;
@@ -769,7 +746,7 @@ export async function getMigrationReport(
   if (cursors.afterUnresolvedId) params.set("afterUnresolvedId", cursors.afterUnresolvedId);
   const query = params.size > 0 ? `?${params}` : "";
   const { payload } = await requestJson(`${MIGRATIONS_PATH}/${encodeURIComponent(importId)}${query}`, {
-    signal: readTimed(signal),
+    signal: withRequestTimeout(signal),
   });
   const report = decodeReportResponse(payload, access);
   if (report.import.id !== importId) throw new ControlScopeError();

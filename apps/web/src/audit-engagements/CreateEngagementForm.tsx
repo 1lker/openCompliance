@@ -4,10 +4,13 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { ContentStack, FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -22,7 +25,6 @@ import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
   canonicalizeProwlerSelections,
   canonicalizeSelections,
-  isAuthError,
   isValidIsoDate,
   isValidTitle,
   manualRecord,
@@ -35,7 +37,7 @@ import {
   type SelectionTitles,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
-import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS, type EngagementScopeEntry } from "./assurance";
+import { AsOfDateContext, dayAfter, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
 import { parsePackKey } from "../framework-packs/transport";
 import { useAssuranceChoices } from "./useAssuranceChoices";
@@ -251,7 +253,7 @@ function CreateEngagementForm({
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
   const choices = useAssuranceChoices(access, onAuthFailure, periodValid ? { from: periodFrom, until: periodUntil } : undefined);
   const firm = assurance.firm.trim();
-  const assuranceValid = assurance.type !== undefined && firm.length <= MAX_FIRM_CHARS;
+  const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
   const reviewerOptions = reviewerDirectory.status === "ready"
@@ -376,7 +378,7 @@ function CreateEngagementForm({
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted || scopeInvalid.current) return;
       // Retire committed request token and close form immediately before awaiting GET refresh.

@@ -8,12 +8,12 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
@@ -60,7 +60,7 @@ type VerifyFailure = { title: string; description: string };
 
 /** What a refused Verify connection means, in the words Setup check uses for the same reason. */
 function verifyFailure(error: unknown): VerifyFailure {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   switch (code) {
     case "aws_account_mismatch":
       return {
@@ -85,11 +85,6 @@ function verifyFailure(error: unknown): VerifyFailure {
     default:
       return { title: "The connection could not be verified", description: "Try again. Setup check names the reason." };
   }
-}
-
-/** A signed-out or refused write: the shared mutation path already sends it to the sign-in or the refusal. */
-function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
 function regionList(regions: readonly string[]): string {
@@ -335,11 +330,12 @@ export default function AwsConnection({ access }: {
   const runNow = useCallback(function runNow() {
     mutateRun(undefined, {
       onError: (error) => {
-        if (isAccessFailure(error)) return;
-        if (error instanceof ControlApiError && error.code === "aws_run_in_progress") {
+        if (isAuthError(error)) return;
+        const code = apiErrorCode(error);
+        if (code === "aws_run_in_progress") {
           toast.failed("A run is already in progress");
           refresh();
-        } else if (error instanceof ControlApiError && error.code === "connector_disconnected") {
+        } else if (code === "connector_disconnected") {
           toast.failed("AWS is disconnected");
           refresh();
         } else {
@@ -379,11 +375,12 @@ export default function AwsConnection({ access }: {
         toast.done(enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
-        const message = error instanceof ControlApiError && error.code === "connector_disconnected"
+        if (isAuthError(error)) return;
+        const disconnectedError = apiErrorCode(error) === "connector_disconnected";
+        const message = disconnectedError
           ? "AWS is disconnected"
           : "The schedule could not be saved. Try again.";
-        if (error instanceof ControlApiError && error.code === "connector_disconnected") refresh();
+        if (disconnectedError) refresh();
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
       },
@@ -394,7 +391,7 @@ export default function AwsConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("AWS is connected again."),
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         toast.failed("AWS could not be reconnected. Try again.");
       },
     });
@@ -408,7 +405,7 @@ export default function AwsConnection({ access }: {
         refresh();
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         setVerification(null);
         setVerifyFailed(verifyFailure(error));
         refresh();
@@ -424,7 +421,7 @@ export default function AwsConnection({ access }: {
         toast.done("AWS is disconnected.");
       },
       onError: (error) => {
-        if (isAccessFailure(error)) return;
+        if (isAuthError(error)) return;
         setDisconnectError("AWS could not be disconnected. Try again.");
       },
     });

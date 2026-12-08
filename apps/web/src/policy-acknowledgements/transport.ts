@@ -1,10 +1,13 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse, requestWorkspaceRoleResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { normalizePolicyDraft, type PolicyRevision } from "../policies/transport";
-import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { codePointLength, isRecord, isTimestamp, trimProgramText } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
 type Assign = paths["/api/program/policies/{id}/revisions/{revision}/acknowledgements"]["post"]["requestBody"]["content"]["application/json"];
@@ -13,13 +16,9 @@ export type Assignment = OptionalPeople<Schemas["PolicyAcknowledgementAssignment
 export type AssignedPolicy = Omit<Schemas["PolicyAcknowledgementDetail"], "assignment"> & { assignment: Assignment };
 const assignedPath = "/api/policy-acknowledgements";
 
-function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+function record(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function decodeAssignment(value: unknown): Assignment {
@@ -27,10 +26,10 @@ function decodeAssignment(value: unknown): Assignment {
   const { id, policyId, revision, title, publishedAt, recipientMemberId, assignedAt, active, acknowledgedAt } = raw;
   const people = peopleOf(raw, { recipient: "recipientMemberId" });
   if (!people) throw new ControlScopeError();
-  if (!isProgramRecordId(id) || !isProgramRecordId(policyId) || typeof revision !== "number" || !Number.isInteger(revision)
-    || revision < 1 || revision > 2147483647 || typeof title !== "string" || !title || title !== trimProgramText(title)
-    || [...title].length > 160 || /\p{Cc}/u.test(title) || !timestamp(publishedAt) || !isValidMemberId(recipientMemberId)
-    || !timestamp(assignedAt) || typeof active !== "boolean" || (acknowledgedAt !== null && !timestamp(acknowledgedAt))) {
+  if (!isProgramRecordId(id) || !isProgramRecordId(policyId) || !isRevisionNumber(revision)
+    || typeof title !== "string" || !title || title !== trimProgramText(title)
+    || codePointLength(title) > TITLE_MAX || /\p{Cc}/u.test(title) || !isTimestamp(publishedAt) || !isValidMemberId(recipientMemberId)
+    || !isTimestamp(assignedAt) || typeof active !== "boolean" || (acknowledgedAt !== null && !isTimestamp(acknowledgedAt))) {
     throw new ControlScopeError();
   }
   return { ...people, id, policyId, revision, title, publishedAt, recipientMemberId, assignedAt, active, acknowledgedAt };

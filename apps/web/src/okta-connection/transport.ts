@@ -1,6 +1,15 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import {
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type OktaConnection = components["schemas"]["OktaConnection"];
 export type OktaRun = components["schemas"]["OktaRun"];
@@ -19,20 +28,8 @@ const enrollments = new Set(["enrolled", "not_enrolled", "undetermined"]);
 const enforcements = new Set(["enforced", "not_enforced", "undetermined"]);
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isOneOf(value: unknown, values: ReadonlySet<string>): boolean {
-  return value === null || (typeof value === "string" && values.has(value));
+function isNullableOneOf(value: unknown, values: ReadonlySet<string>): boolean {
+  return value === null || isOneOf(values, value);
 }
 
 function isExclusion(value: unknown): boolean {
@@ -49,25 +46,25 @@ function isAccount(value: unknown): value is OktaAccountResult {
     && typeof value.standing === "string" && standings.has(value.standing)
     && Array.isArray(value.roles) && value.roles.every((role) => isRecord(role) && typeof role.roleType === "string"
       && isNullableString(role.label) && isNullableString(role.groupId))
-    && isStrings(value.factorTypes)
-    && isOneOf(value.enrollment, enrollments) && typeof value.smsOrVoiceOnly === "boolean"
-    && isOneOf(value.enforcement, enforcements)
+    && isStringArray(value.factorTypes)
+    && isNullableOneOf(value.enrollment, enrollments) && typeof value.smsOrVoiceOnly === "boolean"
+    && isNullableOneOf(value.enforcement, enforcements)
     && isNullableString(value.appliedRuleId) && isNullableString(value.appliedRuleName)
     && isExclusion(value.exclusion)
-    && isOneOf(value.outcome, outcomes);
+    && isNullableOneOf(value.outcome, outcomes);
 }
 
 function isRun(value: unknown): value is OktaRun {
-  if (!isRecord(value) || !isTime(value.finishedAt) || typeof value.outcome !== "string" || !outcomes.has(value.outcome)
+  if (!isRecord(value) || !isTimestamp(value.finishedAt) || typeof value.outcome !== "string" || !outcomes.has(value.outcome)
     || !(value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     || typeof value.checkId !== "string" || !isRecord(value.receipt)) return false;
   const { inputs, assessment } = value.receipt;
-  return isRecord(inputs) && isStrings(inputs.missingScopes)
+  return isRecord(inputs) && isStringArray(inputs.missingScopes)
     && isRecord(assessment) && isPart(assessment.enrollment) && isPart(assessment.enforcement)
     && Array.isArray(assessment.accounts) && assessment.accounts.every(isAccount)
     && Array.isArray(assessment.differences) && assessment.differences.every((difference) => isRecord(difference)
       && typeof difference.userId === "string" && (difference.kind === "unexpected" || difference.kind === "removed"))
-    && isStrings(assessment.coverageReasons);
+    && isStringArray(assessment.coverageReasons);
 }
 
 function isSchedule(value: unknown): value is OktaSchedule | null {
@@ -77,7 +74,7 @@ function isSchedule(value: unknown): value is OktaSchedule | null {
 function isEntry(value: unknown): value is OktaRosterEntry {
   return isRecord(value) && typeof value.userId === "string"
     && (value.decision === "expected" || value.decision === "excluded")
-    && isNullableString(value.reason) && isNullableString(value.expiresOn) && isTime(value.decidedAt);
+    && isNullableString(value.reason) && isNullableString(value.expiresOn) && isTimestamp(value.decidedAt);
 }
 
 function decodeConnection(payload: unknown): OktaConnection {
@@ -85,10 +82,10 @@ function decodeConnection(payload: unknown): OktaConnection {
     || typeof payload.disconnected !== "boolean"
     || typeof payload.health !== "string" || !healthStates.has(payload.health) || !isNullableString(payload.org)
     || !isSchedule(payload.schedule)
-    || !(payload.nextRunAt === null || isTime(payload.nextRunAt))
+    || !isNullableTimestamp(payload.nextRunAt)
     || !Array.isArray(payload.scopes) || !payload.scopes.every((scope) => isRecord(scope)
       && typeof scope.scope === "string" && typeof scope.purpose === "string"
-      && (scope.granted === null || typeof scope.granted === "boolean"))
+      && isNullableBoolean(scope.granted))
     || !(payload.latestRun === null || isRun(payload.latestRun))
     || !Array.isArray(payload.roster) || !payload.roster.every(isEntry)) {
     throw new Error("Invalid Okta connection");

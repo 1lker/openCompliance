@@ -4,13 +4,14 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { useCallback, useLayoutEffect, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { HistoricalSnapshotPanel } from "../auditor-review/RevisionHistorySection";
 import { loadReviewedEvidenceRevision } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Page, Region } from "../ui/layout";
 import type { ExceptionTarget } from "./exceptionRoute";
@@ -45,9 +46,9 @@ export default function FocusedCheckException({ access, target, onAccessChange }
     setState({ kind: "loading" });
 
     async function read() {
-      const exception = await loadCheckException(scope, bounded(signal));
+      const exception = await loadCheckException(scope, withRequestTimeout(signal));
       if (signal.aborted) return;
-      const receipt = await loadReviewedEvidenceRevision(scope.checkId, scope.digest, bounded(signal), access.workspaceId);
+      const receipt = await loadReviewedEvidenceRevision(scope.checkId, scope.digest, withRequestTimeout(signal), access.workspaceId);
       if (signal.aborted) return;
       if (receipt.evidence.status !== "failed") throw new ExceptionScopeError();
       setState({ kind: "ready", receipt, exception });

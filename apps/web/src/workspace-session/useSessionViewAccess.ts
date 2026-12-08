@@ -1,6 +1,9 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { ApiError, loadSession, type WorkspaceAccess } from "../api";
-import { accessFailure, sameAccess } from "./selectors";
+import { loadSession, type WorkspaceAccess } from "../api";
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { accessFailure } from "./selectors";
 import type { WorkspaceState } from "./types";
 
 export function useSessionViewAccess({
@@ -46,7 +49,7 @@ export function useSessionViewAccess({
     const revision = scopeRevision.current;
     const requestSeq = ++authClock.current;
     const active = () => !controller.signal.aborted && revision === scopeRevision.current;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     void loadSession(signal).then(
       (next) => {

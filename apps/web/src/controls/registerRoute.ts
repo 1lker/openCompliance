@@ -1,7 +1,7 @@
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
-import { TITLE_MAX } from "../vendors/catalog";
+import { TITLE_MAX } from "../shared/limits";
 import { EVIDENCE_PARAM, isEvidenceType, NOT_SET, parseEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import { isReviewState, type ReviewState } from "./reviewFilter";
 import type { ControlApplicability, ControlListFilters, ControlSort } from "./transport";

@@ -8,11 +8,13 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -23,6 +25,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -73,11 +76,11 @@ const FAILURES: Record<JumpcloudRunFailure, { title: string; description: string
 };
 
 function isSessionFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 function connectErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
     }
@@ -91,7 +94,7 @@ function connectErrorMessage(error: unknown): string {
       case "jumpcloud_api_key_refused":
         return "JumpCloud refused the API key. Check the key file on the server.";
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organizations.readonly. Grant the scope or enter an Organization ID.";
+        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access, or enter an Organization ID.";
       case "jumpcloud_organization_not_found":
         return "No matching JumpCloud organization was found. Check the Organization ID.";
       case "jumpcloud_org_id_required":
@@ -104,7 +107,7 @@ function connectErrorMessage(error: unknown): string {
 }
 
 function verifyErrorMessage(error: unknown): string {
-  if (error instanceof ControlApiError) {
+  if (error instanceof ApiError) {
     if (error.status === 404) return "JumpCloud is not connected.";
     if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
@@ -118,7 +121,7 @@ function verifyErrorMessage(error: unknown): string {
       case "jumpcloud_api_key_refused":
         return "JumpCloud refused the API key.";
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organizations.readonly.";
+        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access.";
       case "jumpcloud_organization_not_found":
         return "The connected JumpCloud organization was not found.";
       default:
@@ -215,7 +218,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={`JumpCloud denied ${missing.join(", ")}`}
-        description="Tests that need a missing scope record insufficient evidence until the administrator role behind the API key holds it."
+        description="These are JumpCloud OpenAPI scopes checked by the API. Tests that need them record insufficient evidence until the administrator behind the API key holds the built-in Read Only role or a Custom Admin Role with the required read permissions."
       />
     );
   }
@@ -225,7 +228,7 @@ function PageNotice({
         status="warning"
         role="status"
         title="Directory Insights is not enabled on this JumpCloud plan"
-        description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until the feature is enabled for the organization."
+        description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud package plan for the organization."
       />
     );
   }
@@ -235,6 +238,7 @@ function PageNotice({
 /** The JumpCloud connection: its state, organization, tests, provider administrators and access. */
 export default function JumpcloudConnection({ access }: { access: WorkspaceAccess }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [connectDrawer, setConnectDrawer] = useState<ConnectDrawerMode | null>(null);
   const [connectSession, setConnectSession] = useState(0);
@@ -304,7 +308,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onError: (error) => {
         if (isSessionFailure(error)) return;
         setConnectError(connectErrorMessage(error));
-        if (error instanceof ControlApiError && error.code === "connector_disconnected") refresh();
+        if (error instanceof ApiError && error.code === "connector_disconnected") refresh();
       },
     });
   }, [connectDrawer, submitConnect, toast, refresh]);
@@ -315,7 +319,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onError: (error) => {
         if (isSessionFailure(error)) return;
         toast.failed(verifyErrorMessage(error));
-        if (error instanceof ControlApiError && (error.status === 404 || error.status === 409)) refresh();
+        if (error instanceof ApiError && (error.status === 404 || error.status === 409)) refresh();
       },
     });
   }, [triggerVerify, toast, refresh]);
@@ -325,7 +329,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       onSuccess: () => toast.done("JumpCloud tests ran"),
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        if (error instanceof ControlApiError) {
+        if (error instanceof ApiError) {
           if (error.status === 404) {
             toast.failed("JumpCloud is not connected.");
             refresh();
@@ -361,9 +365,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        const message = error instanceof ControlApiError && error.status === 404
+        const message = error instanceof ApiError && error.status === 404
           ? "JumpCloud is not connected."
-          : error instanceof ControlApiError && error.code === "connector_disconnected"
+          : error instanceof ApiError && error.code === "connector_disconnected"
             ? "JumpCloud is disconnected."
             : "The schedule could not be saved. Try again.";
         if (fromDialog) setScheduleError(message);
@@ -382,13 +386,13 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        if (error instanceof ControlApiError && error.status === 404) {
+        if (error instanceof ApiError && error.status === 404) {
           setConfirmingDisconnect(false);
           toast.failed("JumpCloud is not connected.");
           refresh();
           return;
         }
-        if (error instanceof ControlApiError && error.code === "collection_paused") {
+        if (error instanceof ApiError && error.code === "collection_paused") {
           setDisconnectError("Collection is paused for this workspace.");
           return;
         }
@@ -656,7 +660,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title="Access"
-        description="The read-only scopes the API key needs, and whether the latest run succeeded under each one."
+        description="JumpCloud OpenAPI read-only scopes checked by the API, and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role, or a Custom Admin Role with the matching read permissions."
       >
         <Facts placement="page">
           {details ? (
@@ -681,19 +685,28 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           )}
         </Facts>
         <Rows aria-label="JumpCloud access">
-          {connection.scopes.map((scope) => (
-            <ListItem
-              key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
-              endContent={(
-                <LifecycleText
-                  kind="connector_scope"
-                  state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
-                />
-              )}
-            />
-          ))}
+          {connection.scopes.map((scope) => {
+            const status = (
+              <LifecycleText
+                kind="connector_scope"
+                state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
+              />
+            );
+            return (
+              <ListItem
+                key={scope.scope}
+                align="first-line"
+                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+                description={(
+                  <TightStack>
+                    <Text color="secondary">{scope.purpose}</Text>
+                    {narrow && status}
+                  </TightStack>
+                )}
+                endContent={narrow ? undefined : status}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </Page>

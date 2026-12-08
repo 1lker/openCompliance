@@ -69,7 +69,7 @@ pub const PERMISSION_PURPOSES: [(&str, &str); 11] = [
     ),
     (
         rules::PROJECT_ENV_READ,
-        "Project environment variable metadata only (always decrypt=false, never values).",
+        "Project environment variable metadata only (never values).",
     ),
     (
         rules::SHARED_ENV_READ,

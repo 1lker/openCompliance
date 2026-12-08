@@ -4,12 +4,15 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import type { PolicyRevision } from "../policies/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { apiErrorCode, isNotFoundError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -52,9 +55,9 @@ function Assignments({ access, revision, onScopeError }: Props) {
     pending.current = true;
     setBusy(true);
     setError("");
-    if (request.current?.recipient !== participant) request.current = { recipient: participant, nonce: crypto.randomUUID() };
+    if (request.current?.recipient !== participant) request.current = { recipient: participant, nonce: createRequestId() };
     try {
-      const saved = await assignAcknowledgement(access, revision, participant, request.current.nonce, bounded(signal));
+      const saved = await assignAcknowledgement(access, revision, participant, request.current.nonce, withRequestTimeout(signal));
       if (signal.aborted) return;
       request.current = undefined;
       records.remember(saved);
@@ -62,14 +65,14 @@ function Assignments({ access, revision, onScopeError }: Props) {
       setForm(false);
     } catch (failure) {
       if (signal.aborted) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "policy_acknowledgement_already_assigned") {
         setForm(false);
         toast.failed("An active assignment already exists for this participant.");
         void records.load();
-      } else if (failure instanceof ApiError && failure.status === 404) {
+      } else if (isNotFoundError(failure)) {
         try {
-          await listPolicyAssignments(access, revision, null, bounded(signal));
+          await listPolicyAssignments(access, revision, null, withRequestTimeout(signal));
           if (!signal.aborted) setError("The selected participant is unavailable.");
         } catch (readFailure) {
           if (!signal.aborted && !records.rejectScope(readFailure)) setError("Could not verify this assignment. Try again.");

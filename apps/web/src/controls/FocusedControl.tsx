@@ -4,10 +4,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, Page } from "../ui/layout";
 import { changesControl } from "../workspace-session/capabilities";
@@ -28,7 +30,6 @@ import { ControlSectionLevel } from "./outline";
 import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import {
-  CONTROL_REQUEST_TIMEOUT_MS,
   ControlScopeError,
   listControlRevisions,
   reviseControl,
@@ -119,7 +120,7 @@ function validateControlRevisions(controlId: string, revisions: Control[], nextB
   const latest = revisions[0];
   if (
     !latest
-    || revisions.length > 30
+    || revisions.length > REGISTER_PAGE_SIZE
     || !isProgramRecordId(latest.id)
     || latest.id !== controlId
     || revisions.some((revision, index) => index > 0 && revision.revision >= revisions[index - 1]!.revision)
@@ -171,7 +172,7 @@ export default function FocusedControl({
     if (access.role !== "operator" || access.workspaceId === "demo") {
       throw new ControlScopeError();
     }
-    const { revisions, nextBefore } = await listControlRevisions(access, id, null, bounded(signal));
+    const { revisions, nextBefore } = await listControlRevisions(access, id, null, withRequestTimeout(signal));
     return validateControlRevisions(id, revisions, nextBefore);
   }, [access]);
 
@@ -257,7 +258,7 @@ export default function FocusedControl({
     const target = editing;
     try {
       return await reviseControl(access, target.id, target.revision, definition, requestId,
-        AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+        withRequestTimeout(signal));
     } catch (failure) {
       if (signal.aborted) return undefined;
       if (failure instanceof ApiError && failure.status === 404) {

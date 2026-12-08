@@ -5,10 +5,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { formatBytes } from "../evidence-documents/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -64,7 +65,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
-    const signal = bounded(controller.signal);
+    const signal = withRequestTimeout(controller.signal);
     setBusy(true);
     setError("");
     try {

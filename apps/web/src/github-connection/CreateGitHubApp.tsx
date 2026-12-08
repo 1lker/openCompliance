@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { withRequestTimeout } from "../shared/timeouts";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, PageHeaderActions, SecretCard, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -165,7 +166,7 @@ export function useCreateGitHubApp(
     setBusy(true);
     setError(undefined);
     try {
-      await startAppCreation(trimmedOwner, trimmedName, AbortSignal.timeout(10_000));
+      await startAppCreation(trimmedOwner, trimmedName, withRequestTimeout());
     } catch (failure) {
       if (!onAccessFailure(failure)) setError("Could not read the App manifest. Try again.");
       setBusy(false);

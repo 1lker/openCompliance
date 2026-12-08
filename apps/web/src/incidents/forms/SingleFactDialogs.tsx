@@ -35,7 +35,7 @@ import {
 import {
   focusFirstInvalid,
   isValidOptionalText,
-  isValidText,
+  isValidIncidentText,
   MAX_TEXT_CHARS,
   severityOptions,
   trimText,
@@ -276,7 +276,7 @@ function ChangeStateDialog({
 
   function validateReason(): FieldProblem<"reason"> | null {
     if (reopening) {
-      return isValidText(reason, MAX_TEXT_CHARS)
+      return isValidIncidentText(reason, MAX_TEXT_CHARS)
         ? null
         : { field: "reason", message: "Enter a reason to reopen this closed incident." };
     }

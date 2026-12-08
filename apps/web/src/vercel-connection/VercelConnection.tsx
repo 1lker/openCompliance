@@ -7,15 +7,16 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { Fragment, useCallback, useId, useMemo, useState } from "react";
+import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
-import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -48,6 +49,21 @@ import {
 } from "./transport";
 
 const VERCEL_MARK = { kind: "connector", id: "vercel" } as const;
+
+const PERMISSION_SEPARATORS = /(?<=[:,])/;
+
+function PermissionName({ value }: { value: string }) {
+  return (
+    <>
+      {value.split(PERMISSION_SEPARATORS).map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 const COLLECTION_PAUSED_MESSAGE =
   "Collection is paused until an administrator confirms this restored installation as production.";
@@ -143,8 +159,8 @@ function buildTestRows(run: VercelRun | null): VercelTestRow[] {
 
 /**
  * The one notice the page shows, the most pressing first: a refresh that failed and left the last
- * result on screen, a disconnected connection, a run that read nothing, then a permission Vercel
- * did not grant.
+ * result on screen, a disconnected connection, a run that read nothing, a revoked token, then a
+ * permission Vercel did not grant.
  */
 function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
@@ -186,6 +202,16 @@ function PageNotice({ connection, refreshFailure }: {
   if (run?.failure) {
     const failure = FAILURES[run.failure];
     return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
+  }
+  if (connection.health === "revoked") {
+    return (
+      <Banner
+        status="error"
+        role="alert"
+        title="Vercel refused the API token"
+        description="The token may have expired or been revoked: replace it with a new Team-scoped Access Token for the Viewer service account as the setup guide describes, then run again."
+      />
+    );
   }
   if (missingPermissions.length > 0) {
     return (
@@ -272,6 +298,7 @@ export default function VercelConnection({ access }: {
   access: WorkspaceAccess;
 }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
@@ -316,14 +343,14 @@ export default function VercelConnection({ access }: {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
-        if (error instanceof ControlApiError && error.code === "vercel_run_in_progress") {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && error.code === "vercel_run_in_progress") {
           toast.failed("A run is already in progress");
           refresh();
-        } else if (error instanceof ControlApiError && error.code === "connector_disconnected") {
+        } else if (error instanceof ApiError && error.code === "connector_disconnected") {
           toast.failed("Vercel is disconnected");
           refresh();
-        } else if (error instanceof ControlApiError && error.code === "collection_paused") {
+        } else if (error instanceof ApiError && error.code === "collection_paused") {
           toast.failed(COLLECTION_PAUSED_MESSAGE);
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
@@ -351,11 +378,11 @@ export default function VercelConnection({ access }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         let message = "The schedule could not be saved. Try again.";
-        if (error instanceof ControlApiError && error.code === "connector_disconnected") {
+        if (error instanceof ApiError && error.code === "connector_disconnected") {
           message = "Vercel is disconnected";
-        } else if (error instanceof ControlApiError && error.code === "collection_paused") {
+        } else if (error instanceof ApiError && error.code === "collection_paused") {
           message = COLLECTION_PAUSED_MESSAGE;
         } else if (error instanceof ApiError && error.status === 404) {
           message = "Vercel is not configured for this workspace.";
@@ -375,9 +402,9 @@ export default function VercelConnection({ access }: {
         toast.done("Vercel is disconnected.");
       },
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         setDisconnectError(
-          error instanceof ControlApiError && error.code === "collection_paused"
+          error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
             : "Vercel could not be disconnected. Try again.",
         );
@@ -389,9 +416,9 @@ export default function VercelConnection({ access }: {
     mutateConnection(true, {
       onSuccess: () => toast.done("Vercel is connected again."),
       onError: (error) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
+        if (isAuthError(error)) return;
         toast.failed(
-          error instanceof ControlApiError && error.code === "collection_paused"
+          error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
             : "Vercel could not be reconnected. Try again.",
         );
@@ -572,19 +599,28 @@ export default function VercelConnection({ access }: {
         description="The read-only permissions the Team-scoped Access Token needs, and whether the latest run was allowed each one."
       >
         <Rows aria-label="Vercel access">
-          {connection.permissions.map((item) => (
-            <ListItem
-              key={item.permission}
-              label={<MachineText>{item.permission}</MachineText>}
-              description={item.purpose}
-              endContent={(
-                <LifecycleText
-                  kind="connector_scope"
-                  state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
-                />
-              )}
-            />
-          ))}
+          {connection.permissions.map((item) => {
+            const status = (
+              <LifecycleText
+                kind="connector_scope"
+                state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+              />
+            );
+            return (
+              <ListItem
+                key={item.permission}
+                align="first-line"
+                label={<MachineText><PermissionName value={item.permission} /></MachineText>}
+                description={(
+                  <TightStack>
+                    <Text color="secondary">{item.purpose}</Text>
+                    {narrow && status}
+                  </TightStack>
+                )}
+                endContent={narrow ? undefined : status}
+              />
+            );
+          })}
         </Rows>
       </Region>
     </Page>

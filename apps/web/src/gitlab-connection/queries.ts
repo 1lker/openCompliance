@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 import { readCatalog, readRule } from "../test-catalog/transport";
 import { loadGitlabConnection } from "./transport";
 

@@ -1,14 +1,14 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { listMembers } from "../members/transport";
-import { withRequestTimeout } from "../requestTimeout";
+import { sameAccess, sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
-import { sameAccess } from "../workspace-session/selectors";
 import { eventActor, isSystemActor } from "./eventLabels";
 import {
   activityFilterScopeKey,

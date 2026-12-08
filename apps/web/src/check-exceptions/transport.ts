@@ -1,14 +1,17 @@
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { peopleOf, personOf } from "../people/personRecord";
-import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId } from "../program-scope/transport";
 import type { VerifiedProof } from "../remediation/types";
 import {
   riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason,
 } from "../risk-register/acceptance";
+import { sameAccess } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { codePointLength, isRecord, isTrimmedText, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
-import { sameAccess } from "../workspace-session/selectors";
 
 export { riskAcceptanceReasonCodes as exceptionReasonCodes, riskAcceptanceReasons as exceptionReasons };
 export type ExceptionReasonCode = RiskAcceptanceReason;
@@ -135,9 +138,6 @@ export type ExceptionDraft =
 export class ExceptionScopeError extends Error {
   constructor(readonly recheckSession = false) { super(); }
 }
-export class ExceptionApiError extends ApiError {
-  constructor(status: number, readonly code?: string) { super(status); }
-}
 
 const digestPattern = /^sha256:[0-9a-f]{64}$/;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/;
@@ -146,7 +146,7 @@ const invalidReasonCharacter = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u
 
 export function normalizeReason(value: string) {
   const reason = trimProgramText(value);
-  return reason && !invalidReasonCharacter.test(reason) && [...reason].length <= 2000 ? reason : undefined;
+  return reason && !invalidReasonCharacter.test(reason) && codePointLength(reason) <= TEXT_MAX ? reason : undefined;
 }
 
 export function parseUtcExpiry(value: string) {
@@ -157,8 +157,8 @@ export function parseUtcExpiry(value: string) {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ExceptionScopeError();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ExceptionScopeError();
+  return value;
 }
 
 function timestamp(value: unknown): value is string {
@@ -200,8 +200,7 @@ function decodeCompensatingControl(value: unknown): CompensatingControl | undefi
   if (value == null) return;
   const { controlId, controlRevision, controlTitle } = record(value);
   if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision)
-    || typeof controlTitle !== "string" || !controlTitle || trimProgramText(controlTitle) !== controlTitle
-    || controlTitle.includes("\0") || [...controlTitle].length > 160) throw new ExceptionScopeError();
+    || !isTrimmedText(controlTitle, TITLE_MAX)) throw new ExceptionScopeError();
   return { controlId, controlRevision, controlTitle };
 }
 
@@ -299,7 +298,7 @@ export async function loadCoveredRuns(
     `/api/checks/${encodeURIComponent(checkId)}/exceptions/${encodeURIComponent(exception)}/covered-runs${query}`,
     { cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error", signal },
   );
-  if (!response.ok) throw new ExceptionApiError(response.status);
+  if (!response.ok) throw new ApiError(response.status);
   const { runs, nextBefore } = record(await response.json());
   if (!Array.isArray(runs) || (nextBefore != null && typeof nextBefore !== "string")) throw new ExceptionScopeError();
   return { runs: runs.map(decodeCoveredRun), nextBefore: (nextBefore as string | null | undefined) ?? null };
@@ -314,7 +313,7 @@ export async function loadEarlierExceptions(
     `/api/checks/${encodeURIComponent(checkId)}/exceptions/earlier?${new URLSearchParams({ before })}`,
     { cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error", signal },
   );
-  if (!response.ok) throw new ExceptionApiError(response.status);
+  if (!response.ok) throw new ApiError(response.status);
   const { earlier, nextBefore } = record(await response.json());
   if (!Array.isArray(earlier) || (nextBefore != null && !exceptionId(nextBefore))) throw new ExceptionScopeError();
   return {
@@ -341,12 +340,11 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   try {
     value = JSON.parse(text);
   } catch {
-    if (!response.ok) throw new ExceptionApiError(response.status);
+    if (!response.ok) throw new ApiError(response.status);
     throw new ExceptionScopeError();
   }
   if (!response.ok) {
-    const error = value && typeof value === "object" && "error" in value ? value.error : undefined;
-    throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(value));
   }
   const {
     access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], earlierNextBefore, latestExpiresAt, maximumMonths,

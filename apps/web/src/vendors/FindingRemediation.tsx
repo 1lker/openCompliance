@@ -10,7 +10,7 @@ import {
   assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
-import { createRequestId } from "../external-findings/helpers";
+import { createRequestId } from "../shared/requestId";
 import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";

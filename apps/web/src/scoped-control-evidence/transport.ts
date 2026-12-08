@@ -1,8 +1,11 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../program-scope/transport";
+import { decodeScopeEntrySummary, isProgramRecordId } from "../program-scope/transport";
+import { isIsoTimestamp, isNonNegativeSafeInteger, isRecord, isTrimmedText } from "../shared/decoders";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { controlHref } from "../controls/links";
 
@@ -31,34 +34,13 @@ export type RecordedEvidenceStatus = components["schemas"]["RecordedEvidenceStat
 type Query = paths["/api/workspace/readiness/control-evidence"]["get"]["parameters"]["query"];
 
 const readinessPath = "/api/workspace/readiness/control-evidence";
-const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 const validEvidenceStatuses = new Set<RecordedEvidenceStatus>(["current", "stale", "earlier_only", "none"]);
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ControlScopeError();
   }
-  return value as Record<string, unknown>;
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isIsoTimestamp(value: unknown): value is string {
-  return typeof value === "string" && isoTimestampPattern.test(value) && Number.isFinite(Date.parse(value));
-}
-
-function isValidTitle(value: unknown): value is string {
-  return typeof value === "string"
-    && trimProgramText(value) === value
-    && value.length > 0
-    && [...value].length <= 160
-    && !value.includes("\0");
-}
-
-function isValidRevision(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 2147483647;
+  return value;
 }
 
 function isRecordedEvidenceStatus(value: unknown): value is RecordedEvidenceStatus {
@@ -177,8 +159,8 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
 
   if (
     !isProgramRecordId(id)
-    || !isValidTitle(title)
-    || !isValidRevision(revision)
+    || !isTrimmedText(title, TITLE_MAX)
+    || !isRevisionNumber(revision)
     || !isValidMemberId(ownerMemberId)
     || typeof ownerActive !== "boolean"
     || !isRecordedEvidenceStatus(evidenceStatus)
@@ -289,7 +271,7 @@ export async function listScopedControlEvidence(
   }
 
   const { asOf, counts: rawCounts, controls: rawControls, nextBefore } = payload;
-  if (!isIsoTimestamp(asOf) || !Array.isArray(rawControls) || rawControls.length > 30) {
+  if (!isIsoTimestamp(asOf) || !Array.isArray(rawControls) || rawControls.length > REGISTER_PAGE_SIZE) {
     throw new ControlScopeError();
   }
 

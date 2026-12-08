@@ -224,7 +224,7 @@ impl FakeJumpCloud {
 
     pub fn install_passing_fixture(&self) {
         self.set(
-            "/api/organizations?limit=100&skip=0",
+            "/api/organizations?limit=100&skip=0&sort=_id",
             Reply::ok(json!({
                 "totalCount": 1,
                 "results": [{ "_id": ORG_ID, "displayName": ORG_NAME }]
@@ -249,7 +249,7 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0"),
+            &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0&sort=id"),
             Reply::ok(json!({
                 "totalCount": 2,
                 "results": [
@@ -271,7 +271,7 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            "/api/systemusers?limit=100&skip=0",
+            "/api/systemusers?limit=100&skip=0&sort=_id",
             Reply::ok(json!({
                 "totalCount": 2,
                 "results": [

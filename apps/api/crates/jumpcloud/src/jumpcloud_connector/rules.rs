@@ -1,15 +1,18 @@
 //! The four critical JumpCloud tests from IAN-220 and the audited JumpCloud research
 //! (`audit-identity/tests-jumpcloud.json`, read 2026-12-04):
 //!
-//! 1. `jumpcloud.admin-mfa`: organisation administrator MFA flag (`settings.requireAdminMFA`) and,
-//!    for provider (MSP) tenants, each active administrator's `enableMultiFactor`. A
-//!    single-organisation tenant never passes on the flag alone as per-administrator proof: it
-//!    records insufficient evidence, states what it could not see and asks for a screenshot of
-//!    the Administrators list as manual evidence.
+//! 1. `jumpcloud.admin-mfa`: organisation administrator MFA flag (`settings.requireAdminMFA`,
+//!    Global MFA Requirement under `Settings > Security > Admin Accounts`; does not apply to
+//!    administrators using Sign in with Google) and, for provider (MSP) tenants, each active
+//!    administrator's `enableMultiFactor`. A single-organisation tenant never passes on the flag
+//!    alone as per-administrator proof: it records insufficient evidence, states what it could not
+//!    see and asks for a screenshot of the Administrators list as manual evidence.
 //! 2. `jumpcloud.users-mfa-configured`: every active user (`activated == true && suspended == false`)
 //!    outside operator-listed service accounts has MFA configured (`mfa.configured == true` when
-//!    the `mfa` object is present, or `totp_enabled == true` when `mfa` is absent) and no MFA
-//!    exclusion (`mfa.exclusion != true`).
+//!    the `mfa` object is present, or `totp_enabled == true` when `mfa` is absent), no MFA
+//!    exclusion (`mfa.exclusion != true`), and per-user User Portal MFA required
+//!    (`enable_user_portal_multifactor == true`). Conditional Access Policies are not read, and
+//!    `mfa.configured` counts SMS alongside other enrolled factors.
 //! 3. `jumpcloud.leavers-suspended`: every person recorded as having left in the workspace's
 //!    latest HR roster (`hr_roster`) has no JumpCloud account or a suspended one once the
 //!    operator's leaver grace days have passed.
@@ -70,18 +73,27 @@ pub const ADMIN_MFA: RuleIdentity = RuleIdentity {
     check_prefix: "jumpcloud-admin-mfa",
     record_addressed: true,
     title: "JumpCloud requires MFA for every administrator of the Admin Portal",
-    statement: "The organisation setting requireAdminMFA must be enabled and, for provider (MSP) tenants, every active administrator must have multi-factor authentication enabled. For a single-organisation tenant, the flag alone never passes as per-administrator proof and requires manual evidence of the Administrators list.",
+    statement: "The organisation setting requireAdminMFA (Global MFA Requirement under Settings > Security > Admin Accounts) must be enabled and, for provider (MSP) tenants, every active administrator must have multi-factor authentication enabled. JumpCloud's admin MFA requirement does not apply to administrators using Sign in with Google, who rely on Google account MFA. For a single-organisation tenant, the flag alone never passes as per-administrator proof and requires manual evidence of the Administrators list.",
 };
 
 pub const USERS_MFA_CONFIGURED: RuleIdentity = RuleIdentity {
     id: "jumpcloud.users-mfa-configured",
-    version: "jumpcloud.users-mfa-configured@1",
+    version: "jumpcloud.users-mfa-configured@2",
     provider: Provider::Jumpcloud,
     permissions: &USERS_MFA_SCOPES,
     check_prefix: "jumpcloud-users-mfa",
     record_addressed: true,
     title: "Every active JumpCloud user has MFA configured",
+    statement: "Every active JumpCloud user (activated and not suspended), except operator-listed service accounts, must have MFA configured (mfa.configured true, or totp_enabled true when mfa is absent), no MFA exclusion in force, and per-user User Portal MFA required (enable_user_portal_multifactor true). Conditional Access Policies are not read by this connector, and mfa.configured counts SMS alongside TOTP, Push, WebAuthn, and JumpCloud Go.",
+};
+
+/// Historical `@1` identity of `jumpcloud.users-mfa-configured` (before per-user
+/// `enable_user_portal_multifactor` enforcement was checked), retained so historical `@1`
+/// portable bundles and receipts replay offline.
+pub const USERS_MFA_CONFIGURED_V1: RuleIdentity = RuleIdentity {
+    version: "jumpcloud.users-mfa-configured@1",
     statement: "Every active JumpCloud user (activated and not suspended), except operator-listed service accounts, must have MFA configured and must not have an MFA exclusion in force.",
+    ..USERS_MFA_CONFIGURED
 };
 
 pub const LEAVERS_SUSPENDED: RuleIdentity = RuleIdentity {
@@ -103,7 +115,7 @@ pub const DIRECTORY_INSIGHTS_ENABLED: RuleIdentity = RuleIdentity {
     check_prefix: "jumpcloud-directory-insights",
     record_addressed: true,
     title: "Directory Insights is turned on so administrator and sign-in events are recorded",
-    statement: "JumpCloud Directory Insights must be enabled for the organisation so administrator and sign-in events are recorded (kept 90 days in JumpCloud; export to long-term storage if the audit period exceeds 90 days).",
+    statement: "JumpCloud Directory Insights must be enabled for the organisation (requires a qualifying JumpCloud package plan; returns HTTP 402 / out_of_licence otherwise) so administrator and sign-in events are recorded (kept 90 days in JumpCloud; export to long-term storage if the audit period exceeds 90 days).",
 };
 
 /// All four shipped JumpCloud rules, in catalog order.
@@ -114,13 +126,16 @@ pub const RULES: [RuleIdentity; 4] = [
     DIRECTORY_INSIGHTS_ENABLED,
 ];
 
+/// Historical `@1` JumpCloud rules kept replayable offline after a rule version bump.
+pub const V1_RULES: [RuleIdentity; 1] = [USERS_MFA_CONFIGURED_V1];
+
 const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
     rule: ADMIN_MFA,
     resource_scope: "The connected JumpCloud organisation settings and, for provider (MSP) tenants, every administrator of the provider.",
-    how_to_fix: "Turn on the administrator MFA requirement in the organisation's security settings and have each administrator enrol. For a single-organisation tenant, upload a screenshot of the JumpCloud Admin Portal Administrators list as manual evidence. When a scope is missing, grant organizations.readonly (and providers.readonly for provider tenants) to the administrator role behind the API key and run the check again.",
+    how_to_fix: "Confirm the Global MFA Requirement under Settings > Security > Admin Accounts is enabled and have each administrator enrol in MFA (administrators using Sign in with Google rely on Google account MFA). For a single-organisation tenant, upload a screenshot of the JumpCloud Admin Portal Administrators list as manual evidence. When access is denied with HTTP 403, use an API key from an administrator assigned the built-in Read Only role (or a Custom Admin Role with read access to Organization settings, and Multi-Tenant Portal / Administrators for provider tenants; OpenAPI scopes organizations.readonly and providers.readonly) and run the check again.",
     versions: &[RuleVersion {
         version: ADMIN_MFA.version,
-        checks: "Reads settings.requireAdminMFA from the organisation record and, for provider (MSP) tenants, lists administrators and checks enableMultiFactor on every non-suspended administrator.",
+        checks: "Reads settings.requireAdminMFA (Global MFA Requirement under Settings > Security > Admin Accounts) from the organisation record and, for provider (MSP) tenants, lists administrators and checks enableMultiFactor on every non-suspended administrator. JumpCloud's admin MFA requirement does not apply when administrators use Sign in with Google, where MFA configured on the Google account applies instead.",
         passes_when: "settings.requireAdminMFA is true and, on a provider (MSP) tenant, the administrator listing was read in full with at least one active administrator and every active administrator has enableMultiFactor true.",
         fails_when: "settings.requireAdminMFA is false, or on a provider tenant any active administrator has enableMultiFactor false.",
         insufficient_when: "The organisation record or settings.requireAdminMFA could not be read (organizations.readonly missing, key refused, or field absent), a provider tenant's administrator listing could not be read in full (providers.readonly missing) or has an unknown MFA state, or this is a single-organisation tenant where JumpCloud exposes no documented per-administrator listing endpoint (the flag alone never passes as per-administrator proof and asks for a screenshot of the Administrators list as manual evidence).",
@@ -130,14 +145,23 @@ const ADMIN_MFA_CATALOG: CatalogRule = CatalogRule {
 const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     rule: USERS_MFA_CONFIGURED,
     resource_scope: "Every user returned by GET /api/systemusers in the connected JumpCloud organisation, except operator-listed service accounts.",
-    how_to_fix: "Require MFA for the User Portal and device logins, enrol each listed user, and remove MFA exclusions. Exclude only service accounts by JumpCloud user ID under Excluded service accounts in this test's Settings section. When evidence is insufficient, grant users.readonly to the administrator role behind the API key and run the check again.",
-    versions: &[RuleVersion {
-        version: USERS_MFA_CONFIGURED.version,
-        checks: "Pages through GET /api/systemusers (limit 100, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent) and mfa.exclusion not true, while recording mfaEnrollment details.",
-        passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
-        fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
-        insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
-    }],
+    how_to_fix: "Enrol each listed user in MFA, remove MFA exclusions, and turn on Require Multi-factor Authentication for User Portal (enable_user_portal_multifactor) — or verify Conditional Access Policy enforcement separately, as this connector does not read Conditional Access Policies. Exclude only service accounts by JumpCloud user ID under Excluded service accounts in this test's Settings section. When access is denied with HTTP 403, use an API key from an administrator assigned the built-in Read Only role (or a Custom Admin Role with Users read access; OpenAPI scope users.readonly) and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: USERS_MFA_CONFIGURED.version,
+            checks: "Pages through GET /api/systemusers (limit 100, sort=_id, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent), mfa.exclusion not true, and enable_user_portal_multifactor true, while recording mfaEnrollment details. Conditional Access Policies (Security > Conditional Access Policies) are not read (they require additional authn.readonly and group-read scopes), and mfa.configured counts SMS enrolment (recorded in mfaEnrollment.smsStatus) alongside TOTP, Push, WebAuthn, and JumpCloud Go.",
+            passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured, no MFA exclusion in force, and enable_user_portal_multifactor true.",
+            fails_when: "Any active user outside operator-listed service accounts has MFA not configured, an MFA exclusion in force, or enable_user_portal_multifactor false.",
+            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true) or is missing enable_user_portal_multifactor.",
+        },
+        RuleVersion {
+            version: USERS_MFA_CONFIGURED_V1.version,
+            checks: "Pages through GET /api/systemusers (limit 100, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent) and mfa.exclusion not true, while recording mfaEnrollment details.",
+            passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
+            fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
+            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
+        },
+    ],
 };
 
 const LEAVERS_CATALOG: CatalogRule = CatalogRule {
@@ -156,13 +180,13 @@ const LEAVERS_CATALOG: CatalogRule = CatalogRule {
 const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
     rule: DIRECTORY_INSIGHTS_ENABLED,
     resource_scope: "The connected JumpCloud organisation's Directory Insights feature setting and events API.",
-    how_to_fix: "Enable Directory Insights for the organisation in JumpCloud and export events to long-term storage (such as S3) if the audit period exceeds 90 days. When a scope is missing, grant organizations.readonly and directoryinsights.readonly to an administrator role (Command Runner roles cannot query Directory Insights) and run the check again.",
+    how_to_fix: "Enable Directory Insights on a qualifying JumpCloud package plan (HTTP 402 / out_of_licence indicates Directory Insights is not included on the organisation's plan) and export events to long-term storage (such as S3) if the audit period exceeds 90 days. When access is denied with HTTP 403, use an API key from an administrator assigned the built-in Read Only role (or a Custom Admin Role with Organization read and Insights access; OpenAPI scopes organizations.readonly and directoryinsights.readonly — Command Runner roles cannot query Directory Insights) and run the check again.",
     versions: &[RuleVersion {
         version: DIRECTORY_INSIGHTS_ENABLED.version,
-        checks: "Reads settings.features.directoryInsights.enabled and directoryInsightsPremium from the organisation record and probes POST /insights/directory/v1/events/count over the documented 90-day retention window.",
+        checks: "Reads settings.features.directoryInsights.enabled and directoryInsightsPremium from the organisation record and probes POST /insights/directory/v1/events/count over the documented 90-day retention window. Directory Insights requires a qualifying JumpCloud package plan (returns HTTP 402 / out_of_licence when not included).",
         passes_when: "settings.features.directoryInsights.enabled is true and the Directory Insights probe succeeds.",
         fails_when: "settings.features.directoryInsights.enabled is false or absent from the organisation record.",
-        insufficient_when: "The organisation record could not be read (organizations.readonly missing, key refused, not found, rate-limited or unavailable), or settings.features.directoryInsights.enabled is true while the Directory Insights probe did not run or failed (HTTP 402 not enabled for the organisation, HTTP 403 directoryinsights.readonly missing or Command Runner role, HTTP 401 key refused, HTTP 429 rate-limited, or JumpCloud unavailable or unreadable).",
+        insufficient_when: "The organisation record could not be read (organizations.readonly missing, key refused, not found, rate-limited or unavailable), or settings.features.directoryInsights.enabled is true while the Directory Insights probe did not run or failed (HTTP 402 / out_of_licence because Directory Insights requires a qualifying JumpCloud package plan, HTTP 403 directoryinsights.readonly missing or Command Runner role, HTTP 401 key refused, HTTP 429 rate-limited, or JumpCloud unavailable or unreadable).",
     }],
 };
 
@@ -212,8 +236,9 @@ pub(crate) const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
 /// All JumpCloud rule parameter definitions for `controls::test_catalog::rule_parameters`.
 pub const PARAMETERS: [RuleParameters; 2] = [USERS_MFA_PARAMETERS, LEAVERS_PARAMETERS];
 
-/// Offline replay judges for all four JumpCloud rules (`controls::test_catalog::replay_judges`).
-pub const JUDGES: [Judge; 4] = [
+/// Offline replay judges for all four JumpCloud rules, including historical `@1` for
+/// `jumpcloud.users-mfa-configured` (`controls::test_catalog::replay_judges`).
+pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: ADMIN_MFA.id,
         rule_version: ADMIN_MFA.version,
@@ -222,6 +247,11 @@ pub const JUDGES: [Judge; 4] = [
     Judge {
         rule_id: USERS_MFA_CONFIGURED.id,
         rule_version: USERS_MFA_CONFIGURED.version,
+        judge: judge_users_mfa,
+    },
+    Judge {
+        rule_id: USERS_MFA_CONFIGURED_V1.id,
+        rule_version: USERS_MFA_CONFIGURED_V1.version,
         judge: judge_users_mfa,
     },
     Judge {
@@ -543,12 +573,27 @@ impl Receipt {
     }
 
     /// Replays all four rules offline from the recorded inputs and settings snapshot without
-    /// contacting JumpCloud or reading live settings. Returns `None` for an unknown version.
+    /// contacting JumpCloud or reading live settings. Dispatches `users_mfa` on its recorded
+    /// `rule_version` (`@1` vs `@2`) so historical `@1` receipts preserve their recorded
+    /// evaluation semantics. Returns `None` for an unknown receipt or rule version.
     pub fn replay(&self, workspace: &str) -> Option<Assessment> {
         if self.receipt_version != RECEIPT_VERSION {
             return None;
         }
-        let results = evaluate_all(workspace, &self.inputs);
+        let users_mfa_version = self.assessment.users_mfa.rule_version.as_str();
+        let users_mfa_rule = if users_mfa_version == USERS_MFA_CONFIGURED.version {
+            USERS_MFA_CONFIGURED
+        } else if users_mfa_version == USERS_MFA_CONFIGURED_V1.version {
+            USERS_MFA_CONFIGURED_V1
+        } else {
+            return None;
+        };
+        let results = [
+            admin_mfa_result(workspace, &self.inputs),
+            users_mfa_result_for(workspace, &self.inputs, users_mfa_rule),
+            leavers_result(workspace, &self.inputs),
+            directory_insights_result(&self.inputs),
+        ];
         Some(assessment_from_results(&results))
     }
 }
@@ -682,17 +727,17 @@ fn error_observation(
             "Scope not granted",
             if scope == DIRECTORY_INSIGHTS_SCOPE {
                 format!(
-                    "JumpCloud returned HTTP 403 Forbidden: the administrator role behind the API key is missing the {scope} scope, or is a Command Runner role (which cannot query Directory Insights)."
+                    "JumpCloud returned HTTP 403 Forbidden: the administrator role behind the API key lacks read access (OpenAPI scope {scope}), or is a Command Runner role (which cannot query Directory Insights). Use the built-in Read Only role or a Custom Admin Role with Insights access."
                 )
             } else {
                 format!(
-                    "JumpCloud returned HTTP 403 Forbidden: the administrator role behind the API key is missing the {scope} scope."
+                    "JumpCloud returned HTTP 403 Forbidden: the administrator role behind the API key lacks read access (OpenAPI scope {scope}). Use the built-in Read Only role or a Custom Admin Role with the required read permissions."
                 )
             },
         ),
         SourceError::PaymentRequired => (
             "Directory Insights not enabled",
-            "JumpCloud returned HTTP 402 Payment Required: Directory Insights is not enabled for this organisation."
+            "JumpCloud returned HTTP 402 Payment Required: Directory Insights is not enabled on this organisation's JumpCloud package plan."
                 .to_owned(),
         ),
         SourceError::NotFound => (
@@ -816,7 +861,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
 
     if let Some(org) = &inputs.organization {
         let flag_text = match org.require_admin_mfa {
-            Some(true) => "true (the JumpCloud OpenAPI spec gives requireAdminMFA no description; confirm on a live tenant that it enforces Admin Portal MFA)".to_owned(),
+            Some(true) => "true (Global MFA Requirement under Settings > Security > Admin Accounts is enabled; does not apply to administrators signing in with Google, who rely on Google account MFA)".to_owned(),
             Some(false) => "false (administrator MFA is not required in organisation settings)".to_owned(),
             None => "absent from the organisation record".to_owned(),
         };
@@ -1165,23 +1210,32 @@ fn enrollment_summary(enrollment: Option<&MfaEnrollment>) -> String {
 ///   `exclusionUntil` (date-time string) and `exclusionDays` (integer >= 1).
 /// - `systemuserreturn.totp_enabled`: boolean covering TOTP only; users enrolled in WebAuthn,
 ///   Push or JumpCloud Go legitimately carry `totp_enabled: false`.
+/// - `systemuserreturn.enable_user_portal_multifactor`: per-user User Portal MFA enforcement flag
+///   (`Require Multi-factor Authentication for User Portal`).
 /// - `systemuserreturn.mfaEnrollment`: per-factor enrollment status object (`totpStatus`,
 ///   `webAuthnStatus`, `pushStatus`, `smsStatus`, `jcGoStatus`, `overallStatus`).
 ///
 /// When the `mfa` object is present, `mfa.exclusion == Some(true)` fails and otherwise
-/// `mfa.configured` decides (`true` passes, `false` fails, absent is insufficient evidence).
-/// `totp_enabled: false` never fails a user on its own. When the `mfa` object is absent,
-/// `totp_enabled == Some(true)` passes and anything else is insufficient evidence.
+/// `mfa.configured` decides factor enrolment (`true` continues, `false` fails, absent is
+/// insufficient evidence). `totp_enabled: false` never fails a user on its own. When the `mfa`
+/// object is absent, `totp_enabled == Some(true)` continues and anything else is insufficient
+/// evidence. Under `@2`, `enable_user_portal_multifactor == Some(false)` always fails as
+/// `PortalMfaNotRequired` even when `mfa` or `mfa.configured` is absent (while `ExclusionInForce`
+/// and `NotConfigured` keep their failing classifications); once a factor is configured,
+/// `enable_user_portal_multifactor` must be `Some(true)` (`None` is insufficient evidence as
+/// `MissingPortalMfa`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum UserMfaStanding {
     Configured,
     ExclusionInForce,
     NotConfigured,
+    PortalMfaNotRequired,
     MissingObject,
     MissingConfigured,
+    MissingPortalMfa,
 }
 
-fn classify_user_mfa(user: &SystemUser) -> UserMfaStanding {
+fn classify_user_mfa_v1(user: &SystemUser) -> UserMfaStanding {
     match &user.mfa {
         Some(mfa) if mfa.exclusion == Some(true) => UserMfaStanding::ExclusionInForce,
         Some(mfa) => match mfa.configured {
@@ -1194,7 +1248,42 @@ fn classify_user_mfa(user: &SystemUser) -> UserMfaStanding {
     }
 }
 
+fn classify_user_mfa(user: &SystemUser) -> UserMfaStanding {
+    match classify_user_mfa_v1(user) {
+        UserMfaStanding::Configured => match user.enable_user_portal_multifactor {
+            Some(true) => UserMfaStanding::Configured,
+            Some(false) => UserMfaStanding::PortalMfaNotRequired,
+            None => UserMfaStanding::MissingPortalMfa,
+        },
+        UserMfaStanding::MissingObject | UserMfaStanding::MissingConfigured
+            if user.enable_user_portal_multifactor == Some(false) =>
+        {
+            UserMfaStanding::PortalMfaNotRequired
+        }
+        other => other,
+    }
+}
+
+fn mfa_standing_phrase(user: &SystemUser) -> &'static str {
+    match user.mfa.as_ref() {
+        Some(m) if m.configured == Some(true) => "with MFA configured",
+        None if user.totp_enabled == Some(true) => "with TOTP enabled (mfa object absent)",
+        Some(_) => "with mfa.configured absent",
+        None => "with mfa object absent",
+    }
+}
+
 fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
+    users_mfa_result_for(workspace, inputs, USERS_MFA_CONFIGURED)
+}
+
+#[cfg(test)]
+pub(crate) fn users_mfa_result_v1(workspace: &str, inputs: &Inputs) -> CheckResult {
+    users_mfa_result_for(workspace, inputs, USERS_MFA_CONFIGURED_V1)
+}
+
+fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) -> CheckResult {
+    let is_v1 = rule.version == USERS_MFA_CONFIGURED_V1.version;
     let observed_at = inputs.observed_at;
     let settings = if inputs.users_mfa_settings.is_empty() {
         Settings::defaults(USERS_MFA_PARAMETERS.parameters)
@@ -1235,7 +1324,11 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         let enr = enrollment_summary(user.mfa_enrollment.as_ref());
         let portal = opt_bool(user.enable_user_portal_multifactor);
         let totp = opt_bool(user.totp_enabled);
-        let standing = classify_user_mfa(user);
+        let standing = if is_v1 {
+            classify_user_mfa_v1(user)
+        } else {
+            classify_user_mfa(user)
+        };
 
         if excluded.contains(&user.id) {
             excluded_count = excluded_count.saturating_add(1);
@@ -1256,10 +1349,14 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             // against the recorded excluded_accounts setting cleanly.
             match standing {
                 UserMfaStanding::Configured => {}
-                UserMfaStanding::ExclusionInForce | UserMfaStanding::NotConfigured => {
+                UserMfaStanding::ExclusionInForce
+                | UserMfaStanding::NotConfigured
+                | UserMfaStanding::PortalMfaNotRequired => {
                     failing_excluded.push(user.id.clone());
                 }
-                UserMfaStanding::MissingObject | UserMfaStanding::MissingConfigured => {
+                UserMfaStanding::MissingObject
+                | UserMfaStanding::MissingConfigured
+                | UserMfaStanding::MissingPortalMfa => {
                     missing_excluded.push(user.id.clone());
                 }
             }
@@ -1308,6 +1405,25 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                     },
                 ));
             }
+            UserMfaStanding::PortalMfaNotRequired => {
+                failing_non_excluded.push(user.id.clone());
+                let mfa = user.mfa.as_ref();
+                let configured_text = opt_bool(mfa.and_then(|m| m.configured));
+                let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
+                let mfa_status = mfa_standing_phrase(user);
+                user_rows.push((
+                    0,
+                    Observation {
+                        key: format!("failing-user-{}", user.id),
+                        label: "User Portal MFA not required".to_owned(),
+                        detail: format!(
+                            "{label_name} (state {state}) is active {mfa_status} (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), and enable_user_portal_multifactor=false. Per-user User Portal MFA is not required; Conditional Access Policies are not read by this connector."
+                        ),
+                        source: format!("{USERS_SOURCE}, user {}", user.id),
+                        observed_at,
+                    },
+                ));
+            }
             UserMfaStanding::MissingObject => {
                 missing_non_excluded.push(user.id.clone());
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
@@ -1334,6 +1450,26 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                         label: "MFA state absent".to_owned(),
                         detail: format!(
                             "{label_name} (state {state}) is active, but mfa.configured was absent from the mfa object (totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr})."
+                        ),
+                        source: format!("{USERS_SOURCE}, user {}", user.id),
+                        observed_at,
+                    },
+                ));
+            }
+            UserMfaStanding::MissingPortalMfa => {
+                missing_non_excluded.push(user.id.clone());
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                let mfa = user.mfa.as_ref();
+                let configured_text = opt_bool(mfa.and_then(|m| m.configured));
+                let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
+                let mfa_status = mfa_standing_phrase(user);
+                user_rows.push((
+                    1,
+                    Observation {
+                        key: format!("missing-mfa-user-{}", user.id),
+                        label: "User Portal MFA state absent".to_owned(),
+                        detail: format!(
+                            "{label_name} (state {state}) is active {mfa_status} (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, {enr}), but enable_user_portal_multifactor was absent from the user record."
                         ),
                         source: format!("{USERS_SOURCE}, user {}", user.id),
                         observed_at,
@@ -1385,12 +1521,19 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let judged_active = configured_count
         .saturating_add(non_excluded_failing)
         .saturating_add(non_excluded_missing);
+    let summary_detail = if is_v1 {
+        format!(
+            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion. Failing (no MFA or exclusion in force): {non_excluded_failing}. Missing MFA state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}."
+        )
+    } else {
+        format!(
+            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion and User Portal MFA required. Failing (no MFA, exclusion in force, or User Portal MFA not required): {non_excluded_failing}. Missing MFA or portal MFA state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}. Conditional Access Policies are not read by this connector; mfa.configured counts SMS alongside other enrolled factors."
+        )
+    };
     facts.push(Observation {
         key: "summary".to_owned(),
         label: "Active users MFA".to_owned(),
-        detail: format!(
-            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion. Failing (no MFA or exclusion in force): {non_excluded_failing}. Missing MFA state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}."
-        ),
+        detail: summary_detail,
         source: USERS_SOURCE.to_owned(),
         observed_at,
     });
@@ -1406,10 +1549,17 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         missing_mfa_omitted: non_excluded_missing,
     }
     .outcome(&excluded);
-    let description = format!(
-        "MFA configuration for {judged_active} active JumpCloud users in {} ({configured_count} configured, {non_excluded_failing} failing).",
-        inputs.org_name
-    );
+    let description = if is_v1 {
+        format!(
+            "MFA configuration for {judged_active} active JumpCloud users in {} ({configured_count} configured, {non_excluded_failing} failing).",
+            inputs.org_name
+        )
+    } else {
+        format!(
+            "MFA configuration and User Portal MFA enforcement for {judged_active} active JumpCloud users in {} ({configured_count} compliant, {non_excluded_failing} failing).",
+            inputs.org_name
+        )
+    };
 
     let trimmable_judged = non_excluded_failing.saturating_add(non_excluded_missing);
     let build = |kept_rows: usize, kept_judged: usize| {
@@ -1457,7 +1607,7 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             });
         }
         CheckResult::new(
-            collection(inputs, USERS_MFA_CONFIGURED, coverage.clone()),
+            collection(inputs, rule, coverage.clone()),
             evaluated,
             observations,
             description.clone(),

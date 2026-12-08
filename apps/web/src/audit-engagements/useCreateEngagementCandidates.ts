@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadCheckPage, type ApiError, type CheckSummary, type WorkspaceAccess } from "../api";
-import { withRequestTimeout } from "../requestTimeout";
-import { isAuthError, sameAccess } from "./helpers";
+import { loadCheckPage, type CheckSummary, type WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   getOperatorExternalFinding,
   listOperatorExternalFindings,
@@ -59,7 +60,7 @@ export function useCreateEngagementCandidates({
     void loadCheckPage({ search: checkSearch, results: checkResults }, withRequestTimeout(controller.signal)).then(
       (page) => {
         if (controller.signal.aborted) return;
-        if (page.access && !sameAccess(page.access, access)) {
+        if (page.access && !sameMemberScope(page.access, access)) {
           onAuthFailure();
           return;
         }
@@ -165,11 +166,7 @@ export function useCreateEngagementCandidates({
         const cached = known[check.id];
         if (cached) return cached;
         const review = await loadOperatorCheckReview(check.id, withRequestTimeout(signal));
-        if (
-          review.workspaceId !== access.workspaceId
-          || review.memberId !== access.memberId
-          || review.role !== access.role
-        ) {
+        if (!sameMemberScope(review, access)) {
           throw new ScopeMismatch();
         }
         return review.evidenceRevisionDigest;
@@ -241,7 +238,7 @@ export function useCreateEngagementCandidates({
     try {
       const page = await loadCheckPage({ search: checkSearch, results: checkResults, cursor }, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
-      if (page.access && !sameAccess(page.access, access)) {
+      if (page.access && !sameMemberScope(page.access, access)) {
         onAuthFailure();
         return;
       }

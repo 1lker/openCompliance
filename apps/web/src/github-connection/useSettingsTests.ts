@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { githubConnectionKeys } from "./queries";
 import type { RepositoryScope } from "./repositories";
 import { readSettingsTests, runSettingsTests, type SettingsReport } from "./testResults";
-import { VERIFICATION_TIMEOUT_MS } from "./verification";
 
 export type SettingsTestsState =
   | { kind: "loading" | "error" | "unavailable" }
@@ -53,10 +52,10 @@ export function useSettingsTests(
 
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal: querySignal }) => readSettingsTests(scope, bounded(AbortSignal.any([signal, querySignal]))),
+    queryFn: ({ signal: querySignal }) => readSettingsTests(scope, withRequestTimeout(AbortSignal.any([signal, querySignal]))),
   });
   const runMutation = useMutation({
-    mutationFn: () => runSettingsTests(scope, AbortSignal.any([signal, AbortSignal.timeout(VERIFICATION_TIMEOUT_MS)])),
+    mutationFn: () => runSettingsTests(scope, withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS)),
     onSuccess: (report) => queryClient.setQueryData(keyRef.current, report),
   });
 
@@ -81,7 +80,7 @@ export function useSettingsTests(
       healthChanged.current?.();
     } catch (failure) {
       if (signal.aborted || accessFailure.current(failure)) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       toast.failed((code && runRefusals.get(code)) || "Could not run the tests. Try again.");
       healthChanged.current?.();
     } finally {

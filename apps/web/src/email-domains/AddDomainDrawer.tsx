@@ -2,17 +2,16 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
+import { DOMAIN_MAX } from "../shared/limits";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
-/** The longest name DNS allows (RFC 1035), and what the names read for a domain add to it. */
-const NAME_MAX = 253;
 const DMARC_PREFIX = "_dmarc.";
 const DKIM_INFIX = "._domainkey.";
-const DOMAIN = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+const DOMAIN = new RegExp(`^(?=.{3,${DOMAIN_MAX}}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$`);
 const SELECTOR = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const ASCII = /^[\x20-\x7e]*$/;
 const HOST_ONLY = /^[^\s/:?#@[\]]+$/;
-const DOMAIN_RULE = `Enter a domain such as example.com, without a scheme or a path, of at most ${NAME_MAX - DMARC_PREFIX.length} characters.`;
+const DOMAIN_RULE = `Enter a domain such as example.com, without a scheme or a path, of at most ${DOMAIN_MAX - DMARC_PREFIX.length} characters.`;
 const SELECTOR_RULE = "One per line or separated by commas, such as google or selector1. DNS cannot list them, so enter the ones the domain signs with.";
 
 function normalized(text: string) {
@@ -21,7 +20,7 @@ function normalized(text: string) {
 
 export function parseDomain(text: string): string | null {
   const name = normalized(text);
-  return DOMAIN.test(name) && DMARC_PREFIX.length + name.length <= NAME_MAX ? name : null;
+  return DOMAIN.test(name) && DMARC_PREFIX.length + name.length <= DOMAIN_MAX ? name : null;
 }
 
 /** For an international name, the xn-- form DNS reads it in, as the browser converts it; null otherwise. */
@@ -44,7 +43,7 @@ function internationalHint(text: string): string | undefined {
 
 export function parseSelectors(text: string, domain: string | null): string[] | null {
   const items = text.split(/[\n,]/).map((item) => item.trim().toLowerCase()).filter(Boolean);
-  const fits = (item: string) => domain === null || item.length + DKIM_INFIX.length + domain.length <= NAME_MAX;
+  const fits = (item: string) => domain === null || item.length + DKIM_INFIX.length + domain.length <= DOMAIN_MAX;
   if (items.some((item) => !SELECTOR.test(item) || !fits(item))) return null;
   return [...new Set(items)];
 }

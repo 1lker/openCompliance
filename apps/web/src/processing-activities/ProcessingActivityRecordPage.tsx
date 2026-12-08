@@ -17,6 +17,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
+import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -840,7 +841,7 @@ export default function ProcessingActivityRecordPage({
       await statusMutation.mutateAsync({
         activityId: target.id,
         input: { expectedRevision: target.revision, status: nextStatus },
-        requestId: crypto.randomUUID(),
+        requestId: createRequestId(),
       });
       setOverlay(null);
       toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");

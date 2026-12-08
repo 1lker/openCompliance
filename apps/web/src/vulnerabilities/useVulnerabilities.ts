@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { type ApiError, isAuthError } from "../shared/apiError";
 import {
   vulnerabilityHistoryQuery,
   vulnerabilityKeys,
@@ -121,8 +122,7 @@ export function useVulnerabilityList(
 }
 
 function isDetailScopeFailure(failure: unknown): boolean {
-  return failure instanceof ControlScopeError
-    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+  return failure instanceof ControlScopeError || isAuthError(failure);
 }
 
 export function useVulnerabilityDetail(
