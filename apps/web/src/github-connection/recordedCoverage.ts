@@ -1,18 +1,16 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import { isInterval } from "../github-schedule/ScheduleDrawer";
+import { ApiError } from "../shared/apiError";
+import { isIsoTimestamp, isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 
 export type RecordedCoverage = paths["/api/connectors/github/coverage"]["get"]["responses"][200]["content"]["application/json"];
 type Window = NonNullable<NonNullable<RecordedCoverage["coverage"]>["lastWindow"]>;
 
-function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-    && Number.isFinite(Date.parse(value));
+function record(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function instant(value: string) {
@@ -27,8 +25,8 @@ function isRepository(value: unknown): value is string {
 
 function decodeWindow(value: unknown): Window {
   const { from, until, recordedAt, complete, reason, captured } = record(value);
-  if (!isTimestamp(from) || !isTimestamp(until) || !isTimestamp(recordedAt) || instant(from) >= instant(until)) throw new ControlScopeError();
-  if (complete === true && reason === null && typeof captured === "number" && Number.isSafeInteger(captured) && captured >= 0) {
+  if (!isIsoTimestamp(from) || !isIsoTimestamp(until) || !isIsoTimestamp(recordedAt) || instant(from) >= instant(until)) throw new ControlScopeError();
+  if (complete === true && reason === null && isNonNegativeSafeInteger(captured)) {
     return { from, until, recordedAt, complete, reason, captured };
   }
   if (complete === false && typeof reason === "string" && captured === null) return { from, until, recordedAt, complete, reason, captured };
@@ -38,14 +36,13 @@ function decodeWindow(value: unknown): Window {
 function decodeCadence(value: unknown): RecordedCoverage["cadence"] {
   if (value === null) return null;
   const { intervalHours, nextDueAt } = record(value);
-  if (typeof intervalHours !== "number" || !Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 168
-    || !isTimestamp(nextDueAt)) throw new ControlScopeError();
+  if (!isInterval(intervalHours) || !isIsoTimestamp(nextDueAt)) throw new ControlScopeError();
   return { intervalHours, nextDueAt };
 }
 
 function decodeCoverage(value: unknown, access: WorkspaceAccess): RecordedCoverage {
   const { asOf, cadence, configured, coverage, freshness, lastVerifiedAt, memberId, repository, scopeStatus, workspaceId } = record(value);
-  if (workspaceId !== access.workspaceId || memberId !== access.memberId || !isTimestamp(asOf)) throw new ControlScopeError();
+  if (workspaceId !== access.workspaceId || memberId !== access.memberId || !isIsoTimestamp(asOf)) throw new ControlScopeError();
   const base = { workspaceId, memberId, asOf };
   if (scopeStatus !== "recorded") {
     if (lastVerifiedAt !== null || coverage !== null || cadence !== null || freshness !== "unknown") throw new ControlScopeError();
@@ -58,9 +55,9 @@ function decodeCoverage(value: unknown, access: WorkspaceAccess): RecordedCovera
     }
     throw new ControlScopeError();
   }
-  if (configured !== true || !isRepository(repository) || !isTimestamp(lastVerifiedAt)) throw new ControlScopeError();
+  if (configured !== true || !isRepository(repository) || !isIsoTimestamp(lastVerifiedAt)) throw new ControlScopeError();
   const { checkpoint, lastWindow } = record(coverage);
-  if (checkpoint !== null && !isTimestamp(checkpoint)) throw new ControlScopeError();
+  if (checkpoint !== null && !isIsoTimestamp(checkpoint)) throw new ControlScopeError();
   const schedule = decodeCadence(cadence);
   const window = lastWindow === null ? null : decodeWindow(lastWindow);
   if (freshness !== "unknown" && freshness !== "unscheduled" && freshness !== "current" && freshness !== "stale") throw new ControlScopeError();

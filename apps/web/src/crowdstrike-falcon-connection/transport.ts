@@ -1,6 +1,15 @@
-import { isCoverageReasons, isRecord, type WorkspaceAccess } from "../api";
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type CrowdstrikeFalconConnection = components["schemas"]["CrowdstrikeFalconConnection"];
 export type CrowdstrikeFalconRun = components["schemas"]["CrowdstrikeFalconRun"];
@@ -35,28 +44,8 @@ const standings = new Set([
   "not_decided",
 ]);
 
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTime(value: unknown): value is string | null {
-  return value === null || isTime(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isNullableCount(value: unknown): value is number | null {
-  return value === null || isCount(value);
+  return value === null || isNonNegativeSafeInteger(value);
 }
 
 function isOutcome(value: unknown): value is CrowdstrikeFalconRun["outcome"] {
@@ -67,7 +56,7 @@ function isScope(value: unknown): value is CrowdstrikeFalconScope {
   return isRecord(value)
     && typeof value.scope === "string"
     && typeof value.purpose === "string"
-    && (value.granted === null || typeof value.granted === "boolean");
+    && isNullableBoolean(value.granted);
 }
 
 function isSchedule(value: unknown): value is CrowdstrikeFalconSchedule | null {
@@ -84,7 +73,7 @@ function isParameters(value: unknown): value is CrowdstrikeFalconParameters {
   return isRecord(value)
     && isNullableCount(value.maxDaysSinceLastSeen)
     && isNullableCount(value.maxComputersWithoutSerial)
-    && (value.excludedSerialNumbers === null || isStrings(value.excludedSerialNumbers));
+    && (value.excludedSerialNumbers === null || isStringArray(value.excludedSerialNumbers));
 }
 
 function isComputerResult(value: unknown): value is CrowdstrikeFalconComputerResult {
@@ -96,7 +85,7 @@ function isComputerResult(value: unknown): value is CrowdstrikeFalconComputerRes
     && isNullableString(value.matchedFalconDeviceId)
     && (value.matchedBy === null || (typeof value.matchedBy === "string" && matchedByValues.has(value.matchedBy)))
     && isNullableString(value.agentVersion)
-    && isNullableTime(value.lastSeen)
+    && isNullableTimestamp(value.lastSeen)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -108,7 +97,7 @@ function isUnmatchedHost(value: unknown): value is CrowdstrikeFalconUnmatchedHos
     && isNullableString(value.hostname)
     && isNullableString(value.platformName)
     && isNullableString(value.agentVersion)
-    && isNullableTime(value.lastSeen);
+    && isNullableTimestamp(value.lastSeen);
 }
 
 function isAssessment(value: unknown): value is CrowdstrikeFalconAssessment {
@@ -116,26 +105,26 @@ function isAssessment(value: unknown): value is CrowdstrikeFalconAssessment {
     && isOutcome(value.outcome)
     && typeof value.coverage === "string" && coverages.has(value.coverage)
     && isCoverageReasons(value.coverageReasons)
-    && isStrings(value.missingParameters)
+    && isStringArray(value.missingParameters)
     && isNullableString(value.rosterSource)
     && typeof value.rosterComplete === "boolean"
-    && isCount(value.inScope)
-    && isCount(value.covered)
-    && isCount(value.stale)
-    && isCount(value.unmatched)
-    && isCount(value.undecided)
-    && isCount(value.excluded)
-    && isCount(value.withoutSerial)
+    && isNonNegativeSafeInteger(value.inScope)
+    && isNonNegativeSafeInteger(value.covered)
+    && isNonNegativeSafeInteger(value.stale)
+    && isNonNegativeSafeInteger(value.unmatched)
+    && isNonNegativeSafeInteger(value.undecided)
+    && isNonNegativeSafeInteger(value.excluded)
+    && isNonNegativeSafeInteger(value.withoutSerial)
     && Array.isArray(value.computers) && value.computers.every(isComputerResult)
-    && isStrings(value.unmatchedComputers)
+    && isStringArray(value.unmatchedComputers)
     && Array.isArray(value.unmatchedHosts) && value.unmatchedHosts.every(isUnmatchedHost);
 }
 
 function isRun(value: unknown): value is CrowdstrikeFalconRun {
   return isRecord(value)
     && (value.trigger === "manual" || value.trigger === "scheduled")
-    && isTime(value.startedAt)
-    && isTime(value.finishedAt)
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
     && isOutcome(value.outcome)
     && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
     && typeof value.checkId === "string"
@@ -150,7 +139,7 @@ function decodeConnection(payload: unknown): CrowdstrikeFalconConnection {
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
     || !isSchedule(payload.schedule)
-    || !isNullableTime(payload.nextRunAt)
+    || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
     || !isParameters(payload.parameters)

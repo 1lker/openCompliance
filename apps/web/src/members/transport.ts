@@ -1,7 +1,7 @@
-import { isRecord, type WorkspaceAccess } from "../api";
-import { isValidMemberId } from "../assignment-members/transport";
+import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isNullableString, isNullableTimestamp, isRecord, isTimestamp, isValidId } from "../shared/decoders";
 
 export type MemberRow = components["schemas"]["MemberRow"];
 export type MemberRole = components["schemas"]["Role"];
@@ -44,24 +44,7 @@ export function presetLabels(presets: readonly MemberPreset[] | undefined): stri
   return (presets ?? []).map((preset) => memberPresets[preset].label).join(", ");
 }
 
-/** Bounds shared with the API: display names follow the record title bound, emails RFC 5321. */
-export const DISPLAY_NAME_MAX_CHARS = 160;
-export const CONTACT_EMAIL_MAX_CHARS = 254;
-export const OIDC_SUBJECT_MAX_BYTES = 255;
-
 const membersPath = "/api/members";
-
-function isOptionalTimestamp(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
-}
-
-function isOptionalTimestampOrAbsent(value: unknown): value is string | null | undefined {
-  return value === undefined || isOptionalTimestamp(value);
-}
-
-function isOptionalText(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
 
 function isRole(value: unknown): value is MemberRole {
   return typeof value === "string" && value in memberRoles;
@@ -74,14 +57,14 @@ function isPresetList(value: unknown): boolean {
 }
 
 function isMemberRow(value: unknown): value is MemberRow {
-  return isRecord(value) && isValidMemberId(value.memberId) && isPresetList(value.presets)
-    && isOptionalText(value.displayName) && isOptionalText(value.contactEmail)
+  return isRecord(value) && isValidId(value.memberId) && isPresetList(value.presets)
+    && isNullableString(value.displayName) && isNullableString(value.contactEmail)
     && (value.role === null || isRole(value.role))
-    && isOptionalTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
+    && isNullableTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
     && typeof value.identityLinked === "boolean"
-    && isOptionalTimestamp(value.codeExpiresAt) && isOptionalTimestamp(value.lastSignedInAt)
-    && isOptionalTimestampOrAbsent(value.retentionDueAt)
-    && isOptionalTimestampOrAbsent(value.tombstonedAt)
+    && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
+    && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
+    && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
     && typeof value.exampleRoster === "boolean";
 }
 
@@ -90,7 +73,7 @@ function decodeChange(payload: Record<string, unknown>, memberId: string): Membe
   if (!isMemberRow(member) || member.memberId !== memberId) throw new Error("Invalid member change");
   if (accessCode === null) return { member, accessCode: null };
   if (!isRecord(accessCode) || typeof accessCode.code !== "string" || !/^[0-9a-f]{64}$/.test(accessCode.code)
-    || typeof accessCode.expiresAt !== "string" || !Number.isFinite(Date.parse(accessCode.expiresAt))) {
+    || !isTimestamp(accessCode.expiresAt)) {
     throw new Error("Invalid one-time code");
   }
   return { member, accessCode: { code: accessCode.code, expiresAt: accessCode.expiresAt } };
@@ -101,7 +84,7 @@ export async function listMembers(access: WorkspaceAccess, after: string | null,
   const payload = await requestControlPayload(path, access, { signal });
   const { signInMethod, members, nextAfter } = payload;
   if ((signInMethod !== "accessCode" && signInMethod !== "oidc") || !Array.isArray(members) || !members.every(isMemberRow)
-    || (nextAfter !== null && !isValidMemberId(nextAfter))) {
+    || (nextAfter !== null && !isValidId(nextAfter))) {
     throw new Error("Invalid member directory");
   }
   return { signInMethod, members, nextAfter };

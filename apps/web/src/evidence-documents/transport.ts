@@ -1,6 +1,9 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { sessionScopeKey } from "../shared/access";
+import { readApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type DocumentVersion = Omit<components["schemas"]["DocumentVersion"], "retentionDueAt" | "tombstonedAt"> & {
   retentionDueAt?: string | null;
@@ -33,40 +36,15 @@ export const documentRedactionKeys = {
     ["documents", ...sessionScopeKey(access), documentId] as const,
 };
 
-export const REQUEST_TIMEOUT_MS = 10_000;
 export const classificationLabels: Record<Classification, string> = {
   internal: "Internal",
   confidential: "Confidential",
   restricted: "Restricted",
 };
 
-/** API failure with the server's reason code, such as document_hash_mismatch. */
-export class DocumentApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
-    super(status);
-    this.name = "DocumentApiError";
-  }
-}
-
-async function failure(response: Response): Promise<DocumentApiError> {
-  try {
-    const body: unknown = await response.json();
-    const reason = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
-      ? body.error
-      : undefined;
-    return new DocumentApiError(response.status, reason);
-  } catch {
-    return new DocumentApiError(response.status);
-  }
-}
-
 async function readJson<T>(response: Response): Promise<T> {
-  if (!response.ok) throw await failure(response);
+  if (!response.ok) throw await readApiError(response);
   return await response.json() as T;
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 }
 
 export interface DocumentFilters {
@@ -120,7 +98,9 @@ export async function listDocuments(filters: DocumentFilters, before: string | n
   if (filters.classification) params.set("classification", filters.classification);
   if (before) params.set("before", before);
   const query = params.size > 0 ? `?${params}` : "";
-  const page = await readJson<DocumentPage>(await fetch(`/api/documents${query}`, { cache: "no-store", signal: timed(signal) }));
+  const page = await readJson<DocumentPage>(
+    await fetch(`/api/documents${query}`, { cache: "no-store", signal: withRequestTimeout(signal) }),
+  );
   return {
     ...page,
     documents: Array.isArray(page.documents) ? page.documents.map(decodeDocument) : [],
@@ -131,7 +111,10 @@ export async function listDocuments(filters: DocumentFilters, before: string | n
 export async function loadDocument(id: string, before: string | null, signal: AbortSignal): Promise<DocumentDetail> {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
   const detail = await readJson<DocumentDetail>(
-    await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, { cache: "no-store", signal: timed(signal) }),
+    await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, {
+      cache: "no-store",
+      signal: withRequestTimeout(signal),
+    }),
   );
   return {
     ...detail,
@@ -156,7 +139,7 @@ export async function readDocumentVersionRedactions(
   const payload = await readJson<unknown>(
     await fetch(`/api/documents/${encodeURIComponent(documentId)}/versions/${version}/redactions`, {
       cache: "no-store",
-      signal: timed(signal),
+      signal: withRequestTimeout(signal),
     }),
   );
   if (
@@ -224,7 +207,7 @@ export async function createDocumentTextRedaction(
         redactTerms: input.redactTerms,
         reason: input.reason,
       }),
-      signal: timed(signal),
+      signal: withRequestTimeout(signal),
     }),
   );
   if (!isRecord(payload) || !isRedactionRecord(payload.redaction)) {

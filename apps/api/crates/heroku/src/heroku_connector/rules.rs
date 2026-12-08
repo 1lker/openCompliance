@@ -1009,6 +1009,28 @@ impl<'a> EvalContext<'a> {
         observations: Vec<Observation>,
         description: impl Into<String>,
     ) -> CheckResult {
+        self.finish_with_blocking_settings(
+            rule,
+            scope,
+            coverage,
+            outcome,
+            observations,
+            description,
+            &[],
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn finish_with_blocking_settings(
+        &self,
+        rule: RuleIdentity,
+        scope: Vec<String>,
+        coverage: Coverage,
+        outcome: Outcome,
+        observations: Vec<Observation>,
+        description: impl Into<String>,
+        blocking_settings: &[&str],
+    ) -> CheckResult {
         let observations = unique_observations(observations);
         let description = description.into();
         let result = CheckResult::new(
@@ -1016,7 +1038,8 @@ impl<'a> EvalContext<'a> {
             outcome,
             observations,
             description,
-        );
+        )
+        .with_blocking_settings(blocking_settings.iter().copied());
         self.within_export(result)
     }
 
@@ -1067,6 +1090,7 @@ impl<'a> EvalContext<'a> {
                 unique_observations(obs),
                 description.clone(),
             )
+            .with_blocking_settings(result.blocking_settings().iter().map(String::as_str))
         };
 
         if !portable::fits(MAX_WORKSPACE_ID, &keeping(0)) {
@@ -1089,7 +1113,8 @@ impl<'a> EvalContext<'a> {
                     SOURCE,
                 )],
                 description,
-            );
+            )
+            .with_blocking_settings(result.blocking_settings().iter().map(String::as_str));
         }
 
         let (mut fitting, mut over) = (0usize, trimmable.len());

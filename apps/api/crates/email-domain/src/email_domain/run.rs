@@ -17,7 +17,7 @@ use super::{
 };
 use crate::connector_contract::schedule::LEASE_SECONDS;
 use crate::connector_contract::{
-    CheckResult, Collection, CollectionRun, CoverageState, Target,
+    CheckResult, Collection, CollectionRun, Target,
     store::{StoreError, record},
 };
 
@@ -36,11 +36,11 @@ pub struct DomainRun {
 }
 
 impl DomainRun {
-    /// Whether every lookup the rules needed was answered.
-    pub(crate) fn complete(&self) -> bool {
+    /// Whether every lookup the rules needed was answered without a connection or resolver gap.
+    pub fn complete(&self) -> bool {
         self.results
             .iter()
-            .all(|result| result.collection().coverage.state() == CoverageState::Complete)
+            .all(|result| result.collection().coverage.complete_for_connection())
     }
 }
 
@@ -91,6 +91,7 @@ pub(crate) fn evaluate_domain(
                 evaluation.observations,
                 evaluation.summary,
             )
+            .with_blocking_settings(evaluation.blocking_settings)
         })
         .collect()
 }

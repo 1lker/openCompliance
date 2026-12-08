@@ -1,9 +1,16 @@
 import type { WorkspaceAccess } from "../api";
-import type { components } from "../generated/schema";
-import type { ScopePage } from "../program-scope/transport";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import type { ScopePage } from "../program-scope/transport";
+import {
+  isNonBlankString,
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
 
 export type EvidenceItem = components["schemas"]["EvidenceItem"];
 export type EvidenceItemDefinition = components["schemas"]["EvidenceItemDefinition"];
@@ -45,16 +52,8 @@ export function cadenceText({ cadence, interval }: Pick<EvidenceItemDefinition, 
 const recordId = /^[1-9][0-9]*$/;
 const states: readonly string[] = ["missing", "current", "due_soon", "stale", "not_applicable"];
 
-function isText(value: unknown): value is string {
-  return typeof value === "string" && value.trim() !== "";
-}
-
 function oneOf<T extends string>(labels: Record<T, string>, value: unknown): value is T {
   return typeof value === "string" && Object.hasOwn(labels, value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** A person as a response names them: an ID with a display name. */
@@ -64,37 +63,33 @@ function isPerson(value: unknown) {
 
 /** Every field of what an item asks for, which items, revisions and library changes all carry. */
 function isDefinition(value: Record<string, unknown>) {
-  return isText(value.name) && isText(value.description) && isText(value.providingRole)
+  return isNonBlankString(value.name) && isNonBlankString(value.description) && isNonBlankString(value.providingRole)
     && oneOf(ITEM_TYPE_LABELS, value.type) && oneOf(ITEM_CADENCE_LABELS, value.cadence) && oneOf(ITEM_NEED_LABELS, value.need)
     && (value.interval === null || oneOf(INTERVAL_LABELS, value.interval))
-    && (value.requiredWhen === null || isText(value.requiredWhen))
-    && (value.rule === null || isText(value.rule));
+    && (value.requiredWhen === null || isNonBlankString(value.requiredWhen))
+    && (value.rule === null || isNonBlankString(value.rule));
 }
 
 function isLinkedDocument(value: unknown) {
   return value === null || (isRecord(value) && typeof value.documentId === "string" && recordId.test(value.documentId)
-    && isText(value.title) && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && isNonBlankString(value.title) && isPositiveSafeInteger(value.version)
     && isControlDate(value.evidenceOn)
-    && (value.uploadedThrough === undefined || isText(value.uploadedThrough)));
-}
-
-function isTimestamp(value: unknown) {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+    && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough)));
 }
 
 export function isEvidenceItem(value: unknown): value is EvidenceItem {
   if (!isRecord(value)) return false;
   const item = value;
   return typeof item.id === "string" && recordId.test(item.id)
-    && (item.libraryItemId === null || isText(item.libraryItemId))
-    && typeof item.revision === "number" && Number.isSafeInteger(item.revision) && item.revision > 0
+    && (item.libraryItemId === null || isNonBlankString(item.libraryItemId))
+    && isPositiveSafeInteger(item.revision)
     && isDefinition(item)
     && (item.status === "active" || item.status === "not_applicable" || item.status === "retired")
     && typeof item.state === "string" && states.includes(item.state)
-    && (item.notApplicableReason === null || isText(item.notApplicableReason))
+    && (item.notApplicableReason === null || isNonBlankString(item.notApplicableReason))
     && (item.dueOn === null || isControlDate(item.dueOn))
     && isLinkedDocument(item.latestDocument)
-    && typeof item.documentCount === "number" && Number.isSafeInteger(item.documentCount) && item.documentCount >= 0
+    && isNonNegativeSafeInteger(item.documentCount)
     && isPerson(item.revisedBy) && isTimestamp(item.revisedAt);
 }
 
@@ -176,14 +171,12 @@ export type EvidenceItemLibraryChange = components["schemas"]["EvidenceItemLibra
 type ApplyChangesInput = components["schemas"]["ApplyEvidenceItemLibraryChanges"];
 
 function isLibraryChanges(value: unknown): value is Pick<EvidenceItemLibraryChanges, "version" | "changes"> {
-  if (typeof value !== "object" || value === null) return false;
-  const changes = value as Record<string, unknown>;
-  return typeof changes.version === "number" && Array.isArray(changes.changes)
-    && changes.changes.every((change: unknown) => {
-      if (typeof change !== "object" || change === null) return false;
-      const entry = change as Record<string, unknown>;
-      return isText(entry.libraryItemId) && (entry.change === "added" || entry.change === "changed")
-        && isRecord(entry.shipped) && isDefinition(entry.shipped);
+  if (!isRecord(value)) return false;
+  return typeof value.version === "number" && Array.isArray(value.changes)
+    && value.changes.every((change: unknown) => {
+      if (!isRecord(change)) return false;
+      return isNonBlankString(change.libraryItemId) && (change.change === "added" || change.change === "changed")
+        && isRecord(change.shipped) && isDefinition(change.shipped);
     });
 }
 
@@ -219,10 +212,10 @@ export const ITEM_STATUS_LABELS: Record<EvidenceItemStatus, string> = {
 function isRevision(value: unknown): value is components["schemas"]["EvidenceItemRevision"] {
   if (!isRecord(value)) return false;
   const revision = value;
-  return typeof revision.revision === "number" && Number.isSafeInteger(revision.revision) && revision.revision > 0
+  return isPositiveSafeInteger(revision.revision)
     && isRecord(revision.definition) && isDefinition(revision.definition)
     && oneOf(ITEM_STATUS_LABELS, revision.status)
-    && (revision.notApplicableReason === null || isText(revision.notApplicableReason))
+    && (revision.notApplicableReason === null || isNonBlankString(revision.notApplicableReason))
     && isPerson(revision.revisedBy) && isTimestamp(revision.revisedAt);
 }
 

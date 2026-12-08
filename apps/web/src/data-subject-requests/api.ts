@@ -1,6 +1,8 @@
-import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, readApiError } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { formatDate } from "../ui/format";
@@ -89,16 +91,14 @@ export const dsrKeys = {
   requester: (access: WorkspaceAccess, id: string) => [...dsrKeys.detail(access, id), "requester"] as const,
 };
 
-/** API error carrying the server's structured refusal code (`error`). */
-export class DsrApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly reason?: string,
-    readonly blockedItems: readonly DsrErasureBlockedItem[] = [],
-  ) {
-    super(status);
-    this.name = "DsrApiError";
+/** Extracts structured retention hold blockers returned by `POST /erasure/execute` on HTTP 409. */
+export function dsrBlockedItemsFromError(failure: unknown): DsrErasureBlockedItem[] {
+  if (!(failure instanceof ApiError) || !isRecord(failure.payload) || !Array.isArray(failure.payload.blockedItems)) {
+    return [];
   }
+  return failure.payload.blockedItems
+    .map(decodeBlockedItem)
+    .filter((item): item is DsrErasureBlockedItem => item !== null);
 }
 
 export const dsrReasonMessages: Record<string, string> = {
@@ -131,19 +131,10 @@ export const dsrReasonMessages: Record<string, string> = {
 };
 
 export function dsrErrorMessage(failure: unknown, fallback: string): string {
-  if (failure instanceof DsrApiError && failure.reason && Object.hasOwn(dsrReasonMessages, failure.reason)) {
+  if (failure instanceof ApiError && failure.reason && Object.hasOwn(dsrReasonMessages, failure.reason)) {
     return dsrReasonMessages[failure.reason]!;
   }
   return fallback;
-}
-
-/** Fresh 32-hex idempotency token for creating a data subject request. */
-export function dsrRequestId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 }
 
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
@@ -740,31 +731,15 @@ function extractFileName(disposition: string | null, fallback: string): string {
   return candidate && candidate.length > 0 ? candidate : fallback;
 }
 
-async function readError(response: Response): Promise<DsrApiError> {
-  let reason: string | undefined;
-  let blockedItems: DsrErasureBlockedItem[] = [];
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.error === "string") reason = body.error;
-    if (isRecord(body) && Array.isArray(body.blockedItems)) {
-      blockedItems = body.blockedItems
-        .map(decodeBlockedItem)
-        .filter((item): item is DsrErasureBlockedItem => item !== null);
-    }
-  } catch {
-    reason = undefined;
-  }
-  return new DsrApiError(response.status, reason, blockedItems);
-}
-
 async function requestJson<T>(
   path: string,
   decode: (value: unknown) => T,
   init: RequestInit,
   signal: AbortSignal,
+  includePayload = false,
 ): Promise<T> {
-  const response = await fetch(path, { ...init, cache: "no-store", signal: timed(signal) });
-  if (!response.ok) throw await readError(response);
+  const response = await fetch(path, { ...init, cache: "no-store", signal: withRequestTimeout(signal) });
+  if (!response.ok) throw await readApiError(response, includePayload ? { includePayload: true } : undefined);
   return decode(await response.json());
 }
 
@@ -774,6 +749,7 @@ function postJson<T>(
   decode: (value: unknown) => T,
   signal: AbortSignal,
   method: "POST" | "PUT" = "POST",
+  includePayload = false,
 ): Promise<T> {
   return requestJson(
     path,
@@ -784,6 +760,7 @@ function postJson<T>(
       body: JSON.stringify(body),
     },
     signal,
+    includePayload,
   );
 }
 
@@ -1049,6 +1026,8 @@ export function executeDsrErasure(
     },
     decodeErasureResultResponse,
     signal,
+    "POST",
+    true,
   );
 }
 
@@ -1068,9 +1047,9 @@ export async function exportDataSubjectRequests(
       periodFrom: input.periodFrom,
       periodUntil: input.periodUntil,
     }),
-    signal: timed(signal),
+    signal: withRequestTimeout(signal),
   });
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) throw await readApiError(response);
   const rawJson = await response.text();
   const parsed: unknown = JSON.parse(rawJson);
   const row = requireRecord(parsed, "DSR period export");

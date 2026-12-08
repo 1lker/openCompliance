@@ -9,9 +9,8 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
 import { nonconformityHref } from "../internal-audits/route";
@@ -20,6 +19,9 @@ import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
@@ -54,7 +56,6 @@ import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
   engagementHref,
   formatSelectionLabel,
-  isAuthError,
   pinnedSelectionLabel,
   selectionKey,
   selectionMatches,
@@ -375,8 +376,8 @@ export function EngagementDetailSheet({
   const trimmedWithdrawReason = withdrawReason.trim();
   const withdrawReasonError = !trimmedWithdrawReason
     ? "Enter a reason for withdrawing access."
-    : [...trimmedWithdrawReason].length > 2000
-      ? "Use up to 2,000 characters."
+    : [...trimmedWithdrawReason].length > TEXT_MAX
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
       : undefined;
   async function confirmWithdrawSelection() {
     setWithdrawSubmitted(true);
@@ -386,7 +387,7 @@ export function EngagementDetailSheet({
     withdrawController.current = controller;
     setWithdrawBusy(true);
     setWithdrawError("");
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+    const signal = withRequestTimeout(controller.signal);
     const actor = { workspaceId: access.workspaceId, memberId: access.memberId };
     try {
       if (withdrawingSelection.kind === "check") {

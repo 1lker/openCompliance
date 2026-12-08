@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isAuthError, isNotFoundError, sameAccess, selectionKey, selectionMatches } from "./helpers";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { selectionKey, selectionMatches } from "./helpers";
 import {
   getAuditEngagement,
   readAuditCheckRevision,
@@ -88,11 +91,11 @@ export function useEngagementDetail({
 
     void getAuditEngagement(
       engagementId,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (nextDetail) => {
         if (controller.signal.aborted) return;
-        if (!sameAccess(nextDetail.access, access)) {
+        if (!sameMemberScope(nextDetail.access, access)) {
           onAuthFailureRef.current();
           return;
         }
@@ -175,7 +178,7 @@ export function useEngagementDetail({
 
     const controller = new AbortController();
     setEvidenceLoading(true);
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     const request = currentSelection.kind === "check"
       ? readAuditCheckRevision(
@@ -185,7 +188,7 @@ export function useEngagementDetail({
           signal,
         ).then((response) => {
           if (controller.signal.aborted) return;
-          if (!sameAccess(response.access, access)) {
+          if (!sameMemberScope(response.access, access)) {
             onAuthFailureRef.current();
             return;
           }
@@ -200,7 +203,7 @@ export function useEngagementDetail({
           signal,
         ).then((response) => {
           if (controller.signal.aborted) return;
-          if (!sameAccess(response.access, access)) {
+          if (!sameMemberScope(response.access, access)) {
             onAuthFailureRef.current();
             return;
           }
@@ -282,7 +285,7 @@ export function useEngagementDetail({
       const updated = await revokeAuditEngagement(
         engagementId,
         { workspaceId: access.workspaceId, memberId: access.memberId },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       setRevokeOpen(false);

@@ -1,7 +1,8 @@
 import { useCallback, useRef } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { sameAccess } from "../shared/access";
+import { ApiError } from "../shared/apiError";
 import { revalidateRemediationSession } from "./transport";
-import { sameAccess } from "../workspace-session/selectors";
 
 /**
  * Coordinates generation-watermarked `/api/session` revalidation across all

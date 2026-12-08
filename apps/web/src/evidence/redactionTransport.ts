@@ -1,7 +1,10 @@
-import { ApiError, isRecord, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
-import { REQUEST_TIMEOUT_MS, type RedactionRecord, type RedactionResponse } from "../evidence-documents/transport";
+import type { WorkspaceAccess } from "../api";
+import type { RedactionRecord, RedactionResponse } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
+import { sessionScopeKey } from "../shared/access";
+import { readApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
 
@@ -9,27 +12,6 @@ export const checkRedactionKeys = {
   revision: (access: WorkspaceAccess, checkId: string, digest: string) =>
     ["checks", ...sessionScopeKey(access), checkId, digest, "redactions"] as const,
 };
-
-export class CheckRedactionApiError extends ApiError {
-  constructor(status: number, readonly reason?: string) {
-    super(status);
-    this.name = "CheckRedactionApiError";
-  }
-}
-
-function timed(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-}
-
-async function readError(response: Response): Promise<CheckRedactionApiError> {
-  try {
-    const body: unknown = await response.json();
-    const reason = isRecord(body) && typeof body.error === "string" ? body.error : undefined;
-    return new CheckRedactionApiError(response.status, reason);
-  } catch {
-    return new CheckRedactionApiError(response.status);
-  }
-}
 
 function isRedactionRecord(value: unknown): value is RedactionRecord {
   return isRecord(value)
@@ -53,9 +35,9 @@ export async function readCheckRevisionRedactions(
 ): Promise<CheckRedactionListResponse> {
   const response = await fetch(
     `/api/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}/redactions`,
-    { cache: "no-store", signal: timed(signal) },
+    { cache: "no-store", signal: withRequestTimeout(signal) },
   );
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json();
   if (
     !isRecord(payload)
@@ -89,10 +71,10 @@ export async function createCheckRevisionRedaction(
         reason: input.reason,
       }),
       cache: "no-store",
-      signal: timed(signal),
+      signal: withRequestTimeout(signal),
     },
   );
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) throw await readApiError(response);
   const payload: unknown = await response.json();
   if (!isRecord(payload) || !isRedactionRecord(payload.redaction)) {
     throw new Error("Invalid check redaction response");

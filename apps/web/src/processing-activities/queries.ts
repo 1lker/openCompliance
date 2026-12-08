@@ -6,12 +6,13 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
 import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   changeActivityOwner,
   changeActivityReviewInterval,
@@ -31,7 +32,6 @@ import {
   selectProcessingExportForEngagement,
 } from "./transport";
 import {
-  ProcessingActivityApiError,
   type ChangeActivityOwnerInput,
   type ChangeActivityReviewIntervalInput,
   type ChangeActivityStatusInput,
@@ -90,12 +90,12 @@ export const processingActivityKeys = {
 
 function notifySessionAuthError(failure: unknown, onAccessError: (error?: ApiError) => void): void {
   if (
-    failure instanceof ProcessingActivityApiError
+    failure instanceof ApiError
     && failure.code === "independent_approver_required"
   ) {
     return;
   }
-  if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+  if (isAuthError(failure)) {
     onAccessError(failure);
   }
 }
@@ -192,7 +192,7 @@ export function useProcessingActivityDetailQuery(
 ) {
   const query = useQuery({
     queryKey: processingActivityKeys.detail(access, activityId ?? ""),
-    queryFn: ({ signal }) => getProcessingActivity(access, activityId!, bounded(signal)),
+    queryFn: ({ signal }) => getProcessingActivity(access, activityId!, withRequestTimeout(signal)),
     enabled: activityId !== null && activityId.length > 0,
   });
 
@@ -259,7 +259,7 @@ export function useProcessingActivityRevisionsQuery(
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.revisionsStream(access, activityId ?? ""),
-    queryFn: ({ pageParam, signal }) => listProcessingActivityRevisions(access, activityId!, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listProcessingActivityRevisions(access, activityId!, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
@@ -298,7 +298,7 @@ export function useDpiaScreeningsQuery(
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.dpiaScreenings(access, activityId ?? ""),
-    queryFn: ({ pageParam, signal }) => listDpiaScreenings(access, activityId!, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listDpiaScreenings(access, activityId!, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
@@ -344,7 +344,7 @@ export function useDpiaRecordsQuery(
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.dpiaRecords(access, activityId ?? ""),
-    queryFn: ({ pageParam, signal }) => listDpiaRecords(access, activityId!, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listDpiaRecords(access, activityId!, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
@@ -390,7 +390,7 @@ export function useProcessingActivityExportsQuery(
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.exports(access),
-    queryFn: ({ pageParam, signal }) => listProcessingActivityExports(access, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listProcessingActivityExports(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled,

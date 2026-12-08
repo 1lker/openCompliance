@@ -5,7 +5,9 @@ use utoipa::ToSchema;
 
 use crate::{
     access::{DEMO_WORKSPACE, Member},
-    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
+    connector_contract::{
+        CoverageReason, CoverageState, Provider, UNSET_SETTINGS_SQL, health::HealthState,
+    },
 };
 
 /// Summaries per page when the caller sends no `limit`.
@@ -180,9 +182,15 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckSource {
     provider: Provider,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rule_id: Option<String>,
     target_name: String,
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
+    /// Labels of test settings recorded as not set when `setting_not_set` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unset_settings: Vec<String>,
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
@@ -372,9 +380,18 @@ async fn read_scoped(
                COALESCE(evidence.observations, '[]'::jsonb) AS observations,
                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
                    'provider', record.provider,
+                   'ruleId', CASE WHEN 'setting_not_set' = ANY(record.coverage_reasons)
+                                       AND jsonb_array_length(
+                                           CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
+                                                THEN record.record->'settings'
+                                                ELSE '[]'::jsonb
+                                           END
+                                       ) > 0
+                                  THEN record.rule_id END,
                    'targetName', record.target_name,
                    'coverage', record.coverage,
                    'coverageReasons', to_jsonb(record.coverage_reasons),
+                   'unsetSettings', to_jsonb({unset_settings}),
                    'health', (
                        SELECT health.state FROM connector_health_events health
                        WHERE health.workspace_id = checks.workspace_id
@@ -403,6 +420,7 @@ async fn read_scoped(
         ) AS evidence
         WHERE {check_scope} AND checks.id = ANY($3)
         "#,
+        unset_settings = UNSET_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     ))

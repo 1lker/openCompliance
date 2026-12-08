@@ -4,6 +4,14 @@ import { ControlScopeError, isControlDate, requestControlResponse } from "../con
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
+import {
+  codePointLength,
+  isNonNegativeSafeInteger,
+  isNullableTimestamp,
+  isPositiveSafeInteger,
+  isRecord,
+} from "../shared/decoders";
+import { EXTERNAL_CODE_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { REGISTER_STATES, registerQuery, type RegisterRoute, type RegisterState } from "./route";
 
@@ -30,17 +38,17 @@ export function requestKey(request: Pick<RegisterRequest, "controlId" | "id">): 
 }
 
 function record(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
-  return value as Record<string, unknown>;
+  if (!isRecord(value)) throw new ControlScopeError();
+  return value;
 }
 
 function count(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new ControlScopeError();
+  if (!isNonNegativeSafeInteger(value)) throw new ControlScopeError();
   return value;
 }
 
 function text(value: unknown, max: number): string {
-  if (typeof value !== "string" || value.length === 0 || [...value].length > max) throw new ControlScopeError();
+  if (typeof value !== "string" || value.length === 0 || codePointLength(value) > max) throw new ControlScopeError();
   return value;
 }
 
@@ -59,24 +67,24 @@ function decodeCounts(value: unknown): RegisterCounts {
 function decodeRequest(value: unknown): RegisterRequest {
   const row = record(value);
   const { id, controlId, controlRevision, assigneeMemberId, assigneeActive, dueOn, state, awaitingSubmission, lastSubmittedAt } = row;
-  if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || typeof controlRevision !== "number"
-    || !Number.isSafeInteger(controlRevision) || controlRevision < 1 || !isValidMemberId(assigneeMemberId)
+  if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || !isPositiveSafeInteger(controlRevision)
+    || !isValidMemberId(assigneeMemberId)
     || typeof assigneeActive !== "boolean" || !isControlDate(dueOn) || typeof awaitingSubmission !== "boolean"
     || !REGISTER_STATES.includes(state as RegisterState)
-    || !(lastSubmittedAt === null || (typeof lastSubmittedAt === "string" && Number.isFinite(Date.parse(lastSubmittedAt))))
+    || !isNullableTimestamp(lastSubmittedAt)
     || !Array.isArray(row.requirements)) {
     throw new ControlScopeError();
   }
   const assignee = personOf(row.assignee, assigneeMemberId);
   if (!assignee) throw new ControlScopeError();
   return {
-    id, controlId, controlRevision, controlTitle: text(row.controlTitle, 160), prompt: text(row.prompt, 2000),
+    id, controlId, controlRevision, controlTitle: text(row.controlTitle, TITLE_MAX), prompt: text(row.prompt, TEXT_MAX),
     assigneeMemberId, assigneeActive, assignee, dueOn, state: state as RegisterState, awaitingSubmission,
-    lastSubmittedAt: lastSubmittedAt as string | null,
+    lastSubmittedAt,
     requirements: row.requirements.map((requirement) => {
       const { packId, framework, identifier } = record(requirement);
       if (!isProgramRecordId(packId)) throw new ControlScopeError();
-      return { packId, framework: text(framework, 160), identifier: text(identifier, 64) };
+      return { packId, framework: text(framework, TITLE_MAX), identifier: text(identifier, EXTERNAL_CODE_MAX) };
     }),
   };
 }
@@ -86,7 +94,7 @@ function decodeOptions(value: unknown, label: "title" | "name"): RegisterOption[
   return value.map((option) => {
     const fields = record(option);
     if (!isProgramRecordId(fields.id)) throw new ControlScopeError();
-    return { id: fields.id, label: text(fields[label], 160) };
+    return { id: fields.id, label: text(fields[label], TITLE_MAX) };
   });
 }
 
@@ -96,7 +104,7 @@ export async function listEvidenceRegister(access: WorkspaceAccess, route: Regis
   const { payload, status } = await requestControlResponse(
     `/api/workspace/evidence-requests${query ? `?${query}` : ""}`, access, { signal });
   const { asOf, matching, requests, nextAfter, owners } = payload;
-  if (status !== 200 || !isControlDate(asOf) || !Array.isArray(requests) || requests.length > 30 || !Array.isArray(owners)) {
+  if (status !== 200 || !isControlDate(asOf) || !Array.isArray(requests) || requests.length > REGISTER_PAGE_SIZE || !Array.isArray(owners)) {
     throw new ControlScopeError();
   }
   const rows = requests.map(decodeRequest);

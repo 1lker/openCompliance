@@ -4,10 +4,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { activityKeys } from "../activity/useWorkspaceActivity";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { SELECTION_LIST_MAX, TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { allowedTypesText, uploadFailureMessages } from "./DocumentUploadDrawer";
@@ -16,7 +18,6 @@ import {
   createDocumentFileRedaction,
   createDocumentTextRedaction,
   declaredContentType,
-  DocumentApiError,
   documentRedactionKeys,
   formatBytes,
   type DocumentLimits,
@@ -26,8 +27,8 @@ import {
 
 type RedactionMode = "file" | "text";
 
-const MAX_ITEMS = 50;
-const MAX_REASON_CHARS = 2000;
+const MAX_ITEMS = SELECTION_LIST_MAX;
+const MAX_REASON_CHARS = TEXT_MAX;
 
 const TEXT_MEDIA_TYPE_MESSAGE = "Server-side text redaction is only supported for plain text and CSV documents.";
 
@@ -200,11 +201,11 @@ export function CreateDocumentRedactionDrawer({
       onCreated(response.redaction);
     } catch (failure) {
       if (controller.current?.signal.aborted) return;
-      if (failure instanceof DocumentApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange?.(failure);
         return;
       }
-      const code = failure instanceof DocumentApiError ? failure.reason : undefined;
+      const code = failure instanceof ApiError ? failure.reason : undefined;
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
       if (mode === "text" && code === "document_type_not_allowed") {
         setError(TEXT_MEDIA_TYPE_MESSAGE);

@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
   isRetentionScopeFailure,

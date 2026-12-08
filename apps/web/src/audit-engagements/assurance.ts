@@ -22,9 +22,6 @@ export const ASSURANCE_TYPES: readonly { value: Exclude<AssuranceType, "unspecif
 
 const POINT_IN_TIME: ReadonlySet<AssuranceType> = new Set(["soc2_type1", "iso27001_stage1"]);
 
-/** Longest auditor firm name the server accepts, the same bound as an engagement title. */
-export const MAX_FIRM_CHARS = 160;
-
 /** Point-in-time types are judged at an as-of date; the others over an operating period. */
 export function isPointInTime(type: AssuranceType | undefined): boolean {
   return type !== undefined && POINT_IN_TIME.has(type);

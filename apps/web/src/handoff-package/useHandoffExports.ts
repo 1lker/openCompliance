@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { EngagementApiError, type MissingRedaction } from "../audit-engagements/types";
-import { isAuthError, isNotFoundError } from "../audit-engagements/helpers";
-import { withRequestTimeout } from "../requestTimeout";
+import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
-  exportHandoffPackage, loadHandoffExports, PACKAGE_DOWNLOAD_TIMEOUT_MS, PACKAGE_FILE_NAME, type HandoffExports,
+  exportHandoffPackage, loadHandoffExports, PACKAGE_FILE_NAME, type HandoffExports,
 } from "./transport";
 
 export type HistoryStatus = "loading" | "ready" | "error";
@@ -98,7 +98,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
       const blob = await exportHandoffPackage(
         engagementId,
         access,
-        AbortSignal.any([signal, AbortSignal.timeout(PACKAGE_DOWNLOAD_TIMEOUT_MS)]),
+        withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
       );
       if (signal.aborted) return;
       const url = URL.createObjectURL(blob);
@@ -119,7 +119,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
         onMissing();
         return;
       }
-      const code = failure instanceof EngagementApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       setError((code && refusals[code]) || GENERIC);
       if (failure instanceof EngagementApiError && code === "redacted_derivative_required") {
         setMissingRedactions(failure.missingRedactions);

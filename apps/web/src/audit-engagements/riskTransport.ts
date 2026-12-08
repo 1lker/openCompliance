@@ -1,9 +1,9 @@
-import { isValidMemberId } from "../assignment-members/transport";
 import { personOf } from "../people/personRecord";
-import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
+import { isProgramRecordId } from "../program-scope/transport";
 import { decodeRiskAcceptance } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
-import { isRecord } from "./helpers";
+import { isRecord, isTrimmedText, isValidId } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { SelectedRisk } from "./types";
 
 function invalid(): Error {
@@ -11,8 +11,7 @@ function invalid(): Error {
 }
 
 function text(value: unknown, max: number): string {
-  if (typeof value === "string" && value === trimProgramText(value) && value.length > 0
-    && !value.includes("\0") && [...value].length <= max) return value;
+  if (isTrimmedText(value, max)) return value;
   throw invalid();
 }
 
@@ -25,7 +24,7 @@ function level(value: unknown): SelectedRisk["likelihood"] {
 function treatment(value: unknown): SelectedRisk["treatment"] {
   if (value === undefined || value === null) return null;
   if (isRecord(value) && typeof value.strategy === "string" && Object.hasOwn(treatmentStrategies, value.strategy)) {
-    return { strategy: value.strategy as NonNullable<SelectedRisk["treatment"]>["strategy"], rationale: text(value.rationale, 2000) };
+    return { strategy: value.strategy as NonNullable<SelectedRisk["treatment"]>["strategy"], rationale: text(value.rationale, TEXT_MAX) };
   }
   throw invalid();
 }
@@ -34,7 +33,7 @@ function decodeSelectedRisk(value: unknown): SelectedRisk {
   if (!isRecord(value)) throw invalid();
   const { id, title, riskStatement, revision, ownerMemberId } = value;
   if (!isProgramRecordId(id) || typeof revision !== "number" || !Number.isInteger(revision)
-    || revision < 1 || revision > 2147483647 || !isValidMemberId(ownerMemberId)) throw invalid();
+    || revision < 1 || revision > 2147483647 || !isValidId(ownerMemberId)) throw invalid();
   const owner = personOf(value.owner, ownerMemberId);
   if (owner === undefined) throw invalid();
   let acceptance: SelectedRisk["acceptance"];
@@ -44,7 +43,7 @@ function decodeSelectedRisk(value: unknown): SelectedRisk {
     throw invalid();
   }
   return {
-    id, title: text(title, 160), riskStatement: text(riskStatement, 2000), revision, ownerMemberId,
+    id, title: text(title, TITLE_MAX), riskStatement: text(riskStatement, TEXT_MAX), revision, ownerMemberId,
     ...(owner ? { owner } : {}),
     likelihood: level(value.likelihood), impact: level(value.impact), treatment: treatment(value.treatment), acceptance,
   };

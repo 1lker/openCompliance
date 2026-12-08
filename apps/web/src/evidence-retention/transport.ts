@@ -1,14 +1,16 @@
-import {
-  ApiError,
-  decodeWorkspaceAccess,
-  isNonNegativeSafeInteger,
-  isRecord,
-  type WorkspaceAccess,
-} from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
+import { sameAccess } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import {
+  isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isTimestamp,
+} from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
-import { sameAccess } from "../workspace-session/selectors";
 import {
   isEvidenceRetentionClass,
   MAX_RETENTION_DAYS,
@@ -55,23 +57,15 @@ export class RetentionScopeError extends Error {
   }
 }
 
-export class RetentionApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
-    super(status);
-    this.name = "RetentionApiError";
-  }
-}
-
 export function isRetentionScopeFailure(error: unknown): boolean {
-  return error instanceof RetentionScopeError
-    || (error instanceof ApiError && (error.status === 401 || error.status === 403));
+  return error instanceof RetentionScopeError || isAuthError(error);
 }
 
 export function retentionErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof RetentionScopeError) {
     return "Your workspace session changed. Refresh and try again.";
   }
-  if (error instanceof RetentionApiError) {
+  if (error instanceof ApiError) {
     switch (error.code) {
       case "role_not_allowed":
         return "You do not have permission to perform this action.";
@@ -91,18 +85,6 @@ export function retentionErrorMessage(error: unknown, fallback: string): string 
     }
   }
   return fallback;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isNullableTimestamp(value: unknown): value is string | null {
-  return value === null || isTimestamp(value);
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
 }
 
 function decodePersonRef(value: unknown): PersonRecord {
@@ -315,7 +297,7 @@ async function requestRetentionJson(
   const response = await fetch(path, {
     ...init,
     cache: "no-store",
-    signal: callerSignal ? withRequestTimeout(callerSignal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: withRequestTimeout(callerSignal),
   });
   callerSignal?.throwIfAborted();
   const body = await response.text();
@@ -326,14 +308,14 @@ async function requestRetentionJson(
     try {
       parsed = JSON.parse(body);
     } catch {
-      if (!response.ok) throw new RetentionApiError(response.status);
+      if (!response.ok) throw new ApiError(response.status);
       throw new Error("Invalid retention response JSON");
     }
   }
 
   if (!response.ok) {
     const code = isRecord(parsed) && typeof parsed.error === "string" ? parsed.error : undefined;
-    throw new RetentionApiError(response.status, code);
+    throw new ApiError(response.status, code);
   }
 
   if (!isRecord(parsed)) throw new RetentionScopeError();

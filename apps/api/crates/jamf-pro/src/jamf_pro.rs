@@ -30,7 +30,7 @@ use crate::{
     access,
     config::setting,
     connector_contract::{
-        CoverageReason, CoverageState, Provider,
+        CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
@@ -398,6 +398,18 @@ pub struct Claim {
     fence: i64,
 }
 
+/// Whether a run finished without a connection or provider gap. Checks left undecided only by an
+/// unset test setting do not mark the run incomplete.
+pub(crate) fn run_complete(
+    collected: &Collected,
+    filevault: &CheckResult,
+    antimalware: &CheckResult,
+) -> bool {
+    collected.failure.is_none()
+        && filevault.collection().coverage.complete_for_connection()
+        && antimalware.collection().coverage.complete_for_connection()
+}
+
 /// Stores a run in the caller's transaction: both critical checks through the connector contract,
 /// connection health, the receipt, and (for manual runs) an Activity event. Refused when the
 /// connector was disconnected while the run read.
@@ -437,9 +449,7 @@ pub async fn store_run(
         collected.health,
     )
     .await?;
-    let complete = collected.failure.is_none()
-        && filevault.collection().coverage.state() == CoverageState::Complete
-        && antimalware.collection().coverage.state() == CoverageState::Complete;
+    let complete = run_complete(&collected, &filevault, &antimalware);
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO jamf_pro_runs (workspace_id, server_host, trigger, requested_by_member_id,
              started_at, finished_at, outcome, complete, failure, check_id, receipt)

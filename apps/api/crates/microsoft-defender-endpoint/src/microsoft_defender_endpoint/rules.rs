@@ -1198,10 +1198,15 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         }
     };
 
+    let mut coverage = Coverage::complete();
+    if outcome == Outcome::InsufficientEvidence && !missing_parameters.is_empty() {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+    }
+
     Assessment {
         outcome,
-        coverage: CoverageState::Complete,
-        coverage_reasons: Vec::new(),
+        coverage: coverage.state(),
+        coverage_reasons: coverage.reasons().to_vec(),
         missing_parameters,
         roster_source,
         roster_as_of,
@@ -1262,6 +1267,17 @@ fn rebuilt_coverage(assessment: &Assessment) -> Coverage {
         .fold(Coverage::complete(), |coverage, reason| {
             coverage.and(observed_any, *reason)
         })
+}
+
+fn blocking_setting_keys(missing_parameters: &[String]) -> Vec<&'static str> {
+    missing_parameters
+        .iter()
+        .filter_map(|parameter| match parameter.as_str() {
+            MAX_DAYS_PARAMETER_NAME => Some(MAX_DAYS_SINCE_LAST_SEEN.key),
+            EXCLUDED_DEVICE_NAMES_PARAMETER_NAME => Some(EXCLUDED_DEVICE_NAMES.key),
+            _ => None,
+        })
+        .collect()
 }
 
 fn when(value: Option<DateTime<Utc>>) -> String {
@@ -1468,6 +1484,7 @@ pub fn result(
         assessment.in_scope
     );
 
+    let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
         observations.extend(
@@ -1507,6 +1524,7 @@ pub fn result(
         )
         .with_judged(judged.clone())
         .with_settings(test_settings.clone())
+        .with_blocking_settings(blocking_settings.iter().copied())
     };
 
     let whole = keeping(listed.len());

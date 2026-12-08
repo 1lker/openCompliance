@@ -11,7 +11,6 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
   isRetentionScopeFailure,
-  RetentionApiError,
   retentionErrorMessage,
   RetentionScopeError,
 } from "./transport";
@@ -172,7 +171,7 @@ export function PlaceLegalHoldDrawer({
             return;
           }
           if (
-            failure instanceof RetentionApiError
+            failure instanceof ApiError
             && (failure.code === "request_id_reused" || failure.code === "conflict")
           ) {
             rotateRequestId();

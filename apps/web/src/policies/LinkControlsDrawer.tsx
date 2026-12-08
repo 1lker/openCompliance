@@ -5,9 +5,11 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ControlApiError, listControls, type Control } from "../controls/transport";
-import { newRequestId } from "../framework-packs/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { listControls, type Control } from "../controls/transport";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { apiErrorCode } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
@@ -44,7 +46,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
 
   const controls = useInfiniteQuery({
     queryKey: policyLinkKeys.controlChoices(access),
-    queryFn: ({ pageParam, signal }) => listControls(access, pageParam, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listControls(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled: isOpen,
@@ -92,15 +94,15 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
     const signal = lifetime.current?.signal;
     if (!signal || !policyId || chosen.length === 0 || busy) return;
     const key = `${policyId}:${[...chosen].sort().join(",")}`;
-    if (request.current?.key !== key) request.current = { key, id: newRequestId() };
+    if (request.current?.key !== key) request.current = { key, id: createRequestId() };
     setError("");
     try {
-      const links = await link.mutateAsync({ policy: policyId, controlIds: chosen, requestId: request.current.id, signal: bounded(signal) });
+      const links = await link.mutateAsync({ policy: policyId, controlIds: chosen, requestId: request.current.id, signal: withRequestTimeout(signal) });
       request.current = undefined;
       onLinked(links);
     } catch (failure) {
       if (signal.aborted || onScopeFailure(failure)) return;
-      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      const code = apiErrorCode(failure);
       if (code === "control_already_linked") setError("One of these controls is already linked to the policy. Reload and choose again.");
       else if (code === "policy_retired") setError("This policy is retired. Choose another policy.");
       else if (code === "too_many_controls") setError("Too many controls for one link. Choose fewer, then link the rest in a second step.");

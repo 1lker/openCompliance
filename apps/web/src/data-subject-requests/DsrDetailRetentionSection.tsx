@@ -10,9 +10,11 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -35,7 +37,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  DsrApiError,
+  dsrBlockedItemsFromError,
   dsrErrorMessage,
   dsrKeys,
   executeDsrErasure,
@@ -55,7 +57,7 @@ import type {
 
 const ISO_DATE_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
 const MAX_RECORD_ID_CHARS = 256;
-const MAX_LEGAL_BASIS_CHARS = 2000;
+const MAX_LEGAL_BASIS_CHARS = TEXT_MAX;
 
 const EVIDENCE_CLASS_LABELS: Record<DsrEvidenceClass, string> = {
   connector_receipts: "Connector receipts",
@@ -229,17 +231,17 @@ function DsrErasureDrawer({
       onExecuted(message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (failure instanceof DsrApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof DsrApiError && failure.reason === "retention_legal_basis_required") {
+      if (failure instanceof ApiError && failure.reason === "retention_legal_basis_required") {
         rotateRequestId();
-        setBlockedItems(failure.blockedItems);
+        setBlockedItems(dsrBlockedItemsFromError(failure));
         setSubmitted(false);
         return;
       }
-      if (failure instanceof DsrApiError && failure.reason === "request_id_reused") {
+      if (failure instanceof ApiError && failure.reason === "request_id_reused") {
         rotateRequestId();
       }
       setError(dsrErrorMessage(failure, "Could not execute erasure for this record. Check the class and record ID and try again."));

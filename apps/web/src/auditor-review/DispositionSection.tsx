@@ -8,11 +8,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
-import { createReviewRequestId } from "./transport";
 import type { RecordedDisposition, RequestTracker, ReviewResponse, WriteOutcome } from "./types";
 
 export function DispositionSection({
@@ -167,7 +168,7 @@ export function DispositionSection({
                   value={rationale}
                   onChange={setRationale}
                   rows={3}
-                  maxLength={2000}
+                  maxLength={TEXT_MAX}
                   isRequired
                   isDisabled={busy}
                 />
@@ -201,7 +202,7 @@ export function DispositionSection({
               size="sm"
               isDisabled={busy}
               onClick={() => {
-                requestRef.current = { id: createReviewRequestId(), attempts: 0 };
+                requestRef.current = { id: createRequestId(), attempts: 0 };
                 setSelectedDisposition(review.currentDisposition?.disposition ?? "accepted");
                 setRationale("");
                 setFormOpen(true);

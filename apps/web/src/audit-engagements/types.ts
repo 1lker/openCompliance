@@ -1,4 +1,4 @@
-import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
+import type { CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
@@ -10,6 +10,7 @@ import type {
 import type { OptionalPeople } from "../people/personRecord";
 import type { RiskAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
+import { ApiError } from "../shared/apiError";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
 export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
@@ -123,7 +124,7 @@ export type ParsedEngagementParams = {
 };
 
 /** Most selections one engagement can pin; the API refuses more. */
-export const MAX_ENGAGEMENT_SELECTIONS = 50;
+export { SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
 
 export type CheckCandidateState = {
   loading: boolean;
@@ -163,12 +164,12 @@ export type MissingRedaction = { targetKind: string; recordId: string };
 export class EngagementApiError extends ApiError {
   constructor(
     status: number,
-    readonly code?: string,
+    code?: string,
     readonly refused: readonly RecordPeriod[] = [],
     readonly refusedScopeEntries: readonly components["schemas"]["ScopeEntryRef"][] = [],
     readonly missingRedactions: readonly MissingRedaction[] = [],
   ) {
-    super(status);
+    super(status, code);
     this.name = "EngagementApiError";
   }
 }

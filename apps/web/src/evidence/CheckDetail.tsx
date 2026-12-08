@@ -11,10 +11,10 @@ import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
-import { sessionScopeKey } from "../data/queryClient";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import type { RetentionBlocker } from "../evidence-retention/types";
+import { sessionScopeKey } from "../shared/access";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -208,7 +208,7 @@ export function CheckDetail({
       </TightStack>
 
       <Facts placement="peek">
-        <CheckSourceFacts check={check} />
+        <CheckSourceFacts check={check} access={access} />
         <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
         {notDemo && (
           <MetadataListItem label="Retention due">

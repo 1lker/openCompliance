@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 
 export type EvidenceRetentionClass =
@@ -149,8 +150,8 @@ export type LegalHoldResponse = {
 /** Bounds matching the API (`evidence_retention::types`). No default retention period exists. */
 export const MIN_RETENTION_DAYS = 1;
 export const MAX_RETENTION_DAYS = 65_535;
-export const RETENTION_TITLE_MAX = 160;
-export const RETENTION_REASON_MAX = 2000;
+export const RETENTION_TITLE_MAX = TITLE_MAX;
+export const RETENTION_REASON_MAX = TEXT_MAX;
 export const RETENTION_RECORD_ID_MAX = 256;
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
 export const SYSTEM_RETENTION_ACTOR_LABEL = "Retention scheduler";

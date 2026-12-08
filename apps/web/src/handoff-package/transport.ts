@@ -1,8 +1,9 @@
-import { isRecord, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { fetchJson, parseErrorResponse } from "../audit-engagements/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { isRecord, isTimestamp } from "../shared/decoders";
 
 export type HandoffExport = components["schemas"]["HandoffExport"];
 export type HandoffExports = Pick<components["schemas"]["HandoffExports"], "signingConfigured" | "signingFingerprint" | "exports" | "nextAfter">;
@@ -12,17 +13,11 @@ export type EngagementStateAtExport = "completed" | "revoked" | "open";
 
 export const SIGNING_KEYS_PATH = "/api/handoff-signing-keys";
 export const PACKAGE_FILE_NAME = "open-compliance-audit-handoff.zip";
-/** Longest an export may take, from the request to the last byte of the package. */
-export const PACKAGE_DOWNLOAD_TIMEOUT_MS = 15_000;
 
 const states: readonly string[] = ["completed", "revoked", "open"];
 
-function isTime(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function isExport(value: unknown): value is HandoffExport {
-  return isRecord(value) && typeof value.id === "string" && isTime(value.exportedAt)
+  return isRecord(value) && typeof value.id === "string" && isTimestamp(value.exportedAt)
     && isRecord(value.exportedBy) && isPersonOf(value.exportedBy, typeof value.exportedBy.id === "string" ? value.exportedBy.id : null)
     && typeof value.packageDigest === "string" && Number.isSafeInteger(value.packageSize) && typeof value.keyFingerprint === "string"
     && typeof value.engagementState === "string" && states.includes(value.engagementState);
@@ -30,7 +25,7 @@ function isExport(value: unknown): value is HandoffExport {
 
 function isKey(value: unknown): value is SigningKey {
   return isRecord(value) && typeof value.id === "string" && typeof value.publicKey === "string" && typeof value.fingerprint === "string"
-    && isTime(value.activatedAt) && (value.retiredAt === null || isTime(value.retiredAt))
+    && isTimestamp(value.activatedAt) && (value.retiredAt === null || isTimestamp(value.retiredAt))
     && (value.createdBy === null
       ? typeof value.createdForExportId === "string"
       : isRecord(value.createdBy) && isPersonOf(value.createdBy, typeof value.createdBy.id === "string" ? value.createdBy.id : null)

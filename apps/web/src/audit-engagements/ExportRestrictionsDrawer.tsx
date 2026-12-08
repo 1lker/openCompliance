@@ -1,14 +1,16 @@
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { isAuthError, restrictedExportClassLabel } from "./helpers";
+import { restrictedExportClassLabel } from "./helpers";
 import { updateAuditEngagementExportRestrictions } from "./transport";
 import { EngagementApiError, type AuditEngagement, type RestrictedExportClass } from "./types";
 
-const MAX_REASON_CHARS = 2000;
+const MAX_REASON_CHARS = TEXT_MAX;
 const EXPORT_CLASSES: readonly RestrictedExportClass[] = ["document_versions", "check_receipts"];
 
 function sameClasses(a: readonly RestrictedExportClass[], b: readonly RestrictedExportClass[]): boolean {
@@ -74,7 +76,7 @@ export function ExportRestrictionsDrawer({
         { workspaceId: access.workspaceId, memberId: access.memberId },
         classes,
         trimmedReason,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       onSaved(response.restrictedExportClasses);

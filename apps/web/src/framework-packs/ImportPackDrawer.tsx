@@ -7,11 +7,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  importPack, newRequestId, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
+  importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
 } from "./transport";
 
 export const problemText: Record<PackProblem["code"], string> = {
@@ -67,7 +68,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [openSession, setOpenSession] = useState(0);
-  const requestId = useRef(newRequestId());
+  const requestId = useRef(createRequestId());
   const lifetime = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -82,7 +83,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     setPreview(undefined);
     setError("");
     setOpenSession((current) => current + 1);
-    requestId.current = newRequestId();
+    requestId.current = createRequestId();
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
@@ -90,7 +91,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
 
   function changed() {
     setPreview(undefined);
-    requestId.current = newRequestId();
+    requestId.current = createRequestId();
   }
 
   async function source(): Promise<ImportSource | undefined> {
@@ -106,8 +107,8 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     setBusy(true);
     setError("");
     try {
-      if (action === "check") setPreview(await previewImport(access, input, requestId.current, bounded(signal)));
-      else onImported(await importPack(access, input, requestId.current, bounded(signal)));
+      if (action === "check") setPreview(await previewImport(access, input, requestId.current, withRequestTimeout(signal)));
+      else onImported(await importPack(access, input, requestId.current, withRequestTimeout(signal)));
     } catch (failure) {
       if (!onScopeFailure(failure)) {
         setError(action === "check" ? "Could not check the file. Try again." : "Could not import the pack. Check the file again.");

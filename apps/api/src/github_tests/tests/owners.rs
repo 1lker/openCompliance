@@ -319,14 +319,17 @@ fn approved_owners_parameter_validates_github_usernames_and_has_no_default() {
 fn unset_setting_and_empty_or_invalid_owner_listings_are_insufficient_evidence() {
     let listed = Ok(vec![account(1, "priya-shah")]);
 
-    // Unset approved list: insufficient evidence, complete coverage, names the setting waited for.
+    // Unset approved list: insufficient evidence, setting_not_set coverage reason, names the setting.
     let waiting = judged(&listed, &settings(None));
     assert_eq!(waiting.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         waiting.collection().coverage.state(),
-        CoverageState::Complete
+        CoverageState::Partial
     );
-    assert!(waiting.collection().coverage.reasons().is_empty());
+    assert_eq!(
+        waiting.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
     assert!(waiting.observations().iter().any(|fact| {
         fact.key == "setting-missing" && fact.detail.contains(owners::APPROVED_OWNERS.label)
     }));

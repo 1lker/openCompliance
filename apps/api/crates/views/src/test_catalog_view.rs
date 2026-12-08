@@ -14,7 +14,9 @@ use crate::{
     access::Member,
     audit_engagement::team_open,
     checks::CheckStatus,
-    connector_contract::{CoverageReason, CoverageState, Provider, github, health::HealthState},
+    connector_contract::{
+        CoverageReason, CoverageState, Provider, UNSET_SETTINGS_SQL, github, health::HealthState,
+    },
     control_register::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
         starter_controls::library::{Library, LibraryEntry},
@@ -183,6 +185,10 @@ pub(crate) struct ScopeState {
     checked_at: DateTime<Utc>,
     pub(crate) coverage: CoverageState,
     pub(crate) coverage_reasons: Vec<CoverageReason>,
+    /// Labels of test settings recorded as not set when `setting_not_set` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unset_settings: Vec<String>,
     /// Why the latest scheduled run did not read its whole window or found nothing
     /// to check, as the GitHub schedule records it.
     #[schema(required = true)]
@@ -250,6 +256,10 @@ pub(crate) struct Run {
     checked_at: DateTime<Utc>,
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
+    /// Labels of test settings recorded as not set when `setting_not_set` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unset_settings: Vec<String>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -336,6 +346,7 @@ struct ResultRow {
     checked_at: DateTime<Utc>,
     coverage: String,
     coverage_reasons: Vec<String>,
+    unset_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
 }
 
@@ -366,6 +377,7 @@ impl ResultRow {
             checked_at: self.checked_at,
             coverage: coverage(&self.coverage),
             coverage_reasons: reasons(&self.coverage_reasons),
+            unset_settings: self.unset_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
         }
@@ -402,6 +414,7 @@ impl ScheduledRow {
                 CoverageState::Partial
             },
             coverage_reasons: Vec::new(),
+            unset_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
         }
@@ -517,7 +530,8 @@ async fn latest_results(
         "WITH visible AS (
              SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
                     record.target_name, record.check_id, checks.status AS result, checks.checked_at,
-                    record.coverage, record.coverage_reasons
+                    record.coverage, record.coverage_reasons,
+                    {UNSET_SETTINGS_SQL} AS unset_settings
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
@@ -887,6 +901,7 @@ struct RunRow {
     checked_at: DateTime<Utc>,
     coverage: String,
     coverage_reasons: Vec<String>,
+    unset_settings: Vec<String>,
 }
 
 pub enum DetailError {
@@ -957,7 +972,8 @@ pub async fn rule(
         "SELECT record.check_id, checks.title, record.rule_version, record.target_name,
                 ARRAY(SELECT jsonb_array_elements_text(record.record->'run'->'requestedScope'))
                     AS requested_scope,
-                checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons
+                checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons,
+                {UNSET_SETTINGS_SQL} AS unset_settings
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3
@@ -992,6 +1008,7 @@ pub async fn rule(
             checked_at: row.checked_at,
             coverage: coverage(&row.coverage),
             coverage_reasons: reasons(&row.coverage_reasons),
+            unset_settings: row.unset_settings,
         })
         .collect();
     let controls = if viewer.reviewer.is_some() {

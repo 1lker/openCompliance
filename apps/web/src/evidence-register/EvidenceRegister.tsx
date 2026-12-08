@@ -16,14 +16,15 @@ import {
 import { Text } from "@astryxdesign/core/Text";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
-import { ControlApiError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
-import { bounded } from "../program-scope/useScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -143,7 +144,7 @@ type BulkDialog = { kind: "reassign" | "due"; requests: RegisterRequest[] } | nu
 type BulkInput = { assigneeMemberId: string; reason: string } | { dueOn: string; reason: string };
 
 function failureMessage(failure: unknown) {
-  if (failure instanceof ControlApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+  if (failure instanceof ApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
   if (failure instanceof ApiError && failure.status === 422) return "That member may not be asked for evidence.";
   return "The change could not be saved. Nothing was changed; try again.";
 }
@@ -196,12 +197,12 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const toast = useActionToast();
   const register = useQuery({
     queryKey: evidenceRegisterKeys.page(access, query),
-    queryFn: ({ signal }) => listEvidenceRegister(access, route, bounded(signal)),
+    queryFn: ({ signal }) => listEvidenceRegister(access, route, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
   });
   const failure = register.error;
   useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    if (isAuthError(failure)) onAccessChange(failure);
   }, [failure, onAccessChange]);
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -240,7 +241,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     mutationFn: ({ input, requests, signal }: { input: BulkInput; requests: RegisterRequest[]; signal: AbortSignal }) => {
       const keys: RequestKey[] = requests.map((row) => ({ controlId: row.controlId, id: row.id }));
       const key = JSON.stringify([keys, input]);
-      if (requestId.current?.key !== key) requestId.current = { key, id: crypto.randomUUID() };
+      if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
       return "assigneeMemberId" in input
         ? reassignRequests(access, keys, input.assigneeMemberId, input.reason, requestId.current.id, signal)
         : changeDueDates(access, keys, input.dueOn, input.reason, requestId.current.id, signal);
@@ -260,7 +261,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
     },
     onError: (err) => {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      if (isAuthError(err)) {
         onAccessChange(err);
         return;
       }
@@ -273,7 +274,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
-    mutation.mutate({ input, requests: targets, signal: bounded(controller.signal) });
+    mutation.mutate({ input, requests: targets, signal: withRequestTimeout(controller.signal) });
   }
 
   function open(kind: "reassign" | "due") {

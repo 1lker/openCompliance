@@ -5,9 +5,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
 import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
+import { TITLE_MAX } from "../shared/limits";
 import { Actions } from "../ui/layout";
 import {
-  ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
+  ASSURANCE_TYPES, inScopeText, isPointInTime, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
 import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices";
 
@@ -89,8 +90,8 @@ export function EngagementAssuranceFields({
         onChange={(firm) => onChange({ ...value, firm })}
         isOptional
         isDisabled={disabled}
-        status={firm.length > MAX_FIRM_CHARS
-          ? { type: "error", message: `Use at most ${MAX_FIRM_CHARS} characters.` }
+        status={firm.length > TITLE_MAX
+          ? { type: "error", message: `Use at most ${TITLE_MAX} characters.` }
           : undefined}
       />
       <Selector

@@ -34,7 +34,7 @@ import {
 } from "../types";
 import {
   focusFirstInvalid,
-  isValidText,
+  isValidIncidentText,
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
@@ -276,13 +276,13 @@ export function IncidentFormDrawer({
   }
 
   function validateTitle(): FieldProblem<IncidentField> | null {
-    return isValidText(draft.title, MAX_TITLE_CHARS)
+    return isValidIncidentText(draft.title, MAX_TITLE_CHARS)
       ? null
       : { field: "title", message: `Enter a title of up to ${MAX_TITLE_CHARS} characters.` };
   }
 
   function validateDescription(): FieldProblem<IncidentField> | null {
-    return isValidText(draft.description, MAX_TEXT_CHARS)
+    return isValidIncidentText(draft.description, MAX_TEXT_CHARS)
       ? null
       : { field: "description", message: `Describe the incident in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
   }

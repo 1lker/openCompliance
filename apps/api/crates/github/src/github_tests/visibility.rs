@@ -164,16 +164,19 @@ pub fn result(
         finished_at,
     );
     if inputs.visibility.as_deref() == Some("public") && listed.is_none() {
-        result = result.undecided(vec![Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "{} is not set, and the verdict depends on it: {} is public. Set it on this test's page, or confirm none.",
-                APPROVED_PUBLIC.label, inputs.repository
-            ),
-            source: "Open Compliance test settings".to_owned(),
-            observed_at: finished_at,
-        }]);
+        result = result.undecided_for(
+            [APPROVED_PUBLIC.key],
+            vec![Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "{} is not set, and the verdict depends on it: {} is public. Set it on this test's page, or confirm none.",
+                    APPROVED_PUBLIC.label, inputs.repository
+                ),
+                source: "Open Compliance test settings".to_owned(),
+                observed_at: finished_at,
+            }],
+        );
     }
     result
         .with_judged(serde_json::to_value(&inputs).unwrap_or_default())

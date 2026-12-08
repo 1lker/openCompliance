@@ -1168,7 +1168,7 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
     let listing = &snapshot.network_security_groups;
     eval.gap(listing, "network security groups");
     if parameters.internet_sources.is_empty() {
-        eval.missing_parameter("internetSourcePrefixes");
+        eval.missing_parameter("internetSourcePrefixes", "Internet source prefixes");
         return eval;
     }
 

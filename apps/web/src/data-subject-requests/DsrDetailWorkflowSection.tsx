@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { type ApiError, isAuthError } from "../shared/apiError";
 import { scopeKinds } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -30,7 +31,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
-import { DsrApiError, dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
+import { dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import {
   ART19_STATUS_LABELS,
@@ -229,7 +230,7 @@ function UpdateWorkflowDrawer({
       onSaved(response.request, "Workflow progress updated.");
     } catch (failure) {
       if (next.signal.aborted) return;
-      if (failure instanceof DsrApiError && (failure.status === 401 || failure.status === 403)) {
+      if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
