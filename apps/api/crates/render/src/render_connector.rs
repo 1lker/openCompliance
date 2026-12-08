@@ -1045,7 +1045,9 @@ fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
         && cov.reasons().iter().all(|reason| {
             matches!(
                 reason,
-                CoverageReason::MissingPermission | CoverageReason::UnconfirmedRoster
+                CoverageReason::MissingPermission
+                    | CoverageReason::UnconfirmedRoster
+                    | CoverageReason::SettingNotSet
             )
         })
         && !inputs.owner_not_found
