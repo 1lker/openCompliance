@@ -3,7 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
 import { views } from "../workspace-nav";
@@ -28,6 +28,11 @@ type NotSetUpProps = {
   access: WorkspaceAccess | undefined;
   /** Gives the capability a heading at this level; without it the name is plain text in a labelled group. Ignored when `labelledBy` is set. */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * Shown only to an operator on Setup check, in place of the link to Setup check, saying what to set.
+   * Ignored on every other page so server setting names never appear outside Setup check.
+   */
+  onSetupCheckAdvice?: ReactNode;
 } & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
@@ -45,11 +50,18 @@ type NotSetUpProps = {
  * The one state for a capability the server is not set up for: the capability's name with the plain
  * `Not connected` status (or the status alone when `labelledBy` names the page heading), what the
  * person cannot do yet, and who can change that. An operator also gets a link to Setup check unless
- * already on Setup check; everyone else is told whom to ask. It has no tone and no retry, because
- * nothing is wrong and trying again changes nothing. Show it before the person starts the work, in
- * place of the action it makes impossible.
+ * already on Setup check (where `onSetupCheckAdvice` can say what to set instead); everyone else is
+ * told whom to ask. It has no tone and no retry, because nothing is wrong and trying again changes
+ * nothing. Show it before the person starts the work, in place of the action it makes impossible.
  */
-export function NotSetUp({ capability, consequence, access, headingLevel, labelledBy }: NotSetUpProps) {
+export function NotSetUp({
+  capability,
+  consequence,
+  access,
+  headingLevel,
+  labelledBy,
+  onSetupCheckAdvice,
+}: NotSetUpProps) {
   const nameId = useId();
   const externalHeadingId = labelledBy || undefined;
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
@@ -58,7 +70,7 @@ export function NotSetUp({ capability, consequence, access, headingLevel, labell
   const advice = !canOpenSetupCheck
     ? MEMBER_ADVICE
     : onSetupCheck
-      ? OPERATOR_ON_SETUP_CHECK_ADVICE
+      ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
       : OPERATOR_ADVICE;
   return (
     <VStack gap={2} role="group" aria-labelledby={externalHeadingId ?? nameId}>
