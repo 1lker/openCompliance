@@ -45,7 +45,7 @@ async fn send(
 }
 
 async fn json_body(response: axum::response::Response) -> Value {
-    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), content::RESPONSE_LIMIT).await.unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }
 
