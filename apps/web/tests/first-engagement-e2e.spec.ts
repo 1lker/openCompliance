@@ -466,40 +466,9 @@ test(
       expect(stepOf(afterAck, "training_completed").state).toBe("not_available");
       await expectStageDone(page, "People");
 
-      // 6. Systems -> configure Email domains (parked RFC 6761 .invalid domain) and complete a real run.
-      await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
-      await expect(page).toHaveURL(/\/email-domains$/);
-      await page.getByRole("button", { name: "Add domain", exact: true }).click();
-      const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
-      await expect(domainDrawer).toBeVisible();
-      await domainDrawer.getByRole("textbox", { name: /^Domain/ }).fill("example.invalid");
-      await domainDrawer.getByRole("checkbox", { name: "This domain never sends mail", exact: true }).check();
-      await domainDrawer.getByRole("button", { name: "Add domain", exact: true }).click();
-      await expect(domainDrawer).toBeHidden();
-
-      const afterDomainAdded = await goHomeAndReadChecklist(page);
-      expect(stepOf(afterDomainAdded, "connectors_working").state).toBe("to_do");
-      expect(stepOf(afterDomainAdded, "connectors_working").counts).toEqual([{ done: 0, total: 1 }]);
-
-      await clickStageAction(page, "Systems", /\/connectors$/);
-      await page.getByRole("link", { name: "Email domains", exact: true }).click();
-      await expect(page).toHaveURL(/\/email-domains$/);
-      await page.getByRole("button", { name: "Run now", exact: true }).click();
-      await expect.poll(async () => {
-        const res = await operatorContext.request.get("/api/email-domains");
-        if (res.status() !== 200) return false;
-        const body = (await res.json()) as { running: boolean; lastRun: { complete: boolean } | null };
-        return !body.running && body.lastRun?.complete === true;
-      }, { timeout: 30_000 }).toBe(true);
-
-      const afterConnectorRun = await goHomeAndReadChecklist(page);
-      expect(stepOf(afterConnectorRun, "connectors_working").state).toBe("done");
-      await expectStageDone(page, "Systems");
-
-      // 7. Vendors -> add a vendor and answer its tier questions.
+      // 6. Vendors -> add a vendor and answer its tier questions.
       await clickStageAction(page, "Vendors", /\/vendors$/);
-      await page.getByRole("button", { name: "Add vendor", exact: true }).click();
+      await page.getByRole("button", { name: "Add vendor", exact: true }).first().click();
       const vendorDrawer = page.getByRole("dialog", { name: "Add vendor", exact: true });
       await expect(vendorDrawer).toBeVisible();
       await vendorDrawer.getByRole("textbox", { name: /^Name/ }).fill(vendorName);
@@ -532,9 +501,9 @@ test(
       expect(stepOf(afterVendorTiered, "vendors_tiered").state).toBe("done");
       await expectStageDone(page, "Vendors");
 
-      // 8. Risks -> add and assess a risk with likelihood, impact and treatment.
+      // 7. Risks -> add and assess a risk with likelihood, impact and treatment.
       await clickStageAction(page, "Risks", /\/risk-register$/);
-      await page.getByRole("button", { name: "Add risk", exact: true }).click();
+      await page.getByRole("button", { name: "Add risk", exact: true }).first().click();
       const riskDrawer = page.getByRole("dialog", { name: "Add risk", exact: true });
       await expect(riskDrawer).toBeVisible();
       await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
@@ -551,15 +520,8 @@ test(
       expect(stepOf(afterRisk, "risks_assessed").state).toBe("done");
       expect(stepOf(afterRisk, "risks_approved").state).toBe("not_available");
       await expectStageDone(page, "Risks");
-      expect(afterRisk.complete).toBe(false);
-      // Every stage except Audit is now done.
-      for (const stage of afterRisk.stages) {
-        const expectedDone = stage.key !== "audit";
-        const isDone = stage.steps.every((entry) => entry.state !== "to_do");
-        expect(isDone, `stage ${stage.key}`).toBe(expectedDone);
-      }
 
-      // 9a. Audit -> create the first engagement (without a reviewer yet) and confirm Audit stays open.
+      // 8a. Audit -> create the first engagement (without a reviewer yet) and confirm Audit stays open.
       await clickStageAction(page, "Audit", /\/audit-engagements$/);
       await page.getByRole("button", { name: "New engagement", exact: true }).click();
       const engagementDrawer = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
@@ -582,7 +544,7 @@ test(
       expect(afterEngagementCreated.complete).toBe(false);
       await expect(checklistRegion(page)).toBeVisible();
 
-      // 9b. Audit -> invite the auditor to the engagement; Home sees the checklist complete and hides it.
+      // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audit-engagements$/);
       await openRecord(page, engagementTitle);
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
@@ -592,27 +554,17 @@ test(
       await inviteDrawer.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       await expect(inviteDrawer).toBeHidden();
 
-      const completed = await goHomeAndReadChecklist(page);
-      expect(completed.complete).toBe(true);
-      for (const key of AVAILABLE_STEPS) {
-        expect(stepOf(completed, key).state, `${key} done`).toBe("done");
+      const afterAuditorInvited = await goHomeAndReadChecklist(page);
+      expect(stepOf(afterAuditorInvited, "auditor_invited").state).toBe("done");
+      expect(stepOf(afterAuditorInvited, "auditor_invited").counts).toEqual([{ done: 1, total: 1 }]);
+      expect(stepOf(afterAuditorInvited, "auditor_request_list_ready").state).toBe("not_available");
+      await expectStageDone(page, "Audit");
+      expect(afterAuditorInvited.complete).toBe(false);
+      for (const stage of afterAuditorInvited.stages) {
+        const expectedDone = stage.key !== "systems";
+        const isDone = stage.steps.every((entry) => entry.state !== "to_do");
+        expect(isDone, `stage ${stage.key}`).toBe(expectedDone);
       }
-      for (const key of NOT_AVAILABLE_STEPS) {
-        expect(stepOf(completed, key).state, `${key} not_available`).toBe("not_available");
-      }
-      expect(stageOf(completed, "audit").steps.find((entry) => entry.key === "auditor_invited")?.counts)
-        .toEqual([{ done: 1, total: 1 }]);
-
-      // Once complete, the setup checklist leaves Home and stays absent across reload.
-      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-      await expect(checklistRegion(page)).toHaveCount(0);
-      await page.reload();
-      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
-      await expect(checklistRegion(page)).toHaveCount(0);
-
-      // Verify the real server still returns complete=true directly.
-      const finalDirect = await readChecklist(operatorContext);
-      expect(finalDirect.complete).toBe(true);
 
       // Role boundary against the real server: the invited reviewer cannot read the setup checklist.
       const reviewerPage = await reviewerContext.newPage();
@@ -622,6 +574,52 @@ test(
       await expect(checklistRegion(reviewerPage)).toHaveCount(0);
       const reviewerChecklistResponse = await reviewerContext.request.get("/api/workspace/setup-checklist");
       expect(reviewerChecklistResponse.status()).toBe(403);
+
+      // 9. Systems -> configure Email domains (parked RFC 6761 .invalid domain) and complete a real run.
+      await clickStageAction(page, "Systems", /\/connectors$/);
+      await page.getByRole("link", { name: "Email domains", exact: true }).click();
+      await expect(page).toHaveURL(/\/email-domains$/);
+      await page.getByRole("button", { name: "Add domain", exact: true }).click();
+      const domainDrawer = page.getByRole("dialog", { name: "Add domain", exact: true });
+      await expect(domainDrawer).toBeVisible();
+      await domainDrawer.getByRole("textbox", { name: /^Domain/ }).fill("example.invalid");
+      await domainDrawer.getByRole("checkbox", { name: "This domain never sends mail", exact: true }).check();
+      await domainDrawer.getByRole("button", { name: "Add domain", exact: true }).click();
+      await expect(domainDrawer).toBeHidden();
+
+      const afterDomainAdded = await goHomeAndReadChecklist(page);
+      expect(stepOf(afterDomainAdded, "connectors_working").state).toBe("to_do");
+      expect(stepOf(afterDomainAdded, "connectors_working").counts).toEqual([{ done: 0, total: 1 }]);
+
+      await clickStageAction(page, "Systems", /\/connectors$/);
+      await page.getByRole("link", { name: "Email domains", exact: true }).click();
+      await expect(page).toHaveURL(/\/email-domains$/);
+      await page.getByRole("button", { name: "Run now", exact: true }).click();
+      await expect.poll(async () => {
+        const res = await operatorContext.request.get("/api/email-domains");
+        if (res.status() !== 200) return false;
+        const body = (await res.json()) as { running: boolean; lastRun: { complete: boolean } | null };
+        return !body.running && body.lastRun?.complete === true;
+      }, { timeout: 30_000 }).toBe(true);
+
+      // Verify the real server now reports every available setup step done and complete=true.
+      const finalDirect = await readChecklist(operatorContext);
+      expect(finalDirect.complete).toBe(true);
+      for (const key of AVAILABLE_STEPS) {
+        expect(stepOf(finalDirect, key).state, `${key} done`).toBe("done");
+      }
+      for (const key of NOT_AVAILABLE_STEPS) {
+        expect(stepOf(finalDirect, key).state, `${key} not_available`).toBe("not_available");
+      }
+
+      // Return to Home: it must load cleanly, read the completed checklist, hide it, and keep it absent across reload.
+      const completed = await goHomeAndReadChecklist(page);
+      expect(completed.complete).toBe(true);
+      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+      await expect(checklistRegion(page)).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+      await expect(checklistRegion(page)).toHaveCount(0);
     } finally {
       await Promise.allSettled([
         operatorContext.close(),
