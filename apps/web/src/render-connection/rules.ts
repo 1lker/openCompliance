@@ -1,5 +1,4 @@
-import { ApiError } from "../api";
-import { ControlApiError } from "../controls/transport";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
@@ -140,11 +139,11 @@ export function buildTestRows(latestRun: RenderRun | null): RenderTestRow[] {
 
 /** A signed-out or refused response: handled centrally by the query client's session scope. */
 export function isAccessFailure(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return isAuthError(error);
 }
 
 export function connectErrorMessage(error: unknown): string {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   switch (code) {
     case "render_token_file_unreadable":
       return "The server's Render API key file could not be read. Check Setup check and try again.";
@@ -179,7 +178,7 @@ export function connectErrorMessage(error: unknown): string {
 }
 
 export function verifyFailureNotice(error: unknown): RenderNoticeFailure {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   switch (code) {
     case "render_token_refused":
       return {
@@ -246,7 +245,7 @@ export function verifyFailureNotice(error: unknown): RenderNoticeFailure {
 }
 
 export function runErrorMessage(error: unknown): { message: string; retryable: boolean; shouldRefresh: boolean } {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   if (code === "render_run_in_progress") {
     return { message: "A run is already in progress.", retryable: false, shouldRefresh: true };
   }
@@ -270,7 +269,7 @@ export function runErrorMessage(error: unknown): { message: string; retryable: b
 }
 
 export function scheduleErrorMessage(error: unknown): { message: string; shouldRefresh: boolean } {
-  const code = error instanceof ControlApiError ? error.code : undefined;
+  const code = apiErrorCode(error);
   if (code === "connector_disconnected") {
     return { message: "Render is disconnected. Connect Render again to schedule runs.", shouldRefresh: true };
   }

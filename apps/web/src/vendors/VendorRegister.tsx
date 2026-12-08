@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { viewSearchForLocation } from "../routes/paths";
+import { isRecord } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
@@ -23,14 +24,10 @@ import { VendorRecord } from "./VendorRecord";
 const VENDORS_DESCRIPTION = "The vendors you depend on, how critical each one is, and when each review is due.";
 const PEEK_ORIGIN_STATE_KEY = "vendorPeekListSearch";
 
-function isStateRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function readPeekOrigin(): string | null {
   if (typeof window === "undefined") return null;
   const state = window.history.state;
-  if (!isStateRecord(state)) return null;
+  if (!isRecord(state)) return null;
   const origin = state[PEEK_ORIGIN_STATE_KEY];
   return typeof origin === "string" ? origin : null;
 }
@@ -38,8 +35,8 @@ function readPeekOrigin(): string | null {
 function writePeekOrigin(origin: string) {
   if (typeof window === "undefined") return;
   const current = window.history.state;
-  if (isStateRecord(current) && current[PEEK_ORIGIN_STATE_KEY] === origin) return;
-  const next: Record<string, unknown> = isStateRecord(current) ? { ...current, [PEEK_ORIGIN_STATE_KEY]: origin } : { [PEEK_ORIGIN_STATE_KEY]: origin };
+  if (isRecord(current) && current[PEEK_ORIGIN_STATE_KEY] === origin) return;
+  const next: Record<string, unknown> = isRecord(current) ? { ...current, [PEEK_ORIGIN_STATE_KEY]: origin } : { [PEEK_ORIGIN_STATE_KEY]: origin };
   const url = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   window.history.replaceState(next, "", url);
 }

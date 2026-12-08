@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 import {
   buildVulnerabilityListQuery,
   getVulnerability,

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { loadReviewedEvidenceRevision } from "./transport";
-import {
-  ReviewApiError,
-  type ConfirmedReview404,
-  type ReviewedEvidenceReceipt,
-  type ReviewNotFoundScope,
-  type SnapshotState,
+import type {
+  ConfirmedReview404,
+  ReviewedEvidenceReceipt,
+  ReviewNotFoundScope,
+  SnapshotState,
 } from "./types";
 
 export function useReviewSnapshots({
@@ -16,7 +17,7 @@ export function useReviewSnapshots({
 }: {
   checkId: string;
   confirmed404?: ConfirmedReview404;
-  revalidateSession: (fallbackError?: ReviewApiError, callerSignal?: AbortSignal) => Promise<boolean>;
+  revalidateSession: (fallbackError?: ApiError, callerSignal?: AbortSignal) => Promise<boolean>;
   triggerScopeRecheck: (scope: ReviewNotFoundScope) => void;
 }) {
   const [snapshot, setSnapshot] = useState<SnapshotState | undefined>(() =>
@@ -71,7 +72,7 @@ export function useReviewSnapshots({
       const receipt = await loadReviewedEvidenceRevision(
         checkId,
         digest,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
       receiptCacheRef.current.set(digest, receipt);
@@ -79,11 +80,11 @@ export function useReviewSnapshots({
       setSnapshot({ kind: "ready", receipt });
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof ReviewApiError && (error.status === 401 || error.status === 403)) {
+      if (isAuthError(error)) {
         const redirected = await revalidateSession(error, controller.signal);
         if (redirected || controller.signal.aborted) return;
       }
-      if (error instanceof ReviewApiError && error.status === 404) {
+      if (isNotFoundError(error)) {
         triggerScopeRecheck({ kind: "snapshot", digest });
         return;
       }

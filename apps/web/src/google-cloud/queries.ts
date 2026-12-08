@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import { sessionScopeKey } from "../shared/access";
 import { readConnection } from "./transport";
 
 /** Query keys of the Google Cloud connection, all scoped to the signed-in session. */

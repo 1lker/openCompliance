@@ -1,12 +1,14 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { trimProgramText } from "../program-scope/transport";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { ASSURANCE_TYPES, isPointInTime } from "./assurance";
 import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
-import { isAuthError } from "./helpers";
 import { setAuditType } from "./teamTransport";
 import type { AuditEngagement } from "./types";
 
@@ -37,7 +39,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
   const trimmed = trimProgramText(reason);
   const typeError = type ? "" : "Choose the audit type.";
   const reasonError = !needsReason ? "" : !trimmed ? "Enter why the audit type is set now."
-    : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
+    : codePointLength(trimmed) > TEXT_MAX ? "Use up to 2,000 characters." : "";
 
   async function submit() {
     setSubmitted(true);
@@ -48,7 +50,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
     setError("");
     try {
       await setAuditType(access, engagement, { assuranceType: type, ...(needsReason ? { reason: trimmed } : {}) },
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+        withRequestTimeout(controller.signal));
       if (!controller.signal.aborted) onSaved();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;

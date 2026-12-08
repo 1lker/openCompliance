@@ -1,9 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import type { components } from "../generated/schema";
-import { bounded } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 
 export type SetupChecklist = components["schemas"]["SetupChecklist"];
 export type SetupStage = components["schemas"]["SetupChecklistStage"];
@@ -24,16 +25,8 @@ const STEP_KEYS: readonly string[] = [
   "reviews_scheduled", "vendors_tiered", "risks_assessed", "risks_approved", "auditor_invited", "auditor_request_list_ready",
 ] satisfies readonly StepKey[];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isCountValue(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isCount(value: unknown): value is SetupCount {
-  if (!isRecord(value) || !isCountValue(value.done) || !isCountValue(value.total) || value.done > value.total) return false;
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.done) || !isNonNegativeSafeInteger(value.total) || value.done > value.total) return false;
   const framework = value.framework;
   return framework === undefined || framework === null || (isRecord(framework) && (framework.origin === "shipped" || framework.origin === "custom")
     && typeof framework.framework === "string" && typeof framework.edition === "string" && typeof framework.name === "string");
@@ -88,6 +81,6 @@ export const setupChecklistKeys = {
 export function setupChecklistQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: setupChecklistKeys.read(access),
-    queryFn: ({ signal }) => readSetupChecklist(access, bounded(signal)),
+    queryFn: ({ signal }) => readSetupChecklist(access, withRequestTimeout(signal)),
   });
 }

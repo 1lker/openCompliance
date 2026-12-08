@@ -1,6 +1,8 @@
-import { isRecord, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { ApiError } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
 
 export type StarterLibrary = components["schemas"]["StarterLibrary"];
 export type OfferedEntry = components["schemas"]["OfferedEntry"];
@@ -72,7 +74,7 @@ export async function importControlList(access: WorkspaceAccess, input: {
     if (!isAdoption(payload.adoption)) throw new ControlScopeError();
     return { adoption: payload.adoption };
   } catch (failure) {
-    if (failure instanceof ControlApiError && failure.status === 422
+    if (failure instanceof ApiError && failure.status === 422
       && isRecord(failure.payload) && Array.isArray(failure.payload.problems)) {
       return { problems: failure.payload.problems as ControlListProblem[] };
     }

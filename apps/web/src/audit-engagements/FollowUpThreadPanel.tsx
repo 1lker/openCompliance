@@ -8,7 +8,9 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
@@ -18,8 +20,6 @@ import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
   formatSelectionLabel,
-  isAuthError,
-  isNotFoundError,
   isValidFeedbackText,
   roleLabel,
   type SelectionTitles,
@@ -144,7 +144,7 @@ export function FollowUpThreadPanel({
           followUpId,
           note: replyNote.trim(),
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       // Retire committed form immediately before awaiting GET refresh.
@@ -209,7 +209,7 @@ export function FollowUpThreadPanel({
           followUpId,
           note: trimmed.length > 0 ? trimmed : null,
         },
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       // Retire committed form immediately before awaiting GET refresh.

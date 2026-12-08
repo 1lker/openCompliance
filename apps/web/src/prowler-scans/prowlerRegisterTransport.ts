@@ -1,15 +1,14 @@
-import { ApiError, decodeWorkspaceAccess, isNonNegativeSafeInteger, isRecord, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { sessionScopeKey } from "../data/queryClient";
 import type { components, paths } from "../generated/schema";
-import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "../requestTimeout";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
+import { CUSTOM_RULE_ID_MAX, EVIDENCE_OBJECT_MAX_BYTES, ID_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
 
 export { accountSourceLabel, decodeScopeAssessment };
-
-function boundedSignal(signal?: AbortSignal): AbortSignal {
-  return signal ? withRequestTimeout(signal) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-}
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
 export type ProwlerImportSettings = components["schemas"]["ProwlerImportSettings"];
@@ -89,8 +88,8 @@ export const DOCUMENTED_AWS_REGIONS = [
 ] as const;
 
 const AWS_ACCOUNT_ID_RE = /^[0-9]{12}$/;
-const PROWLER_CHECK_ID_RE = /^[a-z0-9_]{1,128}$/;
-const PROWLER_SERVICE_RE = /^[a-z0-9_-]{1,64}$/;
+const PROWLER_CHECK_ID_RE = new RegExp(`^[a-z0-9_]{1,${CUSTOM_RULE_ID_MAX}}$`);
+const PROWLER_SERVICE_RE = new RegExp(`^[a-z0-9_-]{1,${ID_MAX}}$`);
 const ACCOUNT_SOURCES = new Set<ProwlerAccountSource>(["aws_connector", "prowler_settings", "unconfigured"]);
 const CHECK_SCOPES = new Set<ProwlerCheckScope>(["global", "regional"]);
 
@@ -109,10 +108,10 @@ export function validProwlerServiceName(value: string): boolean {
 export class ProwlerRegisterApiError extends ApiError {
   constructor(
     status: number,
-    readonly code?: string,
+    code?: string,
     readonly body?: Partial<ProwlerImportErrorBody> | null,
   ) {
-    super(status);
+    super(status, code, body);
     this.name = "ProwlerRegisterApiError";
   }
 }
@@ -171,11 +170,7 @@ function asAccountSource(value: unknown, context: string): ProwlerAccountSource 
 }
 
 function assertSameScope(actual: WorkspaceAccess, expected: WorkspaceAccess) {
-  if (
-    actual.workspaceId !== expected.workspaceId
-    || actual.memberId !== expected.memberId
-    || actual.role !== expected.role
-  ) {
+  if (!sameMemberScope(actual, expected)) {
     throw new ControlScopeError("Prowler response did not match the signed-in workspace session.");
   }
 }
@@ -318,7 +313,7 @@ export async function listProwlerScans(
   if (after) params.set("after", after);
   const query = params.toString();
   const url = query ? `${IMPORTS_PATH}?${query}` : IMPORTS_PATH;
-  const response = await fetch(url, { signal: boundedSignal(signal), cache: "no-store" });
+  const response = await fetch(url, { signal: withRequestTimeout(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "scanPage");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -336,7 +331,7 @@ export async function getProwlerImportSettings(
   access: WorkspaceAccess,
   signal?: AbortSignal,
 ): Promise<ProwlerSettingsReply> {
-  const response = await fetch(SETTINGS_PATH, { signal: boundedSignal(signal), cache: "no-store" });
+  const response = await fetch(SETTINGS_PATH, { signal: withRequestTimeout(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "settingsResponse");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -359,7 +354,7 @@ export async function updateProwlerImportSettings(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    signal: boundedSignal(signal),
+    signal: withRequestTimeout(signal),
   });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "updateSettingsResponse");
@@ -378,7 +373,7 @@ export async function listProwlerImportCatalog(
   access: WorkspaceAccess,
   signal?: AbortSignal,
 ): Promise<ProwlerCatalogReply> {
-  const response = await fetch(CATALOG_PATH, { signal: boundedSignal(signal), cache: "no-store" });
+  const response = await fetch(CATALOG_PATH, { signal: withRequestTimeout(signal), cache: "no-store" });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "catalogResponse");
   const decodedAccess = decodeWorkspaceAccess(raw.access);
@@ -410,7 +405,7 @@ export async function importProwlerScan(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: bytes,
-    signal: boundedSignal(signal),
+    signal: withRequestTimeout(signal),
   });
   if (!response.ok) throw await readError(response);
   const raw = asRecord(await response.json(), "importScanResponse");
@@ -470,7 +465,7 @@ export function prowlerRegisterErrorMessage(failure: unknown, fallback: string):
   const body = failure.body;
   switch (failure.code) {
     case "prowler_report_too_large": {
-      const limit = typeof body?.maxBytes === "number" ? formatByteSize(body.maxBytes) : "8 MiB";
+      const limit = formatByteSize(typeof body?.maxBytes === "number" ? body.maxBytes : EVIDENCE_OBJECT_MAX_BYTES);
       return `This report exceeds the maximum size of ${limit}. Upload a smaller Prowler JSON-OCSF report.`;
     }
     case "prowler_report_truncated":

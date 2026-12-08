@@ -1,8 +1,10 @@
 import { isCheckStatus, isOptionalSelfReported, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
-import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
+import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { ApiError } from "../shared/apiError";
+import { isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { ControlScopeError, requestControlPayload } from "./transport";
 
 export type EvidenceLink = components["schemas"]["EvidenceLink"];
@@ -20,10 +22,6 @@ export class PinnedEvidenceIntegrityError extends Error {
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function id(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && !value.includes("\0");
 }
@@ -32,20 +30,15 @@ function evidenceLinkId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
 }
 
-function timestamp(value: unknown): value is string {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
 function isCheckSummary(value: unknown): value is CheckSummary {
-  return record(value) && id(value.id) && typeof value.title === "string"
-    && typeof value.repository === "string" && timestamp(value.checkedAt)
+  return isRecord(value) && id(value.id) && typeof value.title === "string"
+    && typeof value.repository === "string" && isTimestamp(value.checkedAt)
     && isCheckStatus(value.status) && isOptionalSelfReported(value.selfReported);
 }
 
 function isLink(value: unknown): value is EvidenceLink {
-  return record(value) && evidenceLinkId(value.id) && id(value.checkId) && typeof value.checkTitle === "string"
-    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision)
-    && value.controlRevision > 0 && timestamp(value.checkedAt) && timestamp(value.linkedAt)
+  return isRecord(value) && evidenceLinkId(value.id) && id(value.checkId) && typeof value.checkTitle === "string"
+    && isPositiveSafeInteger(value.controlRevision) && isTimestamp(value.checkedAt) && isTimestamp(value.linkedAt)
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
     && isCheckStatus(value.result) && id(value.linkedByMemberId)
     && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported);
@@ -66,7 +59,7 @@ export async function listEvidence(access: WorkspaceAccess, controlId: string, b
 }
 
 function isCheckCursor(value: unknown): value is CheckCursor {
-  return record(value) && id(value.id) && timestamp(value.checkedAt);
+  return isRecord(value) && id(value.id) && isTimestamp(value.checkedAt);
 }
 
 export async function listEvidenceChoices(access: WorkspaceAccess, cursor: CheckCursor | null, signal: AbortSignal) {
@@ -135,7 +128,7 @@ export async function loadPinnedEvidenceReceipt(
     );
   } catch (failure) {
     if (signal.aborted) throw failure;
-    if (failure instanceof ReviewApiError) {
+    if (failure instanceof ApiError) {
       if (failure.code === "receipt_digest_mismatch" || failure.code === "invalid_observation") {
         throw new PinnedEvidenceIntegrityError();
       }

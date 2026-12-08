@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { LINKED_ITEMS_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { ContentStack, RowWithAction } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
@@ -12,7 +13,7 @@ import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from ".
 import { WrittenText } from "../ui/WrittenText";
 import type { RiskScopeSelection } from "./transport";
 
-const MAX_SCOPE_ENTRIES = 30;
+const MAX_SCOPE_ENTRIES = LINKED_ITEMS_MAX;
 
 const KIND_OPTIONS = Object.entries(scopeKinds).map(([value, label]) => ({ value, label }));
 

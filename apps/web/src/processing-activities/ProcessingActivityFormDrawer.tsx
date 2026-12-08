@@ -6,10 +6,11 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { scopeKinds } from "../program-scope/transport";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -26,7 +27,6 @@ import {
   MAX_ENGAGEMENT_SELECTIONS,
   MAX_WHOLE_NUMBER,
   PROCESSING_ROLES,
-  ProcessingActivityApiError,
   TEXT_MAX,
   TITLE_MAX,
   legalBasisLabels,
@@ -503,7 +503,7 @@ export function ProcessingActivityFormDrawer({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ProcessingActivityApiError) {
+      if (failure instanceof ApiError) {
         if (failure.code === "request_id_reused") {
           requestTracker.current = null;
         }

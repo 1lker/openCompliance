@@ -6,15 +6,19 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import { prowlerScanRecordHref } from "../routes/paths";
+import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  formatByteSize,
   formatVersionRange,
   prowlerRegisterErrorMessage,
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
+
+const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
 type ImportField = "file";
 
@@ -108,7 +112,7 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title="Import Prowler scan"
-      subtitle="Upload a Prowler AWS JSON-OCSF report up to 8 MiB. Open Compliance holds no AWS credentials during import."
+      subtitle={`Upload a Prowler AWS JSON-OCSF report up to ${MAX_IMPORT_SIZE_LABEL}. Open Compliance holds no AWS credentials during import.`}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -145,7 +149,7 @@ export function ProwlerImportDrawer({
           {supportedVersionsText}
         </MetadataListItem>
         <MetadataListItem label="Maximum size">
-          8 MiB (unscoped full AWS scans commonly exceed this cap)
+          {MAX_IMPORT_SIZE_LABEL} (unscoped full AWS scans commonly exceed this cap)
         </MetadataListItem>
       </Facts>
 
@@ -154,7 +158,7 @@ export function ProwlerImportDrawer({
         value={file}
         accept=".json,application/json"
         placeholder="Choose JSON-OCSF report"
-        description="Generate with prowler aws -M json-ocsf, scoped with --checks, --services, or --region (or compact whitespace with jq -c .) to stay within 8 MiB. Byte-identical re-imports create no duplicate records."
+        description={`Generate with prowler aws -M json-ocsf, scoped with --checks, --services, or --region (or compact whitespace with jq -c .) to stay within ${MAX_IMPORT_SIZE_LABEL}. Byte-identical re-imports create no duplicate records.`}
         isRequired
         isDisabled={isSubmitting}
         status={fieldStatus(problem, "file")}

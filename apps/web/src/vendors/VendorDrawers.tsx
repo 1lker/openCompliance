@@ -5,14 +5,16 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
-import { createRequestId } from "../audit-engagements/helpers";
+import type { WorkspaceAccess } from "../api";
 import { listRisks, type Risk } from "../risk-register/transport";
+import { ApiError } from "../shared/apiError";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { characterCount, isHttpsLink, TEXT_MAX, TITLE_MAX } from "./catalog";
+import { characterCount, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { DocumentField } from "./DocumentField";
 import {
@@ -26,7 +28,6 @@ import {
   reasonMessages,
   reviewFieldReasons,
   tierLabels,
-  VendorApiError,
   type DataDisposition,
   type DataShared,
   type ExaminedKind,
@@ -98,7 +99,7 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, missing, is
 }
 
 function failureText(failure: unknown): string {
-  const reason = failure instanceof VendorApiError ? failure.reason : undefined;
+  const reason = failure instanceof ApiError ? failure.reason : undefined;
   return (reason && reasonMessages[reason]) ?? "The change could not be saved. Try again.";
 }
 
@@ -124,11 +125,11 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
       requestId.current = createRequestId("vendor");
       done();
     } catch (failure) {
-      if (failure instanceof VendorApiError && failure.status === 401) {
+      if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange(failure);
         return;
       }
-      const reason = failure instanceof VendorApiError ? failure.reason : undefined;
+      const reason = failure instanceof ApiError ? failure.reason : undefined;
       if (reason && fieldReasons.includes(reason)) setFieldReason(reason);
       else setError(failureText(failure));
     } finally {
@@ -143,7 +144,7 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
   return (
     <TextArea label="Reason there is no data processing agreement"
       description="This vendor receives personal data and has no agreement reference."
-      value={value} onChange={onChange} rows={3} maxLength={2000} isDisabled={isDisabled} />
+      value={value} onChange={onChange} rows={3} maxLength={TEXT_MAX} isDisabled={isDisabled} />
   );
 }
 
@@ -263,7 +264,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
         onChange={set("legalEntity")} isDisabled={locked}
         status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
-      <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={locked} />
+      <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
@@ -356,7 +357,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
       }}>
       <Text color="secondary">You are recorded as the approver.</Text>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
-      <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={2000} isDisabled={write.busy} />
+      <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
   );
@@ -521,7 +522,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
           <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
-          <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={2000} isDisabled={write.busy} />
+          <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
           <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
           {finding.trim() && (
             <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
@@ -553,7 +554,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>
         <TextArea label="Confirmation" description="How the vendor confirmed it, such as a deletion certificate."
-          value={confirmation} onChange={setConfirmation} rows={3} maxLength={2000} isDisabled={write.busy} />
+          value={confirmation} onChange={setConfirmation} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       </Shell>
       {confirming && (
         <ConfirmDialog

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listManualEvidence, recordManualEvidence, type EvidenceMetadata } from "./manualEvidenceTransport";
-import { ControlApiError, type Control } from "./transport";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+import { listManualEvidence, recordManualEvidence, type EvidenceMetadata } from "./manualEvidenceTransport";
+import type { Control } from "./transport";
 
 export function useControlManualEvidence(
   access: WorkspaceAccess,
@@ -33,7 +34,7 @@ export function useControlManualEvidence(
     setListBusy(true);
     setListError(false);
     try {
-      const next = await listManualEvidence(access, id, before, bounded(signal));
+      const next = await listManualEvidence(access, id, before, withRequestTimeout(signal));
       if (signal.aborted) return;
       setPage((previous) => before && previous ? {
         ...next,
@@ -89,16 +90,15 @@ export function useControlManualEvidence(
     return act(async (signal) => {
       const key = JSON.stringify(metadata);
       if (priorRequest.current?.key !== key) {
-        const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-        priorRequest.current = { key, id: requestId };
+        priorRequest.current = { key, id: createRequestId() };
       }
-      await recordManualEvidence(access, id, revision, metadata, priorRequest.current.id, bounded(signal));
+      await recordManualEvidence(access, id, revision, metadata, priorRequest.current.id, withRequestTimeout(signal));
       if (signal.aborted) return;
       setFormOpen(false);
       toast.done("Manual evidence recorded.");
       void load();
     }, (failure) => {
-      if (failure instanceof ControlApiError && failure.status === 409) {
+      if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "revision_changed") {
           onStaleControl();
           setFormOpen(false);

@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { ApiError, isAuthError } from "../shared/apiError";
 import {
   canReadProwlerImports,
   listProwlerCatalog,
@@ -78,7 +79,7 @@ export function useProwlerScanRecord(
 
   useEffect(() => {
     const error = detailQuery.error;
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+    if (isAuthError(error)) {
       onAccessChange(error);
     }
   }, [detailQuery.error, onAccessChange]);
