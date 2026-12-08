@@ -160,7 +160,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(evidence.observations[0].label).toBe("Beta observation");
 });
 
-test("codes are single-use and revoke or expiry invalidates reads and exports", { tag: "@matrix" }, async ({ request, baseURL }, info) => {
+test("codes are single-use and revoke or expiry invalidates reads and exports", async ({ request, baseURL }, info) => {
   const origin = new URL(baseURL!).origin;
   const headers = { Origin: origin };
   const member = `scope-${info.project.name}`;

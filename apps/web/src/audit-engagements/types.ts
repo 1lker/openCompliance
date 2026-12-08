@@ -11,6 +11,7 @@ import type { OptionalPeople } from "../people/personRecord";
 import type { RiskAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
 export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
@@ -122,7 +123,7 @@ export interface AuditEngagementsProps {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation?: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean; back?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 

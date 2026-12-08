@@ -77,18 +77,24 @@ async function countRiskReads(page: Page) {
   return reads;
 }
 
-test("opens every workspace view at its own path", async ({ page }) => {
-  test.slow();
-  await mockSession(page, () => undefined);
-  for (const [view, path] of Object.entries(viewPaths)) {
-    await page.goto(path);
-    // A view without a route is sent to the home path before the session read that draws this heading returns.
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    // The overview's old path moves to Home.
-    const expected = view === "overview" ? homePath : path;
-    expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
-  }
-});
+const allViewPaths = Object.entries(viewPaths);
+const routeChunkCount = 6;
+const routeChunkSize = Math.ceil(allViewPaths.length / routeChunkCount);
+
+for (let chunk = 0; chunk < routeChunkCount; chunk += 1) {
+  const slice = allViewPaths.slice(chunk * routeChunkSize, (chunk + 1) * routeChunkSize);
+  test(`opens every workspace view at its own path (${chunk + 1}/${routeChunkCount})`, async ({ page }) => {
+    await mockSession(page, () => undefined);
+    for (const [view, path] of slice) {
+      await page.goto(path, { waitUntil: "domcontentloaded" });
+      // A view without a route is sent to the home path before the session read that draws this heading returns.
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      // The overview's old path moves to Home.
+      const expected = view === "overview" ? homePath : path;
+      expect(new URL(page.url()).pathname, `the ${view} view has no route at ${path}`).toBe(expected);
+    }
+  });
+}
 
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
@@ -149,7 +155,7 @@ test("leaves a screen whose code is still loading for the address the user opens
   await expect(page).toHaveURL("/controls?control=701&revision=2");
 });
 
-test("moves back and forward across routes without reloading the workspace", { tag: "@matrix" }, async ({ page }) => {
+test("moves back and forward across routes without reloading the workspace", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
   let documentLoads = 0;
@@ -257,7 +263,7 @@ test("lists the risks on a direct link when the session answers after the screen
   expect(reads.count).toBe(1);
 });
 
-test("lists the risks when the risk register is opened from the navigation", { tag: "@matrix" }, async ({ page }) => {
+test("lists the risks when the risk register is opened from the navigation", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => operator);
   await mockChecks(page, operator);
   const reads = await countRiskReads(page);

@@ -1,7 +1,7 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode, type Ref } from "react";
 import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
@@ -32,6 +32,8 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-busy"?: boolean;
+  /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
+  tableRef?: Ref<HTMLTableElement>;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
 };
@@ -58,6 +60,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   "aria-busy": ariaBusy,
+  tableRef,
   pagination,
 }: RegisterTableProps<T>) {
   const narrow = useIsNarrow();
@@ -103,8 +106,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
 
   const table = (
     <SizeProvider value={controlSize}>
-      <div className="oc-whole-times">
+      <div className="oc-whole-times oc-register-table">
         <Table<T>
+          ref={tableRef}
+          tabIndex={tableRef ? -1 : undefined}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-busy={ariaBusy}

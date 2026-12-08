@@ -445,7 +445,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   return form;
 }
 
-test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
   let controlsReads = 0;
@@ -647,7 +647,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   });
 });
 
-test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", { tag: "@matrix" }, async ({ page }) => {
+test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", async ({ page }) => {
   const checks: Check[] = Array.from({ length: 48 }, (_, index) => ({
     ...legacyCheck,
     id: `check-${index + 1}`,
@@ -738,13 +738,21 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });
 
-test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", { tag: "@matrix" }, async ({ page }) => {
+test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   let controlsVersion = 1;
   let includeRecord501 = true;
   let releaseSlowControl12!: () => void;
   const slowControl12Ready = new Promise<void>((resolve) => {
     releaseSlowControl12 = resolve;
+  });
+  let markSlowControl12Started!: () => void;
+  const slowControl12Started = new Promise<void>((resolve) => {
+    markSlowControl12Started = resolve;
+  });
+  let markSlowControl12Settled!: () => void;
+  const slowControl12Settled = new Promise<void>((resolve) => {
+    markSlowControl12Settled = resolve;
   });
 
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
@@ -760,15 +768,20 @@ test("handles source changes, aborted race responses, candidate removals, and ba
     }),
   );
   await page.route(/\/api\/controls\/12\/prowler-evidence(?:\?|$)/, async (route) => {
+    markSlowControl12Started();
     await slowControl12Ready;
-    await route.fulfill({
-      json: {
-        access: operator,
-        configuredAccountId: "111122223333",
-        evidence: [prowlerInPeriodCurrentRev],
-        nextBefore: null,
-      },
-    });
+    try {
+      await route.fulfill({
+        json: {
+          access: operator,
+          configuredAccountId: "111122223333",
+          evidence: [prowlerInPeriodCurrentRev],
+          nextBefore: null,
+        },
+      }).catch(() => undefined);
+    } finally {
+      markSlowControl12Settled();
+    }
   });
   await page.route(/\/api\/controls\/13\/prowler-evidence(?:\?|$)/, (route) =>
     route.fulfill({
@@ -812,12 +825,18 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
   const choices = form.getByRole("region", { name: "Prowler scanner results choices", exact: true });
 
-  // Start loading Control 12 (slow), immediately switch to Control 13 (fast), then release Control 12.
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
-  await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
-  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
-  releaseSlowControl12();
-  await page.waitForTimeout(100);
+  // Start loading Control 12 (slow), wait for its request to be held, switch to Control 13 (fast), then release Control 12.
+  try {
+    await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
+    await slowControl12Started;
+    await choices.getByRole("button", { name: `Browse Prowler results for ${control13.title}` }).click();
+    await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
+    releaseSlowControl12();
+    await slowControl12Settled;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  } finally {
+    releaseSlowControl12();
+  }
   await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control13.title}` })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toHaveCount(0);
 
@@ -866,7 +885,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   expect(requestIds[2]).not.toBe(requestIds[1]);
 });
 
-test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let operatorCatalogCalls = 0;
@@ -1144,7 +1163,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   expect(demoControlsCalls).toBe(0);
 });
 
-test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
+test("operator browses and pins full-scan Prowler findings by control and by imported scan, sends pinned check selections, inspects operator scan links, and passes WCAG 2.2 AA", { tag: "@narrow" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   const requestedPaths: string[] = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
@@ -1373,7 +1392,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
   await expectNoHorizontalOverflow(page);
 });
 
-test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@matrix" }, async ({ page }) => {
+test("assigned reviewer reads pinned full-scan Prowler checks and legacy projections with zero operator catalog or prowler-imports calls", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let forbiddenCalls = 0;

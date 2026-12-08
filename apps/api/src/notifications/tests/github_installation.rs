@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, process::Command, sync::Arc};
+use std::{num::NonZeroU64, sync::Arc};
 
 use axum::{Router, http::StatusCode};
 use chrono::{Days, NaiveDate};
@@ -18,18 +18,7 @@ const MY_WORK: &str = "/api/my-work";
 const REMEDIATIONS: &str = "/api/remediations";
 
 fn test_rsa_key() -> Vec<u8> {
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
-    key.stdout
+    crate::test_support::rsa_private_key_pem().to_vec()
 }
 
 fn github_state(pool: &PgPool, workspace: &str, key: &[u8], installation: Option<u64>) -> AppState {

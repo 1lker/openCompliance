@@ -269,22 +269,35 @@ function SecretCell({ row }: { row: ConnectorRow }) {
   );
 }
 
+function collectionActions(
+  connector: Connector,
+  onAction: (action: ConnectorAction) => void,
+  hasRuntimeActions: boolean,
+): MoreMenuProps["items"] {
+  switch (connector.collection) {
+    case "not_configured":
+      return [];
+    case "disconnected": {
+      const display = providerDisplay[connector.provider];
+      return reconnectsOnOwnScreen(connector.provider)
+        ? [{ label: display.setup.label, href: display.setup.href }]
+        : [{ label: "Reconnect", onClick: () => onAction("reconnect") }];
+    }
+    case "connected":
+      return [
+        ...(hasRuntimeActions ? [{ type: "divider" as const }] : []),
+        { label: "Disconnect", variant: "destructive" as const, onClick: () => onAction("disconnect") },
+      ];
+  }
+}
+
 function actionsFor(connector: Connector, onAction: (action: ConnectorAction) => void): MoreMenuProps["items"] {
-  const disconnected = connector.collection === "disconnected";
-  const display = providerDisplay[connector.provider];
+  const hasRuntimeActions = connector.actions.validate || connector.actions.changeScope || connector.actions.rotateSecret;
   return [
     ...(connector.actions.validate ? [{ label: "Validate", onClick: () => onAction("validate") }] : []),
     ...(connector.actions.changeScope ? [{ label: "Change scope", onClick: () => onAction("scope") }] : []),
     ...(connector.actions.rotateSecret ? [{ label: "Rotate secret", onClick: () => onAction("rotate") }] : []),
-    ...(disconnected
-      ? reconnectsOnOwnScreen(connector.provider)
-        ? [{ label: display.setup.label, href: display.setup.href }]
-        : [{ label: "Reconnect", onClick: () => onAction("reconnect") }]
-      : [
-        ...(connector.actions.validate || connector.actions.changeScope || connector.actions.rotateSecret
-          ? [{ type: "divider" as const }] : []),
-        { label: "Disconnect", variant: "destructive" as const, onClick: () => onAction("disconnect") },
-      ]),
+    ...collectionActions(connector, onAction, hasRuntimeActions),
   ];
 }
 
@@ -307,13 +320,17 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     key: "actions",
     header: "Actions",
     width: pixel(96),
-    renderCell: (row) => row.kind === "inventory" && (
-      <MoreMenu
-        label={`Actions for ${providerDisplay[row.provider].label}`}
-        alignment="end"
-        items={actionsFor(row.connector, (action) => onAction(row.connector, action))}
-      />
-    ),
+    renderCell: (row) => {
+      if (row.kind !== "inventory") return false;
+      const items = actionsFor(row.connector, (action) => onAction(row.connector, action));
+      return items.length > 0 && (
+        <MoreMenu
+          label={`Actions for ${providerDisplay[row.provider].label}`}
+          alignment="end"
+          items={items}
+        />
+      );
+    },
   };
   const secret: TableColumn<ConnectorRow> = {
     key: "secret",
@@ -326,12 +343,12 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   };
   // Only a connector the inventory reports has actions, and only one that is enabled has runs, so a column whose every
   // cell would be the empty value is left out. The secret reference is left out the same way, until some row has one to show.
-  const connected = rows.some((row) => row.kind === "inventory");
+  const hasActions = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
   const ran = rows.some((row) => row.kind !== "not_enabled");
   const referenced = rows.some(hasSecretReference);
-  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
-    : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(connected ? [actions] : [])]
-      : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
+  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(hasActions ? [actions] : [])]
+    : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(hasActions ? [actions] : [])]
+      : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(hasActions ? [actions] : [])];
   return (
     <RegisterTable
       kind="records"

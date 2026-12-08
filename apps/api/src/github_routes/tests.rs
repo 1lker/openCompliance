@@ -1,7 +1,6 @@
 use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -180,15 +179,10 @@ async fn seed_limit_run(
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
-    let pool = sqlx::PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL").unwrap(),
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL",
     )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
-        .await
-        .unwrap();
+    .await;
 
     let block_events = Arc::new(AtomicBool::new(false));
     let fixture_events = Arc::clone(&block_events);
@@ -296,17 +290,6 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let listener_task = tokio::spawn(axum::serve(listener, server).into_future());
 
-    let key = Command::new("openssl")
-        .args([
-            "genpkey",
-            "-algorithm",
-            "RSA",
-            "-pkeyopt",
-            "rsa_keygen_bits:2048",
-        ])
-        .output()
-        .unwrap();
-    assert!(key.status.success());
     let workspace = access::random_token().unwrap();
     let code =
         crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
@@ -321,7 +304,7 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
             AppCredentials::new(
                 NonZeroU64::new(1).unwrap(),
                 NonZeroU64::new(installation).unwrap(),
-                &key.stdout,
+                crate::test_support::rsa_private_key_pem(),
             )
             .unwrap(),
             GitHubTransport::with_api(api.clone()).unwrap(),

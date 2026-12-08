@@ -96,7 +96,7 @@ async function selectOption(page: Page, form: Locator, field: RegExp, option: st
   await page.getByRole("option", typeof option === "string" ? { name: option, exact: true } : { name: option }).click();
 }
 
-test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@matrix" }, async ({ page }) => {
+test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const assessed: Risk = {
     ...original,
@@ -185,7 +185,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", { tag: "@matrix" }, async ({ page }) => {
+test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];
   const catalogCursors: Array<string | null> = [];
@@ -283,7 +283,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", { tag: "@matrix" }, async ({ page }) => {
+test("lists the check exceptions that name a risk on the Exceptions tab and links each to its check", async ({ page }) => {
   await mockSession(page);
   const named: Risk = { ...original, exceptions: namingExceptions };
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named, { ...original, id: "28", title: "Backups are never restored" }], nextBefore: null } }));
@@ -363,7 +363,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Replication can fall behind");
 });
 
-test("loses old risks when the next page lacks authority and makes no public or restricted reads", { tag: "@matrix" }, async ({ page }) => {
+test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;
   await mockSession(page, () => active);
@@ -445,7 +445,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   await expect(page.getByText("Risk saved.", { exact: true })).toHaveCount(0);
 });
 
-test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and pages its preserved revisions", { tag: "@matrix" }, async ({ page }) => {
+test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and pages its preserved revisions", async ({ page }) => {
   await mockSession(page);
   let memberReads = 0;
   await page.route("**/api/workspace/members?*", (route) => {
@@ -630,7 +630,7 @@ test("clears risk content if a history success response returns a different risk
   await expect(page.getByText("Wrong historical risk", { exact: true })).toHaveCount(0);
 });
 
-test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@matrix" }, async ({ page }) => {
+test("dismissing RiskPeek via Back, Escape, or Close leaves clean Browser Back history", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
     access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
@@ -767,7 +767,7 @@ test("deep-linking a risk off page 1 loads via readRisk, handles 404 Risk not fo
   }
 });
 
-test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@matrix" }, async ({ page }) => {
+test("restores focus to RiskPeek's Reassess risk button when the reassessment drawer closes", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page);
   const activeRisk: Risk = {
     ...original,

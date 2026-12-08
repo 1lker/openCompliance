@@ -32,16 +32,8 @@ const STATUS: &str = "/api/v1/status";
 const ACTIVITY: &str = "/api/workspace/activity";
 
 pub(crate) async fn database() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    open_compliance_migrations::MIGRATOR
-        .run(&pool)
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
         .await
-        .unwrap();
-    pool
 }
 
 pub(crate) fn state(pool: &PgPool, public_demo: bool) -> AppState {
@@ -224,7 +216,7 @@ async fn token_events(app: &Router, cookie: &str) -> (Vec<Value>, String) {
     let answer = send(
         app,
         Method::GET,
-        ACTIVITY,
+        &format!("{ACTIVITY}?reads=include"),
         Credentials::Session(cookie),
         None,
     )

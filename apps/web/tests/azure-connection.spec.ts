@@ -166,7 +166,7 @@ async function openConnection(page: Page, connection: Connection) {
   };
 }
 
-test("an unconfigured connection says it is not set up and lists the tests it would run", { tag: "@matrix" }, async ({ page }) => {
+test("an unconfigured connection says it is not set up and lists the tests it would run", async ({ page }) => {
   await openConnection(page, notConfigured);
   const group = page.getByRole("group", { name: "Azure" });
   await expectNotSetUp(group, { isOperator: true });
@@ -178,7 +178,7 @@ test("an unconfigured connection says it is not set up and lists the tests it wo
   await expectAccessible(page);
 });
 
-test("shows each subscription by name with its own results, coverage kept apart from the result", { tag: "@matrix" }, async ({ page }) => {
+test("shows each subscription by name with its own results, coverage kept apart from the result", { tag: "@narrow" }, async ({ page }) => {
   const { reads } = await openConnection(page, configured);
   const production = page.getByRole("table", { name: "Tests in Northwind Production" });
   const staging = page.getByRole("table", { name: "Tests in Northwind Staging" });
@@ -205,7 +205,7 @@ test("shows each subscription by name with its own results, coverage kept apart 
   await expectAccessible(page);
 });
 
-test("has no primary action and runs again from the page header", { tag: "@matrix" }, async ({ page }) => {
+test("has no primary action and runs again from the page header", async ({ page }) => {
   const { reads, serve } = await openConnection(page, configured);
   let started = 0;
   await page.route("**/api/connectors/azure/runs", (route) => {
@@ -229,7 +229,7 @@ test("has no primary action and runs again from the page header", { tag: "@matri
   expect(reads()).toBe(2);
 });
 
-test("verification names the credential and each subscription's missing permissions", { tag: "@matrix" }, async ({ page }) => {
+test("verification names the credential and each subscription's missing permissions", async ({ page }) => {
   await openConnection(page, configured);
   let verified = 0;
   await page.route("**/api/connectors/azure/verify", (route) => {
@@ -246,7 +246,7 @@ test("verification names the credential and each subscription's missing permissi
   await expectAccessible(page);
 });
 
-test("a disconnected connector says the schedule stopped and cannot run", { tag: "@matrix" }, async ({ page }) => {
+test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
   await openConnection(page, { ...configured, disconnected: true, nextRunAt: null });
   await expect(page.getByRole("main").getByText("Azure is disconnected", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
@@ -255,7 +255,7 @@ test("a disconnected connector says the schedule stopped and cannot run", { tag:
   await expectAccessible(page);
 });
 
-test("a run cut off by a restart no longer reads as running, and Run again starts a new one", { tag: "@matrix" }, async ({ page }) => {
+test("a run cut off by a restart no longer reads as running, and Run again starts a new one", async ({ page }) => {
   const cutOff: Connection = {
     ...configured,
     schedule: { enabled: false, intervalHours: 24 },
@@ -286,7 +286,7 @@ test("a configured connection with no run yet says the first run records the res
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("No run yet");
 });
 
-test("an operator enables the schedule from a day's interval, edits it and disables it through the shared dialog and header menu", { tag: "@matrix" }, async ({ page }) => {
+test("an operator enables the schedule from a day's interval, edits it and disables it through the shared dialog and header menu", async ({ page }) => {
   const { reads } = await openConnection(page, { ...configured, schedule: null, nextRunAt: null });
   const saved: unknown[] = [];
   await page.route("**/api/connectors/azure/schedule", (route) => {
@@ -391,7 +391,7 @@ test("a disconnected connector cannot enable a schedule", async ({ page }) => {
   await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeDisabled();
 });
 
-test("an operator reaches it from Connectors, and a reviewer has no way to it", { tag: "@matrix" }, async ({ page }) => {
+test("an operator reaches it from Connectors, and a reviewer has no way to it", { tag: "@narrow" }, async ({ page }) => {
   await openConnection(page, configured);
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [] } }));
   const operatorNavigation = await openNavigation(page);

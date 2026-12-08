@@ -125,7 +125,7 @@ function clicker() {
   return { counter, click: async (target: Locator) => { counter.clicks += 1; await target.click(); } };
 }
 
-test("an empty Controls page leads to owned starter controls without visiting Frameworks", { tag: "@matrix" }, async ({ page }) => {
+test("an empty Controls page leads to owned starter controls without visiting Frameworks", async ({ page }) => {
   const state = await mockWorkspace(page);
   const { counter, click } = clicker();
   await page.goto("/controls");
@@ -196,9 +196,13 @@ test("the starter link reads the session and the controls once each, and cancels
   page.on("request", (request) => { if (counted(request.url())) reads.push(new URL(request.url()).pathname); });
   page.on("requestfailed", (request) => { if (counted(request.url())) cancelled.push(new URL(request.url()).pathname); });
 
+  const controlsAnswered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/controls");
   await page.goto("/controls?starter=frameworks");
-  await expect(drawerOf(page)).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  const drawer = drawerOf(page);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("checkbox").first()).toBeVisible();
+  await controlsAnswered;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect([...reads].sort()).toEqual(["/api/controls", "/api/session"]);
   expect(cancelled).toEqual([]);
 });

@@ -88,7 +88,7 @@ export function PageHeader({
   );
 
   return (
-    <VStack as="header" gap={narrow ? 3 : 2}>
+    <VStack as="header" gap={2}>
       {breadcrumbs}
       {narrow ? (
         <VStack gap={3}>
