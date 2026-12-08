@@ -94,6 +94,7 @@ export function useEngagementEvidenceCandidates({
     () => engagementCandidateKeys.page(access, { search, kinds, results }),
     [access, kinds, results, search],
   );
+  const queryKeyId = JSON.stringify(queryKey);
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
 
@@ -109,6 +110,18 @@ export function useEngagementEvidenceCandidates({
     retry: false,
     enabled: !unavailable,
   });
+
+  // Changing or clearing search/filters drops the prior filter's cached pages once inactive, so
+  // returning to an earlier search starts fresh at page 1 instead of showing stale extra pages.
+  // Reopening an unmounted drawer keeps its cached pages intact.
+  const prevQueryKeyRef = useRef({ id: queryKeyId, key: queryKey });
+  useEffect(() => {
+    const previous = prevQueryKeyRef.current;
+    prevQueryKeyRef.current = { id: queryKeyId, key: queryKey };
+    if (previous.id !== queryKeyId) {
+      queryClient.removeQueries({ queryKey: previous.key, exact: true, type: "inactive" });
+    }
+  }, [queryClient, queryKey, queryKeyId]);
 
   const failure = query.error;
   useLayoutEffect(() => {
@@ -298,6 +311,7 @@ export function useEngagementEvidenceCandidates({
     loadingMore,
     hasMore,
     error,
+    scopeFailed,
     pendingRowKeys,
     pendingCount,
     selectChecks,

@@ -1155,7 +1155,7 @@ export function EngagementEvidencePicker({
         </Text>
       </TightStack>
 
-      {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
+      {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker
         label="Evidence records"

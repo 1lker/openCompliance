@@ -144,6 +144,7 @@ export function ScopeEntryPicker({
     () => scopePickerKeys.search(access, { mode, search, kinds, period: activePeriod }),
     [access, activePeriod, kinds, mode, search],
   );
+  const queryKeyId = JSON.stringify(queryKey);
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
   const onAccessErrorRef = useRef(onAccessError);
@@ -166,6 +167,17 @@ export function ScopeEntryPicker({
     retry: false,
     enabled: !unavailable,
   });
+
+  // Changing or clearing search/filters drops the prior filter's cached pages once inactive, so
+  // returning to an earlier search starts cleanly from page 1.
+  const prevQueryKeyRef = useRef({ id: queryKeyId, key: queryKey });
+  useEffect(() => {
+    const previous = prevQueryKeyRef.current;
+    prevQueryKeyRef.current = { id: queryKeyId, key: queryKey };
+    if (previous.id !== queryKeyId) {
+      queryClient.removeQueries({ queryKey: previous.key, exact: true, type: "inactive" });
+    }
+  }, [queryClient, queryKey, queryKeyId]);
 
   const failure = query.error;
   useLayoutEffect(() => {
