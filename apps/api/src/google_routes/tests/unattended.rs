@@ -122,7 +122,9 @@ impl Client {
             .await
             .unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+            .await
+            .unwrap();
         self.seen.clone().write_all(&bytes).unwrap();
         (
             status,
