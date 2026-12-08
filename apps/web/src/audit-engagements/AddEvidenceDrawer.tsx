@@ -3,8 +3,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import type { QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -21,7 +22,13 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AsOfDateContext } from "./assurance";
 import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
 import { isAuthError, isNotFoundError } from "./helpers";
-import { assuranceChoiceKeys } from "./queries";
+import {
+  listApprovedIso27001SoaVersions,
+  listRiskAssessmentSnapshots,
+  selectEngagementIso27001Soa,
+  selectEngagementRiskSnapshot,
+} from "./iso27001Transport";
+import { assuranceChoiceKeys, invalidateIso27001ReadinessForEngagement } from "./queries";
 import { addEngagementEvidence } from "./teamTransport";
 import { EngagementApiError, MAX_ENGAGEMENT_SELECTIONS, type AuditEngagement } from "./types";
 
@@ -30,6 +37,10 @@ function failureMessage(error: unknown): string {
   switch (error.code) {
     case "selection_unavailable":
       return "A chosen record is no longer available, or a policy or document is not in force or dated on this engagement's dates. Remove it and try again.";
+    case "iso27001_soa_not_approved":
+      return "Only an approved ISO 27001 Statement of Applicability version can be added to an engagement.";
+    case "conflict":
+      return "The currently selected ISO 27001 Statement of Applicability already has reviewer feedback and cannot be replaced.";
     case "audit_selection_limit":
       return `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`;
     case "engagement_completed":
@@ -74,7 +85,14 @@ function useEveryRecord<T extends { id: string }>(
   };
 }
 
-type ReadNoun = "Policies" | "Risks" | "Internal audits" | "Management reviews" | "Corrective actions";
+type ReadNoun =
+  | "Policies"
+  | "Risks"
+  | "Internal audits"
+  | "Management reviews"
+  | "Corrective actions"
+  | "ISO 27001 Statements of Applicability"
+  | "Risk assessment snapshots";
 
 /** One register's read failure, with the Retry that can repeat it. */
 function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean; retry: () => void }; noun: ReadNoun }) {
@@ -183,9 +201,84 @@ function GovernanceEvidenceSelectors({
 }
 
 /**
- * Adds published policies, document versions pinned to controls, risks of the risk register, and
- * governance records (internal audits, management reviews, corrective actions) to an engagement
- * after it was created. The audit team reads them as soon as they are added.
+ * Mounted only once the operator expands ISO 27001 records so opening Add evidence for policies,
+ * risks, or documents never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
+ */
+function Iso27001EvidenceSelectors({
+  access,
+  heldIsoSoaVersionId,
+  heldRiskSnapshotIds,
+  isoSoaVersionId,
+  riskSnapshotIds,
+  onChangeIsoSoa,
+  onChangeRiskSnapshots,
+  busy,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  heldIsoSoaVersionId: string | null;
+  heldRiskSnapshotIds: readonly string[];
+  isoSoaVersionId: string | null;
+  riskSnapshotIds: string[];
+  onChangeIsoSoa: (next: string | null) => void;
+  onChangeRiskSnapshots: (next: string[]) => void;
+  busy: boolean;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const readSoaVersions = useCallback(
+    (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
+    [access],
+  );
+  const readSnapshots = useCallback(
+    (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
+    [access],
+  );
+  const soaVersions = useEveryRecord(assuranceChoiceKeys.iso27001SoaVersions(access), readSoaVersions, onAuthFailure);
+  const snapshots = useEveryRecord(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAuthFailure);
+
+  const soaOptions = soaVersions.items
+    .filter((item) => item.id !== heldIsoSoaVersionId)
+    .map((item) => ({ value: item.id, label: `Version ${item.versionNumber} · ${item.title}` }));
+  const snapshotOptions = snapshots.items
+    .filter((item) => !heldRiskSnapshotIds.includes(item.id))
+    .map((item) => ({
+      value: item.id,
+      label: `${item.title} (${item.capturedOn}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+    }));
+
+  return (
+    <ContentStack>
+      <ReadFailure read={soaVersions} noun="ISO 27001 Statements of Applicability" />
+      <Selector
+        label="Approved ISO 27001 Statement of Applicability"
+        placeholder={soaVersions.status !== "ready" || soaOptions.length > 0
+          ? (heldIsoSoaVersionId ? "Replace selected version" : "Choose an approved version")
+          : "No other approved versions"}
+        options={soaOptions}
+        value={isoSoaVersionId}
+        onChange={onChangeIsoSoa}
+        hasClear
+        isOptional
+        isDisabled={busy || soaVersions.status !== "ready"}
+      />
+      <ReadFailure read={snapshots} noun="Risk assessment snapshots" />
+      <MultiSelector
+        label="Frozen risk assessment snapshots"
+        placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No other frozen snapshots"}
+        options={snapshotOptions}
+        value={riskSnapshotIds}
+        onChange={onChangeRiskSnapshots}
+        isLoading={snapshots.status === "loading"}
+        isDisabled={busy || snapshots.status !== "ready"}
+      />
+    </ContentStack>
+  );
+}
+
+/**
+ * Adds published policies, document versions pinned to controls, risks of the risk register,
+ * governance records (internal audits, management reviews, corrective actions), and ISO 27001
+ * Statement of Applicability / frozen risk snapshots to an engagement after it was created.
  */
 export default function AddEvidenceDrawer({
   access,
@@ -196,6 +289,8 @@ export default function AddEvidenceDrawer({
   heldInternalAuditIds = [],
   heldManagementReviewIds = [],
   heldNonconformityIds = [],
+  heldIsoSoaVersionId = null,
+  heldRiskSnapshotIds = [],
   heldCount,
   onAdded,
   onClose,
@@ -210,6 +305,8 @@ export default function AddEvidenceDrawer({
   heldInternalAuditIds?: readonly string[];
   heldManagementReviewIds?: readonly string[];
   heldNonconformityIds?: readonly string[];
+  heldIsoSoaVersionId?: string | null;
+  heldRiskSnapshotIds?: readonly string[];
   /** Records the engagement holds against the shared limit: each policy once, whatever its revisions. */
   heldCount: number;
   /** `added` is false when the engagement already held every chosen item. */
@@ -218,6 +315,7 @@ export default function AddEvidenceDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const queryClient = useQueryClient();
   const readPolicies = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
   const readRisks = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
   const policies = useEveryRecord(assuranceChoiceKeys.policies(access), readPolicies, onAuthFailure);
@@ -229,12 +327,19 @@ export default function AddEvidenceDrawer({
   const [internalAuditIds, setInternalAuditIds] = useState<string[]>([]);
   const [managementReviewIds, setManagementReviewIds] = useState<string[]>([]);
   const [nonconformityIds, setNonconformityIds] = useState<string[]>([]);
+  const [browsingIso27001, setBrowsingIso27001] = useState(false);
+  const [isoSoaVersionId, setIsoSoaVersionId] = useState<string | null>(null);
+  const [riskSnapshotIds, setRiskSnapshotIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
   const governanceChosen = internalAuditIds.length + managementReviewIds.length + nonconformityIds.length;
-  const chosen = policyIds.length + documents.length + riskIds.length + governanceChosen;
+  const standardChosen = policyIds.length + documents.length + riskIds.length + governanceChosen;
+  const isoSoaNewSlots = isoSoaVersionId && !heldIsoSoaVersionId ? 1 : 0;
+  const isoSlots = isoSoaNewSlots + riskSnapshotIds.length;
+  const chosenSlots = standardChosen + isoSlots;
+  const hasAnySelection = standardChosen > 0 || isoSoaVersionId !== null || riskSnapshotIds.length > 0;
   const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
   const options = policies.items
     .filter((policy) => policy.latestPublishedRevision !== null && !heldPolicyIds.includes(policy.id))
@@ -244,21 +349,38 @@ export default function AddEvidenceDrawer({
     .map((risk) => ({ value: risk.id, label: risk.title }));
 
   async function submit() {
-    if (busy || chosen === 0) return;
+    if (busy || !hasAnySelection) return;
     const controller = new AbortController();
     running.current = controller;
     setBusy(true);
     setError("");
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
     try {
-      const { added } = await addEngagementEvidence(access, engagement.id, {
-        policyIds,
-        ...(riskIds.length > 0 ? { riskIds } : {}),
-        ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
-        ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
-        ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
-        documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
-      }, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-      if (!controller.signal.aborted) onAdded(added);
+      let anyAdded = false;
+      if (standardChosen > 0) {
+        const { added } = await addEngagementEvidence(access, engagement.id, {
+          policyIds,
+          ...(riskIds.length > 0 ? { riskIds } : {}),
+          ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
+          ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
+          ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),
+          documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
+        }, signal);
+        anyAdded = anyAdded || added;
+      }
+      const actor = { workspaceId: access.workspaceId, memberId: access.memberId };
+      if (isoSoaVersionId) {
+        await selectEngagementIso27001Soa(engagement.id, actor, isoSoaVersionId, signal);
+        anyAdded = true;
+      }
+      for (const snapshotId of riskSnapshotIds) {
+        await selectEngagementRiskSnapshot(engagement.id, actor, snapshotId, signal);
+        anyAdded = true;
+      }
+      if (isoSoaVersionId || riskSnapshotIds.length > 0) {
+        void invalidateIso27001ReadinessForEngagement(queryClient, access);
+      }
+      if (!controller.signal.aborted) onAdded(anyAdded);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -286,12 +408,23 @@ export default function AddEvidenceDrawer({
     </Actions>
   );
 
+  const browseIso27001Button = !browsingIso27001 && (
+    <Actions stretchBelow="narrow">
+      <Button
+        label="Browse ISO 27001 records"
+        variant="secondary"
+        isDisabled={busy}
+        onClick={() => setBrowsingIso27001(true)}
+      />
+    </Actions>
+  );
+
   return (
     <FormDrawer title="Add evidence" size="wide"
       subtitle="Policies and documents are pinned at their revision on this engagement's dates; risks and governance records are pinned at their current revision. The audit team can read them once added."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Add evidence" isSubmitting={busy}
-      isDirty={chosen > 0} error={error || undefined}
-      disabledReason={chosen === 0 ? "Choose at least one record to add." : undefined}>
+      isDirty={hasAnySelection} error={error || undefined}
+      disabledReason={!hasAnySelection ? "Choose at least one record to add." : undefined}>
       <ContentStack as="section" aria-labelledby="add-evidence-policies-heading">
         <TightStack>
           <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
@@ -307,7 +440,7 @@ export default function AddEvidenceDrawer({
           options={options}
           value={policyIds}
           onChange={(next) => setPolicyIds(
-            next.length > policyIds.length && !fits(next.length + documents.length + riskIds.length + governanceChosen)
+            next.length > policyIds.length && !fits(next.length + documents.length + riskIds.length + governanceChosen + isoSlots)
               ? policyIds
               : next,
           )}
@@ -331,7 +464,7 @@ export default function AddEvidenceDrawer({
           options={riskOptions}
           value={riskIds}
           onChange={(next) => setRiskIds(
-            next.length > riskIds.length && !fits(policyIds.length + documents.length + next.length + governanceChosen)
+            next.length > riskIds.length && !fits(policyIds.length + documents.length + next.length + governanceChosen + isoSlots)
               ? riskIds
               : next,
           )}
@@ -347,7 +480,7 @@ export default function AddEvidenceDrawer({
           periodUntil={engagement.periodUntil}
           selected={documents}
           held={heldDocuments}
-          atLimit={!fits(chosen + 1)}
+          atLimit={!fits(chosenSlots + 1)}
           disabled={busy}
           inDrawer
           onSelect={(item) => setDocuments((prev) => prev.some(({ pin }) => pin.id === item.pin.id) ? prev : [...prev, item])}
@@ -377,20 +510,53 @@ export default function AddEvidenceDrawer({
             nonconformityIds={nonconformityIds}
             onChangeInternalAudits={(next) => setInternalAuditIds(
               next.length > internalAuditIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + next.length + managementReviewIds.length + nonconformityIds.length)
+              && !fits(policyIds.length + documents.length + riskIds.length + next.length + managementReviewIds.length + nonconformityIds.length + isoSlots)
                 ? internalAuditIds
                 : next,
             )}
             onChangeManagementReviews={(next) => setManagementReviewIds(
               next.length > managementReviewIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + next.length + nonconformityIds.length)
+              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + next.length + nonconformityIds.length + isoSlots)
                 ? managementReviewIds
                 : next,
             )}
             onChangeNonconformities={(next) => setNonconformityIds(
               next.length > nonconformityIds.length
-              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + managementReviewIds.length + next.length)
+              && !fits(policyIds.length + documents.length + riskIds.length + internalAuditIds.length + managementReviewIds.length + next.length + isoSlots)
                 ? nonconformityIds
+                : next,
+            )}
+            busy={busy}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </ContentStack>
+      <Divider />
+      <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
+        <InlineRow justify="between">
+          <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">
+            ISO 27001 Statement of Applicability and risk snapshots
+          </Heading>
+          {browseIso27001Button}
+        </InlineRow>
+        <Text as="p" color="secondary">
+          Share an approved 93-control ISO/IEC 27001:2022 Statement of Applicability version or frozen risk assessment snapshots.
+        </Text>
+        {browsingIso27001 && (
+          <Iso27001EvidenceSelectors
+            access={access}
+            heldIsoSoaVersionId={heldIsoSoaVersionId}
+            heldRiskSnapshotIds={heldRiskSnapshotIds}
+            isoSoaVersionId={isoSoaVersionId}
+            riskSnapshotIds={riskSnapshotIds}
+            onChangeIsoSoa={(next) => {
+              const nextNewSlots = next && !heldIsoSoaVersionId ? 1 : 0;
+              if (nextNewSlots > isoSoaNewSlots && !fits(standardChosen + nextNewSlots + riskSnapshotIds.length)) return;
+              setIsoSoaVersionId(next);
+            }}
+            onChangeRiskSnapshots={(next) => setRiskSnapshotIds(
+              next.length > riskSnapshotIds.length && !fits(standardChosen + isoSoaNewSlots + next.length)
+                ? riskSnapshotIds
                 : next,
             )}
             busy={busy}

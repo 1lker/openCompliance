@@ -33,6 +33,7 @@ export type WorkspaceView =
   | "activity"
   | "github"
   | "frameworks"
+  | "iso27001-isms"
   | "google-workspace"
   | "google-cloud"
   | "slack"

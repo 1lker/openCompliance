@@ -1,0 +1,243 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
+import { Identifier } from "../ui/Identifier";
+import {
+  ContentStack,
+  DividerRows,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  MachineText,
+  TightStack,
+} from "../ui/layout";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { Person } from "../ui/Person";
+import { personName } from "../ui/personName";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { DueText } from "../ui/status/DueText";
+import { WrittenText } from "../ui/WrittenText";
+import {
+  ACCEPTANCE_STATE_LABELS,
+  formatRiskRating,
+  riskStrategyLabel,
+  TREATMENT_ITEM_STATUS_LABELS,
+} from "./labels";
+import { riskAssessmentSnapshotDetailQuery } from "./queries";
+
+export default function RiskSnapshotDrawer({
+  access,
+  snapshotId,
+  exporting,
+  onExport,
+  onClose,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  snapshotId: string;
+  exporting: boolean;
+  onExport: (id: string) => void;
+  onClose: () => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const detailQuery = useQuery(riskAssessmentSnapshotDetailQuery(access, snapshotId));
+
+  useEffect(() => {
+    const err = detailQuery.error;
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      onAccessChange(err);
+    }
+  }, [detailQuery.error, onAccessChange]);
+
+  const snapshot = detailQuery.data?.snapshot;
+
+  return (
+    <InfoDrawer
+      isOpen
+      onClose={onClose}
+      wholeTimes
+      title={snapshot?.title ?? "Risk assessment snapshot"}
+      subtitle={snapshot ? `Frozen on ${formatDate(snapshot.capturedOn)} · Immutable record` : undefined}
+      footer={snapshot ? (
+        <Button
+          label="Export JSON"
+          variant="secondary"
+          isLoading={exporting}
+          onClick={() => onExport(snapshot.id)}
+        />
+      ) : undefined}
+    >
+      {detailQuery.isLoading && !snapshot ? (
+        <PeekSkeleton label="Loading frozen risk assessment snapshot" />
+      ) : detailQuery.isError && !snapshot ? (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load risk assessment snapshot"
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+        />
+      ) : snapshot ? (
+        <>
+          <PeekBlock title="Snapshot metadata">
+            <Facts placement="stack">
+              <MetadataListItem label="Captured date">
+                <DateText value={snapshot.capturedOn} />
+              </MetadataListItem>
+              <MetadataListItem label="Captured at">
+                <DateText value={snapshot.capturedAt} withTime />
+              </MetadataListItem>
+              <MetadataListItem label="Captured by">
+                <Person person={snapshot.capturedBy} inline />
+              </MetadataListItem>
+              <MetadataListItem label="Frozen risks">
+                <Text hasTabularNumbers>{snapshot.riskCount}</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Content digest">
+                <Identifier value={snapshot.contentDigest} label="risk snapshot digest" />
+              </MetadataListItem>
+            </Facts>
+            {snapshot.notes && (
+              <WrittenText color="secondary">{snapshot.notes}</WrittenText>
+            )}
+          </PeekBlock>
+
+          <PeekBlock title="Frozen risk assessment method">
+            {snapshot.method ? (
+              <Facts placement="stack">
+                <MetadataListItem label="Method">{snapshot.method.title}</MetadataListItem>
+                <MetadataListItem label="Likelihood scale">
+                  <TightStack>
+                    <Text>Low: {snapshot.method.likelihoodCriteria.low}</Text>
+                    <Text>Medium: {snapshot.method.likelihoodCriteria.medium}</Text>
+                    <Text>High: {snapshot.method.likelihoodCriteria.high}</Text>
+                  </TightStack>
+                </MetadataListItem>
+                <MetadataListItem label="Impact scale">
+                  <TightStack>
+                    <Text>Low: {snapshot.method.impactCriteria.low}</Text>
+                    <Text>Medium: {snapshot.method.impactCriteria.medium}</Text>
+                    <Text>High: {snapshot.method.impactCriteria.high}</Text>
+                  </TightStack>
+                </MetadataListItem>
+                <MetadataListItem label="Rating criteria">
+                  <WrittenText>{snapshot.method.ratingMatrixNote}</WrittenText>
+                </MetadataListItem>
+                <MetadataListItem label="Acceptance criteria">
+                  <WrittenText>{snapshot.method.acceptanceCriteria}</WrittenText>
+                </MetadataListItem>
+                <MetadataListItem label="Review cadence">
+                  <WrittenText>{snapshot.method.reviewCadenceNote}</WrittenText>
+                </MetadataListItem>
+              </Facts>
+            ) : (
+              <Text color="secondary">No workspace risk assessment method was documented when this snapshot was frozen.</Text>
+            )}
+          </PeekBlock>
+
+          <PeekBlock title={`Frozen risks (${snapshot.risks.length})`}>
+            {snapshot.risks.length === 0 ? (
+              <Text color="secondary">No risks were recorded when this snapshot was frozen.</Text>
+            ) : (
+              <DividerRows aria-label="Frozen risks in snapshot">
+                {snapshot.risks.map((risk) => (
+                  <ContentStack key={`${risk.riskId}:${risk.riskRevision}`}>
+                    <ItemLines
+                      lead={risk.title}
+                      supporting={(
+                        <InlineFacts>
+                          <InlineFact>Revision {risk.riskRevision}</InlineFact>
+                          <InlineFact>Owner: {personName(risk.owner)}</InlineFact>
+                          <InlineFact>Treatment: {riskStrategyLabel(risk.treatment?.strategy)}</InlineFact>
+                        </InlineFacts>
+                      )}
+                      body={risk.riskStatement}
+                    />
+                    <Facts placement="stack">
+                      <MetadataListItem label="Inherent rating">
+                        <Text>{formatRiskRating(risk.likelihood, risk.impact)}</Text>
+                      </MetadataListItem>
+                      <MetadataListItem label="Residual rating">
+                        <Text>{formatRiskRating(risk.residualLikelihood, risk.residualImpact)}</Text>
+                      </MetadataListItem>
+                      {risk.treatment && (
+                        <MetadataListItem label="Treatment rationale">
+                          <WrittenText>{risk.treatment.rationale}</WrittenText>
+                        </MetadataListItem>
+                      )}
+                      {risk.annexACodes.length > 0 && (
+                        <MetadataListItem label="Annex A codes">
+                          <MachineText>{risk.annexACodes.join(", ")}</MachineText>
+                        </MetadataListItem>
+                      )}
+                      {risk.linkedControls.length > 0 && (
+                        <MetadataListItem label="Linked controls">
+                          <TightStack>
+                            {risk.linkedControls.map((ctrl) => (
+                              <Text key={ctrl.controlId}>
+                                {ctrl.controlTitle} (rev {ctrl.controlRevision}
+                                {ctrl.annexACitations.length > 0 ? ` · ${ctrl.annexACitations.join(", ")}` : ""})
+                              </Text>
+                            ))}
+                          </TightStack>
+                        </MetadataListItem>
+                      )}
+                      {risk.treatmentItems.length > 0 && (
+                        <MetadataListItem label="Treatment plan items">
+                          <TightStack>
+                            {risk.treatmentItems.map((item) => (
+                              <ItemLines
+                                key={item.id}
+                                lead={item.title}
+                                supporting={(
+                                  <InlineFacts>
+                                    <InlineFact>{TREATMENT_ITEM_STATUS_LABELS[item.status]}</InlineFact>
+                                    <InlineFact>{personName(item.owner)}</InlineFact>
+                                    <InlineFact>
+                                      <DueText
+                                        date={item.dueOn}
+                                        state={item.overdueAsOfCapture ? "overdue" : "none"}
+                                        size="supporting"
+                                      />
+                                    </InlineFact>
+                                  </InlineFacts>
+                                )}
+                              />
+                            ))}
+                          </TightStack>
+                        </MetadataListItem>
+                      )}
+                      {risk.acceptance && (
+                        <MetadataListItem label="Risk acceptance">
+                          <Text>
+                            {ACCEPTANCE_STATE_LABELS[risk.acceptance.state]} · review on{" "}
+                            <DateText value={risk.acceptance.reviewOn} />
+                          </Text>
+                        </MetadataListItem>
+                      )}
+                      {risk.ownerAcceptance && (
+                        <MetadataListItem label="Risk owner acceptance">
+                          <Text>
+                            Accepted by {personName(risk.ownerAcceptance.acceptedBy)} on{" "}
+                            <DateText value={risk.ownerAcceptance.acceptedAt} />
+                          </Text>
+                        </MetadataListItem>
+                      )}
+                    </Facts>
+                  </ContentStack>
+                ))}
+              </DividerRows>
+            )}
+          </PeekBlock>
+        </>
+      ) : null}
+    </InfoDrawer>
+  );
+}

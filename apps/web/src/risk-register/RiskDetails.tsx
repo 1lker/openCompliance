@@ -1,12 +1,15 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Facts, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
+import { formatRatingPair } from "./riskStatus";
 import { treatmentStrategies, type Risk } from "./transport";
 
 /**
@@ -14,10 +17,47 @@ import { treatmentStrategies, type Risk } from "./transport";
  * linked scope entries by name (no raw IDs), and record authorship metadata.
  */
 export default function RiskDetails({ risk }: { risk: Risk }) {
+  const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
+  const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
+  const annexACodes = risk.annexACodes ?? [];
+
   return (
     <>
       <Region title="Risk statement">
         <WrittenText as="p">{risk.riskStatement}</WrittenText>
+      </Region>
+      <Region title="Risk ratings">
+        <Facts placement="page">
+          <MetadataListItem label="Inherent rating">
+            <Text color={inherentRating ? "primary" : "secondary"}>{inherentRating ?? "Not assessed"}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Residual rating">
+            <Text color={residualRating ? "primary" : "secondary"}>{residualRating ?? "Not assessed"}</Text>
+          </MetadataListItem>
+        </Facts>
+      </Region>
+      <Region
+        title="ISO 27001 Annex A references"
+        meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
+        actions={annexACodes.length > 0 ? (
+          <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>
+            Open Statement of Applicability
+          </Link>
+        ) : undefined}
+      >
+        {annexACodes.length > 0 ? (
+          <InlineFacts
+            tone="body"
+            items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+          />
+        ) : (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No Annex A references linked"
+            description="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
+          />
+        )}
       </Region>
       <Region title="Treatment plan" meta={risk.treatment ? treatmentStrategies[risk.treatment.strategy] : undefined}>
         {risk.treatment ? (

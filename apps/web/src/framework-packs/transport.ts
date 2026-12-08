@@ -123,6 +123,7 @@ const isControlName = (value: unknown) => isRecord(value) && isText(value.contro
 
 function isControlGap(value: unknown) {
   return isRecord(value) && isText(value.controlId) && isText(value.title) && isCount(value.documentsNotCollected)
+    && (value.evidenceNotDefined === undefined || typeof value.evidenceNotDefined === "boolean")
     && isRecord(value.freshness) && isText(value.freshness.state) && isTextOrNone(value.freshness.date)
     && (value.owner == null || isPerson(value.owner)) && isTexts(value.requirements);
 }

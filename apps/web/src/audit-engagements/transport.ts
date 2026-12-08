@@ -11,6 +11,10 @@ import {
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
+import {
+  decodeIso27001SoaHeader,
+  decodeRiskSnapshotHeader,
+} from "./iso27001Transport";
 import { decodeSelectedRisks } from "./riskTransport";
 import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
 import {
@@ -252,6 +256,8 @@ export async function getAuditEngagement(
   const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeSelectedInternalAudit);
   const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeSelectedManagementReview);
   const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
+  const iso27001Soa = payload.iso27001Soa == null ? undefined : decodeIso27001SoaHeader(payload.iso27001Soa);
+  const riskSnapshots = decodeSelectedGovernanceList(payload.riskSnapshots, decodeRiskSnapshotHeader);
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)
     || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
@@ -261,6 +267,7 @@ export async function getAuditEngagement(
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
+    + Number(iso27001Soa !== undefined) + riskSnapshots.length
     + (documentVersions?.length ?? 0) > 50) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
@@ -280,6 +287,8 @@ export async function getAuditEngagement(
     ...(prowlerEvidence && { prowlerEvidence }),
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
+    ...(iso27001Soa ? { iso27001Soa } : {}),
+    ...(riskSnapshots.length ? { riskSnapshots } : {}),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
@@ -534,3 +543,14 @@ export async function getOperatorExternalFinding(
     reportFileLimits: null,
   };
 }
+
+export {
+  getAuditEngagementIso27001Soa,
+  getAuditEngagementRiskSnapshot,
+  listApprovedIso27001SoaVersions,
+  listRiskAssessmentSnapshots,
+  removeEngagementIso27001Soa,
+  removeEngagementRiskSnapshot,
+  selectEngagementIso27001Soa,
+  selectEngagementRiskSnapshot,
+} from "./iso27001Transport";

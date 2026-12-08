@@ -14,6 +14,17 @@ export function riskRatingPair(risk: Pick<Risk, "likelihood" | "impact">): strin
   return `${likelihood} / ${impact}`;
 }
 
+/** Formats a likelihood × impact rating pair for record facts, or null when neither level is set. */
+export function formatRatingPair(
+  likelihood: Risk["likelihood"] | undefined,
+  impact: Risk["impact"] | undefined,
+): string | null {
+  if (!likelihood && !impact) return null;
+  const left = likelihood ? riskLevels[likelihood] : "Not assessed";
+  const right = impact ? riskLevels[impact] : "Not assessed";
+  return `${left} × ${right}`;
+}
+
 /** Concise rating phrase without embedded middle dots for single-fact slots. */
 export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
   if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} / ${riskLevels[risk.impact]}`;

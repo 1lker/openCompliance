@@ -10,6 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
@@ -246,6 +247,15 @@ export default function ApplicabilityStatements({
       primaryAction={register.data ? (
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
       ) : undefined}
+      toolbar={(
+        <Text color="secondary">
+          Manage the 93-control versioned ISO/IEC 27001:2022 Annex A Statement of Applicability in the{" "}
+          <Link href={workspaceHref("iso27001-isms", { section: "soa" })} type="inherit" hasUnderline>
+            ISO 27001 ISMS workspace
+          </Link>
+          .
+        </Text>
+      )}
       notice={register.failure ? (
         <Banner
           status="error"

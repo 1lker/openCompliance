@@ -15,6 +15,7 @@ import type {
   EngagementState,
   ExternalFinding,
   ExternalReport,
+  Iso27001SoaHeader,
   ParsedEngagementParams,
   PeriodRecord,
   PeriodState,
@@ -24,6 +25,7 @@ import type {
   RecordPeriod,
   RecordedDisposition,
   ReportOutcome,
+  RiskAssessmentSnapshotHeader,
   SelectedManualEvidence,
 } from "./types";
 
@@ -203,10 +205,23 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
-function isFeedbackSelection(value: unknown): value is FeedbackSelection {
-  return isAuditSelection(value) || (isRecord(value) && value.kind === "manual_evidence"
-    && isProgramRecordId(value.controlId) && isProgramRecordId(value.manualEvidenceId)
-    && isRevisionNumber(value.controlRevision) && typeof value.documentDigest === "string" && isValidSha256(value.documentDigest));
+export function isFeedbackSelection(value: unknown): value is FeedbackSelection {
+  if (isAuditSelection(value)) return true;
+  if (!isRecord(value)) return false;
+  if (value.kind === "manual_evidence") {
+    return isProgramRecordId(value.controlId)
+      && isProgramRecordId(value.manualEvidenceId)
+      && isRevisionNumber(value.controlRevision)
+      && typeof value.documentDigest === "string"
+      && isValidSha256(value.documentDigest);
+  }
+  if (value.kind === "iso27001_soa") {
+    return isProgramRecordId(value.soaVersionId);
+  }
+  if (value.kind === "risk_snapshot") {
+    return isProgramRecordId(value.snapshotId);
+  }
+  return false;
 }
 
 export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
@@ -507,6 +522,41 @@ export function manualSelectionKey({ controlId, manualEvidenceId }: ManualEviden
   return `manual_evidence:${controlId}:${manualEvidenceId}`;
 }
 
+/** The key of an ISO 27001 Statement of Applicability selection in `SelectionTitles`. */
+export function isoSoaSelectionKey(soaVersionId: string): string {
+  return `iso27001_soa:${soaVersionId}`;
+}
+
+/** The key of a frozen Risk Assessment Snapshot selection in `SelectionTitles`. */
+export function riskSnapshotSelectionKey(snapshotId: string): string {
+  return `risk_snapshot:${snapshotId}`;
+}
+
+/** Stable identity string for any `FeedbackSelection` target (check, report, manual evidence, ISO SoA or risk snapshot). */
+export function feedbackSelectionKey(selection: FeedbackSelection): string {
+  switch (selection.kind) {
+    case "check":
+    case "report":
+      return selectionKey(selection);
+    case "manual_evidence":
+      return manualSelectionKey(selection);
+    case "iso27001_soa":
+      return isoSoaSelectionKey(selection.soaVersionId);
+    case "risk_snapshot":
+      return riskSnapshotSelectionKey(selection.snapshotId);
+  }
+}
+
+/** Pinned ISO 27001 Statement of Applicability label by version number and title. */
+export function pinnedIsoSoaLabel(soa: Pick<Iso27001SoaHeader, "versionNumber" | "title">): string {
+  return `ISO 27001 Statement of Applicability · Version ${soa.versionNumber} · ${soa.title}`;
+}
+
+/** Pinned frozen Risk Assessment Snapshot label by title. */
+export function pinnedRiskSnapshotLabel(snapshot: Pick<RiskAssessmentSnapshotHeader, "title">): string {
+  return `Risk assessment snapshot · ${snapshot.title}`;
+}
+
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
@@ -517,16 +567,31 @@ export function pinnedSelectionLabel(selection: PinnedSelection): string {
 export function selectionTitles(
   selections: readonly PinnedSelection[],
   manualEvidence: readonly PinnedManualEvidenceSelection[] = [],
+  iso27001Soa?: Iso27001SoaHeader | null,
+  riskSnapshots: readonly RiskAssessmentSnapshotHeader[] = [],
 ): SelectionTitles {
-  return new Map([
+  const entries: [string, string][] = [
     ...selections.map((selection): [string, string] => [selectionKey(selection), pinnedSelectionLabel(selection)]),
     ...manualEvidence.map((item): [string, string] => [manualSelectionKey(item), pinnedManualEvidenceLabel(item)]),
-  ]);
+  ];
+  if (iso27001Soa) {
+    entries.push([isoSoaSelectionKey(iso27001Soa.id), pinnedIsoSoaLabel(iso27001Soa)]);
+  }
+  for (const snapshot of riskSnapshots) {
+    entries.push([riskSnapshotSelectionKey(snapshot.id), pinnedRiskSnapshotLabel(snapshot)]);
+  }
+  return new Map(entries);
 }
 
 /** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */
 export function formatSelectionLabel(selection: FeedbackSelection, titles: SelectionTitles = new Map()): string {
   if (selection.kind === "manual_evidence") return titles.get(manualSelectionKey(selection)) ?? "Manual evidence";
+  if (selection.kind === "iso27001_soa") {
+    return titles.get(isoSoaSelectionKey(selection.soaVersionId)) ?? "ISO 27001 Statement of Applicability";
+  }
+  if (selection.kind === "risk_snapshot") {
+    return titles.get(riskSnapshotSelectionKey(selection.snapshotId)) ?? "Risk assessment snapshot";
+  }
   return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
 }
 

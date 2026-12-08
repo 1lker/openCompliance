@@ -17,6 +17,7 @@ export {
   SetupCheckIcon,
   TestsIcon,
   TrustCenterIcon,
+  TrustCenterIcon as Iso27001IsmsIcon,
   VendorsIcon,
   VulnerabilitiesIcon,
 } from "./ui/nav-icons";

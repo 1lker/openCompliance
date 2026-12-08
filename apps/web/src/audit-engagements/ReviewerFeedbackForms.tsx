@@ -1,37 +1,40 @@
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
-import { isAuthError, isNotFoundError, isValidFeedbackText, selectionKey } from "./helpers";
+import { feedbackSelectionKey, isAuthError, isNotFoundError, isValidFeedbackText } from "./helpers";
+import { invalidateIso27001ReadinessForEngagement } from "./queries";
 import { recordAuditEngagementFeedback } from "./transport";
-import { EngagementApiError, type AuditSelection, type RecordedDisposition } from "./types";
+import { EngagementApiError, type DispositionSelection, type RecordedDisposition } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 
 type FeedbackDrawer = "disposition" | "follow_up" | null;
 
-export function ReviewerFeedbackForms({
-  access,
-  engagementId,
-  selection,
-  headingLevel = 3,
-  onCommitted,
-  onEngagementMissing,
-  onAuthFailure,
-}: {
+type SharedProps = {
   access: WorkspaceAccess;
   engagementId: string;
-  selection: AuditSelection;
-  headingLevel?: 2 | 3;
+  selection: DispositionSelection;
   onCommitted: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
-}) {
+};
+
+function useReviewerFeedbackController({
+  access,
+  engagementId,
+  selection,
+  onCommitted,
+  onEngagementMissing,
+  onAuthFailure,
+}: SharedProps) {
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawer>(null);
 
   const [disposition, setDisposition] = useState<RecordedDisposition>("accepted");
@@ -47,7 +50,7 @@ export function ReviewerFeedbackForms({
   const dispositionPending = useRef(false);
   const followUpPending = useRef(false);
   // The forms start over for another item, not when the engagement is read again after a commit.
-  const item = selectionKey(selection);
+  const item = feedbackSelectionKey(selection);
 
   useEffect(() => {
     setActiveDrawer(null);
@@ -131,6 +134,7 @@ export function ReviewerFeedbackForms({
       dispositionToken.rotateRequestId();
       closeDisposition();
       toast.done("Disposition recorded.");
+      void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -181,6 +185,7 @@ export function ReviewerFeedbackForms({
       followUpToken.rotateRequestId();
       closeFollowUp();
       toast.done("Follow-up opened.");
+      void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted();
     } catch (error: unknown) {
       if (signal.aborted) return;
@@ -204,13 +209,168 @@ export function ReviewerFeedbackForms({
     }
   }
 
+  return {
+    activeDrawer,
+    setActiveDrawer,
+    disposition,
+    setDisposition,
+    rationale,
+    setRationale,
+    dispositionBusy,
+    dispositionError,
+    setDispositionError,
+    prompt,
+    setPrompt,
+    followUpBusy,
+    followUpError,
+    setFollowUpError,
+    closeDisposition,
+    closeFollowUp,
+    submitDisposition,
+    submitFollowUp,
+  };
+}
+
+function ReviewerFeedbackDrawers({
+  controller,
+  dispositionSubtitle,
+  followUpSubtitle,
+}: {
+  controller: ReturnType<typeof useReviewerFeedbackController>;
+  dispositionSubtitle: string;
+  followUpSubtitle: string;
+}) {
+  return (
+    <>
+      <FormDrawer
+        title="Record disposition"
+        subtitle={dispositionSubtitle}
+        isOpen={controller.activeDrawer === "disposition"}
+        onClose={controller.closeDisposition}
+        onSubmit={() => void controller.submitDisposition()}
+        submitLabel="Record disposition"
+        isSubmitting={controller.dispositionBusy}
+        isDirty={controller.disposition !== "accepted" || controller.rationale.trim().length > 0}
+        disabledReason={!isValidFeedbackText(controller.rationale) ? "Add a rationale before recording a disposition." : undefined}
+        error={controller.dispositionError || undefined}
+      >
+        <RadioList
+          label="Disposition"
+          value={controller.disposition}
+          onChange={(value) => {
+            if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
+              controller.setDisposition(value);
+            }
+          }}
+          isDisabled={controller.dispositionBusy}
+          isRequired
+        >
+          <RadioListItem label="Accepted" value="accepted" />
+          <RadioListItem label="Follow-up requested" value="follow_up_requested" />
+          <RadioListItem label="Exception noted" value="exception_noted" />
+        </RadioList>
+        <TextArea
+          label="Disposition rationale"
+          description="Up to 2,000 characters."
+          value={controller.rationale}
+          onChange={controller.setRationale}
+          isRequired
+          isDisabled={controller.dispositionBusy}
+          rows={4}
+        />
+      </FormDrawer>
+
+      <FormDrawer
+        title="Open follow-up question"
+        subtitle={followUpSubtitle}
+        isOpen={controller.activeDrawer === "follow_up"}
+        onClose={controller.closeFollowUp}
+        onSubmit={() => void controller.submitFollowUp()}
+        submitLabel="Open follow-up"
+        isSubmitting={controller.followUpBusy}
+        isDirty={controller.prompt.trim().length > 0}
+        disabledReason={!isValidFeedbackText(controller.prompt) ? "Enter a question before opening a follow-up." : undefined}
+        error={controller.followUpError || undefined}
+      >
+        <TextArea
+          label="Follow-up prompt"
+          description="Request clarification from the operator on this selected item."
+          value={controller.prompt}
+          onChange={controller.setPrompt}
+          isRequired
+          isDisabled={controller.followUpBusy}
+          hasAutoFocus
+          rows={4}
+        />
+      </FormDrawer>
+    </>
+  );
+}
+
+/**
+ * Inline reviewer disposition and follow-up controls + drawers for ISO 27001 Statement of Applicability
+ * versions and frozen Risk Assessment Snapshots, without duplicating the page-level reviewer feedback heading.
+ */
+export function ReviewerFeedbackActions({
+  subjectLabel,
+  buttonVariant = "secondary",
+  ...props
+}: SharedProps & {
+  subjectLabel?: string;
+  buttonVariant?: "secondary" | "ghost";
+}) {
+  const controller = useReviewerFeedbackController(props);
+  const dispositionSubtitle = subjectLabel
+    ? `Tracked separately from organisational status for ${subjectLabel}.`
+    : "Tracked separately from organisational status and bound to this selected record.";
+  const followUpSubtitle = subjectLabel
+    ? `Ask the operator for clarification on ${subjectLabel}.`
+    : "Ask the operator for clarification on this selected item.";
+
+  return (
+    <>
+      <Button
+        label="Record disposition"
+        aria-label={subjectLabel ? `Record disposition for ${subjectLabel}` : undefined}
+        variant={buttonVariant}
+        onClick={() => {
+          controller.setDispositionError("");
+          controller.setActiveDrawer("disposition");
+        }}
+      />
+      <Button
+        label="Open follow-up"
+        aria-label={subjectLabel ? `Open follow-up for ${subjectLabel}` : undefined}
+        variant={buttonVariant}
+        onClick={() => {
+          controller.setFollowUpError("");
+          controller.setActiveDrawer("follow_up");
+        }}
+      />
+      <ReviewerFeedbackDrawers
+        controller={controller}
+        dispositionSubtitle={dispositionSubtitle}
+        followUpSubtitle={followUpSubtitle}
+      />
+    </>
+  );
+}
+
+export function ReviewerFeedbackForms({
+  headingLevel = 3,
+  ...props
+}: SharedProps & {
+  headingLevel?: 2 | 3;
+}) {
+  const controller = useReviewerFeedbackController(props);
+
   const recordButton = (
     <Button
       label="Record disposition"
       variant="secondary"
       onClick={() => {
-        setDispositionError("");
-        setActiveDrawer("disposition");
+        controller.setDispositionError("");
+        controller.setActiveDrawer("disposition");
       }}
     />
   );
@@ -219,8 +379,8 @@ export function ReviewerFeedbackForms({
       label="Open follow-up"
       variant="secondary"
       onClick={() => {
-        setFollowUpError("");
-        setActiveDrawer("follow_up");
+        controller.setFollowUpError("");
+        controller.setActiveDrawer("follow_up");
       }}
     />
   );
@@ -238,68 +398,11 @@ export function ReviewerFeedbackForms({
         </Actions>
       )}
     >
-
-      <FormDrawer
-        title="Record disposition"
-        subtitle="Tracked separately from automated check outcomes and bound to this pinned revision."
-        isOpen={activeDrawer === "disposition"}
-        onClose={closeDisposition}
-        onSubmit={() => void submitDisposition()}
-        submitLabel="Record disposition"
-        isSubmitting={dispositionBusy}
-        isDirty={disposition !== "accepted" || rationale.trim().length > 0}
-        disabledReason={!isValidFeedbackText(rationale) ? "Add a rationale before recording a disposition." : undefined}
-        error={dispositionError || undefined}
-      >
-        <RadioList
-          label="Disposition"
-          value={disposition}
-          onChange={(value) => {
-            if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
-              setDisposition(value);
-            }
-          }}
-          isDisabled={dispositionBusy}
-          isRequired
-        >
-          <RadioListItem label="Accepted" value="accepted" />
-          <RadioListItem label="Follow-up requested" value="follow_up_requested" />
-          <RadioListItem label="Exception noted" value="exception_noted" />
-        </RadioList>
-        <TextArea
-          label="Disposition rationale"
-          description="Up to 2,000 characters."
-          value={rationale}
-          onChange={setRationale}
-          isRequired
-          isDisabled={dispositionBusy}
-          rows={4}
-        />
-      </FormDrawer>
-
-      <FormDrawer
-        title="Open follow-up question"
-        subtitle="Ask the operator for clarification on this selected item."
-        isOpen={activeDrawer === "follow_up"}
-        onClose={closeFollowUp}
-        onSubmit={() => void submitFollowUp()}
-        submitLabel="Open follow-up"
-        isSubmitting={followUpBusy}
-        isDirty={prompt.trim().length > 0}
-        disabledReason={!isValidFeedbackText(prompt) ? "Enter a question before opening a follow-up." : undefined}
-        error={followUpError || undefined}
-      >
-        <TextArea
-          label="Follow-up prompt"
-          description="Request clarification from the operator on this selected item."
-          value={prompt}
-          onChange={setPrompt}
-          isRequired
-          isDisabled={followUpBusy}
-          hasAutoFocus
-          rows={4}
-        />
-      </FormDrawer>
+      <ReviewerFeedbackDrawers
+        controller={controller}
+        dispositionSubtitle="Tracked separately from automated check outcomes and bound to this pinned revision."
+        followUpSubtitle="Ask the operator for clarification on this selected item."
+      />
     </Region>
   );
 }

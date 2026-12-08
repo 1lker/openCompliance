@@ -2,14 +2,20 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { ControlScopeError } from "../controls/transport";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { DateField } from "../ui/DateField";
-import { ContentStack, FormRow } from "../ui/layout";
+import { Actions, ContentStack, FormRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import CreateEngagementWindow from "./CreateEngagementWindow";
@@ -34,6 +40,11 @@ import {
   selectionKey,
   type SelectionTitles,
 } from "./helpers";
+import {
+  listApprovedIso27001SoaVersions,
+  listRiskAssessmentSnapshots,
+} from "./iso27001Transport";
+import { assuranceChoiceKeys, invalidateIso27001ReadinessForEngagement } from "./queries";
 import { createAuditEngagement } from "./transport";
 import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS, type EngagementScopeEntry } from "./assurance";
 import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
@@ -60,6 +71,8 @@ type EngagementPins = {
   documents: SelectedDocumentPin[];
   statement?: Statement;
   windowSample?: WindowSample;
+  iso27001SoaVersionId: string | null;
+  riskSnapshotIds: string[];
 };
 
 function effectiveSelections(selections: AuditSelection[], samples: WindowSample["samples"] = []) {
@@ -73,7 +86,124 @@ function countSelections(pins: EngagementPins) {
     + pins.prowlerEvidence.length
     + pins.documents.length
     + Number(Boolean(pins.statement))
-    + Number(Boolean(pins.windowSample));
+    + Number(Boolean(pins.windowSample))
+    + Number(Boolean(pins.iso27001SoaVersionId))
+    + pins.riskSnapshotIds.length;
+}
+
+/**
+ * Mounted only once the operator expands ISO 27001 records in the create drawer so opening Create
+ * audit engagement never reads ISO 27001 SoA versions or frozen risk snapshots unless requested.
+ */
+function CreateEngagementIso27001Choices({
+  access,
+  iso27001SoaVersionId,
+  riskSnapshotIds,
+  disabled,
+  canAddOne,
+  canFitSnapshots,
+  onChangeSoa,
+  onChangeSnapshots,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  iso27001SoaVersionId: string | null;
+  riskSnapshotIds: string[];
+  disabled: boolean;
+  canAddOne: boolean;
+  canFitSnapshots: (nextCount: number) => boolean;
+  onChangeSoa: (next: string | null) => void;
+  onChangeSnapshots: (next: string[]) => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const onAccessError = useCallback((failure: unknown) => {
+    if (isAuthError(failure)) onAuthFailure(failure);
+  }, [onAuthFailure]);
+
+  const readSoa = useCallback(
+    (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
+    [access],
+  );
+  const readSnapshots = useCallback(
+    (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
+    [access],
+  );
+
+  const soaVersions = usePagedRecordsQuery(assuranceChoiceKeys.iso27001SoaVersions(access), readSoa, onAccessError);
+  const snapshots = usePagedRecordsQuery(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAccessError);
+
+  const soaCursor = soaVersions.page?.nextBefore ?? null;
+  const loadSoa = useRef(soaVersions.load);
+  loadSoa.current = soaVersions.load;
+  useEffect(() => {
+    if (soaCursor !== null && soaVersions.status === "ready" && !soaVersions.busy) void loadSoa.current(soaCursor);
+  }, [soaCursor, soaVersions.status, soaVersions.busy]);
+
+  const snapCursor = snapshots.page?.nextBefore ?? null;
+  const loadSnap = useRef(snapshots.load);
+  loadSnap.current = snapshots.load;
+  useEffect(() => {
+    if (snapCursor !== null && snapshots.status === "ready" && !snapshots.busy) void loadSnap.current(snapCursor);
+  }, [snapCursor, snapshots.status, snapshots.busy]);
+
+  const soaOptions = (soaVersions.page?.items ?? []).map((item) => ({
+    value: item.id,
+    label: `Version ${item.versionNumber} · ${item.title}`,
+  }));
+  const snapshotOptions = (snapshots.page?.items ?? []).map((item) => ({
+    value: item.id,
+    label: `${item.title} (${item.capturedOn}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+  }));
+
+  const soaLoading = soaVersions.status === "loading" && !soaVersions.page;
+  const snapLoading = snapshots.status === "loading" && !snapshots.page;
+
+  return (
+    <ContentStack>
+      {soaVersions.status === "error" && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load approved ISO 27001 Statements of Applicability."
+          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void soaVersions.load(soaCursor)} />}
+        />
+      )}
+      <Selector
+        label="Approved ISO 27001 Statement of Applicability"
+        placeholder={soaLoading ? "Loading approved versions…" : soaOptions.length > 0 ? "Choose an approved version" : "No approved versions yet"}
+        options={soaOptions}
+        value={iso27001SoaVersionId}
+        onChange={(next) => {
+          if (next && !iso27001SoaVersionId && !canAddOne) return;
+          onChangeSoa(next);
+        }}
+        hasClear
+        isOptional
+        isDisabled={disabled || soaLoading || (soaOptions.length === 0 && !iso27001SoaVersionId)}
+      />
+      {snapshots.status === "error" && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load frozen risk assessment snapshots."
+          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void snapshots.load(snapCursor)} />}
+        />
+      )}
+      <MultiSelector
+        label="Frozen risk assessment snapshots"
+        placeholder={snapLoading ? "Loading frozen snapshots…" : snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No frozen snapshots yet"}
+        options={snapshotOptions}
+        value={riskSnapshotIds}
+        onChange={(next) => {
+          if (next.length > riskSnapshotIds.length && !canFitSnapshots(next.length)) return;
+          onChangeSnapshots(next);
+        }}
+        isOptional
+        isLoading={snapLoading}
+        isDisabled={disabled || snapLoading || (snapshotOptions.length === 0 && riskSnapshotIds.length === 0)}
+      />
+    </ContentStack>
+  );
 }
 
 function refusalSummary(count: number) {
@@ -115,6 +245,7 @@ function CreateEngagementForm({
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
@@ -123,14 +254,26 @@ function CreateEngagementForm({
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
+  const [browsingIso27001, setBrowsingIso27001] = useState(false);
   const [pinned, setPinned] = useState<EngagementPins>({
     policyIds: [],
     selections: [],
     manualEvidence: [],
     prowlerEvidence: [],
     documents: [],
+    iso27001SoaVersionId: null,
+    riskSnapshotIds: [],
   });
-  const { selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
+  const {
+    selections,
+    manualEvidence,
+    prowlerEvidence,
+    documents,
+    statement,
+    windowSample,
+    iso27001SoaVersionId,
+    riskSnapshotIds,
+  } = pinned;
   const pointInTime = isPointInTime(assurance.type);
   // Evidence of a point-in-time engagement is judged up to and including its as-of date; its
   // stored period is that one day.
@@ -337,10 +480,12 @@ function CreateEngagementForm({
         manualEvidenceSelections: canonicalManualSelections,
         prowlerEvidenceSelections: canonicalProwlerSelections,
         applicabilityStatementId: statement?.id,
+        ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
+        ...(riskSnapshotIds.length ? { riskSnapshotIds: [...riskSnapshotIds].sort() } : {}),
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, accessStartsOn, accessEndsOn, statement?.id],
+    [access.memberId, access.workspaceId, assurance, asOfOn, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, firm, iso27001SoaVersionId, normalizedReviewer, normalizedTitle, pack, periodFrom, periodUntil, pinned.policyIds, pointInTime, riskSnapshotIds, accessStartsOn, accessEndsOn, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -373,6 +518,8 @@ function CreateEngagementForm({
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(canonicalProwlerSelections.length ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
           ...(statement ? { applicabilityStatementId: statement.id } : {}),
+          ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
+          ...(riskSnapshotIds.length ? { riskSnapshotIds: [...riskSnapshotIds].sort() } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
         },
@@ -381,6 +528,9 @@ function CreateEngagementForm({
       if (signal.aborted || scopeInvalid.current) return;
       // Retire committed request token and close form immediately before awaiting GET refresh.
       rotateRequestId();
+      if (iso27001SoaVersionId || riskSnapshotIds.length > 0) {
+        void invalidateIso27001ReadinessForEngagement(queryClient, access);
+      }
       onCreated(created);
     } catch (error: unknown) {
       if (signal.aborted || scopeInvalid.current) return;
@@ -406,6 +556,8 @@ function CreateEngagementForm({
         } else if (error.code === "scope_entry_not_in_scope" && error.refusedScopeEntries.length > 0) {
           setScopeRefusal({ period: `${periodFrom}/${periodUntil}`, entries: error.refusedScopeEntries });
           setSubmitError("A program scope entry is not in scope on the engagement's dates. Remove it or change the dates.");
+        } else if (error.code === "iso27001_soa_not_approved") {
+          setSubmitError("Only an approved ISO 27001 Statement of Applicability version can be selected.");
         } else if (error.code === "github_window_outside_engagement_period") {
           setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
@@ -646,6 +798,45 @@ function CreateEngagementForm({
 
         <Divider />
 
+        <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
+          <InlineRow justify="between">
+            <TightStack>
+              <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>
+                ISO 27001 Statement of Applicability and risk snapshots
+              </Heading>
+              <Text as="p" color="secondary">
+                Optional approved ISO/IEC 27001:2022 Statement of Applicability version and frozen risk assessment snapshots.
+              </Text>
+            </TightStack>
+            {!browsingIso27001 && (
+              <Actions stretchBelow="narrow">
+                <Button
+                  type="button"
+                  label="Choose ISO 27001 records"
+                  variant="secondary"
+                  isDisabled={submitting || selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
+                  onClick={() => setBrowsingIso27001(true)}
+                />
+              </Actions>
+            )}
+          </InlineRow>
+          {browsingIso27001 && (
+            <CreateEngagementIso27001Choices
+              access={access}
+              iso27001SoaVersionId={iso27001SoaVersionId}
+              riskSnapshotIds={riskSnapshotIds}
+              disabled={submitting}
+              canAddOne={selectionCount < MAX_ENGAGEMENT_SELECTIONS}
+              canFitSnapshots={(nextCount) => selectionCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
+              onChangeSoa={(next) => setPinned((previous) => ({ ...previous, iso27001SoaVersionId: next }))}
+              onChangeSnapshots={(next) => setPinned((previous) => ({ ...previous, riskSnapshotIds: next }))}
+              onAuthFailure={guardAccess}
+            />
+          )}
+        </ContentStack>
+
+        <Divider />
+
         <CreateEngagementWindow
           access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= MAX_ENGAGEMENT_SELECTIONS}
           periodFrom={windowFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
@@ -657,6 +848,8 @@ function CreateEngagementForm({
             + prowlerEvidence.length
             + documents.length
             + Number(Boolean(statement))
+            + Number(Boolean(iso27001SoaVersionId))
+            + riskSnapshotIds.length
             < MAX_ENGAGEMENT_SELECTIONS}
           onPin={(sample) => setPinned((previous) => {
             const next = { ...previous, windowSample: sample };

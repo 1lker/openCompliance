@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Heading } from "@astryxdesign/core/Heading";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -14,16 +15,24 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { focusFirstInvalid } from "./AcceptanceProposalForm";
 import RiskScopePicker from "./RiskScopePicker";
 import {
-  normalizeRisk, riskLevels, treatmentStrategies, type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
+  ANNEX_A_CODES, normalizeRisk, riskLevels, treatmentStrategies,
+  type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
 const levels = Object.entries(riskLevels).map(([value, label]) => ({ value, label }));
 const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
+const annexAOptions = ANNEX_A_CODES.map((code) => ({ value: code, label: code }));
 
 function sameScopeIds(left: readonly RiskScopeSelection[], right: readonly RiskScopeSelection[]): boolean {
   if (left.length !== right.length) return false;
   const rightIds = new Set(right.map(({ id }) => id));
   return left.every(({ id }) => rightIds.has(id));
+}
+
+function sameCodeSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every((code) => rightSet.has(code));
 }
 
 export default function RiskForm({
@@ -47,6 +56,9 @@ export default function RiskForm({
   const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
   const [likelihood, setLikelihood] = useState<string | null>(initial?.likelihood ?? null);
   const [impact, setImpact] = useState<string | null>(initial?.impact ?? null);
+  const [residualLikelihood, setResidualLikelihood] = useState<string | null>(initial?.residualLikelihood ?? null);
+  const [residualImpact, setResidualImpact] = useState<string | null>(initial?.residualImpact ?? null);
+  const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
   const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
   const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
   const [problem, setProblem] = useState<FieldProblem<RiskField> | null>(null);
@@ -67,8 +79,17 @@ export default function RiskForm({
     if (locked) return;
     const currentOwner = initial?.ownerActive && initial.ownerMemberId === ownerMemberId;
     const input = normalizeRisk({
-      title, riskStatement, ownerMemberId: currentOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
-      scopeEntryIds: scopeEntries.map(({ id }) => id), likelihood, impact, strategy, rationale,
+      title,
+      riskStatement,
+      ownerMemberId: currentOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
+      scopeEntryIds: scopeEntries.map(({ id }) => id),
+      likelihood,
+      impact,
+      residualLikelihood,
+      residualImpact,
+      strategy,
+      rationale,
+      annexACodes,
     });
     if ("error" in input) {
       setProblem(input.error);
@@ -87,6 +108,9 @@ export default function RiskForm({
     || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
     || likelihood !== (initial?.likelihood ?? null)
     || impact !== (initial?.impact ?? null)
+    || residualLikelihood !== (initial?.residualLikelihood ?? null)
+    || residualImpact !== (initial?.residualImpact ?? null)
+    || !sameCodeSet(annexACodes, initial?.annexACodes ?? [])
     || strategy !== (initial?.treatment?.strategy ?? null)
     || rationale !== (initial?.treatment?.rationale ?? "");
 
@@ -176,6 +200,41 @@ export default function RiskForm({
           isOptional
           isDisabled={locked}
           status={fieldStatus(problem, "impact")}
+        />
+        <Selector
+          label="Residual likelihood"
+          description="Qualitative likelihood after planned treatment controls take effect."
+          placeholder="Not set"
+          options={levels}
+          value={residualLikelihood}
+          onChange={(value) => { setResidualLikelihood(value); clearProblem("residualLikelihood"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problem, "residualLikelihood")}
+        />
+        <Selector
+          label="Residual impact"
+          description="Qualitative impact after planned treatment controls take effect."
+          placeholder="Not set"
+          options={levels}
+          value={residualImpact}
+          onChange={(value) => { setResidualImpact(value); clearProblem("residualImpact"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problem, "residualImpact")}
+        />
+        <MultiSelector
+          label="ISO 27001 Annex A codes"
+          description="Optional ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
+          placeholder="Choose Annex A codes"
+          options={annexAOptions}
+          value={annexACodes}
+          onChange={(codes) => { setAnnexACodes(codes); clearProblem("annexACodes"); }}
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problem, "annexACodes")}
         />
       </ContentStack>
       <ContentStack as="section" aria-labelledby="risk-treatment-heading">

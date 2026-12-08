@@ -26,6 +26,7 @@ export const viewPaths = {
   vendors: "/vendors",
   changes: "/changes",
   frameworks: "/frameworks",
+  "iso27001-isms": "/iso-27001",
   "google-workspace": "/google-workspace",
   "google-cloud": "/google-cloud",
   slack: "/slack",

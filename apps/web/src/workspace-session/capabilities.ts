@@ -63,6 +63,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  "iso27001-isms": { route: "GET /api/iso-27001/readiness", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
@@ -166,6 +167,22 @@ export const sectionRequirements = {
   },
   decideProwlerSuggestions: {
     route: "POST /api/prowler-imports/{id}/framework-suggestions/{suggestion_id}/decision",
+    requires: "program_management:workspace",
+  },
+  manageIso27001Soa: {
+    route: "POST /api/iso-27001/soa-versions",
+    requires: "program_management:workspace",
+  },
+  approveIso27001Soa: {
+    route: "POST /api/iso-27001/soa-versions/{id}/approve",
+    requires: "approval:workspace",
+  },
+  manageRiskAssessment: {
+    route: "PUT /api/program/risks/method",
+    requires: "program_management:workspace",
+  },
+  manageIsmsObjectives: {
+    route: "POST /api/iso-27001/objectives",
     requires: "program_management:workspace",
   },
 } as const satisfies Record<string, { route: string; requires: string }>;

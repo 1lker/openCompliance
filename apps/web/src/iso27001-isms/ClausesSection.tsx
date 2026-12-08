@@ -1,0 +1,314 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import {
+  DividerRows,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  Region,
+  RegisterTable,
+} from "../ui/layout";
+import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { ReadinessText } from "../ui/status/ReadinessText";
+import ObjectiveDrawer from "./ObjectiveDrawer";
+import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
+import { iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
+import type { ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
+
+function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
+  if (link.view === "iso27001-isms") {
+    const section = link.section === "soa"
+      || link.section === "risks"
+      || link.section === "clauses"
+      || link.section === "traceability"
+      || link.section === "gaps"
+      ? (link.section as Iso27001Section)
+      : "overview";
+    return iso27001Href({ section });
+  }
+  if (link.view === "evidence-documents") {
+    return workspaceHref("evidence", { section: "documents" });
+  }
+  if (link.view === "program-scope") return workspaceHref("program-scope");
+  if (link.view === "policies") return workspaceHref("policies");
+  if (link.view === "members") return workspaceHref("members");
+  if (link.view === "risk-register") return workspaceHref("risk-register");
+  if (link.view === "controls") return workspaceHref("controls");
+  if (link.view === "internal-audits") {
+    return clause === "10"
+      ? workspaceHref("internal-audits", { section: "corrective-actions" })
+      : workspaceHref("internal-audits");
+  }
+  return workspaceHref("overview");
+}
+
+function objectiveLifecycleState(status: IsmsObjective["status"]) {
+  if (status === "active") return "active" as const;
+  if (status === "met") return "approved" as const;
+  return "retired" as const;
+}
+
+export default function ClausesSection({
+  access,
+  clauses,
+  canManageObjectives,
+  addObjectiveRequested,
+  onClearExternalRequests,
+  onNavigate,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  clauses: readonly IsmsClauseStatus[];
+  canManageObjectives: boolean;
+  addObjectiveRequested: boolean;
+  onClearExternalRequests: () => void;
+  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [drawerMode, setDrawerMode] = useState<{ kind: "create" } | { kind: "edit"; objective: IsmsObjective } | null>(
+    null,
+  );
+
+  const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
+
+  useEffect(() => {
+    if (addObjectiveRequested) {
+      setDrawerMode({ kind: "create" });
+      onClearExternalRequests();
+    }
+  }, [addObjectiveRequested, onClearExternalRequests]);
+
+  useEffect(() => {
+    const err = objectivesQuery.error;
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      onAccessChange(err);
+    }
+  }, [objectivesQuery.error, onAccessChange]);
+
+  const objectives = objectivesQuery.data ?? [];
+
+  const objectiveColumns: TableColumn<IsmsObjective>[] = [
+    {
+      key: "title",
+      header: "Objective",
+      width: proportional(2.4, { minWidth: 0 }),
+      renderCell: (obj) => (
+        <ItemLines
+          lead={obj.title}
+          supporting={obj.measurementMethod}
+          body={obj.description}
+        />
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(0.9, { minWidth: 0 }),
+      renderCell: (obj) => (
+        obj.status === "met"
+          ? <Text weight="semibold">Met</Text>
+          : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} />
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.2, { minWidth: 0 }),
+      renderCell: (obj) => <Person person={obj.owner} operator={obj.ownerActive} inline />,
+    },
+    {
+      key: "targetOn",
+      header: "Target date",
+      width: proportional(1.0, { minWidth: 0 }),
+      renderCell: (obj) => <DateText value={obj.targetOn} />,
+    },
+    {
+      key: "controls",
+      header: "Linked controls",
+      width: proportional(0.9, { minWidth: 0 }),
+      renderCell: (obj) => (
+        <Text hasTabularNumbers>
+          {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
+        </Text>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      width: proportional(0.8, { minWidth: 0 }),
+      renderCell: (obj) => (
+        canManageObjectives ? (
+          <Button
+            label="Edit"
+            variant="ghost"
+            onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
+          />
+        ) : null
+      ),
+    },
+  ];
+
+  const narrowObjectiveColumns: TableColumn<IsmsObjective>[] = [
+    {
+      key: "title",
+      header: "Objective",
+      renderCell: (obj) => (
+        <ItemLines
+          lead={obj.title}
+          supporting={(
+            <InlineFacts>
+              <InlineFact>
+                {obj.status === "met" ? "Met" : obj.status === "active" ? "Active" : "Retired"}
+              </InlineFact>
+              <InlineFact>Target <DateText value={obj.targetOn} /></InlineFact>
+              <InlineFact>
+                {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
+              </InlineFact>
+            </InlineFacts>
+          )}
+          body={canManageObjectives ? (
+            <Button
+              label="Edit objective"
+              variant="ghost"
+              onClick={() => setDrawerMode({ kind: "edit", objective: obj })}
+            />
+          ) : undefined}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <Region
+        title="ISMS management system (Clauses 4–10)"
+        description="Live counts connected directly to existing workspace registers without duplicating them."
+      >
+        <DividerRows aria-label="ISO 27001 Clauses 4 to 10">
+          {clauses.map((clause) => (
+            <ItemLines
+              key={clause.clause}
+              lead={(
+                <InlineRow justify="between">
+                  <Text weight="semibold">Clause {clause.clause} — {clause.title}</Text>
+                  {clause.readinessState && <ReadinessText state={clause.readinessState} />}
+                </InlineRow>
+              )}
+              supporting={(
+                <InlineFacts>
+                  {clause.metrics.map((metric) => (
+                    <InlineFact key={metric.key}>
+                      {metric.label}: {metric.count}
+                    </InlineFact>
+                  ))}
+                </InlineFacts>
+              )}
+              body={clause.links.length > 0 ? (
+                <InlineFacts tone="body">
+                  {clause.links.map((link) => {
+                    const href = clauseLinkHref(clause.clause, link);
+                    const isInternalSection = link.view === "iso27001-isms" && link.section;
+                    return (
+                      <InlineFact key={`${clause.clause}:${link.view}:${link.section ?? ""}`}>
+                        <Link
+                          href={href}
+                          hasUnderline
+                          onClick={isInternalSection
+                            ? (event) => {
+                                event.preventDefault();
+                                onNavigate({ section: link.section as Iso27001Section });
+                              }
+                            : undefined}
+                        >
+                          {link.label} ({link.count})
+                        </Link>
+                      </InlineFact>
+                    );
+                  })}
+                </InlineFacts>
+              ) : undefined}
+            />
+          ))}
+        </DividerRows>
+      </Region>
+
+      <Region
+        title="Clause 6.2 information security objectives"
+        description="Document measurable information security objectives, their owners, target dates, and supporting controls."
+        actions={canManageObjectives ? (
+          <Button
+            label="Add objective"
+            variant="secondary"
+            onClick={() => setDrawerMode({ kind: "create" })}
+          />
+        ) : undefined}
+      >
+        {objectivesQuery.isLoading && !objectivesQuery.data ? (
+          <RegionSkeleton label="Loading ISMS objectives" rows={3} />
+        ) : objectivesQuery.isError && !objectivesQuery.data ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load ISMS objectives"
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void objectivesQuery.refetch()} />}
+          />
+        ) : (
+          <RegisterTable<IsmsObjective>
+            kind="records"
+            aria-label="Clause 6.2 ISMS objectives"
+            data={objectives}
+            idKey="id"
+            columns={objectiveColumns}
+            narrowColumns={narrowObjectiveColumns}
+            emptyState={(
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No ISMS objectives recorded yet"
+                description="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
+                actions={canManageObjectives ? (
+                  <Button
+                    label="Add objective"
+                    variant="secondary"
+                    onClick={() => setDrawerMode({ kind: "create" })}
+                  />
+                ) : undefined}
+              />
+            )}
+          />
+        )}
+      </Region>
+
+      {drawerMode && (
+        <ObjectiveDrawer
+          key={drawerMode.kind === "edit" ? `${drawerMode.objective.id}:${drawerMode.objective.revision}` : "create"}
+          access={access}
+          existing={drawerMode.kind === "edit" ? drawerMode.objective : null}
+          onSaved={(_saved, message) => {
+            setDrawerMode(null);
+            invalidateObjectiveQueries(queryClient, access);
+            toast.done(message);
+          }}
+          onReload={() => void objectivesQuery.refetch()}
+          onClose={() => setDrawerMode(null)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </>
+  );
+}
