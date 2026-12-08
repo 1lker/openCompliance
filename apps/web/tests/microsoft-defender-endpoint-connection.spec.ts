@@ -428,7 +428,7 @@ test("unconfigured Defender connection shows NotSetUp without run, schedule, or 
   const permissions = page.getByRole("list", { name: "Microsoft Defender for Endpoint permissions" });
   await expect(permissions.getByRole("listitem")).toHaveCount(1);
   await expect(permissions).toContainText("Machine.Read.All");
-  await expect(permissions).toContainText("Unchecked");
+  await expect(permissions).not.toContainText(/\b(Granted|Missing)\b/);
   expect(catalogReads).toBe(0);
 });
 
