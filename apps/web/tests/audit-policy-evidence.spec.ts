@@ -6,17 +6,7 @@ import { memberRow } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
-
-async function dismissNotifications(page: Page) {
-  const buttons = notifications(page).getByRole("button", { name: "Dismiss notification" });
-  while (true) {
-    const count = await buttons.count();
-    if (count === 0) break;
-    await buttons.last().click();
-    await expect(buttons).toHaveCount(count - 1);
-  }
-}
+import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -738,7 +728,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await dispDrawer.getByLabel("Disposition rationale").fill("Confirm emergency bypass rules.");
     await dispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(notifications(page).getByText("Disposition recorded.", { exact: true })).toBeVisible();
-    await dismissNotifications(page);
+    await dismissToasts(page);
 
     // Policy inspect drawer reappears as the single open dialog; open follow-up on the policy version.
     await expect(policyDrawer).toBeVisible();
@@ -769,12 +759,13 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await rosterDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
     const rosterDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
+    await expectToastsClearedByForm(page);
     await rosterDispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();
     await rosterDispDrawer.getByLabel("Disposition rationale").fill("Roster counts verified against HR snapshot.");
     await rosterDispDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
     await expect(rosterDrawer).toBeVisible();
     await expect(notifications(page).getByText("Disposition recorded.", { exact: true })).toBeVisible();
-    await dismissNotifications(page);
+    await dismissToasts(page);
 
     await rosterDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
