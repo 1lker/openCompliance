@@ -31,6 +31,7 @@ import {
   Page,
   RegisterTable,
   SelectionToolbarFrame,
+  SelectionToolbarSlot,
 } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -67,15 +68,27 @@ export const NEW_CONTROL_BUTTON_ID = "new-control";
 
 const EMPTY_CONTROLS: Control[] = [];
 
-type SkippedNotice = { updatedCount: number; skippedCount: number };
+type BulkTarget = { id: string; title: string };
+type SkippedNotice = { updatedCount: number; skipped: BulkTarget[] };
 
-function skippedNoticeMessage({ updatedCount, skippedCount }: SkippedNotice): string {
+/** Matches existing 5-item inline preview cap (`ProwlerFrameworkSuggestionsRegion.tsx:63`, `TestPeek.tsx:36`). */
+const NAMED_SKIPPED_LIMIT = 5;
+
+function skippedNoticeTitle({ updatedCount, skipped }: SkippedNotice): string {
+  const count = skipped.length;
   if (updatedCount === 0) {
-    return skippedCount === 1
-      ? "The selected control already has that owner."
-      : `All ${skippedCount} selected controls already have that owner.`;
+    return count === 1
+      ? "1 control already has that owner"
+      : `All ${count} selected controls already have that owner`;
   }
-  return `${skippedCount} ${skippedCount === 1 ? "control already had" : "controls already had"} that owner and ${skippedCount === 1 ? "was" : "were"} left unchanged.`;
+  return `${count} ${count === 1 ? "control" : "controls"} left unchanged`;
+}
+
+function skippedNoticeDescription(skipped: readonly BulkTarget[]): string {
+  const shown = skipped.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
+  const remaining = skipped.length - shown.length;
+  const list = remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");
+  return `Already had that owner: ${list}.`;
 }
 
 function ownerSummary(control: Control): string {
@@ -153,11 +166,13 @@ export default function ControlRegister({
   const [form, setForm] = useState<"new" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
-  const [bulkTargets, setBulkTargets] = useState<string[] | null>(null);
+  const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
+  const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const toast = useActionToast();
   const seenCreateRequest = useRef(createRequest);
-  const pendingFocus = useRef<"new" | undefined>(undefined);
+  const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
+  const controlsTableRef = useRef<HTMLTableElement>(null);
   const editing = form === "new" ? undefined : form;
 
   const selectionScopeKey = JSON.stringify([
@@ -180,6 +195,9 @@ export default function ControlRegister({
     setBulkTargets(null);
     setSkippedNotice(null);
   }
+  useEffect(() => {
+    if (pendingFocus.current === "table") pendingFocus.current = undefined;
+  }, [selectionScopeKey]);
 
   const peekRoute = verifiedRoute?.peek;
   const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
@@ -233,6 +251,15 @@ export default function ControlRegister({
     }
   }, [form]);
 
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== "table" || bulkTargets !== null) return;
+    const table = controlsTableRef.current;
+    if (table) {
+      pendingFocus.current = undefined;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkTargets]);
+
   const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
   const owners = state.kind === "ready" ? state.owners : [];
   useEffect(() => {
@@ -267,17 +294,27 @@ export default function ControlRegister({
   );
 
   function openBulkReassign() {
-    const chosenIds = controls.filter((control) => selectedKeys.has(control.id)).map((control) => control.id);
-    if (chosenIds.length === 0) return;
-    setBulkTargets(chosenIds);
+    const chosen = controls
+      .filter((control) => selectedKeys.has(control.id))
+      .map(({ id, title }) => ({ id, title }));
+    if (chosen.length === 0) return;
+    setBulkTargets(chosen);
   }
 
   function handleBulkReassignSuccess(outcome: BulkControlOwnerOutcome) {
+    const titleById = new Map<string, string>();
+    for (const control of controls) titleById.set(control.id, control.title);
+    for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
+    const skipped = outcome.skipped.map((item) => ({
+      id: item.id,
+      title: titleById.get(item.id) ?? "A control",
+    }));
+    pendingFocus.current = "table";
     setSelectedKeys(new Set());
     setBulkTargets(null);
     setSkippedNotice(
-      outcome.skipped.length > 0
-        ? { updatedCount: outcome.updated.length, skippedCount: outcome.skipped.length }
+      skipped.length > 0
+        ? { updatedCount: outcome.updated.length, skipped }
         : null,
     );
     if (outcome.updated.length > 0) {
@@ -508,7 +545,12 @@ export default function ControlRegister({
     </SelectionToolbarFrame>
   ) : undefined;
 
-  const toolbar = !narrow && selectionToolbar ? undefined : filterBar;
+  const toolbar = filterBar || (!narrow && selectionToolbar) ? (
+    <SelectionToolbarSlot
+      filterBar={filterBar}
+      selectionToolbar={!narrow ? selectionToolbar : undefined}
+    />
+  ) : undefined;
 
   const staleBanner = staleSince ? (
     <Banner
@@ -524,7 +566,8 @@ export default function ControlRegister({
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeMessage(skippedNotice)}
+      title={skippedNoticeTitle(skippedNotice)}
+      description={skippedNoticeDescription(skippedNotice.skipped)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -539,11 +582,11 @@ export default function ControlRegister({
 
   const overlays = (
     <>
-      {bulkTargets && (
+      {bulkTargetIds && (
         <BulkReassignOwnerDialog
           isOpen
           access={access}
-          selectedIds={bulkTargets}
+          selectedIds={bulkTargetIds}
           onClose={() => setBulkTargets(null)}
           onSuccess={handleBulkReassignSuccess}
           onAccessChange={onAccessChange}
@@ -610,9 +653,9 @@ export default function ControlRegister({
     <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
       {controls.length > 0 ? (
         <ContentStack>
-          {!narrow && selectionToolbar}
           <RegisterTable
             kind="records"
+            tableRef={controlsTableRef}
             aria-label="Control definitions"
             aria-busy={filtering}
             data={controls}

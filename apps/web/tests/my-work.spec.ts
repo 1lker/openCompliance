@@ -590,7 +590,7 @@ test("lists a risk acceptance waiting on an approver and one due for review, eac
   await expect(review.getByRole("link", { name: "Review risk", exact: true })).toHaveAttribute("href", "/risk-register");
 });
 
-test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", async ({ page }) => {
+test("an open auditor follow-up opens its check at that follow-up and leaves My work once answered", { tag: "@matrix" }, async ({ page }) => {
   const check = {
     id: "chk-1",
     title: "Change approval",

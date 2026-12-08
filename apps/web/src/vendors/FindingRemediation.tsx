@@ -116,6 +116,7 @@ export function DecisionRemediation({
   const operator = access.role === "operator";
   // Opening, reassigning and closing an item are program management's, as their routes require.
   const manages = operator && reachesSection(access, "assignRemediation");
+  const canVerify = operator && reachesSection(access, "verifyRemediation");
   const open = item?.status === "open";
   const active = item?.status === "open" || item?.status === "fixed";
   const shown = stateOf(item);
@@ -185,7 +186,7 @@ export function DecisionRemediation({
             <Person person={item.owner} secondary="Owner"
               operator={active && item.unowned && operator ? false : undefined} inline />
           )}
-          {active && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
+          {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
             : !item.owner && <Person person={null} />}
           {active && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
         </InlineRow>
@@ -197,7 +198,11 @@ export function DecisionRemediation({
         )}
       </InlineRow>
       {sourceKind === "vendor_finding" && item.status === "fixed" && (
-        <Text color="secondary">Fix recorded — verify or send back from My work.</Text>
+        <Text color="secondary">
+          {canVerify
+            ? "Fix recorded — verify or send back from My work."
+            : "Program management verifies the fix."}
+        </Text>
       )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
     </TightStack>

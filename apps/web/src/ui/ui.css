@@ -485,17 +485,65 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * DESIGN.md pattern 10: below 640 px a bulk selection toolbar sits after its table and sticks to the bottom of the
- * viewport while the table scrolls, on the page's surface so the rows pass under it. At 640 px and up it stays where
- * the screen puts it, in place of the filter row.
+ * DESIGN.md pattern 10: at 640 px and up a bulk selection toolbar takes the filter row's slot on the page
+ * content line without changing header height or shifting the table; below 640 px it sits after its table
+ * and sticks to the bottom edge across the full width so scrolling rows never show at its side. Astryx's
+ * TableSelectionToolbar renders a Section that escapes parent --container-padding-* via negative margins;
+ * resetting those tokens on the inner wrapper stops left-margin bleed, upward overlap with PageHeader
+ * subtitles or dividers, and downward bottom-edge clipping at < 640 px.
  */
+.oc-selection-toolbar-slot {
+  display: grid;
+  align-items: center;
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-slot-layer {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-slot-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.oc-selection-toolbar-slot-active {
+  align-self: start;
+}
+
+.oc-selection-toolbar {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-inner {
+  --container-padding-inline-start: 0px;
+  --container-padding-inline-end: 0px;
+  --container-padding-block-start: 0px;
+  --container-padding-block-end: 0px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius-element);
+  overflow: clip;
+}
+
 @media (width < 40rem) {
   .oc-selection-toolbar {
     position: sticky;
     inset-block-end: 0;
     z-index: 1;
+    margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
+    margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
+    inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
     background-color: var(--color-background-surface);
     border-block-start: 1px solid var(--color-border);
+  }
+
+  .oc-selection-toolbar-inner {
+    border-radius: 0;
   }
 
   .oc-sign-in-content .oc-actions,

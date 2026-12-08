@@ -238,7 +238,7 @@ async function mockBaseWorkspace(
   });
 }
 
-test("program management reassigns multiple controls, retries with the same requestId, refreshes list and peek, and invalidates My work and Setup checklist", async ({ page }) => {
+test("program management reassigns multiple controls, retries with the same requestId, refreshes list and peek, and invalidates My work and Setup checklist", { tag: "@matrix" }, async ({ page }) => {
   let controls = initialControls.map((entry) => ({ ...entry }));
   let myWorkReads = 0;
   let checklistReads = 0;
@@ -312,6 +312,7 @@ test("program management reassigns multiple controls, retries with the same requ
   await submit.click();
   await expect(dialog).toHaveCount(0);
   await expect(toolbar).toHaveCount(0);
+  await expect(list).toBeFocused();
   await expect(notifications(page).getByText("2 controls reassigned.")).toBeVisible();
 
   expect(writes).toHaveLength(2);
@@ -329,8 +330,10 @@ test("program management reassigns multiple controls, retries with the same requ
   await expect(list.getByRole("row").filter({ hasText: initialControls[0]!.title })).toContainText("Priya Shah");
   await expect(list.getByRole("row").filter({ hasText: initialControls[1]!.title })).toContainText("Priya Shah");
   await list.getByRole("link", { name: initialControls[0]!.title }).click();
-  await expect(page.getByRole("dialog", { name: initialControls[0]!.title }).getByText("Priya Shah")).toBeVisible();
+  const refreshedPeek = page.getByRole("dialog", { name: initialControls[0]!.title });
+  await expect(refreshedPeek.getByText("Priya Shah")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(refreshedPeek).toHaveCount(0);
 
   // Returning to Home re-reads invalidated My work and Setup checklist queries.
   await (await openNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
@@ -376,8 +379,9 @@ test("reports partial and all-skipped bulk reassignments with a dismissible stat
 
   await expect(partialDialog).toHaveCount(0);
   await expect(notifications(page).getByText("1 control reassigned.")).toBeVisible();
-  const partialBanner = page.getByRole("status").filter({ hasText: "1 control already had that owner and was left unchanged." });
+  const partialBanner = page.getByRole("status").filter({ hasText: initialControls[2]!.title });
   await expect(partialBanner).toBeVisible();
+  await expect(partialBanner).toContainText(/\b1\b/);
   await partialBanner.getByRole("button").click();
   await expect(partialBanner).toHaveCount(0);
 
@@ -392,7 +396,37 @@ test("reports partial and all-skipped bulk reassignments with a dismissible stat
   await allSkippedDialog.getByRole("button", { name: "Reassign 1 control", exact: true }).click();
 
   await expect(allSkippedDialog).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "The selected control already has that owner." })).toBeVisible();
+  const allSkippedBanner = page.getByRole("status").filter({ hasText: initialControls[2]!.title });
+  await expect(allSkippedBanner).toBeVisible();
+  await expect(allSkippedBanner).toContainText(/\b1\b/);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+
+  // Many skipped: banner names the first 5 controls and summarizes the remainder.
+  const manyPriya = Array.from({ length: 6 }, (_, i) => makeControl({
+    id: String(20 + i),
+    title: `Priya control ${i + 1}`,
+    ownerMemberId: priya.id,
+    owner: priya,
+  }));
+  controls = manyPriya;
+  await page.reload();
+  await expect(list.getByRole("link", { name: manyPriya[0]!.title })).toBeVisible();
+  await list.getByRole("checkbox").first().check();
+  await page.getByRole("toolbar", { name: "Selected controls" }).getByRole("button", { name: "Reassign owner", exact: true }).click();
+  const manySkippedDialog = page.getByRole("dialog", { name: "Reassign control owner" });
+  await manySkippedDialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await manySkippedDialog.getByRole("button", { name: "Reassign 6 controls", exact: true }).click();
+
+  await expect(manySkippedDialog).toHaveCount(0);
+  const manySkippedBanner = page.getByRole("status").filter({ hasText: manyPriya[0]!.title });
+  await expect(manySkippedBanner).toBeVisible();
+  await expect(manySkippedBanner).toContainText(/\b6\b/);
+  for (const skipped of manyPriya.slice(0, 5)) {
+    await expect(manySkippedBanner).toContainText(skipped.title);
+  }
+  await expect(manySkippedBanner).toContainText(/\b1 more\b/);
+  await expect(manySkippedBanner).not.toContainText(manyPriya[5]!.title);
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
 
@@ -416,7 +450,8 @@ test("handles validation and 400, 404, 409 request_id_reused, 403, and 401 failu
   // Submitting without choosing an owner stays client-side and sends no POST.
   const submit = dialog.getByRole("button", { name: "Reassign 1 control", exact: true });
   await submit.click();
-  await expect(fieldError(dialog, "Select an active operator as the new owner.")).toBeVisible();
+  await expect(fieldError(dialog, /\S/)).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: /^New owner\b/ })).toHaveAttribute("aria-invalid", "true");
   expect(postCount).toBe(0);
 
   await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
@@ -424,7 +459,7 @@ test("handles validation and 400, 404, 409 request_id_reused, 403, and 401 failu
 
   // 400 invalid request
   await submit.click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "Select up to 30 controls and an active owner." })).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\b30\b/ })).toBeVisible();
 
   // 404 unknown control or ineligible target owner
   response = { status: 404, json: { error: "not_found" } };

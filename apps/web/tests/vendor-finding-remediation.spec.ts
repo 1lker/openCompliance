@@ -244,12 +244,19 @@ test("a link to a remediation item opens the vendor at that item", { tag: "@matr
 });
 
 test("a reviewer of the vendor's engagement sees the item but cannot open or close one", async ({ page }) => {
-  await routeVendor(page, reviewer, () => opened);
+  let current: FindingRemediation = opened;
+  await routeVendor(page, reviewer, () => current);
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("Open", { exact: true })).toBeVisible();
   await expect(finding.getByText("Priya Shah")).toBeVisible();
   await expect(finding.getByRole("button")).toHaveCount(0);
+
+  current = { ...opened, status: "fixed" };
+  await page.reload();
+  await expect(finding.getByText("Awaiting verification", { exact: true })).toBeVisible();
+  await expect(finding.getByRole("button")).toHaveCount(0);
+  await expect(finding.getByText(/My work/i)).toHaveCount(0);
 });
 
 test("a fixed vendor finding item hides the decision-close menu while keeping overdue and assignee facts, and a fix-verified item renders Verified without a decision note", async ({ page }) => {
@@ -276,10 +283,10 @@ test("a fixed vendor finding item hides the decision-close menu while keeping ov
   await page.goto(`/?view=vendors&vendor=${vendor.id}`);
   const finding = page.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByText("Awaiting verification", { exact: true })).toBeVisible();
-  await expect(finding.getByText("Needs a new owner")).toBeVisible();
+  await expect(finding.getByText("Needs a new owner")).toHaveCount(0);
+  await expect(finding.getByText("Left the workspace")).toBeVisible();
   await expect(finding.getByText("Omar Haddad")).toBeVisible();
   await expect(finding.locator('time[datetime="2026-11-25"]')).toBeVisible();
-  await expect(finding.getByText("Fix recorded — verify or send back from My work.")).toBeVisible();
   await expect(finding.getByRole("button", { name: "More actions for the remediation item" })).toHaveCount(0);
   await expect(finding.getByRole("button", { name: "Open item" })).toHaveCount(0);
 
@@ -288,6 +295,5 @@ test("a fixed vendor finding item hides the decision-close menu while keeping ov
   await page.reload();
   await expect(finding.getByText("Verified", { exact: true })).toBeVisible();
   await expect(finding.getByText("Closed", { exact: true })).toHaveCount(0);
-  await expect(finding.getByText("Fix recorded — verify or send back from My work.")).toHaveCount(0);
   await expect(finding.getByRole("button", { name: "More actions for the remediation item" })).toHaveCount(0);
 });

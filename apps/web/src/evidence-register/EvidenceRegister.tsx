@@ -35,6 +35,7 @@ import {
   Page,
   RegisterTable,
   SelectionToolbarFrame,
+  SelectionToolbarSlot,
   TightStack,
 } from "../ui/layout";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
@@ -372,9 +373,10 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     >
       {page ? (
         <ContentStack>
-          {toolbar && !narrow ? toolbar : (
-            <Filters page={page} filters={filters} onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }))} />
-          )}
+          <SelectionToolbarSlot
+            filterBar={<Filters page={page} filters={filters} onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }))} />}
+            selectionToolbar={!narrow ? (toolbar || undefined) : undefined}
+          />
           {rows.length === 0 ? (
             !onFirstPage && page.matching > 0 ? (
               <EmptyState isCompact title="No requests on this page" headingLevel={2}
