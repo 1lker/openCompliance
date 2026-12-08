@@ -158,6 +158,10 @@ impl Config {
         self.credentials.source()
     }
 
+    pub fn credentials(&self) -> &Credentials {
+        &self.credentials
+    }
+
     /// File reference displayed in the connector inventory; the file contents stay in memory only.
     pub fn secret_reference(&self) -> SecretReference {
         SecretReference::file(self.credentials.file_path())

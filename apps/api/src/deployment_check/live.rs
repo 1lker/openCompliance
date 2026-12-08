@@ -23,6 +23,7 @@ use crate::{
 mod aws;
 mod azure;
 pub(crate) mod cloudflare;
+pub(crate) mod crowdstrike_falcon;
 mod database;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
@@ -34,6 +35,7 @@ pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jumpcloud;
+pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 mod oidc;
@@ -102,6 +104,10 @@ pub(crate) enum ProbeId {
     IntuneWorkspace,
     JamfProConnection,
     JamfProWorkspace,
+    CrowdstrikeFalconConnection,
+    CrowdstrikeFalconWorkspace,
+    MicrosoftDefenderEndpointConnection,
+    MicrosoftDefenderEndpointWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -301,6 +307,12 @@ pub(crate) struct Target {
         ConnectorSetup<Arc<crate::mongodb_atlas_connector::Config>, mongodb_atlas::Issue>,
     pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
+    pub(crate) crowdstrike_falcon:
+        ConnectorSetup<Arc<crate::crowdstrike_falcon::Config>, crowdstrike_falcon::Issue>,
+    pub(crate) microsoft_defender_endpoint: ConnectorSetup<
+        Arc<crate::microsoft_defender_endpoint::Config>,
+        microsoft_defender_endpoint::Issue,
+    >,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -336,6 +348,8 @@ impl Target {
             mongodb_atlas: mongodb_atlas::load(policy, shared_oidc),
             intune: intune::load(policy, shared_oidc),
             jamf_pro: jamf_pro::load(policy, shared_oidc),
+            crowdstrike_falcon: crowdstrike_falcon::load(policy, shared_oidc),
+            microsoft_defender_endpoint: microsoft_defender_endpoint::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -388,6 +402,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         mongodb_atlas,
         intune,
         jamf_pro,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
         tls,
         evidence,
         clock,
@@ -424,6 +440,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         mongodb_atlas::probes(&target.mongodb_atlas, scope, paused),
         intune::probes(&target.intune, scope),
         jamf_pro::probes(&target.jamf_pro, scope),
+        crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
+        microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -455,6 +473,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(mongodb_atlas);
     probes.extend(intune);
     probes.extend(jamf_pro);
+    probes.extend(crowdstrike_falcon);
+    probes.extend(microsoft_defender_endpoint);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);
