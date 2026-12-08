@@ -44,6 +44,9 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "microsoft-entra-id": "entra",
   okta: "okta",
   rippling: "rippling",
+  "azure-devops": "azure_devops",
+  bitbucket: "bitbucket",
+  gitlab: "gitlab",
 };
 
 /**

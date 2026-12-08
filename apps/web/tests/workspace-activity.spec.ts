@@ -853,6 +853,47 @@ test("an Okta run, roster decision and schedule change read as their own events,
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
+test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its own action, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const kinds = [
+    "azure_devops_connected",
+    "azure_devops_disconnected",
+    "azure_devops_collected",
+    "azure_devops_schedule_configured",
+    "azure_devops_repository_decided",
+    "azure_devops_retrospective_approved",
+    "bitbucket_connected",
+    "bitbucket_disconnected",
+    "bitbucket_collected",
+    "bitbucket_schedule_configured",
+    "bitbucket_repository_decided",
+    "bitbucket_retrospective_approved",
+    "bitbucket_manual_evidence_recorded",
+    "gitlab_connected",
+    "gitlab_disconnected",
+    "gitlab_collected",
+    "gitlab_schedule_configured",
+    "gitlab_project_decided",
+    "gitlab_retrospective_approved",
+  ] as const;
+  const events = kinds.map((kind, index) => ({
+    ...first,
+    id: String(9007199254740999 - index),
+    kind,
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMember: null,
+  }));
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(kinds.length);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  const actionTexts = await rows.evaluateAll((items) => items.map((item) => item.querySelector("td")?.textContent?.trim() ?? ""));
+  expect(new Set(actionTexts).size).toBe(kinds.length);
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

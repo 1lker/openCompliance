@@ -36,6 +36,12 @@ const probeLabels: Record<ProbeId, string> = {
   okta_workspace: "Okta connector workspace",
   rippling_connection: "Rippling connection",
   rippling_workspace: "Rippling connector workspace",
+  azure_devops_connection: "Azure DevOps connection",
+  azure_devops_workspace: "Azure DevOps connector workspace",
+  bitbucket_connection: "Bitbucket Cloud connection",
+  bitbucket_workspace: "Bitbucket Cloud connector workspace",
+  gitlab_connection: "GitLab connection",
+  gitlab_workspace: "GitLab connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -43,7 +49,9 @@ const probeLabels: Record<ProbeId, string> = {
 
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
-  "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace", "prowler_workspace",
+  "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
+  "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
+  "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -62,6 +70,12 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   okta_workspace: "okta",
   rippling_connection: "rippling",
   rippling_workspace: "rippling",
+  azure_devops_connection: "azure_devops",
+  azure_devops_workspace: "azure_devops",
+  bitbucket_connection: "bitbucket",
+  bitbucket_workspace: "bitbucket",
+  gitlab_connection: "gitlab",
+  gitlab_workspace: "gitlab",
   prowler_workspace: "prowler",
 };
 

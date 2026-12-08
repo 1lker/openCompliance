@@ -516,6 +516,46 @@ test("Rippling disconnects and reconnects through the inventory from its actions
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
 });
 
+test("Azure DevOps, Bitbucket Cloud and GitLab are listed from the inventory with their selection counts, secret references and page links", { tag: "@matrix" }, async ({ page }) => {
+  const azureDevOps: Connector = {
+    ...okta,
+    provider: "azure_devops",
+    resources: ["northwind-org", "payments/api", "payments/web"],
+    secretReference: { source: "file", reference: "/run/secrets/azure_devops_pat" },
+  };
+  const bitbucket: Connector = {
+    ...okta,
+    provider: "bitbucket",
+    resources: ["northwind-ws", "northwind-ws/core"],
+    secretReference: { source: "file", reference: "/run/secrets/bitbucket_token" },
+  };
+  const gitlab: Connector = {
+    ...okta,
+    provider: "gitlab",
+    resources: ["https://gitlab.example.com", "northwind/api", "northwind/web", "northwind/infra"],
+    secretReference: { source: "file", reference: "/run/secrets/gitlab_token" },
+  };
+  await openInventory(page, [github, azureDevOps, bitbucket, gitlab]);
+
+  const cases = [
+    ["Azure DevOps", "/azure-devops", "northwind-org · 2 repositories", "…/azure_devops_pat"],
+    ["Bitbucket Cloud", "/bitbucket", "northwind-ws · 1 repository", "…/bitbucket_token"],
+    ["GitLab", "/gitlab", "https://gitlab.example.com · 3 projects", "…/gitlab_token"],
+  ] as const;
+  for (const [label, href, expectedSelection, expectedSecret] of cases) {
+    const row = connectorRow(page, label);
+    await expect(row.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", href);
+    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
+    await expect(row).toContainText(expectedSelection);
+    await expect(page.getByRole("button", { name: `Actions for ${label}` })).toBeVisible();
+    if (hasColumns(page, 640)) {
+      await expect(await secretCell(page, label)).toHaveText(expectedSecret);
+    }
+  }
+  await expectAccessible(page);
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });

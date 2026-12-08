@@ -79,6 +79,19 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   rippling: () => providerDisplay.rippling.resources,
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  // The organisation, workspace or instance comes first; selected repositories or projects follow.
+  azure_devops: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+      : resources[0] ?? providerDisplay.azure_devops.resources
+  ),
+  bitbucket: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+      : resources[0] ?? providerDisplay.bitbucket.resources
+  ),
+  gitlab: ({ resources }) => (
+    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "project", "projects")}`
+      : resources[0] ?? providerDisplay.gitlab.resources
+  ),
 };
 
 /** The one line under a connector's name: what it reads. */

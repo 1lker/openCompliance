@@ -309,6 +309,24 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
   });
+  const azureDevOpsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["azure-devops"],
+    validateSearch: searchParams(),
+    ...screenOptions("azure-devops", () => import("./screens/AzureDevOpsScreen")),
+  });
+  const bitbucketRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bitbucket,
+    validateSearch: searchParams(),
+    ...screenOptions("bitbucket", () => import("./screens/BitbucketScreen")),
+  });
+  const gitlabRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.gitlab,
+    validateSearch: searchParams(),
+    ...screenOptions("gitlab", () => import("./screens/GitLabScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -469,6 +487,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       entraRoute,
       oktaRoute,
       ripplingRoute,
+      azureDevOpsRoute,
+      bitbucketRoute,
+      gitlabRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,
