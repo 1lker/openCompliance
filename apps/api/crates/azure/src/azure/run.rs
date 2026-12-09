@@ -276,7 +276,9 @@ pub(crate) async fn execute_with_groups(
         Ok(arm_token) => {
             let graph_token =
                 auth::graph_token(client, &config.tenant_id, &config.credentials).await;
-            let groups = if e8_settings.approved_backup_admins_configured() {
+            let groups = if e8_settings.approved_backup_admins_configured()
+                || e8_settings.approved_log_admins_configured()
+            {
                 entra_group_context(pool, &config.workspace, entra_groups).await?
             } else {
                 GroupContext::NotConfigured
@@ -313,7 +315,9 @@ pub async fn execute_with_fetch(
 ) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
     let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
-    let groups = if e8_settings.approved_backup_admins_configured() {
+    let groups = if e8_settings.approved_backup_admins_configured()
+        || e8_settings.approved_log_admins_configured()
+    {
         entra_group_context(pool, &config.workspace, entra_groups).await?
     } else {
         GroupContext::NotConfigured

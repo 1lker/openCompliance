@@ -5538,6 +5538,7 @@
         "azure-defender-alert-notifications@1",
         "azure-defender-alerts-timely-triage@1",
         "azure-activitylog-diagnostic-setting@1",
+        "azure-event-log-immutability-and-access-protection@1",
         "aws-cloudtrail-all-regions@1",
         "aws-guardduty-enabled@1",
         "aws-config-recorder-enabled@1",

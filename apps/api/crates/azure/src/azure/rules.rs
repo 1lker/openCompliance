@@ -5,6 +5,7 @@
 pub mod critical;
 pub mod defender_alerts;
 pub mod essential_eight;
+pub mod event_log_immutability;
 pub mod server_log_alerts;
 
 pub use critical::{
@@ -15,6 +16,10 @@ pub use critical::{
 };
 pub use defender_alerts::{
     CATALOG as CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE, RULE as DEFENDER_ALERTS_TIMELY_TRIAGE,
+};
+pub use event_log_immutability::{
+    CATALOG as CATALOG_EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
+    RULE as EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
 };
 pub use server_log_alerts::{
     CATALOG as CATALOG_MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
@@ -39,7 +44,7 @@ pub use essential_eight::{
     VM_OS_VERSION_AND_EOL_V2,
 };
 
-pub const PARAMETERS: [crate::test_settings::RuleParameters; 11] = [
+pub const PARAMETERS: [crate::test_settings::RuleParameters; 12] = [
     essential_eight::PARAMETERS[0],
     essential_eight::PARAMETERS[1],
     essential_eight::PARAMETERS[2],
@@ -50,6 +55,7 @@ pub const PARAMETERS: [crate::test_settings::RuleParameters; 11] = [
     essential_eight::PARAMETERS[7],
     essential_eight::PARAMETERS[8],
     defender_alerts::PARAMETERS,
+    event_log_immutability::PARAMETERS,
     server_log_alerts::PARAMETERS,
 ];
 
@@ -68,9 +74,10 @@ pub const PARAMETER_INPUTS: &[crate::test_settings::RuleParameterInput] = &[
     defender_alerts::PARAMETER_INPUTS[2],
     defender_alerts::PARAMETER_INPUTS[3],
     defender_alerts::PARAMETER_INPUTS[4],
+    event_log_immutability::PARAMETER_INPUTS[0],
 ];
 
-pub const JUDGES: [crate::connector_contract::portable::Judge; 11] = [
+pub const JUDGES: [crate::connector_contract::portable::Judge; 12] = [
     essential_eight::JUDGES[0],
     essential_eight::JUDGES[1],
     essential_eight::JUDGES[2],
@@ -81,6 +88,7 @@ pub const JUDGES: [crate::connector_contract::portable::Judge; 11] = [
     essential_eight::JUDGES[7],
     essential_eight::JUDGES[8],
     defender_alerts::JUDGE,
+    event_log_immutability::JUDGE,
     server_log_alerts::JUDGE,
 ];
 
@@ -214,7 +222,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 31] = [
+pub const RULES: [RuleIdentity; 32] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -245,6 +253,7 @@ pub const RULES: [RuleIdentity; 31] = [
     SQL_AUDITING_ENABLED,
     SQL_TDE_ENABLED,
     DEFENDER_ALERTS_TIMELY_TRIAGE,
+    EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
     MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
 ];
 
@@ -306,7 +315,7 @@ pub(super) const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 31] = [
+pub const CATALOG: [CatalogRule; 32] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -458,6 +467,7 @@ pub const CATALOG: [CatalogRule; 31] = [
     CATALOG_SQL_AUDITING_ENABLED,
     CATALOG_SQL_TDE_ENABLED,
     CATALOG_DEFENDER_ALERTS_TIMELY_TRIAGE,
+    CATALOG_EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION,
     CATALOG_MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS,
 ];
 
@@ -1202,6 +1212,11 @@ fn evaluate(
                 defender_alerts::unreadable_replay(&e8_settings.defender_alerts);
             eval.settings = Some(settings);
             eval.judged = Some(judged);
+        } else if rule.id == EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION.id {
+            let (settings, judged) =
+                event_log_immutability::unreadable_replay(&e8_settings.event_log_immutability);
+            eval.settings = Some(settings);
+            eval.judged = Some(judged);
         } else if rule.id == MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS.id {
             let (settings, judged) =
                 server_log_alerts::unreadable_replay(&e8_settings.server_log_alerts);
@@ -1212,6 +1227,13 @@ fn evaluate(
     }
     if rule.id == DEFENDER_ALERTS_TIMELY_TRIAGE.id {
         return defender_alerts::evaluate(snapshot, &e8_settings.defender_alerts, as_of);
+    }
+    if rule.id == EVENT_LOG_IMMUTABILITY_AND_ACCESS_PROTECTION.id {
+        return event_log_immutability::evaluate(
+            snapshot,
+            &e8_settings.event_log_immutability,
+            as_of,
+        );
     }
     if rule.id == MONITOR_SERVER_LOG_COLLECTION_AND_ALERTS.id {
         return server_log_alerts::evaluate(snapshot, &e8_settings.server_log_alerts, as_of);

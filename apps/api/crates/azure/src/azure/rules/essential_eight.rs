@@ -1008,6 +1008,7 @@ pub struct EssentialEightSettings {
     pub backup_resilience: Settings,
     pub online_runtimes: Settings,
     pub defender_alerts: Settings,
+    pub event_log_immutability: Settings,
     pub server_log_alerts: Settings,
 }
 
@@ -1025,6 +1026,9 @@ impl EssentialEightSettings {
             backup_resilience: Settings::defaults(PARAMETERS[6].parameters),
             online_runtimes: Settings::defaults(PARAMETERS[7].parameters),
             defender_alerts: Settings::defaults(super::defender_alerts::PARAMETERS.parameters),
+            event_log_immutability: Settings::defaults(
+                super::event_log_immutability::PARAMETERS.parameters,
+            ),
             server_log_alerts: Settings::defaults(super::server_log_alerts::PARAMETERS.parameters),
         }
     }
@@ -1062,6 +1066,12 @@ impl EssentialEightSettings {
                 &super::defender_alerts::PARAMETERS,
             )
             .await?,
+            event_log_immutability: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &super::event_log_immutability::PARAMETERS,
+            )
+            .await?,
             server_log_alerts: test_settings::resolve(
                 &mut *connection,
                 workspace,
@@ -1077,6 +1087,13 @@ impl EssentialEightSettings {
         self.backup_vault_rbac
             .get(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)
             .is_some_and(|setting| !matches!(setting.state, State::Unset))
+    }
+
+    /// True when `approved_log_admin_principals` is set to either an operator list or
+    /// `State::None` (zero approved principals), activating Microsoft Entra ID group resolution
+    /// for event log immutability and access protection.
+    pub fn approved_log_admins_configured(&self) -> bool {
+        super::event_log_immutability::approved_log_admins_configured(&self.event_log_immutability)
     }
 
     /// Configured restore-testing interval in days, used to bound Recovery Services Restore job
@@ -1332,6 +1349,26 @@ impl EssentialEightSettings {
             super::server_log_alerts::REQUIRED_SCHEDULED_QUERY_RULES.key,
             SettingValue::Names {
                 names: patterns.iter().map(|pattern| (*pattern).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    pub fn with_event_log_min_retention_days(mut self, days: u16) -> Self {
+        self.event_log_immutability = self.event_log_immutability.with_for(
+            super::event_log_immutability::PARAMETERS.parameters,
+            super::event_log_immutability::MIN_RETENTION_DAYS.key,
+            SettingValue::Days { days },
+        );
+        self
+    }
+
+    pub fn with_approved_log_admins(mut self, principals: &[&str]) -> Self {
+        self.event_log_immutability = self.event_log_immutability.with_for(
+            super::event_log_immutability::PARAMETERS.parameters,
+            super::event_log_immutability::APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|id| (*id).to_owned()).collect(),
             },
         );
         self

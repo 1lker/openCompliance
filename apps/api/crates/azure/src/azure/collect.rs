@@ -244,6 +244,7 @@ pub(crate) struct Snapshot {
     /// listing (e.g. a centralized Management subscription), keyed by lowercased ARM resource ID.
     pub(crate) referenced_dcrs: HashMap<String, Result<Value, SourceError>>,
     pub(crate) scheduled_query_rules: Listing,
+    pub(crate) event_log_immutability: super::collect_immutability::EventLogImmutabilityData,
     pub(crate) role_definitions: Listing,
     pub(crate) recovery_vaults: RecoveryVaults,
     pub(crate) backup_vaults: BackupVaults,
@@ -282,6 +283,8 @@ impl Snapshot {
             data_collection_rules: Listing::default(),
             referenced_dcrs: HashMap::new(),
             scheduled_query_rules: Listing::default(),
+            event_log_immutability:
+                super::collect_immutability::EventLogImmutabilityData::default(),
             role_definitions: Listing::default(),
             recovery_vaults: RecoveryVaults::default(),
             backup_vaults: BackupVaults::default(),
@@ -805,6 +808,16 @@ pub(crate) async fn snapshot_for_run(
         ),
     )
     .await;
+    let event_log_immutability = super::collect_immutability::collect(
+        fetch,
+        id,
+        &diagnostic_settings,
+        &storage_accounts,
+        &data_collection_rules,
+        &referenced_dcrs,
+        &e8_settings.event_log_immutability,
+    )
+    .await;
 
     let rsvs = list_all(
         fetch,
@@ -1004,48 +1017,54 @@ pub(crate) async fn snapshot_for_run(
         graph_users.insert(principal_id, fetched);
     }
 
-    // Skip Microsoft Entra ID group resolution completely when `approved_backup_admin_principals`
-    // is unset: the backup vault RBAC rule stays InsufficientEvidence with Complete coverage and
-    // must not spend Entra calls or let an Entra read error degrade Azure connector health.
-    // Both an operator list and `State::None` (zero approved principals) activate resolution.
-    let entra_group_members = if e8_settings.approved_backup_admins_configured() {
-        let backup_group_ids: BTreeSet<String> = rsv_roles
-            .iter()
-            .chain(dpv_roles.iter())
-            .flat_map(|listing| listing.items.iter())
-            .filter_map(|assignment| {
-                let props = &assignment["properties"];
-                let is_group = props["principalType"]
-                    .as_str()
-                    .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
-                if !is_group {
-                    return None;
-                }
-                let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
-                if !matches!(
-                    super::rules::essential_eight::classify_role(
-                        role_def_id,
-                        &role_definitions.items
-                    ),
-                    super::rules::essential_eight::RoleAccess::Privileged(_)
-                ) {
-                    return None;
-                }
-                props["principalId"]
-                    .as_str()
-                    .map(|pid| pid.trim().to_ascii_lowercase())
-                    .filter(|pid| !pid.is_empty())
-            })
-            .collect();
-        if backup_group_ids.is_empty() {
-            HashMap::new()
-        } else {
-            group_run
-                .resolve_for_subscription(tenant, &backup_group_ids)
-                .await
-        }
-    } else {
+    // Skip Microsoft Entra ID group resolution for each rule whose approved-admin list is unset:
+    // the rule stays InsufficientEvidence with Complete coverage and must not spend Entra calls or
+    // let an Entra read error degrade Azure connector health. Both an operator list and
+    // `State::None` (zero approved principals) activate resolution.
+    let mut group_ids: BTreeSet<String> = BTreeSet::new();
+    if e8_settings.approved_backup_admins_configured() {
+        group_ids.extend(
+            rsv_roles
+                .iter()
+                .chain(dpv_roles.iter())
+                .flat_map(|listing| listing.items.iter())
+                .filter_map(|assignment| {
+                    let props = &assignment["properties"];
+                    let is_group = props["principalType"]
+                        .as_str()
+                        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("Group"));
+                    if !is_group {
+                        return None;
+                    }
+                    let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
+                    if !matches!(
+                        super::rules::essential_eight::classify_role(
+                            role_def_id,
+                            &role_definitions.items
+                        ),
+                        super::rules::essential_eight::RoleAccess::Privileged(_)
+                    ) {
+                        return None;
+                    }
+                    props["principalId"]
+                        .as_str()
+                        .map(|pid| pid.trim().to_ascii_lowercase())
+                        .filter(|pid| !pid.is_empty())
+                }),
+        );
+    }
+    if e8_settings.approved_log_admins_configured() {
+        group_ids.extend(super::collect_immutability::privileged_log_group_ids(
+            id,
+            &event_log_immutability,
+            &all_subscription_role_assignments,
+            &role_definitions,
+        ));
+    }
+    let entra_group_members = if group_ids.is_empty() {
         HashMap::new()
+    } else {
+        group_run.resolve_for_subscription(tenant, &group_ids).await
     };
 
     Snapshot {
@@ -1082,6 +1101,7 @@ pub(crate) async fn snapshot_for_run(
         data_collection_rules,
         referenced_dcrs,
         scheduled_query_rules,
+        event_log_immutability,
         role_definitions,
         recovery_vaults: RecoveryVaults {
             vaults: rsvs,

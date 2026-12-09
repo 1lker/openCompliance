@@ -514,6 +514,29 @@ fn compliant() -> Recorded {
             }
         }]),
     );
+    recorded.set(
+        super::collect_immutability::workspaces_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [{
+                "id": format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-ops/providers/Microsoft.OperationalInsights/workspaces/northwind-logs"),
+                "name": "northwind-logs",
+                "properties": {
+                    "retentionInDays": 90,
+                    "features": { "immediatePurgeDataOn30Days": false }
+                }
+            }]
+        })),
+    );
+    recorded.set(
+        super::collect_immutability::locks_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [{
+                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/locks/protect-logs"),
+                "name": "protect-logs",
+                "properties": { "level": "CanNotDelete" }
+            }]
+        })),
+    );
     let default_role_assignments = json!({
         "value": [{
             "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
@@ -698,6 +721,8 @@ fn essential_eight_settings() -> EssentialEightSettings {
         .with_backup_soft_delete_min_days(14)
         .with_require_backup_mua(false)
         .with_defender_alert_slas("High", "24", None, None, None)
+        .with_event_log_min_retention_days(90)
+        .with_approved_log_admins(&[OWNER_USER])
         .with_server_log_alert_rules(&["server-security-alerts"])
 }
 

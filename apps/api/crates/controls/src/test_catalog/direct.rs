@@ -771,7 +771,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 182);
+        assert_eq!(count, 183);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
         // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
@@ -1861,6 +1861,10 @@ mod tests {
             ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
             ("azure-defender-alerts-timely-triage", &["ISM-1228"]),
             (
+                "azure-event-log-immutability-and-access-protection",
+                &["ISM-1815"],
+            ),
+            (
                 "azure-monitor-server-log-collection-and-alerts",
                 &["ISM-1906", "ISM-1907"],
             ),
@@ -1911,7 +1915,7 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and unautomated E8-CC cross-cutting
         // controls must not be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1906", "ISM-1907"]
+        let automated_e8_cc: BTreeSet<&str> = ["ISM-1228", "ISM-1815", "ISM-1906", "ISM-1907"]
             .into_iter()
             .collect();
         let mut forbidden: BTreeSet<&str> =
@@ -1939,7 +1943,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 46, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 47, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2072,13 +2076,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 46, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 47, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and unautomated E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1815", "ISM-1819",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }
