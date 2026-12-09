@@ -9,6 +9,7 @@ import {
 import type { NarrowedGoogleAdminRun } from "../src/google-workspace/types";
 import { scanAccessibility } from "./support/accessibility";
 import { contractProperties, googleLatestReply, googleStatusReply } from "./support/google-contract";
+import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
@@ -621,16 +622,34 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(run.getByText(/0 of 0/)).toHaveCount(0);
   });
 
-  test("says up front that scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
+  test("shows NotSetUp with no server variable name when scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
     await openScreen(page, () => googleStatusReply({ unattended: "not_set_up" }));
-    await expect(page.getByText("Scheduled collection is not set up on this server", { exact: true })).toBeVisible();
-    await expect(page.getByText(/A server administrator sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE/)).toBeVisible();
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await expectNotSetUp(access.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true });
+    await expect(page.getByRole("region", { name: "Scheduled collection" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Schedule/i })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Self-hosted setup" })).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(fact(page, "Schedule")).toHaveText("Not set up");
-    await expect(page.getByRole("heading", { name: "Schedule", exact: true })).toHaveCount(0);
     await pageHeader(page).getByRole("button", { name: "Connect Google Workspace", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
     await expect(drawer.getByText(/Open Compliance keeps no token/)).toBeVisible();
+    expect(await drawer.innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test("a roster seeded at upgrade notes the upgrade date without naming server environment variables", async ({ page }) => {
+    await openScreen(page, () => googleStatusReply({
+      ...connected,
+      roster: {
+        ...connected.roster,
+        seededAt: "2026-12-01T09:00:00Z",
+      },
+    }));
+    const confirmed = page.getByRole("region", { name: "Confirmed roster", exact: true });
+    await expect(confirmed.locator('time[datetime="2026-12-01T09:00:00Z"]')).toHaveCount(1);
+    expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
   });
 });
