@@ -298,7 +298,7 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
     assert!(starter_ids.contains(&"access-requests"), "{starter_ids:?}");
 
     let shipped = library::shipped().expect("shipped starter library");
-    assert_eq!(shipped.version, 44);
+    assert_eq!(shipped.version, 45);
 
     // Reject invalid settings (lookback_days = 0, invalid team key).
     let (status, _) = put(
