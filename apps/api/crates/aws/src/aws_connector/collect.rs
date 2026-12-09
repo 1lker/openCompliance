@@ -1423,7 +1423,7 @@ pub(crate) fn recorded(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let fit_observations = |eval: &Evaluation| {
+    let fit_observations = |eval: &Evaluation, floor: Option<&HashSet<(usize, usize)>>| {
         let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
             build(
                 account,
@@ -1453,10 +1453,16 @@ pub(crate) fn recorded(
                 over = middle;
             }
         }
-        keeping(Some(&trim.choice(fitting)))
+        let chosen = trim.choice(fitting);
+        if let Some(required) = floor
+            && !required.is_subset(&chosen)
+        {
+            return keeping(Some(required));
+        }
+        keeping(Some(&chosen))
     };
 
-    let trimmed = fit_observations(&evaluation);
+    let trimmed = fit_observations(&evaluation, None);
     if portable::fits(workspace, &trimmed)
         || rule.id != rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id
     {
@@ -1466,9 +1472,11 @@ pub(crate) fn recorded(
     // Even after observation trimming, thousands of full-admin principal digests in
     // `JudgedPrivilegedAccess` can exceed `portable::MAX_BYTES` (64 KiB). Binary-search the
     // largest prefix `k >= 1` (keeping unapproved witnesses first) that fits within
-    // `portable::MAX_BYTES`, setting `omitted_admin_principals = total - k`. If the
-    // uncompacted outcome was `Passed`, fail closed to `InsufficientEvidence` because offline
-    // replay cannot verify omitted principals.
+    // `portable::MAX_BYTES` while preserving essential observations (every distinct failed API
+    // call plus each fact's first sentence of each weight), setting
+    // `omitted_admin_principals = total - k` with checked arithmetic. If the uncompacted outcome
+    // was `Passed`, fail closed to `InsufficientEvidence` because offline replay cannot verify
+    // omitted principals.
     let Some(raw_judged) = evaluation.judged.clone() else {
         return trimmed;
     };
@@ -1481,10 +1489,10 @@ pub(crate) fn recorded(
     if total <= 1 {
         return trimmed;
     }
-    let with_prefix = |keep: usize| {
-        let omitted = parsed
-            .omitted_admin_principals
-            .saturating_add(total - keep);
+    let with_prefix = |keep: usize| -> Option<Evaluation> {
+        let omitted = total
+            .checked_sub(keep)
+            .and_then(|delta| parsed.omitted_admin_principals.checked_add(delta))?;
         let mut compacted = parsed.clone();
         compacted.admin_principals.truncate(keep);
         compacted.omitted_admin_principals = omitted;
@@ -1504,11 +1512,14 @@ pub(crate) fn recorded(
                 "Open Compliance portable export",
             ));
         }
-        eval
+        Some(eval)
     };
+    let essential_kept = Trim::new(&evaluation.facts).essential;
     let empty_kept = HashSet::new();
-    let fits_prefix = |keep: usize| {
-        let candidate = with_prefix(keep);
+    let fits_prefix = |keep: usize, kept: &HashSet<(usize, usize)>| {
+        let Some(candidate) = with_prefix(keep) else {
+            return false;
+        };
         portable::fits(
             workspace,
             &build(
@@ -1516,25 +1527,31 @@ pub(crate) fn recorded(
                 regions,
                 rule,
                 &candidate,
-                Some(&empty_kept),
+                Some(kept),
                 started_at,
                 finished_at,
             ),
         )
     };
-    if !fits_prefix(1) {
-        return fit_observations(&with_prefix(1));
-    }
+    let floor = if fits_prefix(1, &essential_kept) {
+        &essential_kept
+    } else if fits_prefix(1, &empty_kept) {
+        &empty_kept
+    } else {
+        return with_prefix(1).map_or(trimmed, |candidate| fit_observations(&candidate, None));
+    };
     let (mut fitting, mut over) = (1usize, total);
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
-        if fits_prefix(middle) {
+        if fits_prefix(middle, floor) {
             fitting = middle;
         } else {
             over = middle;
         }
     }
-    fit_observations(&with_prefix(fitting))
+    with_prefix(fitting).map_or(trimmed, |candidate| {
+        fit_observations(&candidate, Some(floor))
+    })
 }
 
 /// What a result says in place of the sentences it left out.
@@ -1570,6 +1587,9 @@ struct Trim<'a> {
     /// that left gaps, with the Regions taking turns within a weight, so that one Region with
     /// many sentences leaves no other without any.
     order: Vec<(usize, usize)>,
+    /// Rank-0 distinct gap-call sentences plus rank-1 first sentences of each weight per fact,
+    /// kept as the observation floor when compacting oversized `judged` payloads.
+    essential: HashSet<(usize, usize)>,
     /// The length each sentence's text takes in an export, by fact and sentence.
     sizes: Vec<Vec<usize>>,
     /// The length each fact's detail takes in an export when it lists every sentence.
@@ -1631,12 +1651,18 @@ impl<'a> Trim<'a> {
                     + exported_len(&left_out(count))
             })
             .sum();
+        let essential: HashSet<(usize, usize)> = ranked
+            .iter()
+            .filter(|(rank, ..)| *rank <= 1)
+            .map(|(.., fact, sentence)| (*fact, *sentence))
+            .collect();
         Self {
             facts,
             order: ranked
                 .into_iter()
                 .map(|(.., fact, sentence)| (fact, sentence))
                 .collect(),
+            essential,
             sizes,
             whole,
             none,

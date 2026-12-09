@@ -28,6 +28,7 @@ const EXPIRED_OR_SIGNING: &[&str] = &[
     "RequestExpired",
     "SignatureDoesNotMatch",
     "IncompleteSignature",
+    "InvalidSignatureException",
 ];
 
 /// Throttling error codes returned by Inspector2, CloudWatch Logs, S3, and shared AWS gateways.
@@ -663,6 +664,8 @@ mod tests {
             "ExpiredTokenException",
             "RequestExpired",
             "SignatureDoesNotMatch",
+            "IncompleteSignature",
+            "InvalidSignatureException",
         ] {
             assert_eq!(
                 classify_http_error(403, Some(expired)),

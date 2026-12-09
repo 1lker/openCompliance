@@ -756,10 +756,12 @@ pub(crate) fn privileged_access_approved(
                             }
                             Some(Ok(account_ids)) => {
                                 let mut assigned_accounts = 0usize;
+                                let mut assignment_gap = false;
                                 for account_id in account_ids {
                                     match ps.assignments.get(account_id) {
                                         None => {
                                             read_incomplete = true;
+                                            assignment_gap = true;
                                             region_gaps.push(Gap::unreadable_for(
                                                 LIST_ACCOUNT_ASSIGNMENTS_CALL,
                                                 format!(
@@ -769,6 +771,7 @@ pub(crate) fn privileged_access_approved(
                                         }
                                         Some(Err(error)) => {
                                             read_incomplete = true;
+                                            assignment_gap = true;
                                             region_gaps.push(Gap::call_for(
                                                 LIST_ACCOUNT_ASSIGNMENTS_CALL,
                                                 &format!("{ps_label} in account {account_id}"),
@@ -790,7 +793,7 @@ pub(crate) fn privileged_access_approved(
                                         if cm_names.len() == 1 { "y" } else { "ies" },
                                         cm_names.join(", ")
                                     ));
-                                } else {
+                                } else if !assignment_gap {
                                     region_info.push(format!(
                                         "Permission set {ps_label} references customer-managed policies ({}) but has no account assignments.",
                                         cm_names.join(", ")
@@ -1146,6 +1149,7 @@ pub(crate) fn leavers_deactivated(
     let mut read_incomplete = false;
     let mut non_active_count = 0usize;
     let mut dedup_users: BTreeMap<(String, String), &IdentityCenterUser> = BTreeMap::new();
+    let mut user_store_origin: BTreeMap<&str, (&str, bool)> = BTreeMap::new();
     let mut verdicts: Vec<(String, RegionVerdict)> = Vec::with_capacity(reads.regions.len());
 
     for region_read in &reads.regions {
@@ -1184,6 +1188,9 @@ pub(crate) fn leavers_deactivated(
             let store_id = &inst.instance.identity_store_id;
             match &inst.users {
                 Some(Ok(users)) => {
+                    user_store_origin
+                        .entry(store_id.as_str())
+                        .or_insert((region_read.region.as_str(), true));
                     for user in users {
                         dedup_users
                             .entry((store_id.clone(), user.user_id.clone()))
@@ -1197,13 +1204,38 @@ pub(crate) fn leavers_deactivated(
                 }
                 Some(Err(error)) => {
                     read_incomplete = true;
+                    user_store_origin
+                        .entry(store_id.as_str())
+                        .or_insert((region_read.region.as_str(), false));
                     region_gaps.push(Gap::call_for(LIST_USERS_CALL, store_id, *error));
                 }
-                None => {
-                    region_info.push(format!(
-                        "Instance {inst_label}: Identity Store {store_id} was already read in another Region."
-                    ));
-                }
+                None => match user_store_origin.get(store_id.as_str()) {
+                    Some((origin_region, true)) if *origin_region == region_read.region => {
+                        region_info.push(format!(
+                            "Instance {inst_label}: Identity Store {store_id} was already read on another instance in this Region."
+                        ));
+                    }
+                    Some((origin_region, true)) => {
+                        region_info.push(format!(
+                            "Instance {inst_label}: Identity Store {store_id} was already read in {origin_region}."
+                        ));
+                    }
+                    Some((origin_region, false)) if *origin_region == region_read.region => {
+                        region_info.push(format!(
+                            "Instance {inst_label}: Identity Store {store_id} could not be read on an earlier instance in this Region."
+                        ));
+                    }
+                    Some((origin_region, false)) => {
+                        region_info.push(format!(
+                            "Instance {inst_label}: Identity Store {store_id} could not be read in {origin_region}."
+                        ));
+                    }
+                    None => {
+                        region_info.push(format!(
+                            "Instance {inst_label}: Identity Store {store_id} was not read."
+                        ));
+                    }
+                },
             }
         }
 
@@ -1510,7 +1542,7 @@ pub(crate) fn leavers_deactivated(
 
     if unreadable_users {
         unproven_text.push(
-            "One or more AWS Identity Store users omitted both email identifiers and UserStatus, so leavers with no matched account could not be proven deactivated."
+            "One or more AWS Identity Store users omitted email identifiers and reported an omitted or unrecognized UserStatus, so leavers with no matched account could not be proven deactivated."
                 .to_owned(),
         );
     }

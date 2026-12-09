@@ -1,7 +1,10 @@
 //! The live [`Source`]: the official AWS SDK for Rust on rustls, reading with the role the
 //! run assumed. Only read calls are made.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Mutex, PoisonError},
+};
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_ec2::operation::{
@@ -160,12 +163,35 @@ pub enum SessionError {
     AccountMismatch,
 }
 
+/// Per-Region cache of resolved IAM Identity Center probe targets on one [`Session`], avoiding
+/// redundant `sso:ListInstances` lookups across the 10 parameterized Identity Center probes.
+#[derive(Default)]
+struct ProbeTargetCache(Mutex<HashMap<String, identity_center::ProbeTarget>>);
+
+impl ProbeTargetCache {
+    fn get(&self, region: &str) -> Option<identity_center::ProbeTarget> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(region)
+            .cloned()
+    }
+
+    fn insert(&self, region: &str, target: identity_center::ProbeTarget) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(region.to_owned(), target);
+    }
+}
+
 /// Credentials of one run, checked against the configured account.
 pub struct Session {
     config: SdkConfig,
     account: String,
     home_region: String,
     http: reqwest::Client,
+    identity_center_probe_targets: ProbeTargetCache,
 }
 
 impl Session {
@@ -242,6 +268,7 @@ impl Session {
             account: config.account_id.clone(),
             home_region,
             http,
+            identity_center_probe_targets: ProbeTargetCache::default(),
         })
     }
 
@@ -251,6 +278,21 @@ impl Session {
 
     pub(super) fn home_region(&self) -> &str {
         &self.home_region
+    }
+
+    pub(super) fn cached_identity_center_probe_target(
+        &self,
+        region: &str,
+    ) -> Option<identity_center::ProbeTarget> {
+        self.identity_center_probe_targets.get(region)
+    }
+
+    pub(super) fn cache_identity_center_probe_target(
+        &self,
+        region: &str,
+        target: identity_center::ProbeTarget,
+    ) {
+        self.identity_center_probe_targets.insert(region, target);
     }
 
     async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
@@ -2324,18 +2366,18 @@ mod tests {
     use super::{
         BlockPublicAccess, CallError, ConsolePasswords, DescribeImagesOutput,
         DescribeSnapshotsOutput, DescribeVolumesOutput, EC2_PAGE, NETWORK_INTERFACES_PAGE,
-        PROBE_NAME, Page, Probe, RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, Volume,
-        authorization_page, block_state, cluster_snapshot_restore,
-        db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
+        PROBE_NAME, Page, Probe, ProbeTargetCache, RDS_PAGE, RecorderLastStatus,
+        SECURITY_GROUP_RULES_PAGE, Volume, authorization_page, block_state,
+        cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
         granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
-        images_dry_run, last_status, listed_cluster, listed_cluster_snapshot, listed_instance,
-        listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
-        public_images_listing, public_images_page, public_snapshots_listing, public_snapshots_page,
-        security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
-        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run, volumes_listing,
-        volumes_page,
+        identity_center, images_dry_run, last_status, listed_cluster, listed_cluster_snapshot,
+        listed_instance, listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run,
+        parse_report, public_images_listing, public_images_page, public_snapshots_listing,
+        public_snapshots_page, security_group_rules_dry_run, security_group_rules_page,
+        snapshot_restore, snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
+        volumes_listing, volumes_page,
     };
     use crate::aws_connector::{
         rules,
@@ -3667,5 +3709,34 @@ false,true,priya,false,arn:aws:iam::111122223333:user/priya,false\n",
         assert!(report.root.access_key_1_active);
         assert!(!report.root.access_key_2_active);
         assert_eq!(report.console_passwords, ConsolePasswords::Absent);
+    }
+
+    #[test]
+    fn identity_center_probe_target_cache_stores_and_isolates_regions() {
+        let cache = ProbeTargetCache::default();
+        assert_eq!(cache.get("us-east-1"), None);
+
+        let us_target = identity_center::ProbeTarget {
+            instance_arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
+            permission_set_arn:
+                "arn:aws:sso:::permissionSet/ssoins-1234567890abcdef/ps-0000000000000000"
+                    .to_owned(),
+            identity_store_id: "d-1234567890".to_owned(),
+        };
+        let eu_target = identity_center::ProbeTarget {
+            instance_arn: "arn:aws:sso:::instance/ssoins-0000000000000000".to_owned(),
+            permission_set_arn:
+                "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000"
+                    .to_owned(),
+            identity_store_id: "d-0000000000".to_owned(),
+        };
+
+        cache.insert("us-east-1", us_target.clone());
+        assert_eq!(cache.get("us-east-1"), Some(us_target.clone()));
+        assert_eq!(cache.get("eu-west-1"), None);
+
+        cache.insert("eu-west-1", eu_target.clone());
+        assert_eq!(cache.get("us-east-1"), Some(us_target));
+        assert_eq!(cache.get("eu-west-1"), Some(eu_target));
     }
 }

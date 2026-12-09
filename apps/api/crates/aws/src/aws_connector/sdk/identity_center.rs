@@ -87,10 +87,10 @@ enum Service {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct ProbeTarget {
-    instance_arn: String,
-    permission_set_arn: String,
-    identity_store_id: String,
+pub(crate) struct ProbeTarget {
+    pub(super) instance_arn: String,
+    pub(super) permission_set_arn: String,
+    pub(super) identity_store_id: String,
 }
 
 fn is_valid_aws_region(region: &str) -> bool {
@@ -169,10 +169,13 @@ fn probe_permission_set_arn(region: &str) -> String {
 }
 
 fn probe_permission_set_arn_for_instance(region: &str, instance_arn: &str) -> String {
-    match instance_arn
-        .split_once(":sso:::instance/")
-        .filter(|(prefix, id)| !prefix.is_empty() && !id.is_empty() && !id.contains('/'))
-    {
+    match instance_arn.split_once(":sso:::instance/").filter(|(prefix, id)| {
+        prefix
+            .strip_prefix("arn:")
+            .is_some_and(|partition| !partition.is_empty() && !partition.contains(':'))
+            && !id.is_empty()
+            && !id.contains('/')
+    }) {
         Some((prefix, instance_id)) => {
             format!("{prefix}:sso:::permissionSet/{instance_id}/ps-0000000000000000")
         }
@@ -200,7 +203,10 @@ fn pick_live_instance(instances: &[IdentityCenterInstance]) -> Option<&IdentityC
     instances
         .iter()
         .find(|instance| instance.status == IdentityCenterInstanceStatus::Active)
-        .or_else(|| instances.first())
+}
+
+fn resolve_probe_target_payload() -> Value {
+    json!({ "MaxResults": SSO_ADMIN_PAGE })
 }
 
 fn probe_service_action(probe: IdentityCenterProbe) -> (Service, &'static str) {
@@ -844,18 +850,23 @@ pub(super) async fn identity_store_group_memberships(
 }
 
 async fn resolve_probe_target(session: &Session, region: &str) -> ProbeTarget {
-    let payload = json!({ "MaxResults": IDENTITY_CENTER_PROBE_PAGE });
+    if let Some(cached) = session.cached_identity_center_probe_target(region) {
+        return cached;
+    }
+    let payload = resolve_probe_target_payload();
     let live = post_sso_admin(session, region, "ListInstances", &payload)
         .await
         .ok()
         .and_then(|body| parse_instances_page(&body).ok());
-    match live
+    let target = match live
         .as_ref()
         .and_then(|page| pick_live_instance(&page.items))
     {
         Some(instance) => probe_target_from_instance(region, instance),
         None => fallback_probe_target(region),
-    }
+    };
+    session.cache_identity_center_probe_target(region, target.clone());
+    target
 }
 
 /// Probes one IAM Identity Center or Identity Store permission with a harmless, bounded read.
@@ -897,7 +908,7 @@ mod tests {
         parse_permission_set, parse_permission_sets_page, parse_provisioned_accounts_page,
         parse_users_page, pick_live_instance, probe_instance_arn, probe_payload,
         probe_permission_set_arn, probe_permission_set_arn_for_instance, probe_service_action,
-        probe_target_from_instance, sso_admin_target, sso_admin_url,
+        probe_target_from_instance, resolve_probe_target_payload, sso_admin_target, sso_admin_url,
     };
     use crate::aws_connector::source::{
         CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
@@ -1101,6 +1112,18 @@ mod tests {
             name: Some("Pending".to_owned()),
             status: IdentityCenterInstanceStatus::CreateInProgress,
         };
+        let failed = IdentityCenterInstance {
+            arn: "arn:aws:sso:::instance/ssoins-2222222222222222".to_owned(),
+            identity_store_id: "d-2222222222".to_owned(),
+            name: Some("Failed".to_owned()),
+            status: IdentityCenterInstanceStatus::CreateFailed,
+        };
+        let deleting = IdentityCenterInstance {
+            arn: "arn:aws:sso:::instance/ssoins-3333333333333333".to_owned(),
+            identity_store_id: "d-3333333333".to_owned(),
+            name: Some("Deleting".to_owned()),
+            status: IdentityCenterInstanceStatus::DeleteInProgress,
+        };
         let active = IdentityCenterInstance {
             arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
             identity_store_id: "d-1234567890".to_owned(),
@@ -1109,10 +1132,22 @@ mod tests {
         };
 
         assert_eq!(pick_live_instance(&[]), None);
-        assert_eq!(pick_live_instance(std::slice::from_ref(&creating)), Some(&creating));
+        assert_eq!(pick_live_instance(std::slice::from_ref(&creating)), None);
+        assert_eq!(pick_live_instance(std::slice::from_ref(&failed)), None);
+        assert_eq!(pick_live_instance(std::slice::from_ref(&deleting)), None);
         assert_eq!(
-            pick_live_instance(&[creating.clone(), active.clone()]),
+            pick_live_instance(&[failed, deleting]),
+            None,
+            "non-active instances must fall back to synthetic placeholders"
+        );
+        assert_eq!(
+            pick_live_instance(&[creating, active.clone()]),
             Some(&active)
+        );
+        assert_eq!(
+            resolve_probe_target_payload(),
+            json!({ "MaxResults": SSO_ADMIN_PAGE }),
+            "target resolution lists up to SSO_ADMIN_PAGE so non-active items cannot mask an active instance"
         );
 
         let live_target = probe_target_from_instance("us-east-1", &active);
@@ -1126,11 +1161,21 @@ mod tests {
         );
         assert_eq!(live_target.identity_store_id, "d-1234567890");
 
-        // Non-standard ARN safely falls back to the partition-aware synthetic permission set ARN.
-        assert_eq!(
-            probe_permission_set_arn_for_instance("us-gov-west-1", "unexpected-arn"),
-            "arn:aws-us-gov:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000"
-        );
+        // Non-standard or non-`arn:` prefixes safely fall back to the partition-aware placeholder.
+        for malformed in [
+            "unexpected-arn",
+            "bad:sso:::instance/ssoins-1234567890abcdef",
+            "arn::sso:::instance/ssoins-1234567890abcdef",
+            "arn:aws:extra:sso:::instance/ssoins-1234567890abcdef",
+            "arn:aws-us-gov:sso:::instance/",
+            "arn:aws-us-gov:sso:::instance/a/b",
+        ] {
+            assert_eq!(
+                probe_permission_set_arn_for_instance("us-gov-west-1", malformed),
+                "arn:aws-us-gov:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000",
+                "{malformed}"
+            );
+        }
 
         let fallback = fallback_probe_target("eu-isoe-west-1");
         assert_eq!(
