@@ -20,8 +20,8 @@ use super::{
     test_support::{
         ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN, CLIENT_ID,
         CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE, ONCALLS_FIRST_PAGE, Page,
-        REVIEWS_FIRST_PAGE, api_key_file, classic_page, client_secret_file, cursor_page,
-        incident_json, log_entries_first_page, log_entry_json,
+        REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE, api_key_file, classic_page, client_secret_file,
+        cursor_page, incident_json, log_entries_first_page, log_entry_json,
     },
 };
 use crate::{
@@ -395,7 +395,7 @@ async fn oauth_eu_run_and_scope_denial_record_degraded_incomplete_without_leakin
         ONCALLS_FIRST_PAGE,
         vec![Page::pd_error(
             StatusCode::FORBIDDEN,
-            2007,
+            2010,
             "Access denied: missing oncalls.read",
         )],
     );
@@ -427,6 +427,7 @@ async fn oauth_eu_run_and_scope_denial_record_degraded_incomplete_without_leakin
         &[
             CLIENT_SECRET,
             ACCESS_TOKEN,
+            REVIEWS_ACCESS_TOKEN,
             AUDIT_ACCESS_TOKEN,
             &sec_path_str,
         ],
@@ -730,7 +731,7 @@ async fn plan_gated_free_tier_and_oauth_missing_audit_scope_via_http() {
 
     // 1. Free-tier account where Post-Incident Reviews and Audit Trail return 402/2014:
     //    Checks 1-2 pass, Checks 3-4 record insufficient_evidence(out_of_licence) stating
-    //    "not on this PagerDuty plan.", health is degraded(out_of_licence), complete is true.
+    //    "not on this PagerDuty plan.", health stays verified (null reason), complete is true.
     let ws_free = access::random_token().unwrap();
     let fake_free = FakePagerduty::start().await;
     fake_free.serve_plan_gated_free_tier(Utc::now());
@@ -757,8 +758,8 @@ async fn plan_gated_free_tier_and_oauth_missing_audit_scope_via_http() {
 
     let (status, free_conn) = get(&free_app, "/api/connectors/pagerduty", &op_free).await;
     assert_eq!(status, StatusCode::OK, "{free_conn}");
-    assert_eq!(free_conn["health"], "degraded");
-    assert_eq!(free_conn["healthReason"], "out_of_licence");
+    assert_eq!(free_conn["health"], "verified");
+    assert_eq!(free_conn["healthReason"], Value::Null);
     assert_eq!(free_conn["latestRun"]["complete"], true);
     assert_eq!(
         free_conn["latestRun"]["serviceCoverage"]["outcome"],

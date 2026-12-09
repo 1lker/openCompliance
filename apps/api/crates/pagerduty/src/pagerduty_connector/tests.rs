@@ -1,17 +1,22 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, SubsecRound, Utc};
+use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+use reqwest::header;
 use serde_json::{Value, json};
+use url::Url;
 
 use super::{
     AUDIT_TRAIL, Config, Failure, INCIDENT_TIMINGS, JUDGES, PARAMETER_INPUTS,
     POST_INCIDENT_REVIEWS, RULES,
     auth::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID as ENV_CLIENT_ID, CLIENT_SECRET_FILE,
-        CORE_OAUTH_SCOPES, REGION, Region, SCOPE_AUDIT_RECORDS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
-        SCOPE_SERVICES, SUBDOMAIN, SecretValue, TokenFailure, WORKSPACE, build_oauth_scope,
-        valid_subdomain,
+        CORE_OAUTH_SCOPES, EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_AUDIT_RECORDS,
+        SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
+        SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, SecretValue, TokenFailure,
+        US_API_ORIGIN, WORKSPACE, build_oauth_scope, is_official_origin, retry_after,
+        valid_subdomain, wait_for_retry,
     },
     client::{
         CLASSIC_PAGINATION_MAX_RECORDS, ClassicPage, CursorPage, PagerdutyClient,
@@ -32,10 +37,10 @@ use super::{
     test_support::{
         ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
         AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
-        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_FIRST_PAGE, SCHEDULES_FIRST_PAGE,
-        SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file, audit_record_json, classic_page,
-        client_secret_file, cursor_page, incident_json, log_entries_first_page, log_entry_json,
-        secret_file_with, service_json,
+        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE,
+        SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file,
+        audit_record_json, classic_page, client_secret_file, cursor_page, incident_json,
+        log_entries_first_page, log_entry_json, oncall_json, secret_file_with, service_json,
     },
 };
 use crate::{
@@ -268,7 +273,7 @@ fn http_error_classification_separates_auth_plan_gating_scope_and_pagination() {
     assert_eq!(
         classify_http_error(
             StatusCode::FORBIDDEN,
-            br#"{"error":{"code":2007,"message":"Access denied: missing oncalls.read"}}"#
+            br#"{"error":{"code":2010,"message":"Access denied: missing oncalls.read"}}"#
         ),
         SourceError::ScopeDenied
     );
@@ -317,9 +322,16 @@ async fn oauth_token_exchange_supports_us_eu_audit_isolation_and_error_modes() {
         .with_backoff_unit(Duration::from_millis(5));
     let secret = SecretValue::new(CLIENT_SECRET).unwrap();
 
-    // US core scopes.
+    // US core scopes (6 scopes, without incident_reviews.read).
+    assert_eq!(CORE_OAUTH_SCOPES.len(), 6);
+    assert!(!CORE_OAUTH_SCOPES.contains(&SCOPE_INCIDENT_REVIEWS));
     let _token = client
         .core_oauth_token(Region::Us, "northwind", CLIENT_ID, &secret, deadline_in(10))
+        .await
+        .unwrap();
+    // Isolated incident_reviews.read token.
+    let _reviews = client
+        .incident_reviews_oauth_token(Region::Us, "northwind", CLIENT_ID, &secret, deadline_in(10))
         .await
         .unwrap();
     // EU isolated audit scope.
@@ -334,6 +346,10 @@ async fn oauth_token_exchange_supports_us_eu_audit_isolation_and_error_modes() {
     );
     assert_eq!(
         scopes[1],
+        build_oauth_scope(Region::Us, "northwind", &[SCOPE_INCIDENT_REVIEWS])
+    );
+    assert_eq!(
+        scopes[2],
         build_oauth_scope(Region::Eu, "northwind", &[SCOPE_AUDIT_RECORDS])
     );
 
@@ -668,8 +684,6 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
             name: Some("Billing Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: Some("R1".to_owned()),
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![EscalationTarget {
                     id: "SCHED-V2".to_owned(),
                     kind: "schedule_reference".to_owned(),
@@ -682,8 +696,6 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
             name: Some("Payments v3 Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: Some("R2".to_owned()),
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![EscalationTarget {
                     id: "SCHED-V3".to_owned(),
                     kind: "schedule_v3_reference".to_owned(),
@@ -697,16 +709,12 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
         id: "SCHED-V2".to_owned(),
         name: Some("Billing Primary".to_owned()),
         summary: None,
-        time_zone: Some("UTC".to_owned()),
-        users: Vec::new(),
     }];
     covered_inputs.oncalls = vec![
         Oncall {
             escalation_policy_id: Some("EP-V2".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: Some("SCHED-V2".to_owned()),
-            schedule_kind: Some("schedule_reference".to_owned()),
             schedule_summary: Some("Billing Primary".to_owned()),
             user_id: Some("U1".to_owned()),
             user_summary: Some("Fallback Name".to_owned()),
@@ -715,10 +723,8 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
         },
         Oncall {
             escalation_policy_id: Some("EP-V3".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: Some("SCHED-V3".to_owned()),
-            schedule_kind: Some("schedule_v3_reference".to_owned()),
             schedule_summary: Some("Payments v3 Shifts".to_owned()),
             user_id: Some("U2".to_owned()),
             user_summary: Some("Samira Okafor".to_owned()),
@@ -730,8 +736,6 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
         id: "U1".to_owned(),
         name: Some("Priya Nair".to_owned()),
         summary: None,
-        email: Some("priya@northwind.example".to_owned()),
-        user_role: Some("admin".to_owned()),
     }];
 
     let receipt = Receipt::new(covered_inputs.clone(), &settings);
@@ -800,8 +804,6 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
             name: Some("Direct User Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(10),
                 targets: vec![EscalationTarget {
                     id: "U1".to_owned(),
                     kind: "user_reference".to_owned(),
@@ -814,8 +816,6 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
             name: Some("Empty Schedule Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(10),
                 targets: vec![EscalationTarget {
                     id: "SCHED-EMPTY".to_owned(),
                     kind: "schedule_reference".to_owned(),
@@ -828,17 +828,13 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
         id: "SCHED-EMPTY".to_owned(),
         name: Some("Unstaffed Schedule".to_owned()),
         summary: None,
-        time_zone: Some("UTC".to_owned()),
-        users: Vec::new(),
     }];
     // Only an expired on-call exists for SCHED-EMPTY, plus a direct-user oncall (schedule: None).
     failing_inputs.oncalls = vec![
         Oncall {
             escalation_policy_id: Some("EP-EMPTY".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: Some("SCHED-EMPTY".to_owned()),
-            schedule_kind: Some("schedule_reference".to_owned()),
             schedule_summary: None,
             user_id: Some("U1".to_owned()),
             user_summary: None,
@@ -847,10 +843,8 @@ fn rule1_evaluates_v2_v3_direct_user_no_oncall_disabled_zero_services_and_replay
         },
         Oncall {
             escalation_policy_id: Some("EP-USER".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: None,
-            schedule_kind: None,
             schedule_summary: None,
             user_id: Some("U1".to_owned()),
             user_summary: None,
@@ -945,8 +939,6 @@ fn large_service_count_trims_within_portable_max_bytes_prioritizing_failures() {
         name: Some("Primary Policy".to_owned()),
         summary: None,
         escalation_rules: vec![EscalationRule {
-            id: None,
-            escalation_delay_in_minutes: Some(15),
             targets: vec![EscalationTarget {
                 id: "SCH1".to_owned(),
                 kind: "schedule_reference".to_owned(),
@@ -958,15 +950,11 @@ fn large_service_count_trims_within_portable_max_bytes_prioritizing_failures() {
         id: "SCH1".to_owned(),
         name: Some("Primary Schedule".to_owned()),
         summary: None,
-        time_zone: Some("UTC".to_owned()),
-        users: Vec::new(),
     }];
     inputs.oncalls = vec![Oncall {
         escalation_policy_id: Some("EP1".to_owned()),
-        escalation_policy_summary: None,
         escalation_level: Some(1),
         schedule_id: Some("SCH1".to_owned()),
-        schedule_kind: Some("schedule_reference".to_owned()),
         schedule_summary: Some("Primary Schedule".to_owned()),
         user_id: Some("U1".to_owned()),
         user_summary: Some("Priya Nair".to_owned()),
@@ -1146,10 +1134,11 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         collected_oauth.receipt.assessments.audit_trail.outcome,
         Outcome::Passed
     );
-    assert_eq!(fake.token_hits(), 2);
+    assert_eq!(fake.token_hits(), 3);
     let oauth_receipt_json = serde_json::to_string(&collected_oauth.receipt).unwrap();
     assert!(!oauth_receipt_json.contains(CLIENT_SECRET));
     assert!(!oauth_receipt_json.contains(ACCESS_TOKEN));
+    assert!(!oauth_receipt_json.contains(REVIEWS_ACCESS_TOKEN));
     assert!(!oauth_receipt_json.contains(AUDIT_ACCESS_TOKEN));
 
     // Missing scope on /oncalls marks run_complete == false and health Degraded(MissingPermission).
@@ -1157,7 +1146,7 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         ONCALLS_FIRST_PAGE,
         vec![Page::pd_error(
             StatusCode::FORBIDDEN,
-            2007,
+            2010,
             "Access denied: missing oncalls.read",
         )],
     );
@@ -1303,8 +1292,6 @@ fn v2_missing_schedule_fails_and_portable_replay_rejects_tampered_judged_inputs(
         name: Some("Deleted Schedule Policy".to_owned()),
         summary: None,
         escalation_rules: vec![EscalationRule {
-            id: None,
-            escalation_delay_in_minutes: Some(15),
             targets: vec![EscalationTarget {
                 id: "SCHED-GONE".to_owned(),
                 kind: "schedule_reference".to_owned(),
@@ -1316,10 +1303,8 @@ fn v2_missing_schedule_fails_and_portable_replay_rejects_tampered_judged_inputs(
     // must fail as NoSchedule.
     inputs.oncalls = vec![Oncall {
         escalation_policy_id: Some("EP-DEL".to_owned()),
-        escalation_policy_summary: None,
         escalation_level: Some(1),
         schedule_id: Some("SCHED-GONE".to_owned()),
-        schedule_kind: Some("schedule_reference".to_owned()),
         schedule_summary: Some("Removed Schedule".to_owned()),
         user_id: Some("U1".to_owned()),
         user_summary: Some("Priya".to_owned()),
@@ -1371,7 +1356,6 @@ fn sample_incident(
         service_summary: Some("Checkout API".to_owned()),
         created_at,
         resolved_at,
-        last_status_change_at: resolved_at.or(Some(created_at)),
         acknowledgements: Vec::new(),
         log_acknowledged_at,
         log_resolved_at: None,
@@ -1474,8 +1458,6 @@ fn rule2_incident_timings_evaluates_recorded_open_missing_zero_impossible_and_re
     );
     open_ack.acknowledgements = vec![IncidentAcknowledgement {
         at: t0 + ChronoDuration::hours(1) + ChronoDuration::minutes(2),
-        acknowledger_id: Some("U1".to_owned()),
-        acknowledger_summary: Some("Priya".to_owned()),
     }];
     let open_trig = sample_incident(
         "INC-TRIG",
@@ -1681,10 +1663,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     incomplete_item_inputs.incident_reviews = vec![IncidentReview {
         id: "REV-1".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
-        title: Some("Major Review".to_owned()),
         status: "completed".to_owned(),
         created_at: t0 + ChronoDuration::hours(1),
-        updated_at: Some(t0 + ChronoDuration::hours(2)),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 1,
@@ -1692,11 +1672,7 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     incomplete_item_inputs.action_items = vec![ActionItem {
         id: "AI-1".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
-        name: "Patch timeout".to_owned(),
         status: "incomplete".to_owned(),
-        priority: Some("high".to_owned()),
-        assignee: Some("Priya".to_owned()),
-        due_at: None,
         // Even if completed_at were present, status == "incomplete" MUST fail!
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         created_at: t0 + ChronoDuration::hours(1),
@@ -1738,10 +1714,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     custom_prio_inputs.incident_reviews = vec![IncidentReview {
         id: "REV-SEV1".to_owned(),
         incident_id: "INC-SEV1".to_owned(),
-        title: Some("SEV1 Review".to_owned()),
         status: "completed".to_owned(),
         created_at: t0 + ChronoDuration::hours(1),
-        updated_at: Some(t0 + ChronoDuration::hours(2)),
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 1,
@@ -1749,11 +1723,7 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     custom_prio_inputs.action_items = vec![ActionItem {
         id: "AI-SEV1".to_owned(),
         incident_id: "INC-SEV1".to_owned(),
-        name: "Add alert".to_owned(),
         status: "completed".to_owned(),
-        priority: Some("high".to_owned()),
-        assignee: Some("Priya".to_owned()),
-        due_at: None,
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         created_at: t0 + ChronoDuration::hours(1),
     }];
@@ -1793,10 +1763,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     impossible_counts.incident_reviews = vec![IncidentReview {
         id: "REV-BAD-COUNT".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
-        title: None,
         status: "completed".to_owned(),
         created_at: t0 + ChronoDuration::hours(1),
-        updated_at: None,
         completed_at: Some(t0 + ChronoDuration::hours(2)),
         action_item_count: 1,
         completed_action_item_count: 2,
@@ -1812,10 +1780,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
     unknown_rev_status.incident_reviews = vec![IncidentReview {
         id: "REV-BAD-STATUS".to_owned(),
         incident_id: "INC-MAJOR".to_owned(),
-        title: None,
         status: "cancelled".to_owned(),
         created_at: t0 + ChronoDuration::hours(1),
-        updated_at: None,
         completed_at: None,
         action_item_count: 0,
         completed_action_item_count: 0,
@@ -1833,10 +1799,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         IncidentReview {
             id: "REV-A".to_owned(),
             incident_id: "INC-MAJOR".to_owned(),
-            title: None,
             status: "completed".to_owned(),
             created_at: t0 + ChronoDuration::hours(1),
-            updated_at: None,
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 0,
             completed_action_item_count: 0,
@@ -1844,10 +1808,8 @@ fn rule3_post_incident_reviews_checks_priorities_followups_integrity_and_plan_ga
         IncidentReview {
             id: "REV-B".to_owned(),
             incident_id: "INC-MAJOR".to_owned(),
-            title: None,
             status: "started".to_owned(),
             created_at: t0 + ChronoDuration::hours(1),
-            updated_at: None,
             completed_at: None,
             action_item_count: 0,
             completed_action_item_count: 0,
@@ -1900,8 +1862,8 @@ async fn rule4_audit_trail_plan_gating_and_oauth_isolated_scope_behavior() {
     let settings = RuleSettings::defaults();
 
     // 1. Free-tier plan-gated PIR and Audit Trail: Checks 1-2 pass, Checks 3-4 are
-    //    InsufficientEvidence(OutOfLicence) stating "not on this PagerDuty plan.", health is
-    //    Degraded(OutOfLicence), and run_complete == true!
+    //    InsufficientEvidence(OutOfLicence) stating "not on this PagerDuty plan.", health stays
+    //    Verified (None reason), and run_complete == true!
     let fake_free = FakePagerduty::start().await;
     fake_free.serve_plan_gated_free_tier(now);
     let (_key_dir, key_path) = api_key_file();
@@ -1914,8 +1876,20 @@ async fn rule4_audit_trail_plan_gating_and_oauth_isolated_scope_behavior() {
     );
     let free_run = observe(&key_config, &settings, deadline_in(10)).await;
     assert_eq!(free_run.failure, None);
-    assert_eq!(free_run.health.state, HealthState::Degraded);
-    assert_eq!(free_run.health.reason, Some(CoverageReason::OutOfLicence));
+    assert_eq!(free_run.health.state, HealthState::Verified);
+    assert_eq!(free_run.health.reason, None);
+    assert_eq!(
+        free_run
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+    assert_eq!(
+        free_run.receipt.assessments.audit_trail.coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
     assert_eq!(
         free_run.receipt.assessments.service_coverage.outcome,
         Outcome::Passed
@@ -2071,18 +2045,10 @@ async fn rule4_audit_trail_plan_gating_and_oauth_isolated_scope_behavior() {
         AuditRecord {
             id: "A1".to_owned(),
             execution_time: now - ChronoDuration::hours(2),
-            action: "service.update".to_owned(),
-            root_resource_id: Some("PSVC1".to_owned()),
-            root_resource_kind: Some("service".to_owned()),
-            root_resource_summary: Some("Checkout API".to_owned()),
         },
         AuditRecord {
             id: "A2".to_owned(),
             execution_time: now - ChronoDuration::minutes(15),
-            action: "escalation_policy.update".to_owned(),
-            root_resource_id: Some("PEPOL1".to_owned()),
-            root_resource_kind: Some("escalation_policy".to_owned()),
-            root_resource_summary: Some("Primary".to_owned()),
         },
     ];
     let (audit_pass, _) = evaluate_audit_trail(&audit_inputs);
@@ -2297,6 +2263,7 @@ async fn client_incident_log_fanout_fallback_alias_query_params_and_deadline_exp
         .find(|(path, _)| path.starts_with("/incidents/reviews?"))
         .unwrap();
     assert!(reviews_req.0.contains("created_since="));
+    assert_eq!(reviews_req.1, format!("Bearer {REVIEWS_ACCESS_TOKEN}"));
     let audit_req = requests
         .iter()
         .find(|(path, _)| path.starts_with("/audit/records?"))
@@ -2383,10 +2350,8 @@ fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline
             inputs.incident_reviews.push(IncidentReview {
                 id: format!("PRVW-{idx:04}"),
                 incident_id: id.clone(),
-                title: Some(format!("Post-Incident Review {idx:04}")),
                 status: "completed".to_owned(),
                 created_at: resolved + ChronoDuration::minutes(10),
-                updated_at: Some(resolved + ChronoDuration::hours(1)),
                 completed_at: Some(resolved + ChronoDuration::hours(1)),
                 action_item_count: 1,
                 completed_action_item_count: 1,
@@ -2394,11 +2359,7 @@ fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline
             inputs.action_items.push(ActionItem {
                 id: format!("PAI-{idx:04}"),
                 incident_id: id,
-                name: format!("Follow-up remediation task {idx:04}"),
                 status: "completed".to_owned(),
-                priority: Some("high".to_owned()),
-                assignee: Some("Priya Nair".to_owned()),
-                due_at: None,
                 completed_at: Some(resolved + ChronoDuration::minutes(45)),
                 created_at: resolved + ChronoDuration::minutes(15),
             });
@@ -2800,8 +2761,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             name: Some("Start Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![EscalationTarget {
                     id: "SCH-START".to_owned(),
                     kind: "schedule_reference".to_owned(),
@@ -2814,8 +2773,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             name: Some("End Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![EscalationTarget {
                     id: "SCH-END".to_owned(),
                     kind: "schedule_reference".to_owned(),
@@ -2830,8 +2787,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             summary: None,
             escalation_rules: vec![
                 EscalationRule {
-                    id: Some("L1".to_owned()),
-                    escalation_delay_in_minutes: Some(10),
                     targets: vec![EscalationTarget {
                         id: "U1".to_owned(),
                         kind: "user_reference".to_owned(),
@@ -2839,8 +2794,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
                     }],
                 },
                 EscalationRule {
-                    id: Some("L2".to_owned()),
-                    escalation_delay_in_minutes: Some(15),
                     targets: vec![EscalationTarget {
                         id: "SCH-MULTI".to_owned(),
                         kind: "schedule_reference".to_owned(),
@@ -2855,8 +2808,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             name: Some("Empty V3 Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![EscalationTarget {
                     id: "SCH-V3-EMPTY".to_owned(),
                     kind: "schedule_v3_reference".to_owned(),
@@ -2871,8 +2822,6 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             name: Some("Mixed Policy".to_owned()),
             summary: None,
             escalation_rules: vec![EscalationRule {
-                id: None,
-                escalation_delay_in_minutes: Some(15),
                 targets: vec![
                     EscalationTarget {
                         id: "U1".to_owned(),
@@ -2893,38 +2842,28 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
             id: "SCH-START".to_owned(),
             name: Some("Start Schedule".to_owned()),
             summary: None,
-            time_zone: Some("UTC".to_owned()),
-            users: Vec::new(),
         },
         Schedule {
             id: "SCH-END".to_owned(),
             name: Some("End Schedule".to_owned()),
             summary: None,
-            time_zone: Some("UTC".to_owned()),
-            users: Vec::new(),
         },
         Schedule {
             id: "SCH-MULTI".to_owned(),
             name: Some("Level 2 Schedule".to_owned()),
             summary: None,
-            time_zone: Some("UTC".to_owned()),
-            users: Vec::new(),
         },
         Schedule {
             id: "SCH-UNSTAFFED".to_owned(),
             name: Some("Unstaffed Schedule".to_owned()),
             summary: None,
-            time_zone: Some("UTC".to_owned()),
-            users: Vec::new(),
         },
     ];
     boundary_inputs.oncalls = vec![
         Oncall {
             escalation_policy_id: Some("EP-START".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: Some("SCH-START".to_owned()),
-            schedule_kind: Some("schedule_reference".to_owned()),
             schedule_summary: None,
             user_id: Some("U1".to_owned()),
             user_summary: Some("Priya".to_owned()),
@@ -2933,10 +2872,8 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
         },
         Oncall {
             escalation_policy_id: Some("EP-END".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: Some("SCH-END".to_owned()),
-            schedule_kind: Some("schedule_reference".to_owned()),
             schedule_summary: None,
             user_id: Some("U1".to_owned()),
             user_summary: Some("Priya".to_owned()),
@@ -2945,10 +2882,8 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
         },
         Oncall {
             escalation_policy_id: Some("EP-MULTI".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(2),
             schedule_id: Some("SCH-MULTI".to_owned()),
-            schedule_kind: Some("schedule_reference".to_owned()),
             schedule_summary: None,
             user_id: Some("U2".to_owned()),
             user_summary: Some("Samira".to_owned()),
@@ -2958,10 +2893,8 @@ fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_use
         // Direct user oncall (`schedule_id: None`) MUST NOT satisfy schedule coverage.
         Oncall {
             escalation_policy_id: Some("EP-DIRECT-AND-EMPTY-SCHED".to_owned()),
-            escalation_policy_summary: None,
             escalation_level: Some(1),
             schedule_id: None,
-            schedule_kind: None,
             schedule_summary: None,
             user_id: Some("U1".to_owned()),
             user_summary: Some("Priya".to_owned()),
@@ -3150,10 +3083,8 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
         IncidentReview {
             id: "REV-A".to_owned(),
             incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
-            title: Some("Review A".to_owned()),
             status: "completed".to_owned(),
             created_at: t0 + ChronoDuration::hours(1),
-            updated_at: Some(t0 + ChronoDuration::hours(2)),
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 1,
             completed_action_item_count: 1,
@@ -3161,10 +3092,8 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
         IncidentReview {
             id: "REV-B".to_owned(),
             incident_id: "INC-COUNT-GAP-ZERO-LISTED".to_owned(),
-            title: Some("Review B".to_owned()),
             status: "completed".to_owned(),
             created_at: t0 + ChronoDuration::hours(1),
-            updated_at: Some(t0 + ChronoDuration::hours(2)),
             completed_at: Some(t0 + ChronoDuration::hours(2)),
             action_item_count: 2,
             completed_action_item_count: 1,
@@ -3173,11 +3102,7 @@ fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_ed
     followup_inputs.action_items = vec![ActionItem {
         id: "AI-NULL-TS".to_owned(),
         incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
-        name: "Close alert threshold gap".to_owned(),
         status: "completed".to_owned(),
-        priority: Some("high".to_owned()),
-        assignee: Some("Priya".to_owned()),
-        due_at: None,
         completed_at: None,
         created_at: t0 + ChronoDuration::hours(1),
     }];
@@ -3220,10 +3145,6 @@ fn portable_replay_judges_reject_readdressed_tampering_across_all_four_rules() {
     inputs.audit_records = vec![AuditRecord {
         id: "AUD-1".to_owned(),
         execution_time: now - ChronoDuration::minutes(10),
-        action: "service.update".to_owned(),
-        root_resource_id: Some("SVC-1".to_owned()),
-        root_resource_kind: Some("service".to_owned()),
-        root_resource_summary: Some("Orphan Service".to_owned()),
     }];
 
     let (svc_eval, _) = evaluate_service_coverage(&inputs);
@@ -3530,10 +3451,8 @@ fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status()
     logs_failed_inputs.incident_reviews = vec![IncidentReview {
         id: "PRVW-205".to_owned(),
         incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
-        title: Some("Database failover review".to_owned()),
         status: "completed".to_owned(),
         created_at: inc_res + ChronoDuration::minutes(10),
-        updated_at: Some(inc_res + ChronoDuration::hours(1)),
         completed_at: Some(inc_res + ChronoDuration::hours(1)),
         action_item_count: 2,
         completed_action_item_count: 1,
@@ -3542,22 +3461,14 @@ fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status()
         ActionItem {
             id: "PAI-1".to_owned(),
             incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
-            name: "Document runbook".to_owned(),
             status: "completed".to_owned(),
-            priority: None,
-            assignee: None,
-            due_at: None,
             completed_at: Some(inc_res + ChronoDuration::minutes(45)),
             created_at: inc_res + ChronoDuration::minutes(15),
         },
         ActionItem {
             id: "PAI-2".to_owned(),
             incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
-            name: "Automate failover drill".to_owned(),
             status: "incomplete".to_owned(),
-            priority: None,
-            assignee: None,
-            due_at: None,
             completed_at: None,
             created_at: inc_res + ChronoDuration::minutes(15),
         },
@@ -3605,6 +3516,7 @@ fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status()
 
 #[test]
 fn services_scope_denied_does_not_attach_scope_not_granted_to_complete_rule_2_check() {
+    assert_eq!(INCIDENT_TIMINGS.permissions, &[SCOPE_INCIDENTS]);
     let now = sample_time();
     let settings = RuleSettings::defaults();
     let created = now - ChronoDuration::hours(4);
@@ -3877,4 +3789,1059 @@ async fn observe_anchors_observed_at_to_started_at_across_delayed_log_fanout() {
     boundary_inputs.observed_at = collected.finished_at;
     let (at_finished, _) = evaluate_service_coverage(&boundary_inputs);
     assert_eq!(at_finished.outcome, Outcome::Failed);
+}
+
+#[tokio::test]
+async fn oncalls_sends_observed_at_since_until_utc_and_passes_across_shift_handoff() {
+    let handoff = Utc::now().trunc_subsecs(0) + ChronoDuration::seconds(60);
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(handoff - ChronoDuration::hours(2));
+
+    let before_shift = classic_page(
+        "oncalls",
+        vec![
+            oncall_json(
+                "PEPOL1",
+                1,
+                Some(("PSCHED1", "schedule_reference", "Checkout Primary")),
+                ("PUSER1", "Priya Nair"),
+                Some(handoff - ChronoDuration::hours(8)),
+                Some(handoff),
+            ),
+            oncall_json(
+                "PEPOL2",
+                1,
+                Some(("PV3SCHED2", "schedule_v3_reference", "Payments Shifts v3")),
+                ("PUSER1", "Priya Nair"),
+                Some(handoff - ChronoDuration::hours(8)),
+                Some(handoff),
+            ),
+        ],
+        false,
+        Some(2),
+    );
+    let after_shift = classic_page(
+        "oncalls",
+        vec![
+            oncall_json(
+                "PEPOL1",
+                1,
+                Some(("PSCHED1", "schedule_reference", "Checkout Primary")),
+                ("PUSER2", "Samira Okafor"),
+                Some(handoff),
+                Some(handoff + ChronoDuration::hours(8)),
+            ),
+            oncall_json(
+                "PEPOL2",
+                1,
+                Some(("PV3SCHED2", "schedule_v3_reference", "Payments Shifts v3")),
+                ("PUSER2", "Samira Okafor"),
+                Some(handoff),
+                Some(handoff + ChronoDuration::hours(8)),
+            ),
+        ],
+        false,
+        Some(2),
+    );
+    fake.set_oncall_handoff(handoff, before_shift, after_shift);
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let collected = observe(&config, &RuleSettings::defaults(), deadline_in(10)).await;
+
+    assert_eq!(collected.started_at, collected.receipt.inputs.observed_at);
+    assert_eq!(collected.started_at.timestamp_subsec_nanos(), 0);
+    assert_eq!(
+        collected.receipt.assessments.service_coverage.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .service_coverage
+            .covered_services,
+        2
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .service_coverage
+            .no_active_oncall_services,
+        0
+    );
+    for row in &collected.receipt.assessments.service_coverage.services {
+        assert_eq!(row.status, ServiceCoverageStatus::Covered);
+        assert_eq!(row.current_responder_name.as_deref(), Some("Priya Nair"));
+    }
+
+    let oncalls_path = fake
+        .requests()
+        .into_iter()
+        .find_map(|(path, _)| path.starts_with("/oncalls?").then_some(path))
+        .expect("GET /oncalls request recorded");
+    let query = oncalls_path.split_once('?').unwrap().1;
+    let params: std::collections::HashMap<String, String> =
+        url::form_urlencoded::parse(query.as_bytes())
+            .into_owned()
+            .collect();
+    let expected_at = collected
+        .started_at
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    assert_eq!(
+        params.get("since").map(String::as_str),
+        Some(expected_at.as_str())
+    );
+    assert_eq!(
+        params.get("until").map(String::as_str),
+        Some(expected_at.as_str())
+    );
+    assert_eq!(params.get("time_zone").map(String::as_str), Some("UTC"));
+}
+
+#[tokio::test]
+async fn oauth_isolates_incident_reviews_and_rejects_stripped_token_scopes() {
+    let now = Utc::now();
+    let settings = RuleSettings::defaults();
+    let (_sec_dir, sec_path) = client_secret_file();
+
+    // 1. OAuth 400 invalid_scope on incident_reviews.read isolates only Rule 3 while Rules 1, 2,
+    //    and 4 pass cleanly.
+    let fake_denied_reviews = FakePagerduty::start().await;
+    fake_denied_reviews.serve_all_covered(now);
+    fake_denied_reviews.deny_reviews_scope();
+    let config_denied_reviews = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_denied_reviews.origin.clone(),
+        fake_denied_reviews.origin.clone(),
+        CLIENT_ID,
+        sec_path.clone(),
+    );
+    let run_denied = observe(&config_denied_reviews, &settings, deadline_in(10)).await;
+    assert_eq!(run_denied.failure, None);
+    assert_eq!(run_denied.health.state, HealthState::Degraded);
+    assert_eq!(
+        run_denied.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        run_denied.receipt.inputs.missing_scopes,
+        vec![SCOPE_INCIDENT_REVIEWS.to_owned()]
+    );
+    assert_eq!(
+        run_denied.receipt.assessments.service_coverage.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_denied.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_denied.receipt.assessments.post_incident_reviews.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        run_denied
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(
+        run_denied.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(fake_denied_reviews.hits(REVIEWS_FIRST_PAGE), 0);
+    assert_eq!(fake_denied_reviews.hits(ACTION_ITEMS_FIRST_PAGE), 0);
+
+    // 2a. OAuth 200 with scope: "openid" on incident_reviews.read is caught immediately as
+    //     TokenFailure::ScopeDenied without sending the un-scoped token to /incidents/reviews.
+    let fake_openid_reviews = FakePagerduty::start().await;
+    fake_openid_reviews.serve_all_covered(now);
+    fake_openid_reviews.set_reviews_token_pages(vec![Page::ok(json!({
+        "access_token": REVIEWS_ACCESS_TOKEN,
+        "scope": "openid",
+        "token_type": "bearer",
+        "expires_in": 86400
+    }))]);
+    let config_openid_reviews = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_openid_reviews.origin.clone(),
+        fake_openid_reviews.origin.clone(),
+        CLIENT_ID,
+        sec_path.clone(),
+    );
+    let run_openid_reviews = observe(&config_openid_reviews, &settings, deadline_in(10)).await;
+    assert_eq!(
+        run_openid_reviews.receipt.inputs.missing_scopes,
+        vec![SCOPE_INCIDENT_REVIEWS.to_owned()]
+    );
+    assert_eq!(
+        run_openid_reviews
+            .receipt
+            .assessments
+            .service_coverage
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_openid_reviews
+            .receipt
+            .assessments
+            .incident_timings
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_openid_reviews
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        run_openid_reviews
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(
+        run_openid_reviews.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(fake_openid_reviews.hits(REVIEWS_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_reviews.hits(ACTION_ITEMS_FIRST_PAGE), 0);
+
+    // 2b. OAuth 200 with scope: "openid" on CORE_OAUTH_SCOPES is caught immediately as
+    //     ScopeDenied without calling any of the 6 core endpoints, while isolated audit succeeds.
+    let fake_openid_core = FakePagerduty::start().await;
+    fake_openid_core.serve_all_covered(now);
+    fake_openid_core.set_core_token_pages(vec![Page::ok(json!({
+        "access_token": ACCESS_TOKEN,
+        "scope": "openid",
+        "token_type": "bearer",
+        "expires_in": 86400
+    }))]);
+    let config_openid_core = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_openid_core.origin.clone(),
+        fake_openid_core.origin.clone(),
+        CLIENT_ID,
+        sec_path.clone(),
+    );
+    let run_openid_core = observe(&config_openid_core, &settings, deadline_in(10)).await;
+    assert_eq!(run_openid_core.failure, None);
+    assert_eq!(run_openid_core.health.state, HealthState::Degraded);
+    assert_eq!(
+        run_openid_core.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    for scope in CORE_OAUTH_SCOPES {
+        assert!(
+            run_openid_core
+                .receipt
+                .inputs
+                .missing_scopes
+                .iter()
+                .any(|recorded| recorded == scope),
+            "expected core scope {scope} to be recorded missing"
+        );
+    }
+    assert!(
+        !run_openid_core
+            .receipt
+            .inputs
+            .missing_scopes
+            .iter()
+            .any(|recorded| recorded == SCOPE_INCIDENT_REVIEWS || recorded == SCOPE_AUDIT_RECORDS)
+    );
+    assert_eq!(fake_openid_core.hits(SERVICES_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_core.hits(POLICIES_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_core.hits(SCHEDULES_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_core.hits(ONCALLS_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_core.hits(USERS_FIRST_PAGE), 0);
+    assert_eq!(fake_openid_core.hits(INCIDENTS_FIRST_PAGE), 0);
+    assert_eq!(
+        run_openid_core.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+
+    // Empty scope string ("") is also rejected directly as ScopeDenied.
+    let fake_empty_scope = FakePagerduty::start().await;
+    fake_empty_scope.set_core_token_pages(vec![Page::ok(json!({
+        "access_token": ACCESS_TOKEN,
+        "scope": "",
+        "token_type": "bearer",
+        "expires_in": 86400
+    }))]);
+    let client = PagerdutyClient::new(
+        fake_empty_scope.origin.clone(),
+        fake_empty_scope.origin.clone(),
+    )
+    .unwrap();
+    let secret = SecretValue::new(CLIENT_SECRET).unwrap();
+    assert_eq!(
+        client
+            .core_oauth_token(Region::Us, "northwind", CLIENT_ID, &secret, deadline_in(10))
+            .await
+            .unwrap_err(),
+        TokenFailure::ScopeDenied
+    );
+
+    // 3. OAuth 200 with partial core scope (5 of 6 granted; users.read omitted) marks only
+    //    users.read missing without hitting /users, while Rules 2, 3, and 4 pass cleanly.
+    let fake_partial = FakePagerduty::start().await;
+    fake_partial.serve_all_covered(now);
+    let partial_scope = format!(
+        "as_account-us.northwind {SCOPE_SERVICES} {SCOPE_ESCALATION_POLICIES} {SCOPE_SCHEDULES} {SCOPE_ONCALLS} {SCOPE_INCIDENTS}"
+    );
+    fake_partial.set_core_token_pages(vec![Page::ok(json!({
+        "access_token": ACCESS_TOKEN,
+        "scope": partial_scope,
+        "token_type": "bearer",
+        "expires_in": 86400
+    }))]);
+    let config_partial = Config::fixture_oauth(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_partial.origin.clone(),
+        fake_partial.origin.clone(),
+        CLIENT_ID,
+        sec_path,
+    );
+    let run_partial = observe(&config_partial, &settings, deadline_in(10)).await;
+    assert_eq!(
+        run_partial.receipt.inputs.missing_scopes,
+        vec![SCOPE_USERS.to_owned()]
+    );
+    assert_eq!(
+        run_partial.receipt.inputs.users_error,
+        Some(SourceError::ScopeDenied)
+    );
+    assert_eq!(fake_partial.hits(USERS_FIRST_PAGE), 0);
+    assert_eq!(
+        run_partial.receipt.assessments.service_coverage.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        run_partial
+            .receipt
+            .assessments
+            .service_coverage
+            .coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(
+        run_partial.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_partial
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        run_partial.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn receipt_and_portable_exports_exclude_emails_and_unused_pii_fields() {
+    let now = Utc::now().trunc_subsecs(0);
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(now);
+
+    // Populate every dropped field across every endpoint with distinct sentinels.
+    fake.set(
+        POLICIES_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "escalation_policies",
+            vec![
+                json!({
+                    "id": "PEPOL1",
+                    "name": "Primary Checkout Escalation",
+                    "summary": "Primary Checkout Escalation",
+                    "escalation_rules": [{
+                        "id": "ER_SENTINEL",
+                        "escalation_delay_in_minutes": 42,
+                        "targets": [{
+                            "id": "PSCHED1",
+                            "type": "schedule_reference",
+                            "summary": "Checkout Primary"
+                        }]
+                    }]
+                }),
+                json!({
+                    "id": "PEPOL2",
+                    "name": "Payments Shift Escalation",
+                    "summary": "Payments Shift Escalation",
+                    "escalation_rules": [{
+                        "id": "ER_SENTINEL_2",
+                        "escalation_delay_in_minutes": 30,
+                        "targets": [{
+                            "id": "PV3SCHED2",
+                            "type": "schedule_v3_reference",
+                            "summary": "Payments Shifts v3"
+                        }]
+                    }]
+                }),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+    fake.set(
+        SCHEDULES_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "schedules",
+            vec![json!({
+                "id": "PSCHED1",
+                "name": "Checkout Primary",
+                "summary": "Checkout Primary",
+                "time_zone": "America/Los_Angeles",
+                "users": [{
+                    "id": "PUSER_ROSTER",
+                    "summary": "Sentinel Roster Member"
+                }]
+            })],
+            false,
+            Some(1),
+        ))],
+    );
+    fake.set(
+        ONCALLS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "oncalls",
+            vec![
+                json!({
+                    "escalation_policy": { "id": "PEPOL1", "summary": "Sentinel Oncall EP" },
+                    "escalation_level": 1,
+                    "schedule": { "id": "PSCHED1", "type": "schedule_reference", "summary": "Checkout Primary" },
+                    "user": { "id": "PUSER1", "summary": "Priya Nair" },
+                    "start": (now - ChronoDuration::hours(2)).to_rfc3339(),
+                    "end": (now + ChronoDuration::hours(6)).to_rfc3339()
+                }),
+                json!({
+                    "escalation_policy": { "id": "PEPOL2", "summary": "Sentinel Oncall EP 2" },
+                    "escalation_level": 1,
+                    "schedule": { "id": "PV3SCHED2", "type": "schedule_v3_reference", "summary": "Payments Shifts v3" },
+                    "user": { "id": "PUSER_ANON", "summary": "" },
+                    "start": (now - ChronoDuration::hours(1)).to_rfc3339(),
+                    "end": (now + ChronoDuration::hours(7)).to_rfc3339()
+                }),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "users",
+            vec![
+                json!({
+                    "id": "PUSER1",
+                    "name": "Priya Nair",
+                    "summary": "Priya Nair",
+                    "email": "sentinel-responder@northwind.example",
+                    "role": "sentinel_role_owner"
+                }),
+                json!({
+                    "id": "PUSER_ANON",
+                    "name": "",
+                    "summary": null,
+                    "email": "nameless-email@northwind.example",
+                    "role": "sentinel_anon_role"
+                }),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+
+    let inc1_created = now - ChronoDuration::hours(6);
+    let inc1_ack = inc1_created + ChronoDuration::minutes(4);
+    let inc1_resolved = now - ChronoDuration::hours(5);
+    let inc2_created = now - ChronoDuration::hours(2);
+    let inc2_ack = inc2_created + ChronoDuration::minutes(3);
+    fake.set(
+        INCIDENTS_FIRST_PAGE,
+        vec![Page::ok(classic_page(
+            "incidents",
+            vec![
+                incident_json(
+                    "PINC1",
+                    101,
+                    "Checkout latency spike",
+                    "resolved",
+                    "high",
+                    Some(("PPRIO1", Some("P1"), Some("P1 - Critical"))),
+                    Some(("PSVC1", "Checkout API")),
+                    inc1_created,
+                    Some(inc1_resolved),
+                    vec![],
+                ),
+                json!({
+                    "id": "PINC2",
+                    "incident_number": 102,
+                    "title": "Worker queue warning",
+                    "summary": "[#102] Worker queue warning",
+                    "status": "acknowledged",
+                    "urgency": "low",
+                    "priority": { "id": "PPRIO3", "name": "P3", "summary": "P3 - Minor" },
+                    "service": { "id": "PSVC2", "summary": "Payments Worker" },
+                    "created_at": inc2_created.to_rfc3339(),
+                    "resolved_at": null,
+                    "last_status_change_at": "2026-12-08T11:22:33Z",
+                    "acknowledgements": [{
+                        "at": inc2_ack.to_rfc3339(),
+                        "acknowledger": {
+                            "id": "PUSER_ACK",
+                            "summary": "Sentinel Acknowledger"
+                        }
+                    }]
+                }),
+            ],
+            false,
+            Some(2),
+        ))],
+    );
+    fake.set(
+        &log_entries_first_page("PINC1"),
+        vec![Page::ok(classic_page(
+            "log_entries",
+            vec![
+                log_entry_json("PLOG1", "trigger_log_entry", inc1_created),
+                log_entry_json("PLOG2", "acknowledge_log_entry", inc1_ack),
+                log_entry_json("PLOG3", "resolve_log_entry", inc1_resolved),
+            ],
+            false,
+            Some(3),
+        ))],
+    );
+    fake.set(
+        REVIEWS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "incident_reviews",
+            vec![json!({
+                "id": "PRVW1",
+                "incident_id": "PINC1",
+                "title": "Sentinel Review Title",
+                "status": "completed",
+                "created_at": (inc1_resolved + ChronoDuration::minutes(15)).to_rfc3339(),
+                "updated_at": "2026-12-08T12:34:56Z",
+                "completed_at": (inc1_resolved + ChronoDuration::hours(2)).to_rfc3339(),
+                "action_item_count": 1,
+                "completed_action_item_count": 1
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        ACTION_ITEMS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "action_items",
+            vec![json!({
+                "id": "PAI1",
+                "incident_id": "PINC1",
+                "name": "Sentinel Action Name",
+                "status": "completed",
+                "priority": "sentinel_priority",
+                "assignee": "Sentinel Assignee",
+                "due_at": "2026-12-20T00:00:00Z",
+                "completed_at": (inc1_resolved + ChronoDuration::hours(1)).to_rfc3339(),
+                "created_at": (inc1_resolved + ChronoDuration::minutes(30)).to_rfc3339()
+            })],
+            Some(false),
+            None,
+        ))],
+    );
+    fake.set(
+        AUDIT_RECORDS_FIRST_PAGE,
+        vec![Page::ok(cursor_page(
+            "records",
+            vec![json!({
+                "id": "PAUD1",
+                "execution_time": (now - ChronoDuration::minutes(30)).to_rfc3339(),
+                "action": "sentinel.user.update",
+                "root_resource": {
+                    "id": "PAUD_TARGET",
+                    "type": "user_reference",
+                    "summary": "Sentinel Audit Target"
+                }
+            })],
+            None,
+            None,
+        ))],
+    );
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let settings = RuleSettings::defaults();
+    let collected = observe(&config, &settings, deadline_in(10)).await;
+
+    // 1. GET /incidents does not send include[]=acknowledgers.
+    let incidents_req = fake
+        .requests()
+        .into_iter()
+        .find_map(|(path, _)| path.starts_with("/incidents?").then_some(path))
+        .expect("GET /incidents request recorded");
+    assert!(!incidents_req.contains("acknowledgers"));
+    assert!(incidents_req.contains("include%5B%5D=priorities"));
+
+    // 2. Receipt JSON excludes all sentinel values and dropped keys.
+    let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
+    let receipt_val = serde_json::to_value(&collected.receipt).unwrap();
+    let sentinels = [
+        "sentinel-responder@northwind.example",
+        "nameless-email@northwind.example",
+        "@northwind.example",
+        "sentinel_role_owner",
+        "sentinel_anon_role",
+        "America/Los_Angeles",
+        "Sentinel Roster Member",
+        "PUSER_ROSTER",
+        "Sentinel Acknowledger",
+        "PUSER_ACK",
+        "2026-12-08T11:22:33Z",
+        "Sentinel Review Title",
+        "2026-12-08T12:34:56Z",
+        "Sentinel Action Name",
+        "sentinel_priority",
+        "Sentinel Assignee",
+        "2026-12-20T00:00:00Z",
+        "sentinel.user.update",
+        "Sentinel Audit Target",
+        "PAUD_TARGET",
+        "ER_SENTINEL",
+        "Sentinel Oncall EP",
+    ];
+    for sentinel in sentinels {
+        assert!(
+            !receipt_json.contains(sentinel),
+            "Receipt JSON must not contain dropped sentinel {sentinel:?}"
+        );
+    }
+    for dropped_key in [
+        "\"email\":",
+        "\"userRole\":",
+        "\"timeZone\":",
+        "\"acknowledgerId\":",
+        "\"acknowledgerSummary\":",
+        "\"assignee\":",
+        "\"dueAt\":",
+        "\"rootResourceId\":",
+        "\"rootResourceKind\":",
+        "\"rootResourceSummary\":",
+        "\"lastStatusChangeAt\":",
+        "\"escalationDelayInMinutes\":",
+        "\"scheduleKind\":",
+        "\"updatedAt\":",
+        "\"action\":",
+    ] {
+        assert!(
+            !receipt_json.contains(dropped_key),
+            "Receipt JSON must not contain dropped key {dropped_key}"
+        );
+    }
+    assert!(receipt_val["inputs"]["schedules"][0].get("users").is_none());
+    assert!(
+        receipt_val["inputs"]["oncalls"][0]
+            .get("escalationPolicySummary")
+            .is_none()
+    );
+    assert!(
+        receipt_val["inputs"]["escalationPolicies"][0]["escalationRules"][0]
+            .get("id")
+            .is_none()
+    );
+    assert!(
+        receipt_val["inputs"]["incidentReviews"][0]
+            .get("title")
+            .is_none()
+    );
+    assert!(receipt_val["inputs"]["actionItems"][0].get("name").is_none());
+    assert!(
+        receipt_val["inputs"]["actionItems"][0]
+            .get("priority")
+            .is_none()
+    );
+
+    // 3. Nameless on-call responder resolves strictly to opaque ID "PUSER_ANON" (never email).
+    let anon_row = collected
+        .receipt
+        .assessments
+        .service_coverage
+        .services
+        .iter()
+        .find(|row| row.service_id == "PSVC2")
+        .expect("PSVC2 evaluated");
+    assert_eq!(anon_row.status, ServiceCoverageStatus::Covered);
+    assert_eq!(
+        anon_row.current_responder_name.as_deref(),
+        Some("PUSER_ANON")
+    );
+
+    // 4. All 4 contract CheckResults & portable::Bundle exports exclude emails and sentinels.
+    let checks = [
+        service_coverage_result(
+            "northwind",
+            &config.target_id(),
+            &config.target_name(),
+            &collected.receipt.inputs,
+            &collected.receipt.assessments.service_coverage,
+            collected.started_at,
+        ),
+        incident_timings_result(
+            "northwind",
+            &config.target_id(),
+            &config.target_name(),
+            &collected.receipt.inputs,
+            &collected.receipt.assessments.incident_timings,
+            &collected.settings.incident_timings,
+            collected.started_at,
+        ),
+        post_incident_reviews_result(
+            "northwind",
+            &config.target_id(),
+            &config.target_name(),
+            &collected.receipt.inputs,
+            &collected.receipt.assessments.post_incident_reviews,
+            &collected.settings.post_incident_reviews,
+            collected.started_at,
+        ),
+        audit_trail_result(
+            "northwind",
+            &config.target_id(),
+            &config.target_name(),
+            &collected.receipt.inputs,
+            &collected.receipt.assessments.audit_trail,
+            collected.started_at,
+        ),
+    ];
+    assert!(
+        checks[0]
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("PUSER_ANON"))
+    );
+    for check in &checks {
+        let bundle = portable::export("northwind", check).unwrap();
+        let verified = bundle.replay_judged(RULES, &JUDGES).unwrap();
+        assert_eq!(verified.outcome, ContractOutcome::Passed);
+        let serialized = serde_json::to_string(&bundle).unwrap();
+        for sentinel in sentinels {
+            assert!(
+                !serialized.contains(sentinel),
+                "portable export for {} must not contain {sentinel:?}",
+                check.collection().rule.id
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn wait_for_retry_honors_ratelimit_reset_retry_after_and_http_dates() {
+    let backoff = Duration::from_millis(50);
+
+    // ratelimit-reset relative seconds take precedence over Retry-After.
+    let mut headers = header::HeaderMap::new();
+    headers.insert("ratelimit-reset", "3".parse().unwrap());
+    headers.insert(header::RETRY_AFTER, "9".parse().unwrap());
+    assert_eq!(wait_for_retry(&headers, backoff, 2), Duration::from_secs(3));
+
+    // ratelimit-reset: "0" falls through to Retry-After.
+    let mut zero_reset = header::HeaderMap::new();
+    zero_reset.insert("ratelimit-reset", "0".parse().unwrap());
+    zero_reset.insert(header::RETRY_AFTER, "7".parse().unwrap());
+    assert_eq!(
+        wait_for_retry(&zero_reset, backoff, 2),
+        Duration::from_secs(7)
+    );
+
+    // Non-numeric ratelimit-reset without Retry-After falls through to exponential backoff.
+    let mut bad_reset = header::HeaderMap::new();
+    bad_reset.insert("ratelimit-reset", "invalid".parse().unwrap());
+    assert_eq!(
+        wait_for_retry(&bad_reset, backoff, 2),
+        Duration::from_millis(200)
+    );
+
+    // retry_after handles delay-seconds, IMF-fixdate HTTP-dates, past dates, and malformed values.
+    let now = DateTime::parse_from_rfc3339("2015-10-21T07:28:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(retry_after("7", now), Some(Duration::from_secs(7)));
+    assert_eq!(
+        retry_after("Wed, 21 Oct 2015 07:28:15 GMT", now),
+        Some(Duration::from_secs(15))
+    );
+    assert_eq!(
+        retry_after("Wed, 21 Oct 2015 07:27:00 GMT", now),
+        Some(Duration::ZERO)
+    );
+    assert_eq!(retry_after("not-a-valid-retry-after", now), None);
+
+    // Retry-After exceeding the run deadline returns RateLimited immediately without sleeping.
+    let fake = FakePagerduty::start().await;
+    fake.set(
+        SERVICES_FIRST_PAGE,
+        vec![
+            Page::pd_error(StatusCode::TOO_MANY_REQUESTS, 2020, "Rate limit exceeded")
+                .header("retry-after", "30"),
+        ],
+    );
+    fake.set_token_pages(vec![
+        Page::json_status(StatusCode::TOO_MANY_REQUESTS, json!({})).header("retry-after", "30"),
+    ]);
+    let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
+    let url = fake
+        .origin
+        .join(SERVICES_FIRST_PAGE)
+        .expect("valid services URL");
+
+    let start_api = std::time::Instant::now();
+    let api_err = client
+        .get_json_bytes(
+            url,
+            &auth,
+            tokio::time::Instant::now() + Duration::from_millis(300),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(api_err, SourceError::RateLimited);
+    assert!(start_api.elapsed() < Duration::from_secs(2));
+    assert_eq!(fake.hits(SERVICES_FIRST_PAGE), 1);
+
+    let secret = SecretValue::new(CLIENT_SECRET).unwrap();
+    let start_oauth = std::time::Instant::now();
+    let oauth_err = client
+        .core_oauth_token(
+            Region::Us,
+            "northwind",
+            CLIENT_ID,
+            &secret,
+            tokio::time::Instant::now() + Duration::from_millis(300),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(oauth_err, TokenFailure::RateLimited);
+    assert!(start_oauth.elapsed() < Duration::from_secs(2));
+    assert_eq!(fake.token_hits(), 1);
+}
+
+#[tokio::test]
+async fn observe_surfaces_persistent_429_as_degraded_rate_limit() {
+    let settings = RuleSettings::defaults();
+
+    // 1. Persistent 429 on /oncalls exhausts retries -> Degraded(RateLimit) & Rule 1
+    //    InsufficientEvidence(RateLimit) while independent Rules 2-4 still pass.
+    let fake_api = FakePagerduty::start().await;
+    fake_api.serve_all_covered(Utc::now());
+    fake_api.set(
+        ONCALLS_FIRST_PAGE,
+        vec![
+            Page::pd_error(StatusCode::TOO_MANY_REQUESTS, 2020, "Rate limit exceeded")
+                .header("retry-after", "0"),
+        ],
+    );
+    let (_key_dir, key_path) = api_key_file();
+    let key_config = Config::fixture_api_key_with_backoff(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake_api.origin.clone(),
+        key_path,
+        Duration::from_millis(5),
+    );
+    let api_run = observe(&key_config, &settings, deadline_in(10)).await;
+    assert_eq!(api_run.failure, None);
+    assert_eq!(api_run.health.state, HealthState::Degraded);
+    assert_eq!(api_run.health.reason, Some(CoverageReason::RateLimit));
+    assert_eq!(
+        api_run.receipt.inputs.oncalls_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        api_run.receipt.assessments.service_coverage.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        api_run
+            .receipt
+            .assessments
+            .service_coverage
+            .coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        fake_api.hits(ONCALLS_FIRST_PAGE),
+        usize::try_from(BACKOFF_DOUBLINGS).unwrap() + 2
+    );
+    assert_eq!(
+        api_run.receipt.assessments.incident_timings.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        api_run.receipt.assessments.post_incident_reviews.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        api_run.receipt.assessments.audit_trail.outcome,
+        Outcome::Passed
+    );
+
+    // 2. Persistent 429 on /oauth/token -> Failure::RateLimited, Degraded(RateLimit), and all 4
+    //    rules InsufficientEvidence(RateLimit).
+    let fake_oauth = FakePagerduty::start().await;
+    fake_oauth.set_token_pages(vec![
+        Page::json_status(StatusCode::TOO_MANY_REQUESTS, json!({})).header("retry-after", "0"),
+    ]);
+    let (_sec_dir, sec_path) = client_secret_file();
+    let oauth_config = Config::fixture_oauth_with_backoff(
+        "northwind",
+        Region::Us,
+        "northwind",
+        fake_oauth.origin.clone(),
+        fake_oauth.origin.clone(),
+        CLIENT_ID,
+        sec_path,
+        Duration::from_millis(5),
+    );
+    let oauth_run = observe(&oauth_config, &settings, deadline_in(10)).await;
+    assert_eq!(oauth_run.failure, Some(Failure::RateLimited));
+    assert_eq!(oauth_run.health.state, HealthState::Degraded);
+    assert_eq!(oauth_run.health.reason, Some(CoverageReason::RateLimit));
+    assert_eq!(
+        oauth_run.receipt.assessments.service_coverage.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        oauth_run
+            .receipt
+            .assessments
+            .service_coverage
+            .coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        oauth_run.receipt.assessments.incident_timings.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        oauth_run
+            .receipt
+            .assessments
+            .incident_timings
+            .coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        oauth_run
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        oauth_run
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        oauth_run.receipt.assessments.audit_trail.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        oauth_run.receipt.assessments.audit_trail.coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+}
+
+#[test]
+fn is_official_origin_rejects_non_https_spoofed_hosts_userinfo_ports_paths_queries_and_fragments() {
+    let api_allowed = [US_API_ORIGIN, EU_API_ORIGIN];
+    let token_allowed = [OAUTH_TOKEN_ORIGIN];
+
+    for ok in [
+        "https://api.pagerduty.com",
+        "https://api.pagerduty.com/",
+        "https://api.eu.pagerduty.com",
+    ] {
+        let url = Url::parse(ok).unwrap();
+        assert!(is_official_origin(&url, &api_allowed), "should accept {ok}");
+    }
+    assert!(is_official_origin(
+        &Url::parse("https://identity.pagerduty.com").unwrap(),
+        &token_allowed
+    ));
+
+    for bad in [
+        "http://api.pagerduty.com",
+        "https://api.pagerduty.com.evil.example",
+        "https://evil@api.pagerduty.com",
+        "https://user:pass@api.pagerduty.com",
+        "https://api.pagerduty.com:8443",
+        "https://api.pagerduty.com/v2",
+        "https://api.pagerduty.com/?x=1",
+        "https://api.pagerduty.com/#frag",
+    ] {
+        let url = Url::parse(bad).unwrap();
+        assert!(
+            !is_official_origin(&url, &api_allowed),
+            "should reject API origin {bad}"
+        );
+    }
+
+    for bad_token in [
+        "http://identity.pagerduty.com",
+        "https://identity.pagerduty.com.evil.example",
+        "https://evil@identity.pagerduty.com",
+        "https://identity.pagerduty.com:8443",
+        "https://identity.pagerduty.com/oauth/token",
+        "https://identity.pagerduty.com/?x=1",
+        "https://identity.pagerduty.com/#frag",
+    ] {
+        let url = Url::parse(bad_token).unwrap();
+        assert!(
+            !is_official_origin(&url, &token_allowed),
+            "should reject OAuth origin {bad_token}"
+        );
+    }
 }

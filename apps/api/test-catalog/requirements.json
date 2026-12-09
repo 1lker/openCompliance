@@ -15793,13 +15793,20 @@
         "file": "tests-pagerduty.json",
         "test": "pagerduty-post-incident-reviews-completed"
       },
-      "review": "Evidences directly that every resolved major PagerDuty incident in the lookback window has a completed Post-Incident Review (GET /incidents/reviews) with all follow-up action items completed (GET /incidents/reviews/action_items). Maps directly to AICPA SOC 2 CC7.5 (recovering from identified security incidents) and ISO/IEC 27001 A.5.27 (learning from information security incidents). Omits EU DORA DORA-ART-13 from automated mapping because DORA-ART-13 is outside the shipped direct.rs eu-dora allowlist and tracked as a follow-up mapping review.",
+      "review": "Evidences directly that every resolved major PagerDuty incident in the lookback window has a completed Post-Incident Review (GET /incidents/reviews) with all follow-up action items completed (GET /incidents/reviews/action_items). Maps directly to AICPA SOC 2 CC7.5 (recovering from identified security incidents), Regulation (EU) 2022/2554 (DORA) Article 13(2) (DORA-ART-13, post-incident reviews after major ICT-related incidents), and ISO/IEC 27001 A.5.27 (learning from information security incidents).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
             "CC7.5"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-13"
           ]
         },
         {

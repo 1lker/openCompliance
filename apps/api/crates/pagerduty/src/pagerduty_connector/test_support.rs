@@ -24,15 +24,17 @@ pub const API_KEY: &str = "pd-fixture-api-key-7d2a9f4b";
 pub const CLIENT_ID: &str = "pd-fixture-client-id";
 pub const CLIENT_SECRET: &str = "pd-fixture-client-secret-4e8c1b";
 pub const ACCESS_TOKEN: &str = "pd-fixture-oauth-bearer-9f3a2e";
+pub const REVIEWS_ACCESS_TOKEN: &str = "pd-fixture-oauth-reviews-bearer-8a2e5c";
 pub const AUDIT_ACCESS_TOKEN: &str = "pd-fixture-oauth-audit-bearer-4c7d1a";
 
 /// Default first-page query paths for classic offset-paginated and cursor-paginated endpoints.
 pub const SERVICES_FIRST_PAGE: &str = "/services?limit=100&offset=0&total=true";
 pub const POLICIES_FIRST_PAGE: &str = "/escalation_policies?limit=100&offset=0&total=true";
 pub const SCHEDULES_FIRST_PAGE: &str = "/schedules?limit=100&offset=0&total=true";
-pub const ONCALLS_FIRST_PAGE: &str = "/oncalls?limit=100&offset=0&total=true";
+pub const ONCALLS_FIRST_PAGE: &str = "/oncalls?limit=100&offset=0&total=true&time_zone=UTC";
 pub const USERS_FIRST_PAGE: &str = "/users?limit=100&offset=0&total=true";
-pub const INCIDENTS_FIRST_PAGE: &str = "/incidents?limit=100&offset=0&total=true&time_zone=UTC&include%5B%5D=acknowledgers&include%5B%5D=priorities";
+pub const INCIDENTS_FIRST_PAGE: &str =
+    "/incidents?limit=100&offset=0&total=true&time_zone=UTC&include%5B%5D=priorities";
 pub const REVIEWS_FIRST_PAGE: &str = "/incidents/reviews?limit=100";
 pub const ACTION_ITEMS_FIRST_PAGE: &str = "/incidents/reviews/action_items?limit=100";
 pub const AUDIT_RECORDS_FIRST_PAGE: &str = "/audit/records?limit=100";
@@ -368,15 +370,27 @@ pub fn audit_record_json(
     })
 }
 
+struct OncallHandoff {
+    handoff: DateTime<Utc>,
+    before_shift: Value,
+    after_shift: Value,
+}
+
 #[derive(Default)]
 struct Inner {
     token_pages: Vec<Page>,
+    core_token_pages: Vec<Page>,
+    reviews_token_pages: Vec<Page>,
     audit_token_pages: Vec<Page>,
+    deny_reviews_scope: bool,
     deny_audit_scope: bool,
     token_hits: usize,
+    core_token_hits: usize,
+    reviews_token_hits: usize,
     audit_token_hits: usize,
     token_scopes: Vec<String>,
     refuse_auth: bool,
+    oncall_handoff: Option<OncallHandoff>,
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
     requests: Vec<(String, String)>,
@@ -408,12 +422,37 @@ impl FakePagerduty {
         self.inner.lock().unwrap().token_pages = pages;
     }
 
+    pub fn set_core_token_pages(&self, pages: Vec<Page>) {
+        self.inner.lock().unwrap().core_token_pages = pages;
+    }
+
+    pub fn set_reviews_token_pages(&self, pages: Vec<Page>) {
+        self.inner.lock().unwrap().reviews_token_pages = pages;
+    }
+
     pub fn set_audit_token_pages(&self, pages: Vec<Page>) {
         self.inner.lock().unwrap().audit_token_pages = pages;
     }
 
+    pub fn deny_reviews_scope(&self) {
+        self.inner.lock().unwrap().deny_reviews_scope = true;
+    }
+
     pub fn deny_audit_scope(&self) {
         self.inner.lock().unwrap().deny_audit_scope = true;
+    }
+
+    pub fn set_oncall_handoff(
+        &self,
+        handoff: DateTime<Utc>,
+        before_shift: Value,
+        after_shift: Value,
+    ) {
+        self.inner.lock().unwrap().oncall_handoff = Some(OncallHandoff {
+            handoff,
+            before_shift,
+            after_shift,
+        });
     }
 
     pub fn refuse_auth(&self) {
@@ -720,9 +759,29 @@ fn resolve_page(
         if !scope_value.is_empty() {
             inner.token_scopes.push(scope_value.clone());
         }
+        let is_reviews_request = scope_value
+            .split_whitespace()
+            .any(|part| part == "incident_reviews.read");
         let is_audit_request = scope_value
             .split_whitespace()
             .any(|part| part == "audit_records.read");
+        if is_reviews_request {
+            inner.reviews_token_hits += 1;
+            let reviews_hit = inner.reviews_token_hits;
+            if !inner.reviews_token_pages.is_empty() {
+                let index = (reviews_hit - 1).min(inner.reviews_token_pages.len() - 1);
+                return inner.reviews_token_pages[index].clone();
+            }
+            if inner.deny_reviews_scope {
+                return Page::json_status(
+                    StatusCode::BAD_REQUEST,
+                    json!({
+                        "error": "invalid_scope",
+                        "error_description": "incident_reviews.read not granted"
+                    }),
+                );
+            }
+        }
         if is_audit_request {
             inner.audit_token_hits += 1;
             let audit_hit = inner.audit_token_hits;
@@ -738,6 +797,14 @@ fn resolve_page(
                         "error_description": "audit_records.read not granted"
                     }),
                 );
+            }
+        }
+        if !is_reviews_request && !is_audit_request {
+            inner.core_token_hits += 1;
+            let core_hit = inner.core_token_hits;
+            if !inner.core_token_pages.is_empty() {
+                let index = (core_hit - 1).min(inner.core_token_pages.len() - 1);
+                return inner.core_token_pages[index].clone();
             }
         }
         if !inner.token_pages.is_empty() {
@@ -764,6 +831,8 @@ fn resolve_page(
         }
         let token = if is_audit_request {
             AUDIT_ACCESS_TOKEN
+        } else if is_reviews_request {
+            REVIEWS_ACCESS_TOKEN
         } else {
             ACCESS_TOKEN
         };
@@ -799,12 +868,17 @@ fn resolve_page(
         .to_owned();
     let expected_token = format!("Token token={API_KEY}");
     let expected_core_bearer = format!("Bearer {ACCESS_TOKEN}");
+    let expected_reviews_bearer = format!("Bearer {REVIEWS_ACCESS_TOKEN}");
     let expected_audit_bearer = format!("Bearer {AUDIT_ACCESS_TOKEN}");
     let is_audit_path = uri.path() == "/audit/records";
+    let is_reviews_path =
+        uri.path() == "/incidents/reviews" || uri.path() == "/incidents/reviews/action_items";
     let authorized = !inner.refuse_auth
         && (auth_header == expected_token
             || if is_audit_path {
                 auth_header == expected_audit_bearer
+            } else if is_reviews_path {
+                auth_header == expected_reviews_bearer
             } else {
                 auth_header == expected_core_bearer
             });
@@ -821,6 +895,42 @@ fn resolve_page(
         .unwrap_or_default();
     let norm_key = normalized_key(&uri);
     inner.requests.push((exact_key.clone(), auth_header));
+
+    if uri.path() == "/oncalls"
+        && let Some(handoff) = inner.oncall_handoff.as_ref()
+    {
+        let query = uri.query().unwrap_or_default();
+        let mut since: Option<String> = None;
+        let mut until: Option<String> = None;
+        let mut time_zone: Option<String> = None;
+        for (k, v) in url::form_urlencoded::parse(query.as_bytes()).into_owned() {
+            match k.as_str() {
+                "since" => since = Some(v),
+                "until" => until = Some(v),
+                "time_zone" => time_zone = Some(v),
+                _ => {}
+            }
+        }
+        let parsed_since = since
+            .as_deref()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .map(|dt| dt.with_timezone(&Utc));
+        let parsed_until = until
+            .as_deref()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+            .map(|dt| dt.with_timezone(&Utc));
+        let anchored_before = time_zone.as_deref() == Some("UTC")
+            && parsed_since.is_some()
+            && parsed_since == parsed_until
+            && parsed_since.is_some_and(|at| at < handoff.handoff);
+        let body = if anchored_before {
+            handoff.before_shift.clone()
+        } else {
+            handoff.after_shift.clone()
+        };
+        *inner.hits.entry(exact_key).or_default() += 1;
+        return Page::ok(body);
+    }
 
     let lookup_key = if inner.pages.contains_key(&exact_key) {
         exact_key.clone()

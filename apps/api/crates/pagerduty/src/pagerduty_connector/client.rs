@@ -13,13 +13,14 @@ use url::Url;
 
 use super::{
     auth::{
-        AuthHeader, CORE_OAUTH_SCOPES, Region, SCOPE_AUDIT_RECORDS, SecretValue, TokenFailure,
-        canonical_origin, request_oauth_token, wait_for_retry,
+        AuthHeader, CORE_OAUTH_SCOPES, OauthToken, Region, SCOPE_AUDIT_RECORDS,
+        SCOPE_INCIDENT_REVIEWS, SecretValue, TokenFailure, canonical_origin, request_oauth_token,
+        wait_for_retry,
     },
     rules::{
         ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget, Incident,
         IncidentAcknowledgement, IncidentLogEntry, IncidentReview, Oncall, Schedule, Service,
-        SourceError, User, UserReference,
+        SourceError, User,
     },
 };
 
@@ -95,15 +96,6 @@ struct RawReference {
 }
 
 #[derive(Deserialize)]
-struct RawTypedReference {
-    id: String,
-    #[serde(default, rename = "type")]
-    kind: Option<String>,
-    #[serde(default)]
-    summary: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct ServicesPage {
     services: Vec<RawService>,
     more: bool,
@@ -145,10 +137,6 @@ struct RawEscalationPolicy {
 #[derive(Deserialize)]
 struct RawEscalationRule {
     #[serde(default)]
-    id: Option<String>,
-    #[serde(default)]
-    escalation_delay_in_minutes: Option<u32>,
-    #[serde(default)]
     targets: Vec<RawEscalationTarget>,
 }
 
@@ -176,10 +164,6 @@ struct RawSchedule {
     name: Option<String>,
     #[serde(default)]
     summary: Option<String>,
-    #[serde(default)]
-    time_zone: Option<String>,
-    #[serde(default)]
-    users: Vec<RawReference>,
 }
 
 #[derive(Deserialize)]
@@ -197,7 +181,7 @@ struct RawOncall {
     #[serde(default)]
     escalation_level: Option<u32>,
     #[serde(default)]
-    schedule: Option<RawTypedReference>,
+    schedule: Option<RawReference>,
     #[serde(default)]
     user: Option<RawReference>,
     #[serde(default)]
@@ -221,10 +205,6 @@ struct RawUser {
     name: Option<String>,
     #[serde(default)]
     summary: Option<String>,
-    #[serde(default)]
-    email: Option<String>,
-    #[serde(default, rename = "role")]
-    user_role: Option<String>,
 }
 
 fn null_as_empty_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
@@ -247,8 +227,6 @@ struct RawPriority {
 #[derive(Deserialize)]
 struct RawAcknowledgement {
     at: DateTime<Utc>,
-    #[serde(default)]
-    acknowledger: Option<RawReference>,
 }
 
 #[derive(Deserialize)]
@@ -277,8 +255,6 @@ struct RawIncident {
     created_at: DateTime<Utc>,
     #[serde(default)]
     resolved_at: Option<DateTime<Utc>>,
-    #[serde(default)]
-    last_status_change_at: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "null_as_empty_vec")]
     acknowledgements: Vec<RawAcknowledgement>,
 }
@@ -312,12 +288,8 @@ struct IncidentReviewsPage {
 struct RawIncidentReview {
     id: String,
     incident_id: String,
-    #[serde(default)]
-    title: Option<String>,
     status: String,
     created_at: DateTime<Utc>,
-    #[serde(default)]
-    updated_at: Option<DateTime<Utc>>,
     #[serde(default)]
     completed_at: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -339,14 +311,7 @@ struct ActionItemsPage {
 struct RawActionItem {
     id: String,
     incident_id: String,
-    name: String,
     status: String,
-    #[serde(default)]
-    priority: Option<String>,
-    #[serde(default)]
-    assignee: Option<String>,
-    #[serde(default)]
-    due_at: Option<DateTime<Utc>>,
     #[serde(default)]
     completed_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
@@ -363,9 +328,6 @@ struct AuditRecordsPage {
 struct RawAuditRecord {
     id: String,
     execution_time: DateTime<Utc>,
-    action: String,
-    #[serde(default)]
-    root_resource: Option<RawTypedReference>,
 }
 
 /// Primary live wire value (`acknowledge_log_entry`) plus defensive fallback alias
@@ -556,7 +518,7 @@ impl PagerdutyClient {
         secret: &SecretValue,
         scopes: &[&str],
         deadline: Instant,
-    ) -> Result<AuthHeader, TokenFailure> {
+    ) -> Result<OauthToken, TokenFailure> {
         request_oauth_token(
             &self.client,
             &self.token_origin,
@@ -571,8 +533,29 @@ impl PagerdutyClient {
         .await
     }
 
-    /// Obtains a short-lived bearer token carrying the seven core read-only scopes.
+    /// Obtains a short-lived bearer token carrying the six core read-only scopes.
     pub async fn core_oauth_token(
+        &self,
+        region: Region,
+        subdomain: &str,
+        client_id: &str,
+        secret: &SecretValue,
+        deadline: Instant,
+    ) -> Result<OauthToken, TokenFailure> {
+        self.oauth_token(
+            region,
+            subdomain,
+            client_id,
+            secret,
+            &CORE_OAUTH_SCOPES,
+            deadline,
+        )
+        .await
+    }
+
+    /// Obtains an isolated bearer token for the optional plan-gated `incident_reviews.read` scope
+    /// so an OAuth app or plan without Post-Incident Reviews still completes core checks cleanly.
+    pub async fn incident_reviews_oauth_token(
         &self,
         region: Region,
         subdomain: &str,
@@ -585,14 +568,15 @@ impl PagerdutyClient {
             subdomain,
             client_id,
             secret,
-            &CORE_OAUTH_SCOPES,
+            &[SCOPE_INCIDENT_REVIEWS],
             deadline,
         )
         .await
+        .map(|token| token.header)
     }
 
     /// Obtains an isolated bearer token for the optional plan-gated `audit_records.read` scope so
-    /// an OAuth app holding only the seven core scopes still completes Checks 1-3 cleanly.
+    /// an OAuth app without Audit Trail access still completes Checks 1-3 cleanly.
     pub async fn audit_oauth_token(
         &self,
         region: Region,
@@ -610,6 +594,7 @@ impl PagerdutyClient {
             deadline,
         )
         .await
+        .map(|token| token.header)
     }
 
     fn build_url(&self, path: &str, query: &[(&str, &str)]) -> Url {
@@ -964,8 +949,6 @@ impl PagerdutyClient {
                             .escalation_rules
                             .into_iter()
                             .map(|rule| EscalationRule {
-                                id: rule.id,
-                                escalation_delay_in_minutes: rule.escalation_delay_in_minutes,
                                 targets: rule
                                     .targets
                                     .into_iter()
@@ -1006,15 +989,6 @@ impl PagerdutyClient {
                         id: raw.id,
                         name: raw.name,
                         summary: raw.summary,
-                        time_zone: raw.time_zone,
-                        users: raw
-                            .users
-                            .into_iter()
-                            .map(|user| UserReference {
-                                id: user.id,
-                                summary: user.summary,
-                            })
-                            .collect(),
                     })
                     .collect();
                 Some(ClassicPage {
@@ -1028,13 +1002,22 @@ impl PagerdutyClient {
         .await
     }
 
-    /// Lists active PagerDuty on-call entries at the current moment (`GET /oncalls` with `since`
-    /// and `until` omitted per PagerDuty OpenAPI v3 so PagerDuty evaluates current time `now`,
-    /// scope `oncalls.read`).
-    pub async fn oncalls(&self, auth: &AuthHeader, deadline: Instant) -> Listing<Oncall> {
+    /// Lists active PagerDuty on-call entries at `observed_at` (`GET /oncalls` with `since`,
+    /// `until`, and `time_zone=UTC`, scope `oncalls.read`).
+    pub async fn oncalls(
+        &self,
+        auth: &AuthHeader,
+        observed_at: DateTime<Utc>,
+        deadline: Instant,
+    ) -> Listing<Oncall> {
+        let at = rfc3339_utc(observed_at);
         self.paginate_classic(
             ONCALLS_PATH,
-            &[],
+            &[
+                ("since", at.as_str()),
+                ("until", at.as_str()),
+                ("time_zone", "UTC"),
+            ],
             auth,
             deadline,
             |bytes| {
@@ -1043,17 +1026,9 @@ impl PagerdutyClient {
                     .oncalls
                     .into_iter()
                     .map(|raw| Oncall {
-                        escalation_policy_id: raw
-                            .escalation_policy
-                            .as_ref()
-                            .map(|ep| ep.id.clone()),
-                        escalation_policy_summary: raw.escalation_policy.and_then(|ep| ep.summary),
+                        escalation_policy_id: raw.escalation_policy.map(|ep| ep.id),
                         escalation_level: raw.escalation_level,
                         schedule_id: raw.schedule.as_ref().map(|schedule| schedule.id.clone()),
-                        schedule_kind: raw
-                            .schedule
-                            .as_ref()
-                            .and_then(|schedule| schedule.kind.clone()),
                         schedule_summary: raw.schedule.and_then(|schedule| schedule.summary),
                         user_id: raw.user.as_ref().map(|user| user.id.clone()),
                         user_summary: raw.user.and_then(|user| user.summary),
@@ -1088,8 +1063,6 @@ impl PagerdutyClient {
                         id: raw.id,
                         name: raw.name,
                         summary: raw.summary,
-                        email: raw.email,
-                        user_role: raw.user_role,
                     })
                     .collect();
                 Some(ClassicPage {
@@ -1103,8 +1076,8 @@ impl PagerdutyClient {
         .await
     }
 
-    /// Lists all PagerDuty incidents in `[since, until]` (`GET /incidents` with `time_zone=UTC`,
-    /// `include[]=acknowledgers`, and `include[]=priorities`, scope `incidents.read`).
+    /// Lists all PagerDuty incidents in `[since, until]` (`GET /incidents` with `time_zone=UTC`
+    /// and `include[]=priorities`, scope `incidents.read`).
     pub async fn incidents(
         &self,
         auth: &AuthHeader,
@@ -1120,7 +1093,6 @@ impl PagerdutyClient {
                 ("since", since_str.as_str()),
                 ("until", until_str.as_str()),
                 ("time_zone", "UTC"),
-                ("include[]", "acknowledgers"),
                 ("include[]", "priorities"),
             ],
             auth,
@@ -1144,15 +1116,10 @@ impl PagerdutyClient {
                         service_summary: raw.service.and_then(|s| s.summary),
                         created_at: raw.created_at,
                         resolved_at: raw.resolved_at,
-                        last_status_change_at: raw.last_status_change_at,
                         acknowledgements: raw
                             .acknowledgements
                             .into_iter()
-                            .map(|ack| IncidentAcknowledgement {
-                                at: ack.at,
-                                acknowledger_id: ack.acknowledger.as_ref().map(|a| a.id.clone()),
-                                acknowledger_summary: ack.acknowledger.and_then(|a| a.summary),
-                            })
+                            .map(|ack| IncidentAcknowledgement { at: ack.at })
                             .collect(),
                         log_acknowledged_at: None,
                         log_resolved_at: None,
@@ -1233,10 +1200,8 @@ impl PagerdutyClient {
                     .map(|raw| IncidentReview {
                         id: raw.id,
                         incident_id: raw.incident_id,
-                        title: raw.title,
                         status: raw.status,
                         created_at: raw.created_at,
-                        updated_at: raw.updated_at,
                         completed_at: raw.completed_at,
                         action_item_count: raw.action_item_count,
                         completed_action_item_count: raw.completed_action_item_count,
@@ -1276,11 +1241,7 @@ impl PagerdutyClient {
                     .map(|raw| ActionItem {
                         id: raw.id,
                         incident_id: raw.incident_id,
-                        name: raw.name,
                         status: raw.status,
-                        priority: raw.priority,
-                        assignee: raw.assignee,
-                        due_at: raw.due_at,
                         completed_at: raw.completed_at,
                         created_at: raw.created_at,
                     })
@@ -1316,10 +1277,6 @@ impl PagerdutyClient {
                     .map(|raw| AuditRecord {
                         id: raw.id,
                         execution_time: raw.execution_time,
-                        action: raw.action,
-                        root_resource_id: raw.root_resource.as_ref().map(|r| r.id.clone()),
-                        root_resource_kind: raw.root_resource.as_ref().and_then(|r| r.kind.clone()),
-                        root_resource_summary: raw.root_resource.and_then(|r| r.summary),
                     })
                     .collect();
                 Some(CursorPage {

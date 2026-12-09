@@ -65,9 +65,9 @@ pub const SERVICE_ONCALL_SCOPES: [&str; 5] = [
     SCOPE_USERS,
 ];
 
-/// Read-only PagerDuty scopes needed by Rule 2
+/// Read-only PagerDuty scope needed by Rule 2
 /// (`pagerduty-incident-acknowledgement-and-resolution`).
-pub const INCIDENT_TIMINGS_SCOPES: [&str; 2] = [SCOPE_INCIDENTS, SCOPE_SERVICES];
+pub const INCIDENT_TIMINGS_SCOPES: [&str; 1] = [SCOPE_INCIDENTS];
 
 /// Read-only PagerDuty scopes needed by Rule 3 (`pagerduty-post-incident-reviews-completed`).
 pub const POST_INCIDENT_REVIEWS_SCOPES: [&str; 2] = [SCOPE_INCIDENTS, SCOPE_INCIDENT_REVIEWS];
@@ -217,7 +217,7 @@ pub const CATALOG_SERVICE_ONCALL_COVERAGE: CatalogRule = CatalogRule {
 pub const CATALOG_INCIDENT_TIMINGS: CatalogRule = CatalogRule {
     rule: INCIDENT_TIMINGS,
     resource_scope: "All PagerDuty incidents created in the configured lookback window (default 30 days, range 1 to 180 days) and their overview log entries.",
-    how_to_fix: "Ensure incidents are acknowledged before resolution so PagerDuty records both acknowledge_log_entry and resolve_log_entry timestamps on every resolved incident. When evidence is insufficient, grant incidents.read and services.read (or a Read-only General Access API key), verify the incident listing fits within PagerDuty's 10,000-record classic pagination ceiling by narrowing incident_lookback_days if needed, and run the check again.",
+    how_to_fix: "Ensure incidents are acknowledged before resolution so PagerDuty records both acknowledge_log_entry and resolve_log_entry timestamps on every resolved incident. When evidence is insufficient, grant incidents.read (or a Read-only General Access API key), verify the incident listing fits within PagerDuty's 10,000-record classic pagination ceiling by narrowing incident_lookback_days if needed, and run the check again.",
     versions: &[RuleVersion {
         version: INCIDENT_TIMINGS_VERSION,
         checks: "Lists incidents in the lookback window (GET /incidents with time_zone=UTC, include[]=acknowledgers, and include[]=priorities) and reads overview log entries (GET /incidents/{id}/log_entries?is_overview=true) for every resolved incident and any acknowledged incident without inline acknowledgements, verifying that acknowledgement and resolution timestamps are recorded and ordered consistently.",
@@ -304,9 +304,8 @@ pub const JUDGES: [Judge; 4] = [
 ];
 
 /// Why a PagerDuty REST API v2 listing did not finish cleanly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = PagerdutySourceError)]
 pub enum SourceError {
     /// PagerDuty refused the API key or OAuth token (`401`, or error code `2006`/`2012`).
     Authentication,
@@ -398,12 +397,6 @@ pub fn run_health(inputs: &Inputs) -> HealthChange {
         return HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::SourceUnavailable),
-        };
-    }
-    if errors.contains(&SourceError::PlanNotIncluded) {
-        return HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::OutOfLicence),
         };
     }
 
@@ -546,137 +539,81 @@ impl Parameters {
 }
 
 /// One PagerDuty service read from `GET /services`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyService)]
 pub struct Service {
     pub id: String,
-    #[schema(required = true)]
     pub name: Option<String>,
-    #[schema(required = true)]
     pub summary: Option<String>,
     pub status: String,
-    #[schema(required = true)]
     pub escalation_policy_id: Option<String>,
-    #[schema(required = true)]
     pub escalation_policy_summary: Option<String>,
 }
 
 /// One target inside an escalation policy rule (`schedule_reference`, `schedule_v3_reference`,
 /// `user_reference`, etc.).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyEscalationTarget)]
 pub struct EscalationTarget {
     pub id: String,
     pub kind: String,
-    #[schema(required = true)]
     pub summary: Option<String>,
 }
 
 /// One level of an escalation policy.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyEscalationRule)]
 pub struct EscalationRule {
-    #[schema(required = true)]
-    pub id: Option<String>,
-    #[schema(required = true)]
-    pub escalation_delay_in_minutes: Option<u32>,
     pub targets: Vec<EscalationTarget>,
 }
 
 /// One PagerDuty escalation policy read from `GET /escalation_policies`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyEscalationPolicy)]
 pub struct EscalationPolicy {
     pub id: String,
-    #[schema(required = true)]
     pub name: Option<String>,
-    #[schema(required = true)]
     pub summary: Option<String>,
     pub escalation_rules: Vec<EscalationRule>,
 }
 
-/// Minimal user reference listed inside a schedule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyUserReference)]
-pub struct UserReference {
-    pub id: String,
-    #[schema(required = true)]
-    pub summary: Option<String>,
-}
-
 /// One PagerDuty v2 on-call schedule read from `GET /schedules`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyScheduleResource)]
 pub struct Schedule {
     pub id: String,
-    #[schema(required = true)]
     pub name: Option<String>,
-    #[schema(required = true)]
     pub summary: Option<String>,
-    #[schema(required = true)]
-    pub time_zone: Option<String>,
-    pub users: Vec<UserReference>,
 }
 
 /// One active on-call assignment read from `GET /oncalls`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyOncall)]
 pub struct Oncall {
-    #[schema(required = true)]
     pub escalation_policy_id: Option<String>,
-    #[schema(required = true)]
-    pub escalation_policy_summary: Option<String>,
-    #[schema(required = true)]
     pub escalation_level: Option<u32>,
-    #[schema(required = true)]
     pub schedule_id: Option<String>,
-    #[schema(required = true)]
-    pub schedule_kind: Option<String>,
-    #[schema(required = true)]
     pub schedule_summary: Option<String>,
-    #[schema(required = true)]
     pub user_id: Option<String>,
-    #[schema(required = true)]
     pub user_summary: Option<String>,
-    #[schema(required = true)]
     pub start: Option<DateTime<Utc>>,
-    #[schema(required = true)]
     pub end: Option<DateTime<Utc>>,
 }
 
 /// One PagerDuty user read from `GET /users`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyUser)]
 pub struct User {
     pub id: String,
-    #[schema(required = true)]
     pub name: Option<String>,
-    #[schema(required = true)]
     pub summary: Option<String>,
-    #[schema(required = true)]
-    pub email: Option<String>,
-    #[schema(required = true)]
-    pub user_role: Option<String>,
 }
 
 /// Inline acknowledgement entry returned on an open acknowledged PagerDuty incident.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyIncidentAcknowledgement)]
 pub struct IncidentAcknowledgement {
     pub at: DateTime<Utc>,
-    #[schema(required = true)]
-    pub acknowledger_id: Option<String>,
-    #[schema(required = true)]
-    pub acknowledger_summary: Option<String>,
 }
 
 /// One overview log entry read from `GET /incidents/{id}/log_entries?is_overview=true`.
@@ -690,58 +627,38 @@ pub struct IncidentLogEntry {
 
 /// One PagerDuty incident read from `GET /incidents` and hydrated with overview log entry
 /// timestamps (`acknowledge_log_entry` and `resolve_log_entry`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyIncident)]
 pub struct Incident {
     pub id: String,
-    #[schema(required = true)]
     pub incident_number: Option<u64>,
-    #[schema(required = true)]
     pub title: Option<String>,
-    #[schema(required = true)]
     pub summary: Option<String>,
     pub status: String,
     pub urgency: String,
-    #[schema(required = true)]
     pub priority_id: Option<String>,
-    #[schema(required = true)]
     pub priority_name: Option<String>,
-    #[schema(required = true)]
     pub priority_summary: Option<String>,
-    #[schema(required = true)]
     pub service_id: Option<String>,
-    #[schema(required = true)]
     pub service_summary: Option<String>,
     pub created_at: DateTime<Utc>,
-    #[schema(required = true)]
     pub resolved_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
-    pub last_status_change_at: Option<DateTime<Utc>>,
     pub acknowledgements: Vec<IncidentAcknowledgement>,
     /// Earliest `acknowledge_log_entry` (or fallback `acknowledgement_log_entry`) timestamp from
     /// `GET /incidents/{id}/log_entries?is_overview=true`.
-    #[schema(required = true)]
     pub log_acknowledged_at: Option<DateTime<Utc>>,
     /// Latest `resolve_log_entry` timestamp from `GET /incidents/{id}/log_entries?is_overview=true`.
-    #[schema(required = true)]
     pub log_resolved_at: Option<DateTime<Utc>>,
 }
 
 /// One PagerDuty Post-Incident Review read from `GET /incidents/reviews`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyIncidentReview)]
 pub struct IncidentReview {
     pub id: String,
     pub incident_id: String,
-    #[schema(required = true)]
-    pub title: Option<String>,
     pub status: String,
     pub created_at: DateTime<Utc>,
-    #[schema(required = true)]
-    pub updated_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
     pub completed_at: Option<DateTime<Utc>>,
     pub action_item_count: u32,
     pub completed_action_item_count: u32,
@@ -749,79 +666,49 @@ pub struct IncidentReview {
 
 /// One PagerDuty Post-Incident Review follow-up action item read from
 /// `GET /incidents/reviews/action_items`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyActionItem)]
 pub struct ActionItem {
     pub id: String,
     pub incident_id: String,
-    pub name: String,
     pub status: String,
-    #[schema(required = true)]
-    pub priority: Option<String>,
-    #[schema(required = true)]
-    pub assignee: Option<String>,
-    #[schema(required = true)]
-    pub due_at: Option<DateTime<Utc>>,
-    #[schema(required = true)]
     pub completed_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
 /// One PagerDuty Audit Record read from `GET /audit/records`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyAuditRecord)]
 pub struct AuditRecord {
     pub id: String,
     pub execution_time: DateTime<Utc>,
-    pub action: String,
-    #[schema(required = true)]
-    pub root_resource_id: Option<String>,
-    #[schema(required = true)]
-    pub root_resource_kind: Option<String>,
-    #[schema(required = true)]
-    pub root_resource_summary: Option<String>,
 }
 
 /// Complete normalized PagerDuty inputs captured by one run (no secrets or tokens).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyInputs)]
 pub struct Inputs {
     pub observed_at: DateTime<Utc>,
-    #[schema(required = true)]
     pub window_from: Option<DateTime<Utc>>,
-    #[schema(required = true)]
     pub failure: Option<Failure>,
     pub services: Vec<Service>,
-    #[schema(required = true)]
     pub services_error: Option<SourceError>,
     pub escalation_policies: Vec<EscalationPolicy>,
-    #[schema(required = true)]
     pub escalation_policies_error: Option<SourceError>,
     pub schedules: Vec<Schedule>,
-    #[schema(required = true)]
     pub schedules_error: Option<SourceError>,
     pub oncalls: Vec<Oncall>,
-    #[schema(required = true)]
     pub oncalls_error: Option<SourceError>,
     pub users: Vec<User>,
-    #[schema(required = true)]
     pub users_error: Option<SourceError>,
     pub incidents: Vec<Incident>,
-    #[schema(required = true)]
     pub incidents_error: Option<SourceError>,
-    #[schema(required = true)]
     pub incident_logs_error: Option<SourceError>,
     pub incident_reviews: Vec<IncidentReview>,
-    #[schema(required = true)]
     pub reviews_error: Option<SourceError>,
     pub action_items: Vec<ActionItem>,
-    #[schema(required = true)]
     pub action_items_error: Option<SourceError>,
     pub audit_records: Vec<AuditRecord>,
-    #[schema(required = true)]
     pub audit_records_error: Option<SourceError>,
     pub missing_scopes: Vec<String>,
 }
@@ -997,7 +884,6 @@ fn schedule_display_name(schedule: &Schedule) -> String {
 fn user_display_name(user: &User) -> String {
     non_blank(user.name.as_deref())
         .or_else(|| non_blank(user.summary.as_deref()))
-        .or_else(|| non_blank(user.email.as_deref()))
         .unwrap_or(&user.id)
         .to_owned()
 }
@@ -3669,9 +3555,8 @@ pub fn incident_overview_rows(
 }
 
 /// All rule assessments computed from one PagerDuty run receipt.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyAssessments)]
 pub struct Assessments {
     pub service_coverage: ServiceCoverageAssessment,
     pub incident_timings: IncidentTimingsAssessment,
@@ -3696,9 +3581,8 @@ pub fn assess_all(inputs: &Inputs, settings: &RuleSettings) -> Assessments {
 
 /// Stored record of one PagerDuty run: rule versions, resolved parameters, normalized inputs, and
 /// full assessments. Never stores API keys, OAuth client secrets, or bearer tokens.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PagerdutyReceipt)]
 pub struct Receipt {
     pub rule_versions: Vec<String>,
     pub parameters: Parameters,

@@ -6,6 +6,7 @@
 //! stored on disk or in PostgreSQL, returned in HTTP responses, or printed in logs or `Debug`.
 
 use std::{
+    collections::BTreeSet,
     fmt,
     path::{Path, PathBuf},
     time::Duration,
@@ -61,17 +62,16 @@ pub const SCOPE_INCIDENTS: &str = "incidents.read";
 pub const SCOPE_INCIDENT_REVIEWS: &str = "incident_reviews.read";
 pub const SCOPE_AUDIT_RECORDS: &str = "audit_records.read";
 
-/// The seven core read-only OAuth scopes requested for service on-call coverage, incident timings,
-/// and post-incident reviews. `audit_records.read` is requested separately so an app holding only
-/// the seven core scopes still completes those checks cleanly.
-pub const CORE_OAUTH_SCOPES: [&str; 7] = [
+/// The six core read-only OAuth scopes requested for service on-call coverage and incident
+/// timings. Plan-gated `incident_reviews.read` and `audit_records.read` are requested in separate
+/// isolated tokens so an account or app without either scope still completes core checks cleanly.
+pub const CORE_OAUTH_SCOPES: [&str; 6] = [
     SCOPE_SERVICES,
     SCOPE_ESCALATION_POLICIES,
     SCOPE_SCHEDULES,
     SCOPE_ONCALLS,
     SCOPE_USERS,
     SCOPE_INCIDENTS,
-    SCOPE_INCIDENT_REVIEWS,
 ];
 
 /// PagerDuty service region (`us` or `eu`).
@@ -336,9 +336,19 @@ pub enum TokenFailure {
     Unavailable,
 }
 
+/// An issued OAuth 2.0 bearer token together with any requested scopes omitted from the server's
+/// returned `scope` list.
+#[derive(Clone, Debug)]
+pub struct OauthToken {
+    pub header: AuthHeader,
+    pub missing_scopes: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
+    #[serde(default)]
+    scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -463,7 +473,7 @@ pub async fn request_oauth_token(
     scopes: &[&str],
     backoff_unit: Duration,
     deadline: Instant,
-) -> Result<AuthHeader, TokenFailure> {
+) -> Result<OauthToken, TokenFailure> {
     let mut url = token_origin.clone();
     url.set_path(OAUTH_TOKEN_PATH);
     url.set_query(None);
@@ -500,7 +510,27 @@ pub async fn request_oauth_token(
             };
             let parsed: TokenResponse =
                 serde_json::from_slice(&bytes).map_err(|_| TokenFailure::Unavailable)?;
-            return AuthHeader::from_bearer(&parsed.access_token).ok_or(TokenFailure::Unavailable);
+            let header =
+                AuthHeader::from_bearer(&parsed.access_token).ok_or(TokenFailure::Unavailable)?;
+            let missing_scopes = match parsed.scope.as_deref() {
+                Some(returned_scope) => {
+                    let granted: BTreeSet<&str> = returned_scope.split_whitespace().collect();
+                    let missing: Vec<String> = scopes
+                        .iter()
+                        .filter(|req| !granted.contains(**req))
+                        .map(|req| (*req).to_owned())
+                        .collect();
+                    if !scopes.is_empty() && missing.len() == scopes.len() {
+                        return Err(TokenFailure::ScopeDenied);
+                    }
+                    missing
+                }
+                None => Vec::new(),
+            };
+            return Ok(OauthToken {
+                header,
+                missing_scopes,
+            });
         }
         match status {
             StatusCode::UNAUTHORIZED => return Err(TokenFailure::Refused),
