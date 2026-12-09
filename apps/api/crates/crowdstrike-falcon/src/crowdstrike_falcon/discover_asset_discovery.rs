@@ -638,7 +638,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             for run in scan_runs {
                 match classify_scan_run(run) {
                     RunKind::Completed(ts) => {
-                        latest_completed_at = Some(latest_completed_at.map_or(ts, |cur| cur.max(ts)));
+                        latest_completed_at =
+                            Some(latest_completed_at.map_or(ts, |cur| cur.max(ts)));
                     }
                     RunKind::NotCompleted => {}
                     RunKind::Undecided => {
@@ -1533,7 +1534,10 @@ mod tests {
         let required_settings = settings_for(Some(14), Some(true));
         let replayed = stored.replay(&collected.receipt.inputs, &required_settings);
         assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(replayed.coverage_reasons, [CoverageReason::MissingPermission]);
+        assert_eq!(
+            replayed.coverage_reasons,
+            [CoverageReason::MissingPermission]
+        );
 
         let (check, _, _) = verify_portable(
             &config,
@@ -1746,9 +1750,15 @@ mod tests {
             .unwrap()
             .assessment;
         assert_eq!(ass_403.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(ass_403.coverage_reasons, [CoverageReason::MissingPermission]);
+        assert_eq!(
+            ass_403.coverage_reasons,
+            [CoverageReason::MissingPermission]
+        );
         assert_eq!(col_403.health.state, HealthState::Degraded);
-        assert_eq!(col_403.health.reason, Some(CoverageReason::MissingPermission));
+        assert_eq!(
+            col_403.health.reason,
+            Some(CoverageReason::MissingPermission)
+        );
         verify_portable(
             &cfg_403,
             &col_403.receipt.inputs,
@@ -1821,7 +1831,10 @@ mod tests {
             .unwrap()
             .assessment;
         assert_eq!(ass_401.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(ass_401.coverage_reasons, [CoverageReason::SourceUnavailable]);
+        assert_eq!(
+            ass_401.coverage_reasons,
+            [CoverageReason::SourceUnavailable]
+        );
         assert_eq!(col_401.health.state, HealthState::Revoked);
         assert_eq!(col_401.health.reason, None);
         verify_portable(
@@ -2381,7 +2394,9 @@ mod tests {
             let id = format!("scan-{i:04}");
             inputs.netscan_scans.push(NetworkScan {
                 id: id.clone(),
-                name: Some(format!("Corporate Network Discovery Zone {i:04} - RFC1918 Segment")),
+                name: Some(format!(
+                    "Corporate Network Discovery Zone {i:04} - RFC1918 Segment"
+                )),
                 enabled: Some(true),
             });
             if i != 449 {
@@ -2556,7 +2571,10 @@ mod tests {
             snmp_secret,
             winrm_secret,
         ] {
-            assert!(!receipt_json.contains(secret), "leaked in receipt: {secret}");
+            assert!(
+                !receipt_json.contains(secret),
+                "leaked in receipt: {secret}"
+            );
             assert!(!check_json.contains(secret), "leaked in check: {secret}");
             assert!(!bundle_json.contains(secret), "leaked in bundle: {secret}");
             assert!(!debug_text.contains(secret), "leaked in debug: {secret}");

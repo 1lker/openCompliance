@@ -3242,7 +3242,12 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
     let now = Utc::now();
     let recent = now - Duration::hours(1);
 
-    let mut workstation = host("aid-mac-1", Some("SN-DEV-MAC"), Some("mac.corp"), Some(recent));
+    let mut workstation = host(
+        "aid-mac-1",
+        Some("SN-DEV-MAC"),
+        Some("mac.corp"),
+        Some(recent),
+    );
     workstation["product_type_desc"] = json!("Workstation");
     workstation["groups"] = json!([]);
     workstation["tags"] = json!([]);
@@ -3699,8 +3704,12 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
         assert_eq!(cov["covers"], true, "{rule_id}: {cov}");
 
         // Cross-workspace operator gets 404 on every newly recorded CrowdStrike check ID.
-        let (other_status, _) =
-            get(&deployment, &format!("/api/checks/{check_id}"), &other_operator).await;
+        let (other_status, _) = get(
+            &deployment,
+            &format!("/api/checks/{check_id}"),
+            &other_operator,
+        )
+        .await;
         assert_eq!(
             other_status,
             StatusCode::NOT_FOUND,
@@ -3730,7 +3739,11 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
                 }),
             )
             .await;
-            assert_eq!(status, StatusCode::CREATED, "{rule_id} -> {entry_id}: {link}");
+            assert_eq!(
+                status,
+                StatusCode::CREATED,
+                "{rule_id} -> {entry_id}: {link}"
+            );
             assert_eq!(link["link"]["result"], "passed", "{rule_id}");
         }
     }
@@ -3743,13 +3756,12 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
             .fetch_all(&pool)
             .await
             .unwrap();
-    let records: Vec<Value> = sqlx::query_scalar(
-        "SELECT record FROM connector_check_records WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let records: Vec<Value> =
+        sqlx::query_scalar("SELECT record FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     let mut haystacks = vec![connection.to_string()];
     haystacks.extend(exported_texts);
     haystacks.extend(receipts.into_iter().map(|v| v.to_string()));
@@ -3912,8 +3924,12 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
         (sensor_uninstall_protection::RULE_ID, "ISM-1815"),
         (spotlight_scanner_active::RULE_ID, "ISM-1808"),
     ] {
-        let (status, detail) =
-            get(&deployment, &format!("/api/test-catalog/{rule_id}"), &operator).await;
+        let (status, detail) = get(
+            &deployment,
+            &format!("/api/test-catalog/{rule_id}"),
+            &operator,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{rule_id}: {detail}");
         let reqs = detail["entry"]["requirements"].as_array().unwrap();
         assert!(
@@ -4020,18 +4036,15 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        falcon_coverage_rule(&deployment, &operator, spotlight_scanner_active::RULE_ID).await
-            ["covers"],
+        falcon_coverage_rule(&deployment, &operator, spotlight_scanner_active::RULE_ID).await["covers"],
         false
     );
     assert_eq!(
-        falcon_coverage_rule(&deployment, &operator, sensor_uninstall_protection::RULE_ID).await
-            ["covers"],
+        falcon_coverage_rule(&deployment, &operator, sensor_uninstall_protection::RULE_ID).await["covers"],
         true
     );
     assert_eq!(
-        falcon_coverage_rule(&deployment, &operator, discover_asset_discovery::RULE_ID).await
-            ["covers"],
+        falcon_coverage_rule(&deployment, &operator, discover_asset_discovery::RULE_ID).await["covers"],
         true
     );
 
@@ -4050,8 +4063,7 @@ async fn per_rule_scope_isolation_and_live_coverage_re_evaluation_across_falcon_
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        falcon_coverage_rule(&deployment, &operator, discover_asset_discovery::RULE_ID).await
-            ["covers"],
+        falcon_coverage_rule(&deployment, &operator, discover_asset_discovery::RULE_ID).await["covers"],
         false
     );
 }

@@ -981,16 +981,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     };
     if let Some(join) = &roster_join {
         judged.mdm_matched_computers = join.matched_computers;
-        judged.mdm_unmatched_computers = join
-            .unmatched_devices
-            .len()
-            .try_into()
-            .unwrap_or(u32::MAX);
-        judged.mdm_undecided_computers = join
-            .undecided_devices
-            .len()
-            .try_into()
-            .unwrap_or(u32::MAX);
+        judged.mdm_unmatched_computers =
+            join.unmatched_devices.len().try_into().unwrap_or(u32::MAX);
+        judged.mdm_undecided_computers =
+            join.undecided_devices.len().try_into().unwrap_or(u32::MAX);
     }
 
     let mut host_results: Vec<HostResult> = Vec::with_capacity(hosts.len());
@@ -1275,7 +1269,11 @@ fn host_observation(host: &HostResult, observed_at: DateTime<Utc>) -> Observatio
         .hostname
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| host.serial_number.as_deref().filter(|s| !s.trim().is_empty()))
+        .or_else(|| {
+            host.serial_number
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+        })
         .unwrap_or(&host.device_id);
     let mdm_join = match (&host.matched_mdm_device_id, host.matched_by) {
         (Some(mdm_id), Some(MatchedBy::Serial)) => format!("MDM device {mdm_id} (serial)"),
@@ -1373,7 +1371,12 @@ pub fn result(
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
     let summary_detail = if let Some(error) = inputs.hosts_error {
-        source_error_detail(error, "GET /devices/combined/devices/v1", HOSTS_SCOPE, "hosts")
+        source_error_detail(
+            error,
+            "GET /devices/combined/devices/v1",
+            HOSTS_SCOPE,
+            "hosts",
+        )
     } else if let Some(recorded) = inputs.roster.as_ref().filter(|r| !r.roster.complete) {
         let all = recorded.source_label();
         match recorded.incomplete_source_label() {
@@ -1946,7 +1949,11 @@ mod tests {
             .unwrap();
         assert!(srv_obs.detail.contains("ISM-1906"));
         assert!(srv_obs.detail.contains("grp-dmz-web"));
-        assert!(srv_obs.detail.contains("FalconGroupingTags/internet-facing"));
+        assert!(
+            srv_obs
+                .detail
+                .contains("FalconGroupingTags/internet-facing")
+        );
         assert!(srv_obs.detail.contains("7.20.19001.0"));
     }
 
@@ -1980,7 +1987,12 @@ mod tests {
             Provider::JamfPro,
             now,
             vec![
-                roster_device("mdm-1", Some("SN-WS-1"), Some("ws-1.example"), Platform::Macos),
+                roster_device(
+                    "mdm-1",
+                    Some("SN-WS-1"),
+                    Some("ws-1.example"),
+                    Platform::Macos,
+                ),
                 roster_device(
                     "mdm-missing",
                     Some("SN-MISSING-2"),
@@ -2294,7 +2306,11 @@ mod tests {
             .iter()
             .find(|obs| obs.key == "edr-telemetry")
             .unwrap();
-        assert!(summary.detail.contains("No MDM device roster was connected"));
+        assert!(
+            summary
+                .detail
+                .contains("No MDM device roster was connected")
+        );
     }
 
     #[tokio::test]
@@ -2338,7 +2354,10 @@ mod tests {
             .unwrap()
             .assessment;
         assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(assessment.coverage_reasons, [CoverageReason::SourceUnavailable]);
+        assert_eq!(
+            assessment.coverage_reasons,
+            [CoverageReason::SourceUnavailable]
+        );
         assert!(!assessment.roster_complete);
         let (check, _, _) = verify_portable(&config, &collected);
         assert!(
@@ -2359,8 +2378,7 @@ mod tests {
                 devices: Vec::new(),
             },
         };
-        let (cfg2, col2) =
-            run_fixture(&fake, Some(multi_incomplete), settings.clone()).await;
+        let (cfg2, col2) = run_fixture(&fake, Some(multi_incomplete), settings.clone()).await;
         let a2 = &col2
             .receipt
             .edr_telemetry_coverage
@@ -2479,10 +2497,7 @@ mod tests {
         let (a_unk, _, _) = verify_portable_unit(&unk_type, &settings);
         assert_eq!(a_unk.outcome, Outcome::InsufficientEvidence);
         assert_eq!(a_unk.unknown_product_type_hosts, 1);
-        assert_eq!(
-            a_unk.hosts[0].standing,
-            HostStanding::ProductTypeUnknown
-        );
+        assert_eq!(a_unk.hosts[0].standing, HostStanding::ProductTypeUnknown);
     }
 
     #[tokio::test]
@@ -2514,7 +2529,10 @@ mod tests {
         // 2. 401 unauthorized token -> InsufficientEvidence (SourceUnavailable, NOT MissingPermission).
         let fake_401 = FakeFalcon::start().await;
         fake_401.serve_extra_endpoints_empty();
-        fake_401.set(HOSTS_FIRST_PAGE, vec![Page::status(StatusCode::UNAUTHORIZED)]);
+        fake_401.set(
+            HOSTS_FIRST_PAGE,
+            vec![Page::status(StatusCode::UNAUTHORIZED)],
+        );
         let (cfg_401, col_401) = run_fixture(&fake_401, None, settings.clone()).await;
         assert_eq!(col_401.health.state, HealthState::Revoked);
         let a_401 = &col_401
@@ -2777,7 +2795,10 @@ mod tests {
             };
             (JUDGE.judge)(&judged)
         };
-        assert_eq!(replay(&base, &valid_settings), Some(ContractOutcome::Passed));
+        assert_eq!(
+            replay(&base, &valid_settings),
+            Some(ContractOutcome::Passed)
+        );
 
         // 1. Overflow in segment sum.
         let mut overflow = base.clone();

@@ -645,10 +645,8 @@ impl RuleReceipt {
 
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
     let missing_keys = parameters.missing_parameter_keys();
-    let missing_parameters: Vec<String> = missing_keys
-        .iter()
-        .map(|key| (*key).to_owned())
-        .collect();
+    let missing_parameters: Vec<String> =
+        missing_keys.iter().map(|key| (*key).to_owned()).collect();
 
     if let Some(error) = inputs.alerts_error {
         let coverage = Coverage::interrupted(!inputs.alerts.is_empty(), coverage_reason(error));
@@ -1481,7 +1479,10 @@ mod tests {
         let assessment = assess(&inputs, &unset);
         assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
         assert_eq!(assessment.coverage, CoverageState::Partial);
-        assert_eq!(assessment.coverage_reasons, vec![CoverageReason::SettingNotSet]);
+        assert_eq!(
+            assessment.coverage_reasons,
+            vec![CoverageReason::SettingNotSet]
+        );
         assert_eq!(
             assessment.missing_parameters,
             vec![
@@ -1561,7 +1562,11 @@ mod tests {
         let a = assess(&conflicting_sev, &settings);
         assert_eq!(a.outcome, Outcome::InsufficientEvidence);
         assert_eq!(a.unclassified_alerts, 1);
-        verify_portable_alerts(&conflicting_sev, &settings, now - ChronoDuration::seconds(5));
+        verify_portable_alerts(
+            &conflicting_sev,
+            &settings,
+            now - ChronoDuration::seconds(5),
+        );
 
         // Out-of-range numeric severity (> 100) -> insufficient_evidence.
         let mut invalid_sev = Inputs::empty(now);
@@ -1628,7 +1633,10 @@ mod tests {
                 None,
             ),
         ];
-        assert_eq!(assess(&numeric_and_name, &settings).outcome, Outcome::Passed);
+        assert_eq!(
+            assess(&numeric_and_name, &settings).outcome,
+            Outcome::Passed
+        );
 
         // u32::MAX SLA hours never overflows u128 second calculation.
         let max_sla = alerts_settings(
@@ -2069,9 +2077,17 @@ mod tests {
         );
         assert_eq!(collected.health.state, HealthState::Revoked);
         assert_eq!(collected.health.reason, None);
-        let a401 = &collected.receipt.alerts_triaged.as_ref().unwrap().assessment;
+        let a401 = &collected
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .assessment;
         assert_eq!(a401.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(a401.coverage_reasons, vec![CoverageReason::SourceUnavailable]);
+        assert_eq!(
+            a401.coverage_reasons,
+            vec![CoverageReason::SourceUnavailable]
+        );
         assert!(
             !collected
                 .receipt
@@ -2092,7 +2108,12 @@ mod tests {
             collected.receipt.inputs.alerts_error,
             Some(SourceError::RateLimited)
         );
-        let a429 = &collected.receipt.alerts_triaged.as_ref().unwrap().assessment;
+        let a429 = &collected
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .assessment;
         assert_eq!(a429.outcome, Outcome::InsufficientEvidence);
         assert_eq!(a429.coverage_reasons, vec![CoverageReason::RateLimit]);
         verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
@@ -2156,9 +2177,17 @@ mod tests {
             collected.receipt.inputs.alerts_error,
             Some(SourceError::PaginationGap)
         );
-        let a_trunc = &collected.receipt.alerts_triaged.as_ref().unwrap().assessment;
+        let a_trunc = &collected
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .assessment;
         assert_eq!(a_trunc.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(a_trunc.coverage_reasons, vec![CoverageReason::PaginationGap]);
+        assert_eq!(
+            a_trunc.coverage_reasons,
+            vec![CoverageReason::PaginationGap]
+        );
         verify_portable_alerts(&collected.receipt.inputs, &settings, collected.started_at);
 
         // 6. Entity hydration drops one queried composite_id -> PaginationGap -> insufficient_evidence.
@@ -2221,7 +2250,9 @@ mod tests {
         // Build 105 alert IDs across 2 query pages (60 + 45) so POST /alerts/entities/alerts/v2
         // executes 2 batches (100 + 5), with one overdue reopened High alert carrying raw cmdlines.
         let total = ALERTS_ENTITY_BATCH_SIZE + 5;
-        let ids: Vec<String> = (0..total).map(|idx| format!("cid:alert-{idx:03}")).collect();
+        let ids: Vec<String> = (0..total)
+            .map(|idx| format!("cid:alert-{idx:03}"))
+            .collect();
         let page1_ids: Vec<Value> = ids[..60].iter().map(|id| json!(id)).collect();
         let page2_ids: Vec<Value> = ids[60..].iter().map(|id| json!(id)).collect();
 

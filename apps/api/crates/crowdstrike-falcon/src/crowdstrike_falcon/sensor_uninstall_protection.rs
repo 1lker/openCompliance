@@ -235,8 +235,9 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
             uninstall_protection: None,
             host_uninstall_protection,
             standing: HostStanding::PolicyMissing,
-            reason: "Host has no assigned sensor_update policy_id in device_policies.sensor_update."
-                .to_owned(),
+            reason:
+                "Host has no assigned sensor_update policy_id in device_policies.sensor_update."
+                    .to_owned(),
         };
     };
 
@@ -260,8 +261,7 @@ fn evaluate_host(host: &Host, policies_by_id: &BTreeMap<&str, &SensorUpdatePolic
 
     let policy_name = non_blank(policy.name.as_deref()).map(str::to_owned);
     let policy_build = non_blank(policy.build.as_deref()).map(str::to_owned);
-    let uninstall_protection =
-        non_blank(policy.uninstall_protection.as_deref()).map(str::to_owned);
+    let uninstall_protection = non_blank(policy.uninstall_protection.as_deref()).map(str::to_owned);
     let display = policy_display(policy);
 
     let (standing, reason) = if policy.enabled != Some(true) {
@@ -524,40 +524,41 @@ pub fn result(
     let (_, judged_inputs) = evaluate(inputs);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
-    let summary_detail =
-        if inputs.hosts_error.is_some() || inputs.sensor_update_policies_error.is_some() {
-            let mut parts = Vec::with_capacity(2);
-            if let Some(error) = inputs.hosts_error {
-                parts.push(source_error_detail(
-                    error,
-                    HOSTS_ENDPOINT,
-                    HOSTS_SCOPE,
-                    "hosts",
-                ));
-            }
-            if let Some(error) = inputs.sensor_update_policies_error {
-                parts.push(source_error_detail(
-                    error,
-                    POLICIES_ENDPOINT,
-                    SENSOR_UPDATE_POLICIES_SCOPE,
-                    "sensor update policies",
-                ));
-            }
-            parts.join(" ")
-        } else if assessment.total_hosts == 0 {
-            format!(
-                "CrowdStrike Falcon returned 0 active hosts ({} sensor update policies read), so sensor uninstall and maintenance protection cannot be judged.",
-                assessment.total_policies
-            )
-        } else {
-            format!(
-                "{} of {} active Falcon hosts enforce an applied, enabled sensor update policy with uninstall_protection = ENABLED; {} unprotected across {} sensor update policies.",
-                assessment.protected_hosts,
-                assessment.total_hosts,
-                assessment.unprotected_hosts,
-                assessment.total_policies,
-            )
-        };
+    let summary_detail = if inputs.hosts_error.is_some()
+        || inputs.sensor_update_policies_error.is_some()
+    {
+        let mut parts = Vec::with_capacity(2);
+        if let Some(error) = inputs.hosts_error {
+            parts.push(source_error_detail(
+                error,
+                HOSTS_ENDPOINT,
+                HOSTS_SCOPE,
+                "hosts",
+            ));
+        }
+        if let Some(error) = inputs.sensor_update_policies_error {
+            parts.push(source_error_detail(
+                error,
+                POLICIES_ENDPOINT,
+                SENSOR_UPDATE_POLICIES_SCOPE,
+                "sensor update policies",
+            ));
+        }
+        parts.join(" ")
+    } else if assessment.total_hosts == 0 {
+        format!(
+            "CrowdStrike Falcon returned 0 active hosts ({} sensor update policies read), so sensor uninstall and maintenance protection cannot be judged.",
+            assessment.total_policies
+        )
+    } else {
+        format!(
+            "{} of {} active Falcon hosts enforce an applied, enabled sensor update policy with uninstall_protection = ENABLED; {} unprotected across {} sensor update policies.",
+            assessment.protected_hosts,
+            assessment.total_hosts,
+            assessment.unprotected_hosts,
+            assessment.total_policies,
+        )
+    };
 
     let mut facts = vec![
         Observation {
@@ -624,19 +625,20 @@ pub fn result(
         }
     }
 
-    let description =
-        if inputs.hosts_error.is_some() || inputs.sensor_update_policies_error.is_some() {
-            "CrowdStrike Falcon sensor uninstall and maintenance protection could not be judged because the host or sensor update policy listing was incomplete."
+    let description = if inputs.hosts_error.is_some()
+        || inputs.sensor_update_policies_error.is_some()
+    {
+        "CrowdStrike Falcon sensor uninstall and maintenance protection could not be judged because the host or sensor update policy listing was incomplete."
                 .to_owned()
-        } else if assessment.total_hosts == 0 {
-            "CrowdStrike Falcon sensor uninstall and maintenance protection could not be judged because no active Falcon hosts were returned."
+    } else if assessment.total_hosts == 0 {
+        "CrowdStrike Falcon sensor uninstall and maintenance protection could not be judged because no active Falcon hosts were returned."
                 .to_owned()
-        } else {
-            format!(
-                "CrowdStrike Falcon sensor uninstall and maintenance protection across {} active hosts and {} sensor update policies (partial ISM-1815 coverage: protects Falcon sensor persistence only).",
-                assessment.total_hosts, assessment.total_policies
-            )
-        };
+    } else {
+        format!(
+            "CrowdStrike Falcon sensor uninstall and maintenance protection across {} active hosts and {} sensor update policies (partial ISM-1815 coverage: protects Falcon sensor persistence only).",
+            assessment.total_hosts, assessment.total_policies
+        )
+    };
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
@@ -1803,9 +1805,24 @@ mod tests {
 
         // All 3 failing hosts and both policies appear ahead of protected hosts, with truncation
         // noted explicitly.
-        assert!(check.observations().iter().any(|o| o.key == "host-aid-0000"));
-        assert!(check.observations().iter().any(|o| o.key == "host-aid-0001"));
-        assert!(check.observations().iter().any(|o| o.key == "host-aid-0002"));
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.key == "host-aid-0000")
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.key == "host-aid-0001")
+        );
+        assert!(
+            check
+                .observations()
+                .iter()
+                .any(|o| o.key == "host-aid-0002")
+        );
         assert!(
             check
                 .observations()
@@ -1939,7 +1956,10 @@ mod tests {
         for forbidden in [CLIENT_SECRET, ACCESS_TOKEN, MAINT_TOKEN, UNINSTALL_TOKEN] {
             assert!(!receipt_json.contains(forbidden), "receipt leaked secret");
             assert!(!bundle_json.contains(forbidden), "bundle leaked secret");
-            assert!(!check_debug.contains(forbidden), "check debug leaked secret");
+            assert!(
+                !check_debug.contains(forbidden),
+                "check debug leaked secret"
+            );
             assert!(
                 !assessment_debug.contains(forbidden),
                 "assessment debug leaked secret"

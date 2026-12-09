@@ -1232,7 +1232,10 @@ impl Falcon {
             let body = AlertsEntitiesRequest {
                 composite_ids: chunk,
             };
-            let bytes = match self.fetch_post_json(url.clone(), &body, token, deadline).await {
+            let bytes = match self
+                .fetch_post_json(url.clone(), &body, token, deadline)
+                .await
+            {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     return Listing {
@@ -1912,7 +1915,9 @@ impl Falcon {
                     let effective_limit = pagination
                         .limit
                         .filter(|&limit| limit > 0)
-                        .map_or(SPOTLIGHT_PAGE_LIMIT, |limit| limit.min(SPOTLIGHT_PAGE_LIMIT));
+                        .map_or(SPOTLIGHT_PAGE_LIMIT, |limit| {
+                            limit.min(SPOTLIGHT_PAGE_LIMIT)
+                        });
                     if expected_total.is_some_and(|total| seen_ids.len() < total)
                         || (pagination.total.is_none() && page_len >= effective_limit)
                     {

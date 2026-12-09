@@ -1465,12 +1465,12 @@ pub(crate) fn source_error_detail(
         SourceError::PaginationGap => format!(
             "The CrowdStrike Falcon {resource} listing stopped before its final page or returned an inconsistent cursor/total, so coverage is incomplete."
         ),
-        SourceError::Unavailable => format!(
-            "CrowdStrike Falcon could not be reached, so {resource} could not be read."
-        ),
-        SourceError::InvalidResponse => format!(
-            "CrowdStrike Falcon returned an unreadable {resource} response."
-        ),
+        SourceError::Unavailable => {
+            format!("CrowdStrike Falcon could not be reached, so {resource} could not be read.")
+        }
+        SourceError::InvalidResponse => {
+            format!("CrowdStrike Falcon returned an unreadable {resource} response.")
+        }
     }
 }
 
@@ -1825,7 +1825,10 @@ pub struct Receipt {
 
 impl Receipt {
     pub fn new(inputs: Inputs, settings: &Settings) -> Self {
-        Self::new_all(inputs, &RuleSettings::with_sensor_coverage(settings.clone()))
+        Self::new_all(
+            inputs,
+            &RuleSettings::with_sensor_coverage(settings.clone()),
+        )
     }
 
     pub fn new_all(inputs: Inputs, settings: &RuleSettings) -> Self {
@@ -1843,9 +1846,8 @@ impl Receipt {
             &inputs,
             &settings.edr_telemetry_coverage,
         ));
-        let sensor_uninstall_protection = Some(sensor_uninstall_protection::RuleReceipt::new(
-            &inputs,
-        ));
+        let sensor_uninstall_protection =
+            Some(sensor_uninstall_protection::RuleReceipt::new(&inputs));
         let spotlight_scanner_active = Some(spotlight_scanner_active::RuleReceipt::new(
             &inputs,
             &settings.spotlight_scanner_active,

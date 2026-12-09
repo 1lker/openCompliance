@@ -1146,9 +1146,9 @@ pub fn result(
     listed.sort_by_key(|host| {
         let priority = match host.standing {
             HostStanding::ReducedFunctionality | HostStanding::Stale => 0,
-            HostStanding::LastSeenUnknown
-            | HostStanding::RfmUnknown
-            | HostStanding::NotDecided => 1,
+            HostStanding::LastSeenUnknown | HostStanding::RfmUnknown | HostStanding::NotDecided => {
+                1
+            }
             HostStanding::Healthy => 2,
         };
         (priority, host.device_id.as_str())
@@ -1797,8 +1797,7 @@ mod tests {
             &[],
             &[],
         )];
-        stale_internal.spotlight_vulnerabilities =
-            vec![recent_vuln("aid-int-stale", Some("No"))];
+        stale_internal.spotlight_vulnerabilities = vec![recent_vuln("aid-int-stale", Some("No"))];
         let (stale_assessment, _, _) =
             verify_portable_result(&stale_internal, &defaults_plus_eval, now);
         assert_eq!(stale_assessment.outcome, Outcome::Failed);
@@ -1883,8 +1882,7 @@ mod tests {
             &[],
             &[],
         )];
-        let (zero_vulns_assessment, check, _) =
-            verify_portable_result(&zero_vulns, &settings, now);
+        let (zero_vulns_assessment, check, _) = verify_portable_result(&zero_vulns, &settings, now);
         assert_eq!(zero_vulns_assessment.outcome, Outcome::InsufficientEvidence);
         assert_eq!(zero_vulns_assessment.coverage, CoverageState::Complete);
         assert!(check.collection().coverage.complete_for_connection());
@@ -1911,8 +1909,7 @@ mod tests {
         let mut missing_seen = Inputs::empty(now);
         missing_seen.hosts = vec![make_host("aid-noseen", None, Some("no"), &[], &[])];
         missing_seen.spotlight_vulnerabilities = zero_hosts.spotlight_vulnerabilities.clone();
-        let (missing_seen_assessment, _, _) =
-            verify_portable_result(&missing_seen, &settings, now);
+        let (missing_seen_assessment, _, _) = verify_portable_result(&missing_seen, &settings, now);
         assert_eq!(
             missing_seen_assessment.outcome,
             Outcome::InsufficientEvidence
@@ -1949,9 +1946,7 @@ mod tests {
     fn defaults_unset_max_evaluation_age_and_normalization_follow_contract() {
         assert!(MAX_EVALUATION_AGE_DAYS.default.is_none());
         assert_eq!(
-            INTERNET_FACING_MAX_SEEN_HOURS
-                .default
-                .map(|s| s.as_value()),
+            INTERNET_FACING_MAX_SEEN_HOURS.default.map(|s| s.as_value()),
             Some(SettingValue::Label {
                 label: "24".to_owned()
             })
@@ -2076,7 +2071,10 @@ mod tests {
             collected_403.started_at,
         );
         assert_eq!(a403.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(a403.coverage_reasons, vec![CoverageReason::MissingPermission]);
+        assert_eq!(
+            a403.coverage_reasons,
+            vec![CoverageReason::MissingPermission]
+        );
         assert_eq!(
             a403.spotlight_api_status,
             SpotlightApiStatus::Error {
@@ -2138,7 +2136,10 @@ mod tests {
             collected_401.started_at,
         );
         assert_eq!(a401.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(a401.coverage_reasons, vec![CoverageReason::SourceUnavailable]);
+        assert_eq!(
+            a401.coverage_reasons,
+            vec![CoverageReason::SourceUnavailable]
+        );
 
         // 3. HTTP 429 beyond retries on Spotlight -> RateLimit -> InsufficientEvidence.
         let fake_429 = FakeFalcon::start().await;
@@ -2326,7 +2327,10 @@ mod tests {
         )
         .await;
         assert_eq!(
-            collected_trunc.receipt.inputs.spotlight_vulnerabilities_error,
+            collected_trunc
+                .receipt
+                .inputs
+                .spotlight_vulnerabilities_error,
             Some(SourceError::PaginationGap)
         );
         let (a_trunc, _, _) = verify_portable_result(
@@ -2335,7 +2339,10 @@ mod tests {
             collected_trunc.started_at,
         );
         assert_eq!(a_trunc.outcome, Outcome::InsufficientEvidence);
-        assert_eq!(a_trunc.coverage_reasons, vec![CoverageReason::PaginationGap]);
+        assert_eq!(
+            a_trunc.coverage_reasons,
+            vec![CoverageReason::PaginationGap]
+        );
 
         // 6. Missing Hosts: READ (HTTP 403 on hosts while Spotlight returns 200) ->
         //    MissingPermission naming Hosts: READ.
@@ -2464,7 +2471,10 @@ mod tests {
         )
         .await;
         assert_eq!(
-            collected_loop.receipt.inputs.spotlight_vulnerabilities_error,
+            collected_loop
+                .receipt
+                .inputs
+                .spotlight_vulnerabilities_error,
             Some(SourceError::PaginationGap)
         );
         let (a_loop, _, _) = verify_portable_result(
@@ -2543,7 +2553,9 @@ mod tests {
         //    Spotlight's observations or verdict.
         let mut isolated_inputs = collected_paged.receipt.inputs.clone();
         isolated_inputs.alerts_error = Some(SourceError::ScopeDenied);
-        isolated_inputs.missing_scopes.push("Alerts: READ".to_owned());
+        isolated_inputs
+            .missing_scopes
+            .push("Alerts: READ".to_owned());
         let (a_iso, check_iso, _) = verify_portable_result(
             &isolated_inputs,
             &spotlight_settings,
@@ -2602,7 +2614,11 @@ mod tests {
             ..JudgedInputs::default()
         };
         assert!(!overflow.consistent());
-        assert!(overflow.outcome(&Parameters::from_settings(&settings), now).is_none());
+        assert!(
+            overflow
+                .outcome(&Parameters::from_settings(&settings), now)
+                .is_none()
+        );
 
         // Mismatched total_hosts sum.
         let sum_mismatch = JudgedInputs {
@@ -2710,10 +2726,7 @@ mod tests {
         assert!(keys.contains(&"host-aid-zz-rfm"));
         assert!(keys.contains(&"host-aid-zz-stale"));
         assert!(keys.contains(&"hosts-not-listed"));
-        let listed_hosts = keys
-            .iter()
-            .filter(|key| key.starts_with("host-"))
-            .count();
+        let listed_hosts = keys.iter().filter(|key| key.starts_with("host-")).count();
         assert!(listed_hosts < 400);
     }
 

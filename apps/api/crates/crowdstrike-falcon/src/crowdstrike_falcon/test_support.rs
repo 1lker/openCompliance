@@ -26,8 +26,7 @@ use super::{
         SENSOR_UPDATE_POLICIES_PAGE_LIMIT, SPOTLIGHT_FILTER, SPOTLIGHT_PAGE_LIMIT,
     },
     rules::{
-        EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN,
-        PARAMETERS,
+        EXCLUDED_SERIAL_NUMBERS, MAX_COMPUTERS_WITHOUT_SERIAL, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS,
     },
 };
 use crate::{
@@ -781,7 +780,11 @@ async fn handle(
             *hits
         };
         if let Ok(parsed) = serde_json::from_slice::<Value>(&body) {
-            inner.post_bodies.entry(key.clone()).or_default().push(parsed);
+            inner
+                .post_bodies
+                .entry(key.clone())
+                .or_default()
+                .push(parsed);
         }
         let Some(pages) = inner.post_pages.get(&key) else {
             return StatusCode::NOT_FOUND.into_response();
