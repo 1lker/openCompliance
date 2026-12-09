@@ -485,13 +485,14 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
 
-  await page.getByRole("main").evaluate((main, target) => {
+  await page.getByRole("main").evaluate((main, href) => {
     const link = document.createElement("a");
-    link.href = target.href;
-    link.textContent = target.label;
+    link.href = href;
+    link.textContent = "Open target check";
+    link.dataset.testRevokedLink = "1";
     main.appendChild(link);
-  }, { href: `/evidence?check=${revokedCheck.id}`, label: `${revokedCheck.title} ${revokedCheck.repository}` });
-  const revokedLink = page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true });
+  }, `/evidence?check=${revokedCheck.id}`);
+  const revokedLink = page.getByRole("link", { name: "Open target check", exact: true });
   await expect(revokedLink).toBeVisible();
 
   // Narrow grants for the exact same { workspaceId, memberId, role } and click the revoked check link.
@@ -507,6 +508,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   try {
     await revokedLink.click();
     await expect(page).toHaveURL("/evidence?check=revoked-grant");
+    await page.evaluate(() => document.querySelector("[data-test-revoked-link]")?.remove());
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
