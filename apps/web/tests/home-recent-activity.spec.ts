@@ -204,6 +204,37 @@ async function routeHomeBase(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
   }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
+    json: { access, entries: [], nextBefore: null },
+  }));
+  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
+    json: {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      configured: false,
+      repository: null,
+      scopeStatus: "not_configured",
+      lastVerifiedAt: null,
+      asOf: "2026-12-03T09:00:00Z",
+      coverage: null,
+      cadence: null,
+      freshness: "unknown",
+    },
+  }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+    json: {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      configured: false,
+      requiresScopeRefresh: false,
+      schedule: null,
+      runs: [],
+      nextBefore: null,
+    },
+  }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({
+    json: { workspaceId: access.workspaceId, memberId: access.memberId, tasks: [], nextBefore: null },
+  }));
 }
 
 async function returnToTab(page: Page) {

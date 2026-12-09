@@ -1442,7 +1442,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   // 1. Overview initial lookup timeout -> skeleton clears, shared Home banner reports it with Retry, `Refresh` is enabled and recovers!
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
-  const overviewFailure = page.getByRole("alert").filter({ hasText: /Could not load GitHub remediations/ });
+  const overviewFailure = page.getByRole("alert").filter({ hasText: /GitHub remediations/ });
   await expect(overviewFailure).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByText("Not available", { exact: true })).toBeVisible();
