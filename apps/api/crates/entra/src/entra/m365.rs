@@ -399,7 +399,7 @@ pub const M365_PARAMETER_INPUTS: &[RuleParameterInput] = &[
             control: Control::Days,
             bounds: Some(Bounds {
                 min: 1,
-                max: Some(u32::from(test_settings::MAX_DAYS)),
+                max: Some(test_settings::MAX_DAYS as u32),
             }),
             options: &[],
         },
@@ -420,7 +420,7 @@ pub const M365_PARAMETER_INPUTS: &[RuleParameterInput] = &[
             control: Control::Days,
             bounds: Some(Bounds {
                 min: 1,
-                max: Some(u32::from(test_settings::MAX_DAYS)),
+                max: Some(test_settings::MAX_DAYS as u32),
             }),
             options: &[],
         },
