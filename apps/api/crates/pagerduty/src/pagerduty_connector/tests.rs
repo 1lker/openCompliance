@@ -35,7 +35,12 @@ use crate::{
 };
 
 fn policy(public_demo: bool) -> AccessPolicy {
-    AccessPolicy::new("https://compliance.northwind.example", false, public_demo).unwrap()
+    let origin = if public_demo {
+        "http://127.0.0.1:3000"
+    } else {
+        "https://compliance.northwind.example"
+    };
+    AccessPolicy::new(origin, public_demo, public_demo).unwrap()
 }
 
 fn lookup<'a>(entries: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {

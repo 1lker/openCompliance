@@ -4033,8 +4033,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
 #[tokio::test]
 async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_secret_leaks() {
     let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
-    let demo_policy =
-        AccessPolicy::new("https://compliance.northwind.example", false, true).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
     let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
     assert_probe(
