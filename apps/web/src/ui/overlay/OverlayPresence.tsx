@@ -10,21 +10,23 @@ import {
   type ReactNode,
 } from "react";
 
-export type OverlayPresenceHandle = {
-  readonly isOpen: boolean;
+export type OverlayPresenceRegistry = {
   registerDialog: (dialog: HTMLDialogElement) => void;
   unregisterDialog: (dialog: HTMLDialogElement) => void;
   notifyClosed: (dialog?: HTMLDialogElement | null) => void;
 };
 
-const OverlayPresenceContext = createContext<OverlayPresenceHandle | null>(null);
+const OverlayPresenceOpenContext = createContext<boolean | null>(null);
+const OverlayPresenceRegistryContext = createContext<OverlayPresenceRegistry | null>(null);
 
-/** Resets `OverlayPresenceContext` inside an overlay so nested overlays (e.g. Discard AlertDialog) track their own open state. */
+/** Resets `OverlayPresence` context inside an overlay so nested overlays (e.g. Discard AlertDialog) track their own open state. */
 export function OverlayPresenceReset({ children }: { children: ReactNode }) {
   return (
-    <OverlayPresenceContext.Provider value={null}>
-      {children}
-    </OverlayPresenceContext.Provider>
+    <OverlayPresenceOpenContext.Provider value={null}>
+      <OverlayPresenceRegistryContext.Provider value={null}>
+        {children}
+      </OverlayPresenceRegistryContext.Provider>
+    </OverlayPresenceOpenContext.Provider>
   );
 }
 
@@ -72,16 +74,84 @@ export function isDialogElementOpen(dialog: HTMLElement | null): boolean {
 }
 
 /**
+ * Invokes `onClosed` once when `dialog` exits modal/popover open state OR is detached from the DOM.
+ * Native `<dialog>` queues `"close"` asynchronously, so if React unmounts the element immediately
+ * after `dialog.close()` (as Astryx's `Drawer` does in `transitionend`), `"close"` may never reach
+ * listeners; observing `open` mutations and parent detachment guarantees deterministic notification.
+ */
+export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void): () => void {
+  let done = false;
+  let attrObserver: MutationObserver | null = null;
+  let parentObserver: MutationObserver | null = null;
+  const root = dialog.ownerDocument?.body ?? dialog.parentNode;
+
+  const cleanup = () => {
+    dialog.removeEventListener("close", check);
+    dialog.removeEventListener("toggle", onToggle);
+    attrObserver?.disconnect();
+    parentObserver?.disconnect();
+    attrObserver = null;
+    parentObserver = null;
+  };
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+    onClosed();
+  };
+
+  const check = () => {
+    if (!isDialogElementOpen(dialog)) {
+      finish();
+    }
+  };
+
+  const onToggle = (event: Event) => {
+    if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+      finish();
+    } else {
+      check();
+    }
+  };
+
+  if (!isDialogElementOpen(dialog)) {
+    queueMicrotask(finish);
+    return () => {
+      done = true;
+    };
+  }
+
+  dialog.addEventListener("close", check);
+  dialog.addEventListener("toggle", onToggle);
+
+  if (typeof MutationObserver !== "undefined") {
+    attrObserver = new MutationObserver(check);
+    attrObserver.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+    if (root) {
+      parentObserver = new MutationObserver(check);
+      parentObserver.observe(root, { childList: true, subtree: true });
+    }
+  }
+
+  return () => {
+    done = true;
+    cleanup();
+  };
+}
+
+/**
  * Resolves an overlay's effective open state by combining its own `isOpen` prop with any enclosing
  * `OverlayPresence` context. When `OverlayPresence` flips from active to inactive, `isOpen` becomes `false`
- * while the component stays mounted long enough for its exit transition to finish.
+ * while `presence` keeps a stable object identity so overlays stay mounted through their exit transition.
  */
 export function useOverlayPresence(propIsOpen?: boolean): {
   isOpen: boolean;
-  presence: OverlayPresenceHandle | null;
+  presence: OverlayPresenceRegistry | null;
 } {
-  const presence = useContext(OverlayPresenceContext);
-  const isOpen = (propIsOpen ?? true) && (presence ? presence.isOpen : true);
+  const openFromContext = useContext(OverlayPresenceOpenContext);
+  const presence = useContext(OverlayPresenceRegistryContext);
+  const isOpen = (propIsOpen ?? true) && (openFromContext ?? true);
   return { isOpen, presence };
 }
 
@@ -112,7 +182,7 @@ export function useRetainedWhileOpen<T>(isOpen: boolean, value: T, keepWhileClos
  */
 export function useDrawerPresenceSync(
   isOpen: boolean,
-  presence: OverlayPresenceHandle | null,
+  presence: OverlayPresenceRegistry | null,
   dialogElRef: { readonly current: HTMLDialogElement | null },
 ): (dialog: HTMLDialogElement | null) => void {
   const prevDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -156,24 +226,9 @@ export function useDrawerPresenceSync(
       return;
     }
 
-    let notified = false;
-    const notify = () => {
-      if (notified) return;
-      notified = true;
+    return watchDialogClose(dialog, () => {
       presence.notifyClosed(dialog);
-    };
-    const onToggle = (event: Event) => {
-      if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
-        notify();
-      }
-    };
-    dialog.addEventListener("close", notify, { once: true });
-    dialog.addEventListener("toggle", onToggle);
-
-    return () => {
-      dialog.removeEventListener("close", notify);
-      dialog.removeEventListener("toggle", onToggle);
-    };
+    });
   }, [isOpen, presence, dialogElRef]);
 
   return syncDialog;
@@ -291,17 +346,7 @@ export function OverlayPresence<T>({
         );
         if (durationMs > maxDurationMs) maxDurationMs = durationMs;
 
-        const onToggle = (event: Event) => {
-          if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
-            checkAllClosed();
-          }
-        };
-        dialog.addEventListener("close", checkAllClosed, { once: true });
-        dialog.addEventListener("toggle", onToggle);
-        cleanups.push(() => {
-          dialog.removeEventListener("close", checkAllClosed);
-          dialog.removeEventListener("toggle", onToggle);
-        });
+        cleanups.push(watchDialogClose(dialog, checkAllClosed));
       }
 
       if (maxDurationMs > 0) {
@@ -324,18 +369,20 @@ export function OverlayPresence<T>({
     };
   }, [mounted, isActive, finishClose]);
 
-  const handle = useMemo<OverlayPresenceHandle>(
-    () => ({ isOpen: isActive, registerDialog, unregisterDialog, notifyClosed }),
-    [isActive, registerDialog, unregisterDialog, notifyClosed],
+  const registry = useMemo<OverlayPresenceRegistry>(
+    () => ({ registerDialog, unregisterDialog, notifyClosed }),
+    [registerDialog, unregisterDialog, notifyClosed],
   );
 
   if (!mounted || retained === null) return null;
 
   return (
-    <OverlayPresenceContext.Provider value={handle}>
-      <Fragment key={session}>
-        {typeof children === "function" ? children(retained) : children}
-      </Fragment>
-    </OverlayPresenceContext.Provider>
+    <OverlayPresenceRegistryContext.Provider value={registry}>
+      <OverlayPresenceOpenContext.Provider value={isActive}>
+        <Fragment key={session}>
+          {typeof children === "function" ? children(retained) : children}
+        </Fragment>
+      </OverlayPresenceOpenContext.Provider>
+    </OverlayPresenceRegistryContext.Provider>
   );
 }

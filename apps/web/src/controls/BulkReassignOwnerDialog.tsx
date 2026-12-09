@@ -1,5 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -42,6 +42,7 @@ export type BulkReassignOwnerDialogProps = {
   onClose: () => void;
   onSuccess: (outcome: BulkControlOwnerOutcome) => void;
   onAccessChange: (error?: ApiError) => void;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -55,6 +56,7 @@ export default function BulkReassignOwnerDialog({
   onClose,
   onSuccess,
   onAccessChange,
+  returnFocusFallbackRef,
 }: BulkReassignOwnerDialogProps) {
   const [ownerMemberId, setOwnerMemberId] = useState("");
   const [problem, setProblem] = useState<FieldProblem<OwnerField> | null>(null);
@@ -158,6 +160,7 @@ export default function BulkReassignOwnerDialog({
       isSubmitDisabled={count === 0}
       error={error || undefined}
       formRef={formRef}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <Text color="secondary">{description}</Text>
       <PersonPicker

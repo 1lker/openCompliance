@@ -203,7 +203,7 @@ export function DsrFormDrawer(props: DsrFormDrawerProps) {
   return (
     <OverlayPresence value={props.isOpen ? (props.request ?? "new") : null}>
       {(active) => {
-        const activeRequest = active === "new" ? null : active;
+        const activeRequest = typeof active === "string" ? null : active;
         return (
           <DsrFormDrawerBody
             key={activeRequest?.id ?? "new"}

@@ -18,6 +18,7 @@ import {
   useDrawerPresenceSync,
   useOverlayPresence,
   useRetainedWhileOpen,
+  watchDialogClose,
 } from "./OverlayPresence";
 import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
@@ -241,23 +242,9 @@ export function PeekPanel({
     const dialog = dialogElRef.current;
     if (dialog && isDialogElementOpen(dialog)) {
       pendingRestoreRef.current = true;
-      let scheduled = false;
-      const scheduleRestore = () => {
-        if (scheduled) return;
-        scheduled = true;
+      return watchDialogClose(dialog, () => {
         queueMicrotask(restore);
-      };
-      const onToggle = (event: Event) => {
-        if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
-          scheduleRestore();
-        }
-      };
-      dialog.addEventListener("close", scheduleRestore, { once: true });
-      dialog.addEventListener("toggle", onToggle);
-      return () => {
-        dialog.removeEventListener("close", scheduleRestore);
-        dialog.removeEventListener("toggle", onToggle);
-      };
+      });
     }
 
     queueMicrotask(restore);
@@ -265,24 +252,57 @@ export function PeekPanel({
 
   // When a modal overlay (e.g. FormDrawer opened from this peek) finishes its closing transition
   // while this peek is reopening, the peek was inert during the modal's exit so native autofocus
-  // could not land on `<h2>`. Focus the heading once the modal closes if focus is orphaned.
+  // could not land on `<h2>`. Watch any open modal `<dialog>` (whether it closes via `close` or
+  // unmounts directly) and focus the heading once no open modal remains.
   useEffect(() => {
     if (!effectiveOpen) return;
-    const onModalClose = (event: Event) => {
-      if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
+    let cancelled = false;
+    const cleanups: Array<() => void> = [];
+
+    const hasOtherOpenModal = () =>
+      Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]'))
+        .some((candidate) => candidate !== dialogElRef.current);
+
+    const focusHeadingIfReady = () => {
+      if (cancelled || !mountedRef.current || !wasOpenRef.current) return;
+      if (hasOtherOpenModal()) return;
+      const dialog = dialogElRef.current;
+      const active = document.activeElement;
+      if (dialog?.contains(active)) return;
+      if (!active || active === document.body || active === document.documentElement || !active.isConnected) {
+        headingElRef.current?.focus({ preventScroll: true });
+      }
+    };
+
+    const scheduleFocusCheck = () => {
       queueMicrotask(() => {
-        if (!mountedRef.current || !wasOpenRef.current) return;
-        if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
-        const active = document.activeElement;
-        const dialog = dialogElRef.current;
-        if (dialog?.contains(active)) return;
-        if (!active || active === document.body || active === document.documentElement) {
-          headingElRef.current?.focus({ preventScroll: true });
-        }
+        focusHeadingIfReady();
+        window.requestAnimationFrame(focusHeadingIfReady);
       });
     };
+
+    let watchedAnyModal = false;
+    for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
+      if (modal !== dialogElRef.current) {
+        watchedAnyModal = true;
+        cleanups.push(watchDialogClose(modal, scheduleFocusCheck));
+      }
+    }
+    if (!watchedAnyModal) {
+      scheduleFocusCheck();
+    }
+
+    const onModalClose = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
+      scheduleFocusCheck();
+    };
     document.addEventListener("close", onModalClose, true);
-    return () => document.removeEventListener("close", onModalClose, true);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("close", onModalClose, true);
+      for (const cleanup of cleanups) cleanup();
+    };
   }, [effectiveOpen]);
 
   // WebKit mouse clicks leave `activeElement` on `document.body`, row `MoreMenu` items unmount on

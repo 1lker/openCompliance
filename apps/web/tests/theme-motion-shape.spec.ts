@@ -132,6 +132,10 @@ async function mockProgramScope(page: Page) {
   });
 }
 
+function normalizeCssToken(value: string): string {
+  return value.trim().replace(/(^|[\s,(])\.(\d)/g, "$10.$2").replace(/,\s*/g, ", ");
+}
+
 async function applyAppearance(page: Page, mode: "light" | "dark", accent: (typeof ACCENTS)[number]) {
   await page.emulateMedia({ colorScheme: mode });
   await page.evaluate(
@@ -266,7 +270,11 @@ test("applies Astryx Extra rounded radius scale and crisp motion tokens across a
       return Object.fromEntries(tokenNames.map((name) => [name, style.getPropertyValue(name).trim()]));
     }, Object.keys(EXPECTED_TOKENS));
 
-    expect(actualTokens, `${mode}/${accent} theme tokens`).toEqual(EXPECTED_TOKENS);
+    const normalizedTokens = Object.fromEntries(
+      Object.entries(actualTokens).map(([name, value]) => [name, normalizeCssToken(value)]),
+    );
+
+    expect(normalizedTokens, `${mode}/${accent} theme tokens`).toEqual(EXPECTED_TOKENS);
     await expect(addButton, `${mode}/${accent} primary button radius`).toHaveCSS("border-top-left-radius", "12px");
     await expect(filterSelect, `${mode}/${accent} selector radius`).toHaveCSS("border-top-left-radius", "12px");
     await expect(activeNavLink, `${mode}/${accent} sidebar nav link radius`).toHaveCSS("border-top-left-radius", "6px");

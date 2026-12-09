@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { isDialogElementOpen } from "./OverlayPresence";
+import { isDialogElementOpen, watchDialogClose } from "./OverlayPresence";
 import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 
 const TRANSIENT_OPENER_SELECTOR =
@@ -96,25 +96,11 @@ export function useRestoreOverlayFocus(
     if (!wasOpen) return;
 
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
-    if (ownDialog && isDialogElementOpen(ownDialog)) {
+    if (ownDialog instanceof HTMLDialogElement && isDialogElementOpen(ownDialog)) {
       pendingRestoreRef.current = true;
-      let scheduled = false;
-      const scheduleRestore = () => {
-        if (scheduled) return;
-        scheduled = true;
+      return watchDialogClose(ownDialog, () => {
         queueMicrotask(restore);
-      };
-      const onToggle = (event: Event) => {
-        if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
-          scheduleRestore();
-        }
-      };
-      ownDialog.addEventListener("close", scheduleRestore, { once: true });
-      ownDialog.addEventListener("toggle", onToggle);
-      return () => {
-        ownDialog.removeEventListener("close", scheduleRestore);
-        ownDialog.removeEventListener("toggle", onToggle);
-      };
+      });
     }
 
     queueMicrotask(restore);

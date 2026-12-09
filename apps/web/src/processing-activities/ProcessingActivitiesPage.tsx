@@ -484,11 +484,12 @@ export default function ProcessingActivitiesPage({
 
       <OverlayPresence value={overlay?.kind === "create" ? "create" : overlay?.kind === "edit" ? overlay.activity : null}>
         {(active) => {
-          const isCreate = active === "create";
+          const activeActivity = typeof active === "string" ? null : active;
+          const isCreate = activeActivity === null;
           return (
             <ProcessingActivityFormDrawer
               access={access}
-              activity={isCreate ? null : active}
+              activity={activeActivity}
               onClose={() => setOverlay(null)}
               onSaved={(saved) => {
                 setOverlay(null);

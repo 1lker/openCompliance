@@ -614,6 +614,7 @@ export default function ControlRegister({
             onClose={() => setBulkTargets(null)}
             onSuccess={handleBulkReassignSuccess}
             onAccessChange={onAccessChange}
+            returnFocusFallbackRef={controlsTableRef}
           />
         )}
       </OverlayPresence>

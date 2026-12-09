@@ -607,7 +607,7 @@ export default function RisksSection({
 
       <OverlayPresence value={methodDrawerOpen ? (method ?? "new") : null}>
         {(active) => {
-          const activeMethod = active === "new" ? null : active;
+          const activeMethod = typeof active === "string" ? null : active;
           return (
             <RiskMethodDrawer
               key={activeMethod?.revision ?? 0}

@@ -6,6 +6,7 @@ import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { waitForFiniteAnimations } from "./support/animations";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockReadiness } from "./support/readiness";
 
 type Policy = components["schemas"]["PolicySummary"];
 type PolicyRevision = components["schemas"]["PolicyRevision"];
@@ -318,9 +319,13 @@ async function observeOverlayExit(
   await expect(dialog).toHaveCount(0);
   await waitForFiniteAnimations(page);
 
-  return page.evaluate(
-    () => (window as unknown as Record<string, ExitObservation>).__ocExitObservation,
+  const observation = await page.evaluate(
+    () => (window as unknown as Record<string, ExitObservation | undefined>).__ocExitObservation,
   );
+  if (!observation) {
+    throw new Error(`Expected exit observation for ${kind} "${expectedHeading}"`);
+  }
+  return observation;
 }
 
 async function mockSession(page: Page) {
@@ -665,27 +670,30 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
       licenceNote: "Titles are paraphrased.",
       requirementCount: 1,
       mappedRequirementCount: 0,
-      active: false,
-      activation: null,
+      active: true,
+      activation: { active: true, recordedByMemberId: priya.id, recordedAt: "2026-12-01T00:00:00Z" },
       recorded: null,
+    };
+    const shippedRequirement: components["schemas"]["Requirement"] = {
+      identifier: "A.5.1",
+      title: "Policies for information security",
+      parent: null,
+      description: null,
+      state: "no_control",
+      controls: [],
+      notAdopted: [],
+      policies: [],
     };
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
       route.fulfill({ json: { access: operator, packs: [shippedPack], nextBefore: null } }));
+    await mockReadiness(page, operator);
     await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements*", (route) =>
       route.fulfill({
         json: {
           access: operator,
           pack: shippedPack,
           counts: { noControl: 1, mapped: 0 },
-          requirements: [{
-            identifier: "A.5.1",
-            title: "Policies for information security",
-            parent: null,
-            group: false,
-            state: "no_control",
-            controls: [],
-            details: null,
-          }],
+          requirements: [shippedRequirement],
           unmappedCitations: [],
         },
       }));
