@@ -823,3 +823,67 @@ test("renders un-evaluated reviews and nullable timings honestly and prioritizes
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: "PagerDuty could not be read completely" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: /not on this plan/i })).toHaveCount(0);
 });
+
+test("disconnects after confirmation and reconnects through the header actions menu", async ({ page }) => {
+  await mockSession(page, operator);
+  let current = completedConnection();
+  const inventoryCalls: string[] = [];
+
+  await page.route(connectionPath, (route) => route.fulfill({ json: current }));
+  await page.route(/\/api\/connectors\/inventory\/pagerduty\/(disconnect|reconnect)$/, (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    inventoryCalls.push(`${route.request().method()} ${pathname}`);
+    const isDisconnect = pathname.endsWith("/disconnect");
+    current = completedConnection({
+      disconnected: isDisconnect,
+      nextRunAt: isDisconnect ? null : "2026-12-08T10:00:00Z",
+    });
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          provider: "pagerduty",
+          collection: isDisconnect ? "disconnected" : "connected",
+          health: isDisconnect ? "disconnected" : "healthy",
+          healthReason: null,
+          resources: ["https://northwind.pagerduty.com"],
+          secretReference: { source: "file", reference: "/run/secrets/pagerduty_oauth_client_secret" },
+          previousSecretReference: null,
+          rotatedAt: null,
+          disconnected: isDisconnect
+            ? { at: "2026-12-07T10:05:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } }
+            : null,
+          lastAttemptAt: "2026-12-07T10:00:00Z",
+          lastCompleteRunAt: "2026-12-07T10:00:00Z",
+          lastRunCoverage: "complete",
+          nextRunAt: isDisconnect ? null : "2026-12-08T10:00:00Z",
+          collectedResource: null,
+          secretProblem: null,
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+
+  await page.goto("/pagerduty");
+  const menu = page.getByRole("button", { name: "PagerDuty connection actions", exact: true });
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
+
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect PagerDuty?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
+  expect(inventoryCalls).toEqual([
+    "POST /api/connectors/inventory/pagerduty/disconnect",
+    "POST /api/connectors/inventory/pagerduty/reconnect",
+  ]);
+});

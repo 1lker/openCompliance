@@ -5,7 +5,6 @@ import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
 import type { GoogleCloudConnection } from "../google-cloud/transport";
-import { pagerDutyConnectionQuery } from "../pagerduty-connection/queries";
 import { ApiError } from "../shared/apiError";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -74,7 +73,6 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
-  const pagerduty = useQuery({ ...pagerDutyConnectionQuery(access), enabled });
   // A read the server refused (a 401 is already handled for every query) goes through the session's access path
   // once, as the inventory's own read does; one the scope check refused reads as not available, like the
   // inventory's, and neither is asked again unless the person presses Retry.
@@ -82,12 +80,12 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
   useEffect(() => {
-    for (const failure of [googleCloud.error, slack.error, emailDomains.error, pagerduty.error]) {
+    for (const failure of [googleCloud.error, slack.error, emailDomains.error]) {
       if (!(failure instanceof ApiError) || failure.status !== 403 || handled.current.has(failure)) continue;
       handled.current.add(failure);
       onAccessChangeRef.current(failure);
     }
-  }, [googleCloud.error, slack.error, emailDomains.error, pagerduty.error]);
+  }, [googleCloud.error, slack.error, emailDomains.error]);
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
     google_cloud: readOf(googleCloud, (data) => ({
@@ -113,29 +111,13 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
       // Public DNS records need no credential.
       credential: { kind: "none" },
     })),
-    pagerduty: readOf(pagerduty, (data) => ({
-      enabled: data.configured,
-      health: data.disconnected ? "not_configured" : data.health,
-      ...(data.subdomain
-        ? { summary: `${data.subdomain} (${data.region === "eu" ? "EU" : "US"})` }
-        : data.region
-          ? { summary: `PagerDuty (${data.region === "eu" ? "EU" : "US"})` }
-          : {}),
-      lastRunAt: data.latestRun?.finishedAt ?? null,
-      credential: data.credentialSource
-        ? { kind: "named", text: data.credentialSource }
-        : data.configured
-          ? { kind: "on_its_page" }
-          : { kind: "none" },
-    })),
   } : {
     google_cloud: notEnabledRead,
     slack: notEnabledRead,
     email_domain: notEnabledRead,
-    pagerduty: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains], ["pagerduty", pagerduty],
+    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains],
   ];
   return {
     reads,

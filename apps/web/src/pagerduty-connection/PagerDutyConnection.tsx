@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -29,6 +30,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -255,6 +257,8 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [disconnectError, setDisconnectError] = useState("");
 
   const queryClient = useQueryClient();
   const query = useQuery(pagerDutyConnectionQuery(access));
@@ -285,6 +289,11 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     mutationFn: ({ intervalHours, enabled }: ScheduleChange) =>
       schedulePagerDutyCheck(access, intervalHours, enabled),
     onSuccess: (next) => writeConnection(next),
+  });
+
+  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, "pagerduty", connected),
+    onSuccess: () => refresh(),
   });
 
   const runNow = useCallback(() => {
@@ -335,6 +344,30 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       },
     });
   }, [saveSchedule, toast, refresh]);
+
+  const confirmDisconnect = useCallback(() => {
+    setDisconnectError("");
+    mutateConnection(false, {
+      onSuccess: () => {
+        setConfirmingDisconnect(false);
+        toast.done("PagerDuty is disconnected.");
+      },
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        setDisconnectError("PagerDuty could not be disconnected. Try again.");
+      },
+    });
+  }, [mutateConnection, toast]);
+
+  const reconnect = useCallback(() => {
+    mutateConnection(true, {
+      onSuccess: () => toast.done("PagerDuty is connected again."),
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        toast.failed("PagerDuty could not be reconnected.", { retry: reconnect });
+      },
+    });
+  }, [mutateConnection, toast]);
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : []),
@@ -428,6 +461,18 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           { type: "divider" as const },
           { label: "Open Setup check", href: views["setup-check"].href },
           { label: "Manage connectors", href: views.connectors.href },
+          { type: "divider" as const },
+          ...(disconnected
+            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            : [{
+              label: "Disconnect",
+              variant: "destructive" as const,
+              isDisabled: togglingConnection,
+              onClick: () => {
+                setDisconnectError("");
+                setConfirmingDisconnect(true);
+              },
+            }]),
         ]}
       />
     </>
@@ -468,17 +513,33 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     </ContentStack>
   );
 
-  const overlays = editingSchedule ? (
-    <ScheduleDialog
-      enabled={scheduleOn}
-      intervalHours={intervalHours}
-      busy={savingSchedule}
-      error={scheduleError}
-      subtitle="Scheduled runs read PagerDuty at this interval, in UTC, until you turn the schedule off."
-      onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
-      onClose={() => setEditingSchedule(false)}
-    />
-  ) : undefined;
+  const overlays = (
+    <>
+      {editingSchedule && (
+        <ScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={savingSchedule}
+          error={scheduleError}
+          subtitle="Scheduled runs read PagerDuty at this interval, in UTC, until you turn the schedule off."
+          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
+          onClose={() => setEditingSchedule(false)}
+        />
+      )}
+
+      {confirmingDisconnect && (
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title="Disconnect PagerDuty?"
+          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
+          actionLabel="Disconnect"
+          isBusy={togglingConnection}
+          error={disconnectError || undefined}
+          onConfirm={confirmDisconnect}
+        />
+      )}
+    </>
+  );
 
   return (
     <Page

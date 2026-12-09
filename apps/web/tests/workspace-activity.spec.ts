@@ -1012,7 +1012,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint and PagerDuty runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
@@ -1023,15 +1023,24 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule c
     event("9007199254741013", "crowdstrike_falcon_schedule_configured"),
     event("9007199254741012", "microsoft_defender_endpoint_collected"),
     event("9007199254741011", "microsoft_defender_endpoint_schedule_configured"),
+    event("9007199254741010", "pagerduty_collected"),
+    event("9007199254741009", "pagerduty_schedule_configured"),
   ], nextBefore: null } }));
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
   await expect(rows.nth(2)).toContainText("Microsoft Defender for Endpoint check run");
   await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
+  await expect(rows.nth(4)).toContainText("PagerDuty check run");
+  await expect(rows.nth(5)).toContainText("PagerDuty schedule updated");
+
+  await activityTable(page).getByRole("link", { name: "PagerDuty schedule updated" }).click();
+  const peek = page.getByRole("dialog", { name: "PagerDuty schedule updated" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {
