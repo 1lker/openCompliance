@@ -1069,9 +1069,18 @@ enum JsmRecordEval<'a> {
         completed_at: Option<DateTime<Utc>>,
         missing_created_at: bool,
     },
-    IndependentPreImpl { at: DateTime<Utc>, actor: &'a Actor },
-    SelfApproved { at: DateTime<Utc>, actor: &'a Actor },
-    IndependentPostImpl { at: DateTime<Utc>, actor: &'a Actor },
+    IndependentPreImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    SelfApproved {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
+    IndependentPostImpl {
+        at: DateTime<Utc>,
+        actor: &'a Actor,
+    },
     MissingIdentity,
     MissingCreatedAt,
 }
