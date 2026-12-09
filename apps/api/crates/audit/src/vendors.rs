@@ -48,10 +48,9 @@ pub use requests::{
 pub use types::{Tier, VendorDetail, VendorPage, VendorResponse, VendorRevisionPage, VendorView};
 
 pub(crate) use queries::today;
-pub(crate) use requests::{VendorFields, VendorRevisionBinding, VendorWriteBinding};
+pub(crate) use requests::VendorRevisionBinding;
 pub(crate) use types::{
-    CertificateState, DataDisposition, DataShared, ExaminedKind, ProcessingRole, Vendor,
-    VendorChange, VendorStatus,
+    DataDisposition, DataShared, ExaminedKind, ProcessingRole, Vendor, VendorChange, VendorStatus,
 };
 
 /// The review time state, computed on the server against its UTC date and the due-soon setting.

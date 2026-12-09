@@ -26,16 +26,9 @@ pub use types::{DueDateDefaults, REMEDIATION_OWNERS, Severity, SourceKind};
 
 pub(crate) use close::close;
 pub(crate) use fix::{fix, fix_document_owner, send_back, verify};
-pub(crate) use models::{
-    FixDocument, RemediationHistoryEntry, RemediationPerson, TaskCheck, TaskCheckResult,
-    TaskObservation, VendorSource,
-};
 pub(crate) use open::open;
 pub(crate) use queries::{due_date_defaults, list, read};
-pub(crate) use types::{
-    ClosedBy, Error, Filter, FindingRemediationStatus, Opening, RemediationTaskStatus,
-    SeverityDueDate,
-};
+pub(crate) use types::{Error, Filter, Opening};
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
