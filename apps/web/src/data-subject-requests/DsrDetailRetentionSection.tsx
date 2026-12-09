@@ -105,15 +105,12 @@ function TruncatedMachineValue({ value }: { value: string }) {
   );
 }
 
-const VISIBLE_INLINE_HOLDERS = 2;
-
 function summarizeHolders(blockers: readonly { label: string; reason?: string | null }[]): string | null {
   if (blockers.length === 0) return null;
-  if (blockers.length <= VISIBLE_INLINE_HOLDERS) {
+  if (blockers.length === 1) {
     return `Held by ${formatHolders(blockers)}`;
   }
-  const extra = blockers.length - VISIBLE_INLINE_HOLDERS;
-  return `Held by ${formatHolders(blockers.slice(0, VISIBLE_INLINE_HOLDERS))} (+${extra} more)`;
+  return `Held by ${blockers[0]!.label} (+${blockers.length - 1} more)`;
 }
 
 function AuditEventRow({ event }: { event: DsrAuditEvent }) {

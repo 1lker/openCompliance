@@ -881,7 +881,9 @@ export function EngagementDetailSheet({
                     const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
                     const label = selection.kind === "check" && selection.title === "[Withdrawn]"
                       ? "Withdrawn check"
-                      : pinnedSelectionLabel(selection);
+                      : selection.kind === "check" && selection.title === "[Redacted]"
+                        ? "Restricted check"
+                        : pinnedSelectionLabel(selection);
                     const labelStartsWithWithdrawn = /^withdrawn\b/i.test(label);
                     const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
                     const isWithdrawn = Boolean(selection.withdrawnAt);

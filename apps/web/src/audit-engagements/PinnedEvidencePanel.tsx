@@ -139,10 +139,11 @@ export function PinnedEvidencePanel({
   }
 
   if (pinnedSelection?.kind === "check" && pinnedSelection.redactionMissing) {
+    const headingLabel = pinnedSelection.title === "[Redacted]" ? "Restricted check" : pinnedSelection.title;
     return (
       <ContentStack as="section" aria-labelledby="pinned-redaction-missing-heading">
         <Heading level={2} id="pinned-redaction-missing-heading" ref={headingRef} tabIndex={-1}>
-          {pinnedSelection.title}
+          {headingLabel}
         </Heading>
         <Banner
           status="warning"
