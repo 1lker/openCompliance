@@ -2620,7 +2620,7 @@ pub async fn load_remindable_round_in_tx(
            ON (draft.workspace_id, draft.policy_id, draft.revision)
               = (rd.workspace_id, rd.policy_id, COALESCE(active.active_revision, rd.revision))
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
-         FOR UPDATE OF rd",
+         FOR NO KEY UPDATE OF rd",
     )
     .bind(workspace_id)
     .bind(policy_id)
@@ -3631,7 +3631,7 @@ pub async fn add_round_recipients(
          LEFT JOIN policy_distribution_active_rounds active
            ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
-         FOR UPDATE OF rd",
+         FOR NO KEY UPDATE OF rd",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -3953,7 +3953,7 @@ pub async fn reassign_recipient(
          LEFT JOIN policy_distribution_active_rounds active
            ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
          WHERE rd.workspace_id = $1 AND rd.policy_id = $2 AND rd.id = $3
-         FOR UPDATE OF rd",
+         FOR NO KEY UPDATE OF rd",
     )
     .bind(&member.workspace_id)
     .bind(id)

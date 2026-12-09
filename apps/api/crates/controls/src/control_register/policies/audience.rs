@@ -2020,7 +2020,7 @@ pub async fn add_group_members(
     let group_name: String = sqlx::query_scalar(
         "SELECT name FROM policy_audience_groups
          WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
-         FOR UPDATE",
+         FOR NO KEY UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(group_id)

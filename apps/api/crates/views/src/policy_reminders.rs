@@ -180,7 +180,7 @@ pub async fn remind_round(
     let round_exists: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM policy_distribution_rounds
          WHERE workspace_id = $1 AND policy_id = $2 AND id = $3
-         FOR UPDATE",
+         FOR NO KEY UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(policy_id)
