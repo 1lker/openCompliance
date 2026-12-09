@@ -142,24 +142,22 @@ export function Page({
 
   // Keep the active tab cleanly visible clear of TabList's `<`/`>` scroll arrows on narrow viewports
   // (pin tabs clear of the right arrow left, pin the last tab or right-aligned tabs full right so the
-  // right arrow clears, center middle tabs), while guarding programmatic scrolls and non-user scroll
-  // settling so manual wheel, touch, and arrow-button scrolling are never overridden until the active
-  // tab actually changes, and async label/font growth before user scroll always realigns cleanly.
+  // right arrow clears, center middle tabs). Only real user scrolling (horizontal wheel, touch swipe,
+  // scroll-arrow button press, or dragging a scrollbar) pauses alignment until the active tab changes;
+  // TabList's own focus/selection scrolling never counts as user scroll, and async label/font growth
+  // before user scroll realigns cleanly.
   useEffect(() => {
     if (!tabsContainer) return;
 
     const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
+    const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
     const ARROW_CLEARANCE_PX = 52;
     let rafIds: number[] = [];
     let settleTimer: number | null = null;
     let lastAlignedKey = "";
     let lastActiveTabKey: string | null = null;
-    let lastAlignedScrollLeft: number | null = null;
-    let lastAlignedMaxScroll: number | null = null;
     let userScrolled = false;
-    let isProgrammaticScroll = false;
-    let programmaticTargetLeft: number | null = null;
-    let programmaticRafIds: number[] = [];
+    let pointerOnScroller = false;
     let cancelled = false;
     const observedResizeEls = new Set<Element>();
     let resizeObserver: ResizeObserver | null = null;
@@ -204,6 +202,11 @@ export function Page({
       return null;
     };
 
+    const hasOverflowingScroller = (): boolean => {
+      const activeInfo = findActiveTab();
+      return activeInfo !== null && findScroller(activeInfo.activeTab) !== null;
+    };
+
     const syncResizeTargets = (activeTab?: HTMLElement | null) => {
       if (!resizeObserver) return;
       const nextTargets = new Set<Element>([tabsContainer]);
@@ -227,13 +230,6 @@ export function Page({
       }
     };
 
-    const clearProgrammaticGuard = () => {
-      for (const id of programmaticRafIds) cancelAnimationFrame(id);
-      programmaticRafIds = [];
-      isProgrammaticScroll = false;
-      programmaticTargetLeft = null;
-    };
-
     const clearScheduled = () => {
       for (const id of rafIds) cancelAnimationFrame(id);
       rafIds = [];
@@ -243,30 +239,39 @@ export function Page({
       }
     };
 
+    const clearAlignmentState = () => {
+      lastAlignedKey = "";
+      userScrolled = false;
+      pointerOnScroller = false;
+    };
+
+    const markUserScrolled = () => {
+      userScrolled = true;
+      clearScheduled();
+    };
+
     const alignActiveTab = (force: boolean) => {
       const activeInfo = findActiveTab();
-      if (!activeInfo) return;
+      if (!activeInfo) {
+        clearAlignmentState();
+        lastActiveTabKey = null;
+        return;
+      }
       const { allTabs, activeIndex, activeTab, activeTabKey } = activeInfo;
       syncResizeTargets(activeTab);
       if (activeTabKey !== lastActiveTabKey) {
-        userScrolled = false;
-        lastAlignedKey = "";
-        lastAlignedScrollLeft = null;
-        lastAlignedMaxScroll = null;
+        clearAlignmentState();
         lastActiveTabKey = activeTabKey;
+      }
+
+      const scroller = findScroller(activeTab);
+      if (!scroller) {
+        clearAlignmentState();
+        return;
       }
       if (userScrolled) return;
 
-      const scroller = findScroller(activeTab);
-      if (!scroller) return;
-
       const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
-      if (maxScroll <= 1) {
-        lastAlignedScrollLeft = null;
-        lastAlignedMaxScroll = null;
-        return;
-      }
-
       const stateKey = [
         activeTabKey,
         activeTab.textContent ?? "",
@@ -289,31 +294,17 @@ export function Page({
         targetLeft = maxScroll;
       } else {
         const tabCenterInScroller = tabLeftInScroller + tabRect.width / 2;
-        targetLeft = Math.max(0, Math.min(maxScroll, tabCenterInScroller - scroller.clientWidth / 2));
+        targetLeft = Math.max(0, Math.min(maxScroll, Math.round(tabCenterInScroller - scroller.clientWidth / 2)));
       }
 
       if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
-        clearProgrammaticGuard();
-        isProgrammaticScroll = true;
-        scroller.scrollTo({ left: targetLeft, behavior: "instant" });
-        scroller.scrollLeft = targetLeft;
-        // Read back clamped/rounded scrollLeft after assignment so async scroll events match reliably.
-        programmaticTargetLeft = scroller.scrollLeft;
-        lastAlignedScrollLeft = scroller.scrollLeft;
-        lastAlignedMaxScroll = maxScroll;
+        if (typeof scroller.scrollTo === "function") {
+          scroller.scrollTo({ left: targetLeft, behavior: "instant" });
+        }
+        if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
+          scroller.scrollLeft = targetLeft;
+        }
         scroller.dispatchEvent(new Event("scroll"));
-        programmaticRafIds.push(requestAnimationFrame(() => {
-          programmaticRafIds.push(requestAnimationFrame(() => {
-            programmaticRafIds = [];
-            isProgrammaticScroll = false;
-            programmaticTargetLeft = null;
-          }));
-        }));
-      } else {
-        // Record the already-aligned offset so queued native scroll events from TabList mount do not
-        // masquerade as manual user scrolling and block subsequent async label realignment.
-        lastAlignedScrollLeft = scroller.scrollLeft;
-        lastAlignedMaxScroll = maxScroll;
       }
       lastAlignedKey = stateKey;
     };
@@ -332,56 +323,78 @@ export function Page({
     };
 
     const onScroll = (event: Event) => {
+      if (!pointerOnScroller) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!target || !tabsContainer.contains(target) || target.scrollWidth <= target.clientWidth + 1) return;
-      const currentScrollLeft = target.scrollLeft;
-      const currentMaxScroll = Math.max(0, target.scrollWidth - target.clientWidth);
-      if (
-        isProgrammaticScroll
-        && programmaticTargetLeft !== null
-        && Math.abs(currentScrollLeft - programmaticTargetLeft) <= 2
-      ) {
-        return;
-      }
-      if (lastAlignedScrollLeft !== null && Math.abs(currentScrollLeft - lastAlignedScrollLeft) <= 2) {
-        return;
-      }
-      if (
-        lastAlignedMaxScroll !== null
-        && lastAlignedScrollLeft !== null
-        && currentMaxScroll < lastAlignedMaxScroll - 1
-        && Math.abs(lastAlignedScrollLeft - lastAlignedMaxScroll) <= 2
-        && Math.abs(currentScrollLeft - currentMaxScroll) <= 2
-      ) {
-        lastAlignedScrollLeft = currentScrollLeft;
-        lastAlignedMaxScroll = currentMaxScroll;
-        return;
-      }
-      clearProgrammaticGuard();
-      userScrolled = true;
-      clearScheduled();
+      markUserScrolled();
     };
 
     const onWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) > 0 || (event.shiftKey && Math.abs(event.deltaY) > 0)) {
-        clearProgrammaticGuard();
-        userScrolled = true;
-        clearScheduled();
+      if (
+        (Math.abs(event.deltaX) > 0 || (event.shiftKey && Math.abs(event.deltaY) > 0))
+        && hasOverflowingScroller()
+      ) {
+        markUserScrolled();
       }
     };
 
     const onTouchMove = () => {
-      clearProgrammaticGuard();
-      userScrolled = true;
-      clearScheduled();
+      if (hasOverflowingScroller()) {
+        markUserScrolled();
+      }
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) {
+        pointerOnScroller = false;
+        return;
+      }
+      if (target.closest("button")) {
+        pointerOnScroller = false;
+        markUserScrolled();
+        return;
+      }
+      pointerOnScroller = true;
+    };
+
+    const onClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) return;
+      if (target.closest("button")) {
+        markUserScrolled();
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest(TAB_STOP_SELECTOR) || !hasOverflowingScroller()) return;
+      if (target.closest("button")) {
+        markUserScrolled();
+      }
+    };
+
+    const clearPointerOnScroller = () => {
+      pointerOnScroller = false;
     };
 
     tabsContainer.addEventListener("scroll", onScroll, { capture: true, passive: true });
     tabsContainer.addEventListener("wheel", onWheel, { passive: true });
     tabsContainer.addEventListener("touchmove", onTouchMove, { passive: true });
+    tabsContainer.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    tabsContainer.addEventListener("click", onClick, { capture: true, passive: true });
+    tabsContainer.addEventListener("keydown", onKeyDown, { capture: true, passive: true });
+    window.addEventListener("pointerup", clearPointerOnScroller, { passive: true });
+    window.addEventListener("pointercancel", clearPointerOnScroller, { passive: true });
+    window.addEventListener("blur", clearPointerOnScroller);
 
     resizeObserver = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
+          if (!hasOverflowingScroller()) {
+            clearAlignmentState();
+            return;
+          }
           if (!userScrolled) scheduleAlign(false);
         })
       : null;
@@ -405,7 +418,12 @@ export function Page({
           });
           if (!relevant) return;
           if (activeInfo) syncResizeTargets(activeInfo.activeTab);
-          scheduleAlign(false);
+          if (activeChanged) {
+            alignActiveTab(true);
+            scheduleAlign(true);
+          } else {
+            scheduleAlign(false);
+          }
         })
       : null;
     mutationObserver?.observe(tabsContainer, {
@@ -424,11 +442,16 @@ export function Page({
 
     return () => {
       cancelled = true;
-      clearProgrammaticGuard();
       clearScheduled();
       tabsContainer.removeEventListener("scroll", onScroll, { capture: true });
       tabsContainer.removeEventListener("wheel", onWheel);
       tabsContainer.removeEventListener("touchmove", onTouchMove);
+      tabsContainer.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      tabsContainer.removeEventListener("click", onClick, { capture: true });
+      tabsContainer.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("pointerup", clearPointerOnScroller);
+      window.removeEventListener("pointercancel", clearPointerOnScroller);
+      window.removeEventListener("blur", clearPointerOnScroller);
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
       observedResizeEls.clear();
