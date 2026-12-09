@@ -1350,9 +1350,9 @@ test("keeps loaded Microsoft 365 rows with load time and Retry in the page banne
 
     const tests = section(page, "Tests");
     await expect(banners(page)).toHaveCount(1);
-    const bannerMessage = banners(page).first();
-    await expect(bannerMessage).toHaveAttribute("role", "status");
-    await expect(bannerMessage.locator("time")).toHaveCount(1);
+    const statusBanner = page.getByRole("main").getByRole("status").filter({ has: page.locator("time") });
+    await expect(statusBanner).toHaveCount(1);
+    await expect(pageBanners(page).first().locator("time")).toHaveCount(1);
     await expect(rowOf(table, "Administrator MFA")).toBeVisible();
     await expect(table.getByRole("row")).toHaveCount(3);
     await expect(initialRow).toContainText("Failed");

@@ -135,13 +135,19 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
       ? { kind: "ready", connection: data }
       : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
 
+  // TanStack Query resets status to "pending" (isError=false) while refetching an initial error with no data.
+  // Keep testsLoadFailed active during that retry so the page Banner and Retry stay mounted and retain focus.
+  const testsLoadRetrying =
+    configured && !testsQuery.data && testsQuery.isFetching && testsQuery.errorUpdateCount > 0;
+  const testsLoadFailed = configured && !testsQuery.data && (testsQuery.isError || testsLoadRetrying);
+
   const catalogEntries: TestCatalogEntry[] | undefined =
     unavailable || !configured ? undefined : testsQuery.data?.entries;
   const catalogState: EntraCatalogState = !configured
     ? "ready"
     : testsQuery.data
       ? "ready"
-      : testsQuery.isError
+      : testsLoadFailed
         ? "error"
         : "loading";
 
@@ -152,7 +158,6 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
   }, [refetchConnection]);
 
   const connectionRefetchFailed = Boolean(data) && query.isRefetchError;
-  const testsLoadFailed = configured && !testsQuery.data && testsQuery.isError;
   const testsRefetchFailed = configured && Boolean(testsQuery.data) && testsQuery.isRefetchError;
   const retrying =
     (connectionRefetchFailed && query.isFetching)
