@@ -1,0 +1,214 @@
+use chrono::{Days, NaiveDate};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{
+    remediation_tasks::constants::{
+        REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
+        REMEDIATION_DUE_DAYS_MEDIUM,
+    },
+    route_guard::{ASSIGNED_WORK, Admits},
+};
+
+/// Members who may own a remediation task: those the fix route admits. A task whose owner no
+/// longer may reads as unowned.
+pub const REMEDIATION_OWNERS: Admits = ASSIGNED_WORK;
+
+/// Tasks per page; matches the GitHub remediation history page.
+pub(super) const PAGE_SIZE: usize = 20;
+
+pub(crate) enum Error {
+    NotFound,
+    /// The member's contribution reaches only their own tasks, and another member owns this one.
+    NotAssigned,
+    NotEligible,
+    InvalidOwner,
+    DueDateFixed,
+    SeverityFixed,
+    InvalidDueDate,
+    DueReasonRequired,
+    Conflict,
+    /// Verification asked of a task whose fix is not recorded yet.
+    NotFixed,
+    /// A fix recorded by a member who is not the task's assignee: only the assignee records one.
+    NotAssignee,
+    /// A new owner asked for a task whose fix is recorded: it waits for verification instead.
+    FixRecorded,
+    /// Verification asked of the member who recorded the fix while another member holds program
+    /// management and verifies it.
+    SelfVerification,
+    /// Closing a connector task without proof while its connector is still connected.
+    ConnectorConnected,
+    InputStorage(sqlx::Error),
+    Storage(sqlx::Error),
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Storage(error)
+    }
+}
+
+/// The record a task is opened from. Other modules open tasks for their own findings by adding
+/// a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum SourceKind {
+    /// A failed GitHub scheduled check; assigned through the GitHub remediation routes.
+    GithubScheduledCheck,
+    /// A failed connector check; the task belongs to its rule and target.
+    ConnectorCheck,
+    /// A check an auditor recorded "exception noted" on.
+    ReviewDisposition,
+    /// A tester's external finding.
+    ExternalFinding,
+    /// A finding recorded in a vendor review.
+    VendorFinding,
+    /// A control review that found the control needs work.
+    ControlReview,
+    /// A nonconformity and corrective action (ISO/IEC 27001 clause 10.2).
+    Nonconformity,
+}
+
+impl SourceKind {
+    /// How a task of this source closes: automated sources by a later complete passing run,
+    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by either a
+    /// recorded fix with evidence or an operator's decision with a note, control reviews by an
+    /// operator's decision with a note, and nonconformities by an independent effectiveness
+    /// review.
+    pub(super) fn closed_by(self) -> ClosedBy {
+        match self {
+            Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
+            Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
+            Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
+            Self::Nonconformity => ClosedBy::EffectivenessReview,
+        }
+    }
+
+    /// Whether an assignee may upload and record a fix document for program management to verify
+    /// or send back.
+    pub(crate) const fn supports_fix_document(self) -> bool {
+        matches!(
+            self,
+            Self::ReviewDisposition | Self::ExternalFinding | Self::VendorFinding
+        )
+    }
+}
+
+/// How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
+/// task; it sets the default due date and is fixed with the task.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+}
+
+impl Severity {
+    pub(super) const ALL: [Self; 4] = [Self::Critical, Self::High, Self::Medium, Self::Low];
+
+    pub fn due_days(self) -> u64 {
+        match self {
+            Self::Critical => REMEDIATION_DUE_DAYS_CRITICAL,
+            Self::High => REMEDIATION_DUE_DAYS_HIGH,
+            Self::Medium => REMEDIATION_DUE_DAYS_MEDIUM,
+            Self::Low => REMEDIATION_DUE_DAYS_LOW,
+        }
+    }
+
+    /// The default due date of a source discovered on `discovered`, or `None` on calendar overflow.
+    pub fn default_due_on_date(self, discovered: NaiveDate) -> Option<NaiveDate> {
+        discovered.checked_add_days(Days::new(self.due_days()))
+    }
+
+    /// The default due date of a source discovered on `discovered`.
+    pub(super) fn default_due_on(self, discovered: NaiveDate) -> Result<NaiveDate, Error> {
+        self.default_due_on_date(discovered)
+            .ok_or(Error::InvalidDueDate)
+    }
+}
+
+pub(crate) struct Opening {
+    pub(crate) request_id: String,
+    pub(crate) source_kind: SourceKind,
+    /// The failed check, the check with the noted exception, or the finding.
+    pub(crate) source_id: String,
+    pub(crate) owner_member_id: String,
+    pub(crate) severity: Severity,
+    /// The chosen due date; the severity's default when absent.
+    pub(crate) due_on: Option<NaiveDate>,
+    /// Why the chosen due date differs from the default.
+    pub(crate) due_reason: Option<String>,
+}
+
+/// The default due date of each severity for one source, from the day it was discovered.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DueDateDefaults {
+    /// UTC day the source was discovered: the failing run, the finding's first report, or the
+    /// day the disposition was recorded.
+    pub(super) discovered_on: NaiveDate,
+    /// Today in UTC by the server clock; a task cannot start with a due date before it.
+    pub(super) today: NaiveDate,
+    /// One default per severity, most severe first.
+    pub(super) defaults: Vec<SeverityDueDate>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SeverityDueDate {
+    pub(super) severity: Severity,
+    pub(super) due_on: NaiveDate,
+}
+
+pub(crate) enum Filter<'a> {
+    All,
+    /// Tasks of a check's subject, of the check itself, or of a disposition on it.
+    Check(&'a str),
+    Source(SourceKind, &'a str),
+}
+
+#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum RemediationTaskStatus {
+    Open,
+    /// The assignee recorded the fix with its document; a member with program management has not
+    /// verified it yet, so the task is still open.
+    Fixed,
+    Verified,
+    /// Closed by program management with a written reason while the task's connector was
+    /// disconnected and could not produce proof.
+    ClosedWithoutProof,
+}
+
+#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum FindingRemediationStatus {
+    Open,
+    Fixed,
+    Verified,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum ClosedBy {
+    /// A later complete passing run of the same subject.
+    Run,
+    /// The assignee recorded the fix with an evidence document, and a member with program
+    /// management verified it.
+    Evidence,
+    /// An operator recorded the decision to close with a note.
+    Decision,
+    /// An independent reviewer recorded an effective review on the nonconformity.
+    EffectivenessReview,
+    /// Program management closed a disconnected connector's task with a written reason and no
+    /// passing proof run.
+    WithoutProof,
+}

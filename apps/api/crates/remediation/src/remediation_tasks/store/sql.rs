@@ -1,0 +1,231 @@
+use super::types::REMEDIATION_OWNERS;
+use crate::{
+    checks::self_reported_json,
+    control_register::{LATEST_CONTROL_REVISION, date_overdue, member_admitted},
+    people::person_json,
+    route_guard::MANAGE_PROGRAM,
+};
+
+/// SQL: the first check that proves the connector task `task` fixed, or null. A task already
+/// closed without proof never gains a later proof run retroactively.
+const FIXED_BY: &str =
+    "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL AND task.proof_check_id IS NULL
+    THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
+
+/// SQL: whether a member of the workspace `$1` other than `member` holds program management, and
+/// so verifies a fix `member` recorded.
+pub fn another_verifier(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members verifier
+                 WHERE verifier.workspace_id=$1 AND verifier.member_id<>{member} AND {})",
+        MANAGE_PROGRAM.member_sql("verifier")
+    )
+}
+
+/// SQL: whether a fix recorded at `fixed_at` came on or before the due date `due_on`, by the UTC
+/// calendar the overdue rule uses. Such a fix waits for verification without reading overdue.
+pub fn fixed_on_time(fixed_at: &str, due_on: &str) -> String {
+    format!("({fixed_at} IS NOT NULL AND ({fixed_at} AT TIME ZONE 'UTC')::date <= {due_on})")
+}
+
+/// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
+/// the subject key.
+pub const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
+         jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
+     ))";
+
+/// The unique index that gives a vendor finding at most one task, ever.
+pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
+
+/// The unique index that gives a control review at most one task, ever.
+pub const ONE_TASK_PER_CONTROL_REVIEW: &str = "remediation_tasks_one_per_control_review";
+
+/// The unique index that gives a nonconformity at most one task, ever.
+pub const ONE_TASK_PER_NONCONFORMITY: &str = "remediation_tasks_one_per_nonconformity";
+
+/// SQL: the current title of the nonconformity `nonconformity`.
+pub fn nonconformity_title(nonconformity: &str) -> String {
+    format!(
+        "(SELECT rev.title FROM nonconformity_revisions rev
+          WHERE (rev.workspace_id, rev.nonconformity_id) = ({nonconformity}.workspace_id, {nonconformity}.id)
+          ORDER BY rev.revision DESC LIMIT 1)"
+    )
+}
+
+/// SQL: the current title of the control the review `review` belongs to.
+pub fn reviewed_control_title(review: &str) -> String {
+    format!(
+        "(SELECT COALESCE(latest.definition->>'title', c.title) FROM program_controls c
+          {LATEST_CONTROL_REVISION}
+          WHERE (c.workspace_id, c.id) = ({review}.workspace_id, {review}.control_id))"
+    )
+}
+
+/// SQL: the task a vendor finding `finding` opened, as [`FindingRemediation`] JSON, or SQL null
+/// when it opened none. `$1` is the workspace.
+pub fn finding_remediation_json(finding: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object(
+             'id', task.id::text,
+             'status', CASE WHEN task.verified_at IS NOT NULL THEN 'verified'
+                            WHEN task.fixed_at IS NOT NULL THEN 'fixed'
+                            ELSE 'open' END,
+             'owner', {owner}, 'unowned', NOT {owned}, 'severity', task.severity,
+             'dueOn', task.due_on,
+             'overdue', COALESCE(task.verified_at IS NULL AND {overdue} AND NOT {on_time}, false),
+             'closureNote', task.closure_note)
+          FROM remediation_tasks task
+          WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
+        owner = person_json("task.workspace_id", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
+        overdue = date_overdue("task.due_on"),
+        on_time = fixed_on_time("task.fixed_at", "task.due_on"),
+    )
+}
+
+/// SQL: the fix document named on `alias` (`task` or `entry`), as [`FixDocument`] JSON, or SQL null.
+fn fix_document_json(alias: &str) -> String {
+    format!(
+        "(SELECT jsonb_strip_nulls(jsonb_build_object(
+              'id', document.id::text, 'version', {alias}.fix_document_version,
+              'title', document.title,
+              'uploadedThrough', (SELECT token.name FROM api_tokens token
+                                  WHERE (token.workspace_id, token.id)
+                                      = (version.workspace_id, version.api_token_id))
+          ))
+          FROM evidence_documents document
+          JOIN evidence_document_versions version
+            ON (version.workspace_id, version.document_id, version.version)
+             = ({alias}.workspace_id, {alias}.fix_document_id, {alias}.fix_document_version)
+          WHERE (document.workspace_id, document.id) = ({alias}.workspace_id, {alias}.fix_document_id))"
+    )
+}
+
+/// Task columns for the workspace `$1`; the overdue and owner rules are the program's own.
+pub(super) fn task_select() -> String {
+    format!(
+        "SELECT task.id::text AS id, task.source_kind,
+                COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
+                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
+                subject.repository AS target_name,
+                COALESCE(
+                    record.provider,
+                    CASE WHEN task.source_kind = 'github_scheduled_check'
+                           OR EXISTS (
+                               SELECT 1 FROM github_change_captures capture
+                               WHERE (capture.workspace_id, capture.check_id)
+                                   = (subject.workspace_id, subject.id)
+                           )
+                           OR EXISTS (
+                               SELECT 1 FROM github_scheduled_check_run_checks run_check
+                               WHERE (run_check.workspace_id, run_check.check_id)
+                                   = (subject.workspace_id, subject.id)
+                           )
+                         THEN 'github' END
+                ) AS provider,
+                connector_state.disconnected_at IS NOT NULL AS connector_disconnected,
+                connector_state.disconnected_at AS connector_disconnected_at,
+                task.closed_connector_disconnected_at,
+                COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
+                         vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
+                         nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
+                         task.opened_at) AS failed_at,
+                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
+                task.due_on, task.due_reason,
+                COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
+                         AND NOT {on_time}, false) AS overdue,
+                CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'closed_without_proof'
+                     WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
+                     WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
+                CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
+                     WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closure_note IS NOT NULL THEN 'without_proof'
+                     WHEN task.closure_note IS NOT NULL THEN 'decision'
+                     WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
+                     WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
+                proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
+                COALESCE({task_fix_document}, 'null'::jsonb) AS fix_document,
+                task.fixed_at, COALESCE({fixer}, 'null'::jsonb) AS fixed_by,
+                COALESCE(task.verified_at IS NOT NULL AND task.verified_by = task.fixed_by, false) AS self_verified,
+                COALESCE(task.fixed_by IS NOT NULL AND NOT {another_verifier}, false) AS fixer_may_verify,
+                CASE WHEN subject.id IS NOT NULL THEN jsonb_build_object(
+                    'result', subject.status, 'description', subject.description,
+                    'observations', COALESCE((
+                        SELECT jsonb_agg(jsonb_build_object(
+                            'label', observation.label, 'detail', observation.detail,
+                            'recordedAt', observation.recorded_at
+                        ) ORDER BY observation.recorded_at, observation.id)
+                        FROM observations observation
+                        WHERE (observation.workspace_id, observation.check_id) = (subject.workspace_id, subject.id)
+                    ), '[]'::jsonb),
+                    'selfReported', {self_reported}
+                ) END AS check_detail,
+                task.closure_note,
+                CASE WHEN vendor_finding.id IS NOT NULL THEN jsonb_build_object(
+                    'vendorId', vendor_review.vendor_id::text,
+                    'vendorName', (SELECT revision.name FROM vendor_revisions revision
+                                   WHERE (revision.workspace_id, revision.vendor_id)
+                                       = (vendor_review.workspace_id, vendor_review.vendor_id)
+                                   ORDER BY revision.revision DESC LIMIT 1),
+                    'reviewId', vendor_review.id::text, 'reviewedOn', vendor_review.reviewed_on,
+                    'findingId', vendor_finding.id::text, 'findingTitle', vendor_finding.title
+                ) END AS vendor,
+                COALESCE(task.verified_at, proof.checked_at) AS verified_at,
+                COALESCE({verifier}, 'null'::jsonb) AS verified_by,
+                COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at
+                    ) || jsonb_strip_nulls(jsonb_build_object(
+                        'severity', entry.severity, 'defaultDueOn', entry.default_due_on, 'dueOn', entry.due_on,
+                        'dueReason', entry.due_reason, 'fixDocument', {entry_fix_document}, 'note', entry.note
+                    )) ORDER BY entry.recorded_at, entry.id)
+                    FROM remediation_task_history entry
+                    WHERE (entry.workspace_id, entry.task_id) = (task.workspace_id, task.id)
+                ), '[]'::jsonb) AS history
+         FROM remediation_tasks task
+         CROSS JOIN LATERAL (SELECT {FIXED_BY} AS proof_id) closure
+         LEFT JOIN checks subject
+           ON (subject.workspace_id, subject.id) = (task.workspace_id, COALESCE(task.failure_check_id,
+               CASE WHEN task.source_kind = 'review_disposition' THEN task.source_id END))
+         LEFT JOIN checks first_failure
+           ON (first_failure.workspace_id, first_failure.id) = (task.workspace_id, task.first_failure_check_id)
+         LEFT JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (subject.workspace_id, subject.id)
+         CROSS JOIN LATERAL (
+             SELECT connector_disconnected_at(
+                 task.workspace_id,
+                 CASE WHEN task.source_kind = 'connector_check'
+                           AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
+                      WHEN task.source_kind = 'github_scheduled_check' THEN 'github' END
+             ) AS disconnected_at
+         ) connector_state
+         LEFT JOIN external_findings finding
+           ON task.source_kind = 'external_finding' AND (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)
+         LEFT JOIN vendor_findings vendor_finding
+           ON (vendor_finding.workspace_id, vendor_finding.remediation_task_id) = (task.workspace_id, task.id)
+         LEFT JOIN vendor_reviews vendor_review
+           ON (vendor_review.workspace_id, vendor_review.id) = (vendor_finding.workspace_id, vendor_finding.review_id)
+         LEFT JOIN program_control_reviews control_review
+           ON task.source_kind = 'control_review'
+          AND (control_review.workspace_id, control_review.id::text) = (task.workspace_id, task.source_id)
+         LEFT JOIN nonconformities nonconformity
+           ON task.source_kind = 'nonconformity'
+          AND (nonconformity.workspace_id, nonconformity.id::text) = (task.workspace_id, task.source_id)
+         LEFT JOIN checks proof
+           ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
+         WHERE task.workspace_id = $1",
+        owner = person_json("$1", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
+        verifier = person_json("$1", "task.verified_by"),
+        fixer = person_json("$1", "task.fixed_by"),
+        actor = person_json("$1", "entry.actor_member_id"),
+        entry_owner = person_json("$1", "entry.owner_member_id"),
+        task_fix_document = fix_document_json("task"),
+        entry_fix_document = fix_document_json("entry"),
+        overdue = date_overdue("task.due_on"),
+        on_time = fixed_on_time("task.fixed_at", "task.due_on"),
+        another_verifier = another_verifier("task.fixed_by"),
+        control_title = reviewed_control_title("control_review"),
+        nc_title = nonconformity_title("nonconformity"),
+        self_reported = self_reported_json("subject.workspace_id", "subject.id"),
+    )
+}
