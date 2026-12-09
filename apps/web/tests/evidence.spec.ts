@@ -193,11 +193,16 @@ test("shows the selected check and exposes its evidence at this width", { tag: "
   await expect(page.getByText(approvedCheck.observations[0].source, { exact: true })).toBeVisible();
 
   const checks = page.getByRole("table", { name: "Checks", exact: true });
-  const otherCheck = checks.getByRole("button", { name: incompleteLabel, exact: true });
+  await expect(checks.getByRole("button")).toHaveCount(0);
+  const otherCheck = checks.getByRole("link", { name: incompleteLabel, exact: true });
+  await expect(otherCheck).toHaveAttribute("href", `${evidencePath}?check=${incompleteCheck.id}`);
   await otherCheck.click();
 
   await expect(otherCheck).toHaveAttribute("aria-current", "true");
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
+  const breadcrumbs = details.getByRole("navigation", { name: "Check navigation", exact: true });
+  await expect(breadcrumbs.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("href", evidencePath);
+  await expect(details.getByRole("button", { name: "Back to checks" })).toHaveCount(0);
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
   await expect(details.locator(`time[datetime="${checkedAt}"]`)).toHaveText(/14:20 UTC$/);
@@ -235,7 +240,7 @@ test("a review is named by its reviewer's login, and one recorded before logins 
   await expect(namedFacts.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
   await expect(namedFacts.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   await page.getByRole("table", { name: "Checks", exact: true })
-    .getByRole("button", { name: `${older.title} ${older.repository}`, exact: true }).click();
+    .getByRole("link", { name: `${older.title} ${older.repository}`, exact: true }).click();
   const olderDetails = page.getByRole("article", { name: older.title, exact: true });
   await expect(olderDetails).toContainText("GitHub records a review by a GitHub account whose login was not recorded as approved.");
   await expect(olderDetails).toContainText(`Reviewed commit ${commit}.`);
@@ -248,28 +253,29 @@ test("opens a different check using the keyboard with visible focus", { tag: "@m
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
-  const nextCheck = page.getByRole("button", { name: incompleteLabel, exact: true });
+  const nextCheck = page.getByRole("link", { name: incompleteLabel, exact: true });
   await expect(nextCheck).toBeVisible();
 
   // macOS WebKit uses Option+Tab to navigate links and buttons.
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const focusPrev = browserName === "webkit" && process.platform === "darwin" ? "Alt+Shift+Tab" : "Shift+Tab";
   await page.keyboard.press(focusNext);
   await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  const firstCheck = page.getByRole("button", { name: approvedLabel, exact: true });
+  const firstCheck = page.getByRole("link", { name: approvedLabel, exact: true });
   // A scrollable table puts its container in the tab order.
   for (let step = 0; step < 2; step += 1) {
     await page.keyboard.press(focusNext);
-    if (await firstCheck.evaluate((button) => document.activeElement === button)) break;
+    if (await firstCheck.evaluate((link) => document.activeElement === link)) break;
   }
   await expect(firstCheck).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(nextCheck).toBeFocused();
-  const focusRing = await nextCheck.evaluate((button) => {
-    const style = getComputedStyle(button);
-    return button.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
+  const focusRing = await nextCheck.evaluate((link) => {
+    const style = getComputedStyle(link);
+    return link.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
   });
   expect(focusRing).toBe(true);
 
@@ -280,8 +286,11 @@ test("opens a different check using the keyboard with visible focus", { tag: "@m
 
   if (page.viewportSize()?.width === 360) {
     await expect(detailHeading).toBeFocused();
-    await page.keyboard.press(focusNext);
-    await expect(page.getByRole("button", { name: "Back to checks", exact: true })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Back to checks" })).toHaveCount(0);
+    await page.keyboard.press(focusPrev);
+    await expect(
+      page.getByRole("navigation", { name: "Check navigation", exact: true }).getByRole("link", { name: "Checks", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(nextCheck).toBeFocused();
   }
@@ -309,7 +318,7 @@ test("opens a connector check and copies its full check ID", { tag: "@narrow" },
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [approvedCheck, connectorCheck] } }));
   await page.goto(evidencePath);
 
-  const trigger = page.getByRole("button", { name: `${connectorCheck.title} ${connectorCheck.repository}`, exact: true });
+  const trigger = page.getByRole("link", { name: `${connectorCheck.title} ${connectorCheck.repository}`, exact: true });
   await trigger.click();
   await expect(trigger).toHaveAttribute("aria-current", "true");
   const details = page.getByRole("article", { name: connectorCheck.title, exact: true });
@@ -335,8 +344,7 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   const main = page.getByRole("main");
   const navigation = publicNavigation(page);
   const appearance = navigation.getByRole("button", { name: "Appearance", exact: true });
-  const activeTitle = main.getByRole("button", { name: approvedLabel, exact: true })
-    .getByText(approvedCheck.title, { exact: true });
+  const activeTitle = main.getByRole("link", { name: approvedLabel, exact: true });
   const monochrome = /^rgb\((\d+), \1, \1\)$/;
   const option = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
   const choose = async (name: string) => {
@@ -376,8 +384,9 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   await choose("Dark");
   await expect(main).toHaveCSS("color-scheme", "dark");
   await expect(activeTitle).toHaveCSS("color", monochrome);
-  const failed = main.getByRole("cell", { name: "Failed", exact: true }).locator('[data-variant="error"]');
-  const warning = main.getByRole("cell", { name: "Insufficient evidence", exact: true }).locator('[data-variant="warning"]');
+  const checksTable = main.getByRole("table", { name: "Checks", exact: true });
+  const failed = checksTable.locator('[data-variant="error"]').first();
+  const warning = checksTable.locator('[data-variant="warning"]').first();
   const failureColor = await failed.evaluate((badge) => getComputedStyle(badge).backgroundColor);
   const warningColor = await warning.evaluate((badge) => getComputedStyle(badge).backgroundColor);
   const [failureRed, failureGreen, failureBlue] = failureColor.match(/\d+/g) ?? [];
@@ -389,6 +398,7 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   await appearance.press("Enter");
   await choose("Teal");
   await expect(activeTitle).not.toHaveCSS("color", monochrome);
+  await activeTitle.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))));
   const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
   await expect(failed).toHaveCSS("background-color", failureColor);
   await expect(warning).toHaveCSS("background-color", warningColor);
@@ -471,11 +481,11 @@ test("reads demo evidence from the running server", { tag: "@matrix" }, async ({
 
   await page.goto(evidencePath);
   const checks = page.getByRole("table", { name: "Checks", exact: true });
-  await expect(checks.getByRole("button")).toHaveCount(3);
+  await expect(checks.getByRole("link")).toHaveCount(3);
   const incomplete = checks.getByRole("row").filter({
-    has: page.getByRole("cell", { name: "Insufficient evidence", exact: true }),
+    has: page.locator('[data-variant="warning"]', { hasText: "Insufficient evidence" }),
   });
-  await incomplete.getByRole("button").click();
+  await incomplete.getByRole("link").click();
   const details = page.getByRole("article", { name: "Change approval", exact: true });
   await expect(details.getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(details.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
@@ -487,7 +497,7 @@ test("selecting a check moves focus to the detail heading whenever the split sta
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
-  const trigger = page.getByRole("button", { name: incompleteLabel, exact: true });
+  const trigger = page.getByRole("link", { name: incompleteLabel, exact: true });
   await expect(trigger).toBeVisible();
   await trigger.click();
 

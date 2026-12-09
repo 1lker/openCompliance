@@ -10,7 +10,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -149,7 +149,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   const list = usePagedRecordsQuery<EvidenceItem>(
     key,
     (after, signal) => listEvidenceItems(access, controlId, after, signal),
-    (failure) => { onAccessError(failure); },
+    (failure) => { if (!isAuthError(failure)) onAccessError(failure); },
   );
   const items = useMemo(
     () => [...(list.page?.items ?? [])].sort((left, right) => Number(BigInt(left.id) - BigInt(right.id))),
@@ -227,7 +227,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         list.load();
         return;
       }
-      if (onAccessError(failure)) return;
+      if (isAuthError(failure) || onAccessError(failure)) return;
       const code = apiErrorCode(failure);
       const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
       if (started) setError(message);

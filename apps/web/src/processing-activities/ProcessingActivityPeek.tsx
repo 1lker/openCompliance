@@ -6,7 +6,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { ContentStack, Facts, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -51,7 +51,6 @@ export default function ProcessingActivityPeek({
   onNext,
   onClose,
   onAction,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   activityId: string;
@@ -62,12 +61,10 @@ export default function ProcessingActivityPeek({
   onNext?: () => void;
   onClose: () => void;
   onAction: (action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const { detail, notFound, isLoading, isError, refetch } = useProcessingActivityDetailQuery(
     access,
     activityId,
-    onAccessChange,
   );
   const activity = detail?.activity ?? listedActivity;
 

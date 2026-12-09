@@ -128,8 +128,8 @@ export default function ProcessingActivityExportDialog({
     enabled: isOpen,
   });
 
-  const createSnapshot = useCreateProcessingExportMutation(access, onAccessChange);
-  const selectForEngagement = useSelectEngagementExportMutation(access, onAccessChange);
+  const createSnapshot = useCreateProcessingExportMutation(access);
+  const selectForEngagement = useSelectEngagementExportMutation(access);
 
   const openEngagements = (engagementsQuery.data?.engagements ?? []).filter(
     (engagement) =>

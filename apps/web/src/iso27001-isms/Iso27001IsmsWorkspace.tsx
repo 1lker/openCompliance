@@ -126,13 +126,6 @@ export default function Iso27001IsmsWorkspace({
 
   const readinessQuery = useQuery(iso27001ReadinessQuery(access, route.engagementId));
 
-  useEffect(() => {
-    const err = readinessQuery.error;
-    if (isAuthError(err)) {
-      onAccessChange(err);
-    }
-  }, [readinessQuery.error, onAccessChange]);
-
   const data = readinessQuery.data;
 
   const handleSeedSoaFromOverview = useCallback(async () => {

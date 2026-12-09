@@ -931,6 +931,29 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
+test("a review that comes back after it was unavailable returns with the disposition form closed", async ({ page }) => {
+  let unmounted = false;
+  await mockSession(page, reviewerAccess, [evidenceV1]);
+  await page.route(reviewPath, (route) => unmounted
+    ? route.fulfill({ status: 404, json: { error: "route_unmounted" } })
+    : route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) }));
+  await page.route(dispositionPath, (route) => route.fulfill({ status: 409, json: { error: "idempotency_conflict" } }));
+
+  await page.goto("/?view=evidence&check=check-42");
+  const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
+  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await reviewRegion.getByLabel("Disposition rationale").fill("Checking the conflicting request.");
+  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  unmounted = true;
+  await reviewRegion.getByRole("button", { name: "Reload review", exact: true }).click();
+  await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
+
+  unmounted = false;
+  await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(reviewRegion.getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
+  await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
+});
+
 test("retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review", async ({ page }) => {
   let reviewGetCount = 0;
   let recovered = false;
@@ -1144,7 +1167,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   const navToggle = page.getByRole("button", { name: "Open navigation", exact: true });
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   const downloadEvidence = page.getByRole("button", { name: "Download evidence", exact: true });
-  const downloadBundle = page.getByRole("button", { name: "Download verification bundle", exact: true });
+  const downloadBundle = page.getByRole("button", { name: "More evidence actions", exact: true });
 
   async function captureShellIdentity() {
     await page.evaluate(() => {
@@ -1787,7 +1810,7 @@ test("deep-linking an open follow-up auto-opens the reply composer once, respect
   });
 
   // Switching to another check clears `followUp` from the URL.
-  await page.getByRole("button", { name: new RegExp(otherCheck.title) }).click();
+  await page.getByRole("link", { name: new RegExp(otherCheck.title) }).click();
   await expect(page).toHaveURL(/\/evidence\?check=check-43$/);
   expect(new URL(page.url()).searchParams.get("followUp")).toBeNull();
 });

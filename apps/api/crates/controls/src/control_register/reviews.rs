@@ -232,7 +232,12 @@ fn schedule_sql() -> String {
                      WHEN $3::int IS NOT NULL AND schedule.due_on <= {TODAY_UTC} + $3::int THEN 'due_soon'
                 END AS state
          FROM (
-             SELECT c.review_interval_months AS interval_months, {due_on} AS due_on,
+             SELECT CASE
+                        WHEN head.definition ? 'reviewIntervalMonths'
+                            THEN (head.definition->>'reviewIntervalMonths')::integer
+                        ELSE c.review_interval_months
+                    END AS interval_months,
+                    {due_on} AS due_on,
                     head.revision
              FROM program_controls c
              {latest}
@@ -309,29 +314,6 @@ pub async fn response(
     })
 }
 
-/// The current revision of a locked control and its definition.
-async fn current_definition(
-    connection: &mut PgConnection,
-    member: &Member,
-    id: i64,
-) -> Result<(i32, ControlDefinition), AppError> {
-    let (revision, DbJson(definition)) =
-        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>)>(&format!(
-            "SELECT COALESCE(latest.revision,1), COALESCE(latest.definition,{ORIGINAL_DEFINITION})
-             FROM program_controls c
-             {latest}
-             WHERE c.workspace_id=$1 AND c.id=$2",
-            latest = super::LATEST_CONTROL_REVISION,
-        ))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
-    Ok((revision, definition))
-}
-
 /// Records a review of control `id` in the caller's transaction. "Changed" appends the given
 /// definition as the next revision and "not applicable" appends the current one excluded with the
 /// note as its reason; both name that revision. The reviewed revision must still be current. A
@@ -395,11 +377,13 @@ pub async fn record(
         });
     }
 
-    let (current, mut definition) = current_definition(&mut *connection, member, id).await?;
+    let head = revisions::current_head(&mut *connection, member, id).await?;
+    let current = head.revision;
+    let mut definition = head.definition;
     if current != input.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    if input.next_review_on.is_some() && has_interval(&mut *connection, member, id).await? {
+    if input.next_review_on.is_some() && head.review_interval_months.is_some() {
         return Err(conflict(ErrorCode::ReviewIntervalSet));
     }
     let result = match input.outcome {
@@ -423,6 +407,7 @@ pub async fn record(
                     id,
                     current,
                     changed,
+                    head.review_interval_months,
                     &input.request_id,
                     Assignee::Required,
                 )
@@ -442,6 +427,7 @@ pub async fn record(
                     id,
                     current,
                     &definition,
+                    head.review_interval_months,
                     &input.request_id,
                     Assignee::Kept,
                 )
@@ -474,23 +460,6 @@ pub async fn record(
     })
 }
 
-/// Whether the locked control `id` has a review interval.
-async fn has_interval(
-    connection: &mut PgConnection,
-    member: &Member,
-    id: i64,
-) -> Result<bool, AppError> {
-    sqlx::query_scalar(
-        "SELECT review_interval_months IS NOT NULL FROM program_controls
-         WHERE workspace_id=$1 AND id=$2",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)
-}
-
 /// A trigger's refusal of a next review past the last due day as `status`; any other error
 /// mapped through `database_input`.
 fn refuse_out_of_range(error: sqlx::Error, status: StatusCode) -> AppError {
@@ -513,12 +482,14 @@ enum Assignee {
 
 /// Appends `definition` as the revision after `current` and records the revision activity. The
 /// review's request ID names the revision too, so it must not name an edit of the control already.
+#[allow(clippy::too_many_arguments)]
 async fn append(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
     current: i32,
     definition: &ControlDefinition,
+    review_interval_months: Option<i32>,
     request_id: &str,
     assignee: Assignee,
 ) -> Result<i32, AppError> {
@@ -540,6 +511,7 @@ async fn append(
         id,
         revision,
         definition,
+        review_interval_months,
         request_id,
     )
     .await?;
@@ -606,11 +578,12 @@ pub async fn list(
     params(("id" = String, Path, description = "Control ID")),
     request_body = SetControlReviewInterval,
     responses(
-        (status = 200, description = "Review interval saved; the schedule after it", body = ControlReviewScheduleResponse),
+        (status = 200, description = "Review interval saved (recording a new revision when changed); the schedule after it", body = ControlReviewScheduleResponse),
         (status = 400, description = "Invalid interval, or one that would put the next review after the last day of the date range", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or operator role refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
+        (status = 409, description = "Control reached the revision limit", body = ApiError),
         (status = 500, description = "Review interval could not be saved", body = ApiError)
     )
 )]
@@ -635,19 +608,44 @@ pub async fn set_interval(
     }
     revisions::require_control(&mut tx, &member, id, true).await?;
     revisions::require_own_control(&mut tx, &member, id).await?;
-    let saved = sqlx::query(
-        "UPDATE program_controls SET review_interval_months=$3
-         WHERE workspace_id=$1 AND id=$2
-           AND ($3::int IS NULL OR $3 <= program_control_review_interval_max())",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(input.interval_months)
-    .execute(&mut *tx)
-    .await
-    .map_err(|error| refuse_out_of_range(error, StatusCode::BAD_REQUEST))?;
-    if saved.rows_affected() == 0 {
-        return Err(invalid_code(ErrorCode::ReviewIntervalTooLong));
+    if let Some(months) = input.interval_months {
+        let max: i32 = sqlx::query_scalar("SELECT program_control_review_interval_max()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if months > max {
+            return Err(invalid_code(ErrorCode::ReviewIntervalTooLong));
+        }
+    }
+    let head = revisions::current_head(&mut tx, &member, id).await?;
+    if head.review_interval_months != input.interval_months {
+        let next_rev = head
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+        let request_id = format!("review-interval:{id}:{next_rev}");
+        let previous_interval =
+            (!head.review_interval_recorded).then_some(head.review_interval_months);
+        revisions::insert_revision_with_previous_interval(
+            &mut tx,
+            &member,
+            id,
+            next_rev,
+            &head.definition,
+            input.interval_months,
+            previous_interval,
+            &request_id,
+        )
+        .await
+        .map_err(|error| refuse_out_of_range(error, StatusCode::BAD_REQUEST))?;
+        record_activity(&mut tx, &member, id, next_rev, ControlActivity::Revised).await?;
+    } else if input.interval_months.is_some() {
+        sqlx::query("SELECT program_control_review_require_due_in_range($1, $2)")
+            .bind(&member.workspace_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| refuse_out_of_range(error, StatusCode::BAD_REQUEST))?;
     }
     let schedule = schedule(&mut tx, &member, id, window).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
