@@ -276,6 +276,8 @@ test("an unconfigured connection says it is not set up and lists the permissions
   const group = page.getByRole("group", { name: "Microsoft Entra ID" });
   await expectNotSetUp(group, { isOperator: true });
   const header = pageHeader(page);
+  const breadcrumbs = header.getByRole("navigation", { name: "Connector navigation", exact: true });
+  await expect(breadcrumbs.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await expect(header).not.toContainText(firstTestTitle);
   await expect(header).not.toContainText("Administrator MFA");
   await expect(group).not.toContainText(firstTestTitle);

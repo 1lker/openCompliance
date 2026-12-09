@@ -475,17 +475,6 @@ export default function GoogleWorkspaceConnector({
         </ContentStack>
       )}
 
-      {canStartConsent && status?.unattended === "not_set_up" && (
-        <ContentStack as="section" aria-label="Scheduled collection">
-          <NotSetUp
-            capability="Scheduled collection"
-            headingLevel={2}
-            consequence="Scheduled collections without a browser cannot run yet. Until then an operator approves read-only access in Google for each collection, and Open Compliance keeps no token."
-            access={access}
-          />
-        </ContentStack>
-      )}
-
       <GoogleDirectoryRunSection
         latest={viewState.latest}
         exportState={exportState}
@@ -507,7 +496,13 @@ export default function GoogleWorkspaceConnector({
         />
       )}
 
-      {status && <GoogleConnectionSection status={status} />}
+      {status && (
+        <GoogleConnectionSection
+          status={status}
+          access={access}
+          showScheduledNotSetUp={canStartConsent && status.unattended === "not_set_up"}
+        />
+      )}
     </Page>
   );
 }

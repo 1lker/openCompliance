@@ -2,9 +2,11 @@ import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import type { WorkspaceAccess } from "../api";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, Region, Rows } from "../ui/layout";
+import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { GOOGLE_SCOPE_NAMES } from "./transport";
@@ -20,7 +22,15 @@ function ScopeUrl({ scope }: { scope: string }) {
 }
 
 /** Stored consent and the read-only scopes Google Workspace uses (DESIGN.md pattern 18 Access section). */
-export default function GoogleConnectionSection({ status }: { status: GoogleWorkspaceStatus }) {
+export default function GoogleConnectionSection({
+  status,
+  access,
+  showScheduledNotSetUp = false,
+}: {
+  status: GoogleWorkspaceStatus;
+  access: WorkspaceAccess;
+  showScheduledNotSetUp?: boolean;
+}) {
   const { grant } = status;
   const unattended = status.unattended === "available";
   const grantedSet = new Set(grant?.grantedScopes ?? []);
@@ -46,6 +56,13 @@ export default function GoogleConnectionSection({ status }: { status: GoogleWork
           )}
         </MetadataListItem>
       </Facts>
+      {showScheduledNotSetUp && (
+        <NotSetUp
+          capability="Scheduled collection"
+          consequence="Scheduled collections without a browser cannot run yet."
+          access={access}
+        />
+      )}
       {scopes.length > 0 && (
         <Rows aria-label="Google Workspace permissions">
           {scopes.map((scope) => {

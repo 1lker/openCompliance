@@ -494,9 +494,8 @@ test.describe("Google Workspace Directory operator screen", () => {
       header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(header.getByText(/What Open Compliance reads from Google Workspace.*\.$/)).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "No collection yet", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tests", exact: true })).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
     const connectButtons = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
     await expect(connectButtons).toHaveCount(1);
@@ -845,7 +844,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     // Not configured: no run yet, and the screen still loads.
     await page.goto("/?view=google-workspace");
     await expect(header.getByText("Not connected", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "No collection yet", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tests", exact: true })).toContainText("Not run");
+    await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     await expect(loadError).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 

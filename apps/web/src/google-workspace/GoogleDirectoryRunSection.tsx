@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -372,12 +371,6 @@ export default function GoogleDirectoryRunSection({
     return (
       <Region title="Tests">
         <TestsTable latest={null} />
-        <EmptyState
-          title="No collection yet"
-          description="Connect Google Workspace to collect settings from this tenant and record test results."
-          headingLevel={3}
-          isCompact
-        />
       </Region>
     );
   }

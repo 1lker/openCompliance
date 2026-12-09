@@ -8,7 +8,7 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { DividerRows, Facts, InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -49,7 +49,21 @@ function TestCoverage({ connector, test }: { connector: CoverageConnector; test:
   );
 }
 
-/** One test summary in three layers: title link, supporting facts line (coverage and controls), then supported requirements. */
+function TestRequirements({ test, hasFrameworks }: { test: CoverageTest; hasFrameworks: boolean }) {
+  if (test.requirements.length > 0) {
+    return <RequirementCodes requirements={test.requirements} />;
+  }
+  return (
+    <Text type="supporting" color="secondary">
+      {hasFrameworks ? "No requirement of an active framework." : "No framework is active."}
+    </Text>
+  );
+}
+
+/**
+ * One test summary in three ItemLines layers: lead title link, supporting coverage (with unread
+ * scopes directly under partial coverage), and body mapping (controls and supported requirements).
+ */
 function Test({ connector, test, hasFrameworks }: {
   connector: CoverageConnector;
   test: CoverageTest;
@@ -59,23 +73,34 @@ function Test({ connector, test, hasFrameworks }: {
     && !CONNECTOR_STATES[connector.state].notCounted
     && test.unreadScopes.length > 0;
   return (
-    <TightStack>
-      <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
-      <InlineFacts
-        items={[
-          <TestCoverage connector={connector} test={test} />,
-          <TestControls test={test} />,
-        ]}
-      />
-      {showUnreadScopes && <UnreadScopes scopes={test.unreadScopes} />}
-      {test.requirements.length > 0 ? (
-        <RequirementCodes requirements={test.requirements} />
+    <ItemLines
+      lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+      supporting={showUnreadScopes ? (
+        <TightStack>
+          <Text type="supporting" color="secondary">
+            <TestCoverage connector={connector} test={test} />
+          </Text>
+          <UnreadScopes scopes={test.unreadScopes} />
+        </TightStack>
       ) : (
-        <Text type="supporting" color="secondary">
-          {hasFrameworks ? "No requirement of an active framework." : "No framework is active."}
-        </Text>
+        <InlineFacts
+          items={[
+            <TestCoverage connector={connector} test={test} />,
+            <TestControls test={test} />,
+          ]}
+        />
       )}
-    </TightStack>
+      body={showUnreadScopes ? (
+        <TightStack>
+          <Text type="supporting" color="secondary">
+            <TestControls test={test} />
+          </Text>
+          <TestRequirements test={test} hasFrameworks={hasFrameworks} />
+        </TightStack>
+      ) : (
+        <TestRequirements test={test} hasFrameworks={hasFrameworks} />
+      )}
+    />
   );
 }
 

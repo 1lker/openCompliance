@@ -624,13 +624,14 @@ test.describe("Google Workspace scheduled collection screen", () => {
 
   test("shows NotSetUp with no server variable name when scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
     await openScreen(page, () => googleStatusReply({ unattended: "not_set_up" }));
-    const scheduled = page.getByRole("region", { name: "Scheduled collection", exact: true });
-    await expectNotSetUp(scheduled.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true });
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await expectNotSetUp(access.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true });
+    await expect(page.getByRole("region", { name: "Scheduled collection" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Schedule/i })).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Self-hosted setup" })).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);
     await expect(fact(page, "Schedule")).toHaveText("Not set up");
-    await expect(page.getByRole("heading", { name: "Schedule", exact: true })).toHaveCount(0);
     await pageHeader(page).getByRole("button", { name: "Connect Google Workspace", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Google Workspace", exact: true });
     await expect(drawer.getByText(/Open Compliance keeps no token/)).toBeVisible();
