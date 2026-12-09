@@ -296,7 +296,7 @@ test("verifies session scope on protected links and history transitions without 
   };
 
   await page.goto("/");
-  await expect(page.getByRole("link", { name: `${privateCheck.title} ${privateCheck.repository}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("2 of 2 checks")).toBeVisible();
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
   // Replace session with Reviewer B and hold /api/check-summaries during Overview -> Evidence.
@@ -423,6 +423,21 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     });
   });
   await page.route("**/api/session", (route) => route.fulfill({ json: sameReviewer }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: sameReviewer,
+      asOf: "2026-10-15T14:20:32Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await mockReviewEndpoint(page, () => ({
     access: sameReviewer,
     checks: narrowed ? [sharedCheck, secondSharedCheck] : [revokedCheck, sharedCheck, secondSharedCheck],
@@ -432,6 +447,8 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   const compact = viewportWidth < 1024;
   const narrowDetail = viewportWidth < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   const startLeakWatch = (targetSearch: string, terms: string[]) => page.evaluate(({ expectedSearch, forbidden }) => {
     const leaks: string[] = [];
     const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
@@ -453,11 +470,29 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     return globalState.__leaks;
   });
 
-  await page.goto("/");
-  const revokedLink = page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true });
-  await expect(revokedLink).toBeVisible();
+  await page.goto("/evidence");
+  await expect(page.getByRole("button", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+  if (compact) {
+    await toggle.click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("link", { name: "My work", exact: true }).click();
+  } else {
+    await sidebar.getByRole("link", { name: "My work", exact: true }).click();
+  }
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+
+  await page.getByRole("main").evaluate((main, target) => {
+    const link = document.createElement("a");
+    link.href = target.href;
+    link.textContent = target.label;
+    main.appendChild(link);
+  }, { href: `/evidence?check=${revokedCheck.id}`, label: `${revokedCheck.title} ${revokedCheck.repository}` });
+  const revokedLink = page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true });
+  await expect(revokedLink).toBeVisible();
 
   // Narrow grants for the exact same { workspaceId, memberId, role } and click the revoked check link.
   narrowed = true;
@@ -488,7 +523,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
 
-  // Navigate to Back to checks (/?view=evidence) and verify keyboard CheckTable selection focus after refresh.
+  // Navigate to Back to checks (/evidence) and verify keyboard CheckTable selection focus after refresh.
   await startLeakWatch("/evidence", ["Revoked audit check", "Revoked grant observation detail."]);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
@@ -523,10 +558,10 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
-  await startLeakWatch("", ["Revoked audit check"]);
+  await startLeakWatch("/my-work", ["Revoked audit check"]);
   await page.goBack();
-  await expect(page).toHaveURL("/");
-  await expect(page.getByRole("link", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   await expect(page.getByText("Revoked audit check")).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
 
@@ -585,7 +620,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   try {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("1 of 1 check")).toBeVisible();
     expect(overviewCallCount).toBeGreaterThanOrEqual(1);
     expect(checksCallCount).toBe(0);
     const spaInstance = await markSpaInstance(page);
