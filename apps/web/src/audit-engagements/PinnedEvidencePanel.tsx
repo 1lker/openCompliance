@@ -20,7 +20,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
-import { Person } from "../ui/Person";
+import { personName, personStatus } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -107,23 +107,26 @@ export function PinnedEvidencePanel({
 
   if (pinnedSelection?.withdrawnAt) {
     const withdrawnActor = withdrawnByPerson(pinnedSelection);
+    const headingLabel = pinnedSelection.kind === "check" && pinnedSelection.title === "[Withdrawn]"
+      ? "Withdrawn check"
+      : pinnedSelectionLabel(pinnedSelection);
+    const headingAlreadySaysWithdrawn = /^withdrawn\b/i.test(headingLabel);
     return (
       <ContentStack as="section" aria-labelledby="pinned-withdrawn-heading">
         <TightStack>
           <InlineRow>
             <Heading level={2} id="pinned-withdrawn-heading" ref={headingRef} tabIndex={-1}>
-              {pinnedSelectionLabel(pinnedSelection)}
+              {headingLabel}
             </Heading>
-            <LifecycleText kind="retention" state="withdrawn" />
+            {!headingAlreadySaysWithdrawn && <LifecycleText kind="retention" state="withdrawn" />}
           </InlineRow>
-          <InlineRow>
-            {withdrawnActor && (
-              <Person person={withdrawnActor} inline />
-            )}
-            <Text type="supporting" color="secondary">
-              <DateText value={pinnedSelection.withdrawnAt} withTime />
-            </Text>
-          </InlineRow>
+          <InlineFacts
+            items={[
+              withdrawnActor ? <bdi key="actor">{personName(withdrawnActor)}</bdi> : false,
+              withdrawnActor ? personStatus(withdrawnActor) : false,
+              <DateText key="date" value={pinnedSelection.withdrawnAt} withTime />,
+            ]}
+          />
           {pinnedSelection.withdrawnReason && (
             <Text color="secondary">Reason: {pinnedSelection.withdrawnReason}</Text>
           )}

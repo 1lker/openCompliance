@@ -23,6 +23,7 @@ import {
 } from "./queries";
 import { RetentionPreviewTab } from "./RetentionPreviewTab";
 import { RetentionRulesTab } from "./RetentionRulesTab";
+import { formatTombstonePeekParam, parseTombstonePeekParam } from "./TombstonePeek";
 import { TombstonesTab } from "./TombstonesTab";
 import { isRetentionScopeFailure, retentionErrorMessage } from "./transport";
 import {
@@ -42,6 +43,7 @@ type RetentionRouteState = {
   tab: RetentionTab;
   evidenceClass: EvidenceRetentionClass | "all";
   status: LegalHoldStatusFilter;
+  peekId: string | null;
 };
 
 function parseRetentionRoute(search: string): RetentionRouteState {
@@ -58,7 +60,8 @@ function parseRetentionRoute(search: string): RetentionRouteState {
   const status: LegalHoldStatusFilter = HOLD_STATUSES.includes(rawStatus as LegalHoldStatusFilter)
     ? (rawStatus as LegalHoldStatusFilter)
     : "active";
-  return { tab, evidenceClass, status };
+  const peekId = tab === "tombstones" ? parseTombstonePeekParam(params.get("peek")) : null;
+  return { tab, evidenceClass, status, peekId };
 }
 
 function buildRetentionSearch(route: RetentionRouteState): string {
@@ -66,6 +69,9 @@ function buildRetentionSearch(route: RetentionRouteState): string {
   if (route.tab !== "rules") params.set("tab", route.tab);
   if (route.evidenceClass !== "all") params.set("evidenceClass", route.evidenceClass);
   if (route.tab === "holds" && route.status !== "active") params.set("status", route.status);
+  if (route.tab === "tombstones" && route.peekId) {
+    params.set("peek", formatTombstonePeekParam(route.peekId));
+  }
   return `?${params.toString()}`;
 }
 
@@ -124,15 +130,31 @@ export default function EvidenceRetentionPage({
   );
 
   const updateRoute = useCallback(
-    (patch: Partial<RetentionRouteState>) => {
+    (
+      patch: Partial<RetentionRouteState>,
+      options?: { replace?: boolean; unwindPeek?: boolean },
+    ) => {
+      const nextTab = patch.tab ?? route.tab;
+      const nextEvidenceClass = patch.evidenceClass ?? route.evidenceClass;
+      const nextStatus = patch.status ?? route.status;
+      const nextPeekId = patch.peekId !== undefined
+        ? (nextTab === "tombstones" ? patch.peekId : null)
+        : (nextTab === "tombstones" && nextTab === route.tab && nextEvidenceClass === route.evidenceClass
+          ? route.peekId
+          : null);
       const next: RetentionRouteState = {
-        tab: patch.tab ?? route.tab,
-        evidenceClass: patch.evidenceClass ?? route.evidenceClass,
-        status: patch.status ?? route.status,
+        tab: nextTab,
+        evidenceClass: nextEvidenceClass,
+        status: nextStatus,
+        peekId: nextPeekId,
       };
-      onNavigateSearch(buildRetentionSearch(next), { replace: true, settled: true });
+      onNavigateSearch(buildRetentionSearch(next), {
+        replace: options?.replace ?? true,
+        unwindPeek: options?.unwindPeek,
+        settled: true,
+      });
     },
-    [onNavigateSearch, route.evidenceClass, route.status, route.tab],
+    [onNavigateSearch, route.evidenceClass, route.peekId, route.status, route.tab],
   );
 
   const overview = overviewQuery.data;
@@ -361,7 +383,9 @@ export default function EvidenceRetentionPage({
           <TombstonesTab
             access={access}
             evidenceClass={route.evidenceClass}
+            peekId={route.peekId}
             onEvidenceClassChange={(next) => updateRoute({ evidenceClass: next })}
+            onPeekChange={(nextPeekId, options) => updateRoute({ peekId: nextPeekId }, options)}
             onAccessChange={handleChildAccessChange}
           />
         )}

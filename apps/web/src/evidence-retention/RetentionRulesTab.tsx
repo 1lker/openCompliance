@@ -122,17 +122,19 @@ export function RetentionRulesTab({
           supporting={(
             <InlineFacts
               items={[
+                rule.retentionDays === null
+                  ? <LifecycleText key="period" kind="retention" state="not_set" size="supporting" />
+                  : (
+                    <Text key="period" as="span" type="supporting" color="secondary" hasTabularNumbers>
+                      {formatRetentionDays(rule.retentionDays)}
+                    </Text>
+                  ),
                 `${rule.recordCount.toLocaleString()} ${rule.recordCount === 1 ? "record" : "records"}`,
                 rule.nextDueAt ? <>Next due <DateText value={rule.nextDueAt} /></> : "None scheduled",
               ]}
             />
           )}
-          body={(
-            <TightStack>
-              <RetentionPeriodCell days={rule.retentionDays} />
-              <Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>
-            </TightStack>
-          )}
+          body={<Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>}
         />
       ),
     },

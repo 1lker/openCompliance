@@ -6,7 +6,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import {
   FilterBar,
   InlineFacts,
@@ -17,6 +16,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { truncateMiddle } from "../ui/truncate";
 import {
   blockerKindLabel,
   EVIDENCE_CLASS_FILTER_OPTIONS,
@@ -28,17 +28,56 @@ import {
   type RetentionPreviewResponse,
 } from "./types";
 
+const VISIBLE_DESKTOP_BLOCKERS = 2;
+
+function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as={as}
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
+  );
+}
+
 function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
+  const visible = blockers.slice(0, VISIBLE_DESKTOP_BLOCKERS);
+  const remaining = blockers.length - visible.length;
   return (
     <TightStack>
-      {blockers.map((blocker) => (
-        <ItemLines
+      {visible.map((blocker) => (
+        <InlineFacts
           key={`${blocker.kind}:${blocker.id}`}
-          lead={<Text weight="semibold">{blockerKindLabel(blocker.kind)}: {blocker.label}</Text>}
-          body={blocker.reason ? <Text color="secondary">{blocker.reason}</Text> : undefined}
+          tone="body"
+          items={[
+            <Text key="label" as="span" weight="semibold">{blockerKindLabel(blocker.kind)}: {blocker.label}</Text>,
+            blocker.reason ? <Text key="reason" as="span" color="secondary">{blocker.reason}</Text> : false,
+          ]}
         />
       ))}
+      {remaining > 0 && (
+        <Text type="supporting" color="secondary">
+          +{remaining.toLocaleString()} more {remaining === 1 ? "holder" : "holders"}
+        </Text>
+      )}
     </TightStack>
+  );
+}
+
+function NarrowBlockerSummary({ blockers }: { blockers: readonly RetentionBlocker[] }) {
+  return (
+    <InlineFacts
+      tone="body"
+      items={blockers.map((blocker) => (
+        blocker.reason
+          ? `${blockerKindLabel(blocker.kind)}: ${blocker.label} (${blocker.reason})`
+          : `${blockerKindLabel(blocker.kind)}: ${blocker.label}`
+      ))}
+    />
   );
 }
 
@@ -73,7 +112,7 @@ export function RetentionPreviewTab({
       renderCell: (item) => (
         <ItemLines
           lead={<Text weight="semibold">{item.label}</Text>}
-          supporting={<MachineText type="supporting" color="secondary">{item.recordId}</MachineText>}
+          supporting={<TruncatedMachineValue value={item.recordId} />}
         />
       ),
     },
@@ -81,7 +120,7 @@ export function RetentionPreviewTab({
       key: "digest",
       header: "Original digest",
       width: proportional(1.5),
-      renderCell: (item) => <Identifier value={item.originalDigest} label="original digest" />,
+      renderCell: (item) => <TruncatedMachineValue value={item.originalDigest} />,
     },
     {
       key: "recordedAt",
@@ -109,12 +148,19 @@ export function RetentionPreviewTab({
             <InlineFacts
               items={[
                 EVIDENCE_CLASS_LABELS[item.evidenceClass],
-                <MachineText key="id" as="span" type="supporting" color="secondary">{item.recordId}</MachineText>,
+                <TruncatedMachineValue key="id" value={item.recordId} as="span" />,
                 <>Due <DateText value={item.retentionDueAt} /></>,
               ]}
             />
           )}
-          body={<Identifier value={item.originalDigest} label="original digest" />}
+          body={(
+            <InlineFacts
+              items={[
+                <TruncatedMachineValue key="digest" value={item.originalDigest} as="span" />,
+                <>Recorded <DateText value={item.recordedAt} /></>,
+              ]}
+            />
+          )}
         />
       ),
     },
@@ -134,7 +180,7 @@ export function RetentionPreviewTab({
       renderCell: (item) => (
         <ItemLines
           lead={<Text weight="semibold">{item.label}</Text>}
-          supporting={<MachineText type="supporting" color="secondary">{item.recordId}</MachineText>}
+          supporting={<TruncatedMachineValue value={item.recordId} />}
         />
       ),
     },
@@ -164,11 +210,12 @@ export function RetentionPreviewTab({
             <InlineFacts
               items={[
                 EVIDENCE_CLASS_LABELS[item.evidenceClass],
+                <TruncatedMachineValue key="id" value={item.recordId} as="span" />,
                 <>Due <DateText value={item.retentionDueAt} /></>,
               ]}
             />
           )}
-          body={<BlockerList blockers={item.blockers} />}
+          body={<NarrowBlockerSummary blockers={item.blockers} />}
         />
       ),
     },

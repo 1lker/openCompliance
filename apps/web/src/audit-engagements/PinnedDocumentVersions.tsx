@@ -2,7 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
@@ -12,12 +12,12 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Identifier } from "../ui/Identifier";
-import { ContentStack, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
-import { Person } from "../ui/Person";
+import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import { meets } from "../workspace-session/capabilities";
 import { withdrawnByPerson } from "./helpers";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
@@ -25,73 +25,63 @@ import type { SelectedDocumentVersion } from "./types";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
+function TruncatedMachineValue({ value }: { value: string }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as="span"
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
+  );
+}
+
 function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   const redaction = item.redacted ? item.redaction : null;
   const withdrawnActor = withdrawnByPerson(item);
+  const titleStartsWithWithdrawn = /^withdrawn\b/i.test(item.documentTitle);
+  const fileName = item.fileName && item.fileName !== "[deleted]" ? item.fileName : null;
+  const bodyLine = item.redactionMissing && !item.withdrawnAt
+    ? "A redacted copy has not yet been prepared for this document version."
+    : item.withdrawnAt && item.withdrawnReason
+      ? `Reason: ${item.withdrawnReason}`
+      : null;
+
   return (
     <TightStack>
       <InlineFacts
         items={[
           `Version ${item.version}`,
-          item.fileName,
-          <>Evidence date <DateText value={item.evidenceOn} /></>,
-          <>Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></>,
+          fileName ? <bdi key="file">{fileName}</bdi> : false,
+          <Fragment key="evidence-on">Evidence date <DateText value={item.evidenceOn} /></Fragment>,
+          <Fragment key="uploaded">
+            Uploaded <DateText value={item.uploadedAt} withTime />
+            <ThroughApiToken name={item.uploadedThrough} />
+          </Fragment>,
+          redaction ? "Redacted derivative" : false,
+          redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
+          redaction ? <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} /> : false,
+          redaction ? <TruncatedMachineValue key="original" value={redaction.originalDigest} /> : false,
+          !redaction && item.digest !== null ? <TruncatedMachineValue key="digest" value={item.digest} /> : false,
+          item.tombstonedAt && !redaction ? (
+            <Fragment key="tombstoned">Tombstoned <DateText value={item.tombstonedAt} withTime /></Fragment>
+          ) : false,
+          item.withdrawnAt && !titleStartsWithWithdrawn ? (
+            <LifecycleText key="withdrawn" kind="retention" state="withdrawn" size="supporting" />
+          ) : false,
+          item.withdrawnAt && withdrawnActor ? (
+            <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
+          ) : false,
+          item.withdrawnAt && withdrawnActor ? personStatus(withdrawnActor) : false,
+          item.withdrawnAt ? (
+            <DateText key="withdrawn-at" value={item.withdrawnAt} withTime />
+          ) : false,
         ]}
       />
-      {redaction ? (
-        <>
-          <InlineRow>
-            <LifecycleText kind="retention" state="redacted" />
-            <Text type="supporting" color="secondary">
-              Redacted fields: {redaction.redactedFields.join(", ")}
-            </Text>
-          </InlineRow>
-          <InlineRow>
-            <Text type="supporting" color="secondary">Redacted digest</Text>
-            <Identifier value={redaction.redactedDigest} label="redacted digest" />
-          </InlineRow>
-          <InlineRow>
-            <Text type="supporting" color="secondary">Original digest</Text>
-            <Identifier value={redaction.originalDigest} label="original digest" />
-          </InlineRow>
-        </>
-      ) : item.digest ? (
-        <InlineRow>
-          <Text type="supporting" color="secondary">SHA-256</Text>
-          <Identifier value={item.digest} label="SHA-256 hash" />
-        </InlineRow>
-      ) : null}
-      {item.redactionMissing && !item.withdrawnAt && (
-        <Text color="secondary">
-          A redacted copy has not yet been prepared for this document version.
-        </Text>
-      )}
-      {item.tombstonedAt && !redaction && (
-        <InlineRow>
-          <LifecycleText kind="retention" state="tombstoned" />
-          <Text type="supporting" color="secondary">
-            <DateText value={item.tombstonedAt} withTime />
-          </Text>
-        </InlineRow>
-      )}
-      {item.withdrawnAt && (
-        <>
-          <InlineRow>
-            <LifecycleText kind="retention" state="withdrawn" />
-            {withdrawnActor && (
-              <Person person={withdrawnActor} inline />
-            )}
-            <Text type="supporting" color="secondary">
-              <DateText value={item.withdrawnAt} withTime />
-            </Text>
-          </InlineRow>
-          {item.withdrawnReason && (
-            <Text color="secondary">
-              Reason: {item.withdrawnReason}
-            </Text>
-          )}
-        </>
-      )}
+      {bodyLine && <Text color="secondary">{bodyLine}</Text>}
     </TightStack>
   );
 }
@@ -218,7 +208,7 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
         <ReasonDialog
           isOpen={confirming !== undefined}
           onClose={closeWithdraw}
-          title="Withdraw access?"
+          title={confirming ? `Withdraw "${confirming.documentTitle}"?` : "Withdraw access?"}
           consequence={confirming
             ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
             : undefined}

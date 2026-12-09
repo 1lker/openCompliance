@@ -6,7 +6,7 @@ import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { restrictedExportClassLabel } from "./helpers";
 import { updateAuditEngagementExportRestrictions } from "./transport";
 import { EngagementApiError, type AuditEngagement, type RestrictedExportClass } from "./types";
@@ -14,14 +14,11 @@ import { EngagementApiError, type AuditEngagement, type RestrictedExportClass } 
 const MAX_REASON_CHARS = TEXT_MAX;
 const EXPORT_CLASSES: readonly RestrictedExportClass[] = ["document_versions", "check_receipts"];
 
-function sameClasses(a: readonly RestrictedExportClass[], b: readonly RestrictedExportClass[]): boolean {
-  if (a.length !== b.length) return false;
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
-  return sortedA.every((value, index) => value === sortedB[index]);
-}
-
-export function ExportRestrictionsDrawer({
+/**
+ * Single-fact engagement `MoreMenu` dialog (`DESIGN.md` §1.6 / Pattern 2, matching sibling
+ * `SetAuditTypeDialog` and `EngagementCommandDialogs`) for editing `restrictedExportClasses`.
+ */
+export function ExportRestrictionsDialog({
   isOpen,
   access,
   engagement,
@@ -36,8 +33,7 @@ export function ExportRestrictionsDrawer({
   onSaved: (restrictedExportClasses: RestrictedExportClass[]) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const initialClasses = engagement.restrictedExportClasses ?? [];
-  const [classes, setClasses] = useState<RestrictedExportClass[]>(initialClasses);
+  const [classes, setClasses] = useState<RestrictedExportClass[]>(engagement.restrictedExportClasses ?? []);
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,8 +56,6 @@ export function ExportRestrictionsDrawer({
     : codePointLength(trimmedReason) > MAX_REASON_CHARS
       ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
       : "";
-
-  const isDirty = !sameClasses(classes, initialClasses) || trimmedReason !== "";
 
   async function submit() {
     setSubmitted(true);
@@ -98,7 +92,7 @@ export function ExportRestrictionsDrawer({
   }
 
   return (
-    <FormDrawer
+    <FormDialog
       isOpen={isOpen}
       title="Edit export restrictions"
       subtitle={engagement.title}
@@ -106,8 +100,6 @@ export function ExportRestrictionsDrawer({
       onSubmit={() => void submit()}
       submitLabel="Save export restrictions"
       isSubmitting={busy}
-      isDirty={isDirty}
-      disabledReason={submitted && reasonError ? reasonError : undefined}
       error={error || undefined}
     >
       <CheckboxList
@@ -126,12 +118,18 @@ export function ExportRestrictionsDrawer({
         label="Reason"
         description="Recorded in Activity with your name and timestamp."
         value={reason}
-        onChange={setReason}
+        onChange={(value) => {
+          setReason(value);
+          if (error) setError("");
+        }}
         rows={3}
         maxLength={MAX_REASON_CHARS}
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={busy}
       />
-    </FormDrawer>
+    </FormDialog>
   );
 }
+
+/** Backwards-compatible export name for existing imports (`EngagementDetailSheet`). */
+export { ExportRestrictionsDialog as ExportRestrictionsDrawer };

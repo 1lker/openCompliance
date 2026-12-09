@@ -421,10 +421,25 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
   await expect(tombstoneRow).toContainText("Connector receipts");
   await expect(tombstoneRow).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
   await expect(tombstoneRow).not.toContainText(DIGEST_OLD_CHECK);
+  await expect(tombstoneRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(tombstoneRow).toContainText("Manual run");
   await expect(tombstoneRow).toContainText("Priya Shah");
   await expect(tombstoneRow).toContainText("Quarterly retention cleanup");
   await expect(tombstoneRow).not.toContainText("Legacy branch protection check");
+
+  // Opening a tombstone row opens TombstonePeek with copyable Identifiers in Details, and Escape restores row focus.
+  const tombstoneLink = tombstoneRow.getByRole("link", { name: "Connector receipts" });
+  await tombstoneLink.click();
+  await expect(page).toHaveURL(/peek=tombstone%3Atomb-1/);
+  const tombstonePeek = page.getByRole("dialog", { name: "Connector receipts" });
+  await expect(tombstonePeek).toBeVisible();
+  const tombstoneDetails = tombstonePeek.getByRole("region", { name: "Details" });
+  await expect(tombstoneDetails.getByRole("button", { name: "Copy record ID" })).toBeVisible();
+  await expect(tombstoneDetails.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  await expect(tombstoneDetails).toContainText("Quarterly retention cleanup");
+  await page.keyboard.press("Escape");
+  await expect(tombstonePeek).toHaveCount(0);
+  await expect(tombstoneLink).toBeFocused();
 
   await page.goto("/evidence-retention?tab=tombstones&evidenceClass=connector_receipts");
   await expect(tombstonesTable).toContainText("check-old-1");
@@ -962,23 +977,25 @@ test("DocumentPeek shows retention due date, active holders, tombstoned state, e
   const v2Item = versionsList.getByRole("listitem").filter({ hasText: "Version 2" });
   await expect(v2Item.locator('time[datetime="2027-03-01T00:00:00Z"]')).toBeVisible();
   await expect(v2Item).toContainText("Active hold");
-  await expect(v2Item).toContainText("Matter 2026-09 (Counsel hold)");
-  await expect(v2Item).toContainText("Quarterly access review (Pinned to control)");
+  await expect(v2Item).toContainText("Held by 2 active holders");
   await expect(v2Item.getByRole("link", { name: "Download version 2" })).toBeVisible();
 
   const v1Item = versionsList.getByRole("listitem").filter({ hasText: "Version 1" });
   await expect(v1Item).toContainText("Tombstoned");
   await expect(v1Item).toContainText("Deleted under retention");
+  await expect(v1Item).not.toContainText("[deleted]");
   await expect(v1Item.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
-  await expect(peek.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
+
+  const peekDetails = peek.getByRole("region", { name: "Details" });
+  await expect(peekDetails).toContainText("Matter 2026-09 — Counsel hold");
+  await expect(peekDetails).toContainText("Quarterly access review — Pinned to control");
+  await expect(peekDetails.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
 
   const redactionsList = peek.getByRole("list", { name: "Redacted derivatives for version 2" });
   await expect(redactionsList).toContainText(truncateMiddle(DIGEST_DOC_REDACTED_1));
-  await expect(redactionsList).toContainText(truncateMiddle(DIGEST_DOC_V2));
   await expect(redactionsList).not.toContainText(DIGEST_DOC_REDACTED_1);
   await expect(redactionsList).not.toContainText(DIGEST_DOC_V2);
-  await expect(redactionsList.getByRole("button", { name: "Copy redacted digest" }).first()).toBeVisible();
-  await expect(redactionsList.getByRole("button", { name: "Copy original digest" }).first()).toBeVisible();
+  await expect(redactionsList.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(redactionsList).toContainText("Redacted fields: email");
 
   await peek.getByRole("button", { name: "Create redacted copy" }).click();
@@ -1109,8 +1126,11 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.locator('time[datetime="2027-04-01T00:00:00Z"]')).toBeVisible();
   await expect(detail).toContainText("Active hold");
-  await expect(detail).toContainText("Q4 SOC 2 Audit (Selected in open engagement)");
-  await expect(detail).toContainText("Audit preservation (Active legal hold)");
+  await expect(detail).toContainText("2 active holders");
+  const checkDetails = detail.getByRole("region", { name: "Details" });
+  await expect(checkDetails).toContainText("Q4 SOC 2 Audit — Selected in open engagement");
+  await expect(checkDetails).toContainText("Audit preservation — Active legal hold");
+  await expect(checkDetails.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 
   await detail.getByRole("button", { name: "Create redacted derivative" }).click();
   const drawer = page.getByRole("dialog", { name: "Create redacted derivative" });
@@ -1132,11 +1152,9 @@ test("CheckDetail displays retention due date and active holders and creates a c
 
   const checkRedactionsList = detail.getByRole("list", { name: "Check redacted derivatives" });
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
-  await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted digest" })).toBeVisible();
-  await expect(checkRedactionsList.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  await expect(checkRedactionsList.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(checkRedactionsList).toContainText("Redacted fields: observations.detail, observations.source");
 });
 
@@ -1436,7 +1454,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
       reason: "SOC 2 external auditor receives redacted copies only",
     },
   ]);
-  await expect(detail).toContainText("Restricted export");
+  await expect(detail).toContainText("Redacted derivatives only for Uploaded documents, Connector check receipts");
 
   // 3. Handoff export 409 redacted_derivative_required shows actionable banner listing missing records.
   await detail.getByRole("button", { name: "Export handoff" }).click();
@@ -1454,7 +1472,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
   // 4. Withdraw selected check with required reason.
   await detail.getByRole("button", { name: `More actions for ${sampleCheck.title}` }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
-  const withdrawCheckDialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  const withdrawCheckDialog = page.getByRole("dialog", { name: `Withdraw "${sampleCheck.title}"?` });
   await withdrawCheckDialog.getByLabel("Reason").fill("Receipt includes unredacted personal email");
   await withdrawCheckDialog.getByRole("button", { name: "Withdraw access" }).click();
   await expect(withdrawCheckDialog).toHaveCount(0);
@@ -1478,7 +1496,9 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
     .getByRole("button", { name: "More actions for External report · External API penetration test, revision 1" })
     .click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
-  const withdrawReportDialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  const withdrawReportDialog = page.getByRole("dialog", {
+    name: 'Withdraw "External report · External API penetration test, revision 1"?',
+  });
   await withdrawReportDialog.getByLabel("Reason").fill("Superseded by retest report");
   await withdrawReportDialog.getByRole("button", { name: "Withdraw access" }).click();
   await expect(withdrawReportDialog).toHaveCount(0);
@@ -1727,21 +1747,22 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   const selectionsList = detail.getByRole("list", { name: "Pinned checks and reports" });
 
-  // Redacted check row and detail panel show redacted markers and both digests via Identifier.
+  // Redacted check row shows middle-truncated digests without copy buttons; receipt details keep copyable Identifiers.
   const redactedCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Production change approval" });
   await expect(redactedCheckRow).toContainText("Redacted derivative");
   await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(redactedCheckRow.getByRole("button", { name: "Copy redacted digest" })).toBeVisible();
-  await expect(redactedCheckRow.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  await expect(redactedCheckRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(redactedCheckRow).toContainText("Redacted fields: observations.detail, observations.source");
   await expect(detail.getByText("[REDACTED]").first()).toBeVisible();
   const redactionDetails = detail.getByLabel("Redacted derivative details");
   await expect(redactionDetails).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(redactionDetails).toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactionDetails).not.toContainText(DIGEST_CHECK_REDACTED);
+  await expect(redactionDetails.getByRole("button", { name: "Copy redacted digest" })).toBeVisible();
+  await expect(redactionDetails.getByRole("button", { name: "Copy original digest" })).toBeVisible();
 
   // Missing-redaction check shows notice without open link.
   const missingCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Pending redaction check" });
@@ -1761,7 +1782,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await expect(withdrawnReportRow).toContainText("Reason: Draft uploaded in error");
   await expect(withdrawnReportRow.getByRole("link")).toHaveCount(0);
 
-  // Document rows: redacted shows digests via Identifier + engagement download link; unredacted & withdrawn hide download links.
+  // Document rows: redacted shows middle-truncated digests without copy buttons + engagement download link; unredacted & withdrawn hide download links.
   const docsList = detail.getByRole("list", { name: "Selected document versions" });
   const redactedDocRow = docsList.getByRole("listitem").filter({ hasText: "Redacted access roster" });
   await expect(redactedDocRow).toContainText("Redacted derivative");
@@ -1769,8 +1790,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await expect(redactedDocRow).toContainText(truncateMiddle(DIGEST_DOC_V2));
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_REDACTED_1);
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_V2);
-  await expect(redactedDocRow.getByRole("button", { name: "Copy redacted digest" })).toBeVisible();
-  await expect(redactedDocRow.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  await expect(redactedDocRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(redactedDocRow).toContainText("Redacted fields: email, phone");
   const redactedDownload = redactedDocRow.getByRole("link", { name: "Download version 1" });
   await expect(redactedDownload).toHaveAttribute(
@@ -1974,8 +1994,25 @@ test("open erasure DSR handles 409 retention_legal_basis_required, submits legal
       recordedBy: priya,
       recordedAt: "2026-12-08T14:00:00Z",
     };
+    const retainedPin: DsrErasureRetainedItem = {
+      id: "ret-2",
+      evidenceClass: "connector_receipts",
+      recordId: "check-pinned-1",
+      originalDigest: DIGEST_CHECK_ORIG,
+      holdBlockers: [
+        {
+          id: "pin-9",
+          kind: "control_pin",
+          label: "Quarterly access review",
+          reason: "Pinned to control",
+        },
+      ],
+      legalBasis: "ISO 27001 statutory audit trail requirement",
+      recordedBy: priya,
+      recordedAt: "2026-12-08T14:00:00Z",
+    };
     erasureTombstones = [tombstone];
-    erasureRetainedItems = [retained];
+    erasureRetainedItems = [retained, retainedPin];
     return route.fulfill({
       json: {
         access: complianceManager,
@@ -2025,16 +2062,23 @@ test("open erasure DSR handles 409 retention_legal_basis_required, submits legal
   await expect(tombstonesList).toContainText("member:nadia-k");
   await expect(tombstonesList).toContainText(truncateMiddle(DIGEST_OLD_CHECK));
   await expect(tombstonesList).not.toContainText(DIGEST_OLD_CHECK);
-  await expect(tombstonesList.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  await expect(tombstonesList.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   await expect(tombstonesList).toContainText("Reason: DSR #201 erasure");
 
   const retainedList = erasureRegion.getByRole("list", { name: "Retained items with legal basis" });
-  await expect(retainedList).toContainText("7:v1");
-  await expect(retainedList).toContainText(`Legal basis: ${legalBasisText}`);
-  await expect(retainedList).toContainText("Matter 2026-09 (Counsel preservation order)");
-  await expect(retainedList).toContainText(truncateMiddle(DIGEST_DOC_V1));
-  await expect(retainedList).not.toContainText(DIGEST_DOC_V1);
-  await expect(retainedList.getByRole("button", { name: "Copy original digest" })).toBeVisible();
+  const legalHoldRetainedRow = retainedList.getByRole("listitem").filter({ hasText: "7:v1" });
+  await expect(legalHoldRetainedRow).toContainText("Active hold");
+  await expect(legalHoldRetainedRow).toContainText(`Legal basis: ${legalBasisText}`);
+  await expect(legalHoldRetainedRow).toContainText("Matter 2026-09 (Counsel preservation order)");
+  await expect(legalHoldRetainedRow).toContainText(truncateMiddle(DIGEST_DOC_V1));
+  await expect(legalHoldRetainedRow).not.toContainText(DIGEST_DOC_V1);
+  await expect(legalHoldRetainedRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
+
+  const pinRetainedRow = retainedList.getByRole("listitem").filter({ hasText: "check-pinned-1" });
+  await expect(pinRetainedRow).toContainText("Retained under legal basis");
+  await expect(pinRetainedRow).not.toContainText("Active hold");
+  await expect(pinRetainedRow).toContainText("Quarterly access review (Pinned to control)");
+  await expect(pinRetainedRow.getByRole("button", { name: /Copy/ })).toHaveCount(0);
 });
 
 test("Activity decodes retention, legal hold, redaction, withdrawal, and erasure lifecycle events with human labels and no raw internal keys", async ({ page }) => {
@@ -2669,7 +2713,8 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
     truncateMiddle(DIGEST_DOC_REDACTED_2),
   );
 
-  await peek.getByRole("button", { name: "Place legal hold" }).click();
+  await peek.getByRole("button", { name: "More document actions" }).click();
+  await page.getByRole("menuitem", { name: "Place legal hold" }).click();
   const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
   await expect(holdDrawer).toBeVisible();
   await holdDrawer.getByRole("combobox", { name: "Record ID" }).click();
@@ -2903,6 +2948,7 @@ test("demo workspace refuses evidence-retention and suppresses retention, hold, 
   const detail = page.locator("#check-detail");
   await expect(detail.getByRole("heading", { name: sampleCheck.title })).toBeVisible();
   await expect(detail.getByText("Retention due")).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "More check actions" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Place legal hold" })).toHaveCount(0);
   await expect(detail.getByRole("region", { name: "Redacted derivatives" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Create redacted derivative" })).toHaveCount(0);
@@ -3067,7 +3113,8 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
 
   await page.goto("/evidence?check=check-1");
   await expect(page.locator("#check-detail").getByRole("heading", { name: sampleCheck.title })).toBeVisible();
-  await page.locator("#check-detail").getByRole("button", { name: "Place legal hold" }).click();
+  await page.locator("#check-detail").getByRole("button", { name: "More check actions" }).click();
+  await page.getByRole("menuitem", { name: "Place legal hold" }).click();
   const holdDrawer = page.getByRole("dialog", { name: "Place legal hold" });
   await expect(holdDrawer).toBeVisible();
   await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-1");
@@ -3080,7 +3127,8 @@ test("in-screen evidence-retention tab and filter changes keep page mounted with
   await expect(page.locator("#check-detail").getByRole("heading", { name: secondCheck.title })).toBeVisible();
   await expect(holdDrawer).toHaveCount(0);
 
-  await page.locator("#check-detail").getByRole("button", { name: "Place legal hold" }).click();
+  await page.locator("#check-detail").getByRole("button", { name: "More check actions" }).click();
+  await page.getByRole("menuitem", { name: "Place legal hold" }).click();
   await expect(holdDrawer).toBeVisible();
   await expect(holdDrawer.getByLabel("Record ID")).toHaveValue("check-2");
 });
@@ -3305,15 +3353,16 @@ test(
     await expect(page.getByRole("dialog", { name: 'Release legal hold "Baseline compliance inquiry"?' })).toHaveCount(0);
     await expect(holdMoreButton).toBeFocused();
 
-    // 2. CheckDetail: mounted PlaceLegalHoldDrawer and CreateCheckRedactionDrawer restore trigger focus.
+    // 2. CheckDetail: mounted PlaceLegalHoldDrawer (via header MoreMenu) and CreateCheckRedactionDrawer restore trigger focus.
     await page.goto("/evidence?check=check-1");
     const checkDetail = page.locator("#check-detail");
-    const checkHoldButton = checkDetail.getByRole("button", { name: "Place legal hold" });
-    await checkHoldButton.click();
+    const checkMoreButton = checkDetail.getByRole("button", { name: "More check actions" });
+    await checkMoreButton.click();
+    await page.getByRole("menuitem", { name: "Place legal hold" }).click();
     await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Place legal hold" })).toHaveCount(0);
-    await expect(checkHoldButton).toBeFocused();
+    await expect(checkMoreButton).toBeFocused();
 
     const checkRedactButton = checkDetail.getByRole("button", { name: "Create redacted derivative" });
     await checkRedactButton.click();
@@ -3322,18 +3371,20 @@ test(
     await expect(page.getByRole("dialog", { name: "Create redacted derivative" })).toHaveCount(0);
     await expect(checkRedactButton).toBeFocused();
 
-    // 3. DocumentPeek: child-drawer handoffs restore focus to the peek buttons AND closing DocumentPeek restores focus to the Documents table row link.
+    // 3. DocumentPeek: child-drawer handoffs restore focus to the peek controls AND closing DocumentPeek restores focus to the Documents table row link.
     await page.goto("/evidence?section=documents");
     const docRowLink = page.getByRole("table", { name: "Documents" }).getByRole("link", { name: doc.title });
     await docRowLink.click();
     const peek = page.getByRole("dialog", { name: doc.title });
     await expect(peek).toBeVisible();
 
-    await peek.getByRole("button", { name: "Place legal hold" }).click();
+    const docMoreButton = peek.getByRole("button", { name: "More document actions" });
+    await docMoreButton.click();
+    await page.getByRole("menuitem", { name: "Place legal hold" }).click();
     await expect(page.getByRole("dialog", { name: "Place legal hold" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(peek).toBeVisible();
-    await expect(peek.getByRole("button", { name: "Place legal hold" })).toBeFocused();
+    await expect(docMoreButton).toBeFocused();
 
     await peek.getByRole("button", { name: "Create redacted copy" }).click();
     await expect(page.getByRole("dialog", { name: "Create redacted copy" })).toBeVisible();

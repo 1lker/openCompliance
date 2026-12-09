@@ -126,7 +126,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRetentionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["evidence-retention"],
-    validateSearch: searchParams("tab", "evidenceClass", "status"),
+    validateSearch: searchParams("tab", "evidenceClass", "status", "peek"),
     ...screenOptions("evidence-retention", () => import("./screens/EvidenceRetentionScreen")),
   });
   const engagementsRoute = createRoute({

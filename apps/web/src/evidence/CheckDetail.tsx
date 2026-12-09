@@ -5,27 +5,29 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import type { Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import { RetentionScopeError } from "../evidence-retention/transport";
-import { formatHolders } from "../evidence-retention/types";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
@@ -33,6 +35,20 @@ import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
+
+function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as={as}
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
+  );
+}
 
 function CheckRedactionsRegion({
   access,
@@ -103,26 +119,18 @@ function CheckRedactionsRegion({
                   key={redaction.id}
                   align="first-line"
                   label={(
-                    <InlineRow>
-                      <LifecycleText kind="retention" state="redacted" />
-                      <Text type="supporting" color="secondary">
-                        <DateText value={redaction.createdAt} withTime />
-                      </Text>
-                    </InlineRow>
+                    <Text weight="semibold" hasTabularNumbers>
+                      <DateText value={redaction.createdAt} withTime />
+                    </Text>
                   )}
                   description={(
                     <TightStack>
-                      <InlineRow>
-                        <Text type="supporting" color="secondary">Redacted digest</Text>
-                        <Identifier value={redaction.redactedDigest} label="redacted digest" />
-                      </InlineRow>
-                      <InlineRow>
-                        <Text type="supporting" color="secondary">Original digest</Text>
-                        <Identifier value={redaction.originalDigest} label="original digest" />
-                      </InlineRow>
-                      <Text type="supporting" color="secondary">
-                        Redacted fields: {redaction.redactedFields.join(", ")}
-                      </Text>
+                      <InlineFacts
+                        items={[
+                          <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
+                          `Redacted fields: ${redaction.redactedFields.join(", ")}`,
+                        ]}
+                      />
                       <Text color="secondary">
                         Reason: {redaction.reason}
                       </Text>
@@ -208,10 +216,25 @@ export function CheckDetail({
   const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const [placingHold, setPlacingHold] = useState(false);
+  const holdMenuRef = useRef<HTMLButtonElement | null>(null);
+  const holdTriggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setPlacingHold(false);
+    holdTriggerRef.current = null;
   }, [check.id]);
+
+  function openPlaceHold() {
+    holdTriggerRef.current = holdMenuRef.current ?? captureExpandedMenuTrigger();
+    setPlacingHold(true);
+  }
+
+  function closePlaceHold() {
+    setPlacingHold(false);
+    const trigger = holdTriggerRef.current;
+    holdTriggerRef.current = null;
+    restoreTriggerFocus(trigger);
+  }
 
   const recordStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
@@ -235,9 +258,28 @@ export function CheckDetail({
   return (
     <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
       <TightStack as="header">
-        <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
-          {check.title}
-        </Heading>
+        {access && canPlaceLegalHold ? (
+          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
+            <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
+              {check.title}
+            </Heading>
+            <MoreMenu
+              ref={holdMenuRef}
+              label="More check actions"
+              alignment="end"
+              items={[
+                {
+                  label: "Place legal hold",
+                  onClick: openPlaceHold,
+                },
+              ]}
+            />
+          </InlineRow>
+        ) : (
+          <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
+            {check.title}
+          </Heading>
+        )}
         <InlineRow>
           <CheckResultBadge result={check.status} />
           {hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
@@ -268,8 +310,12 @@ export function CheckDetail({
           </MetadataListItem>
         )}
         {blockers.length > 0 && (
-          <MetadataListItem label="Held by">
-            <Text>{formatHolders(blockers)}</Text>
+          <MetadataListItem label="Active holders">
+            <Text hasTabularNumbers>
+              {blockers.length === 1
+                ? blockers[0]!.label
+                : `${blockers.length.toLocaleString()} active holders`}
+            </Text>
           </MetadataListItem>
         )}
       </Facts>
@@ -309,27 +355,25 @@ export function CheckDetail({
         )}
       </Region>
 
-      <Region
-        title="Details"
-        level={3}
-        headingId="check-details-heading"
-        actions={access && canPlaceLegalHold ? (
-          <Button
-            label="Place legal hold"
-            variant="secondary"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              setPlacingHold(true);
-            }}
-          />
-        ) : undefined}
-      >
+      <Region title="Details" level={3} headingId="check-details-heading">
         <Facts placement="peek">
           <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
           {observationIdentifierItems(check.observations)}
           {shownRevision?.checkId === check.id && (
             <MetadataListItem label="Revision fingerprint">
               <Identifier value={shownRevision.digest} label="revision fingerprint" />
+            </MetadataListItem>
+          )}
+          {blockers.length > 0 && (
+            <MetadataListItem label="Active holders">
+              <TightStack>
+                {blockers.map((blocker) => (
+                  <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
+                    {blocker.label}
+                    {blocker.reason ? ` — ${blocker.reason}` : ""}
+                  </Text>
+                ))}
+              </TightStack>
             </MetadataListItem>
           )}
         </Facts>
@@ -349,11 +393,11 @@ export function CheckDetail({
       {access && canPlaceLegalHold && (
         <PlaceLegalHoldDrawer
           open={placingHold}
-          onClose={() => setPlacingHold(false)}
+          onClose={closePlaceHold}
           access={access}
           defaultEvidenceClass="connector_receipts"
           defaultRecordId={check.id}
-          onPlaced={() => setPlacingHold(false)}
+          onPlaced={closePlaceHold}
           onAccessChange={onAccessChange}
         />
       )}

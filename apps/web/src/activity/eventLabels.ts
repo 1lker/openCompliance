@@ -441,6 +441,7 @@ export type NamedTarget = {
   label: string;
   value: string;
   supporting?: boolean;
+  machine?: boolean;
   link?: ActivityRecordLink | null;
 };
 
@@ -604,6 +605,29 @@ const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {
   external_report: "External report",
 };
 
+function nonEmptyMetadataText(metadata: Record<string, unknown>, key: string): string | null {
+  const value = metadata[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+function lifecycleHumanTitle(
+  event: ActivityEvent,
+  metadata: Record<string, unknown>,
+  targetKind: string | null,
+): string | null {
+  const fromMetadata = nonEmptyMetadataText(metadata, "recordTitle")
+    ?? nonEmptyMetadataText(metadata, "documentTitle")
+    ?? nonEmptyMetadataText(metadata, "checkTitle")
+    ?? nonEmptyMetadataText(metadata, "reportTitle");
+  if (fromMetadata) return fromMetadata;
+  if (targetKind === "check_receipt" && event.checkTitle) return event.checkTitle;
+  if (targetKind === "document_version" && event.documentTitle) {
+    return withNumber(event.documentTitle, "version", event.documentVersion);
+  }
+  if (targetKind === "external_report" && event.externalFindingTitle) return event.externalFindingTitle;
+  return null;
+}
+
 function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   const detail = event.lifecycleEvent;
   if (!detail) return [];
@@ -611,7 +635,11 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   const { metadata } = detail;
 
   if (detail.evidenceClass) {
-    items.push({ label: "Evidence class", value: evidenceClassLabel(detail.evidenceClass) });
+    items.push({
+      label: "Evidence class",
+      value: evidenceClassLabel(detail.evidenceClass),
+      supporting: event.kind !== "retention_rule_updated",
+    });
   }
 
   if (event.kind === "retention_rule_updated") {
@@ -632,18 +660,28 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
       });
     }
   } else if (event.kind === "legal_hold_placed" || event.kind === "legal_hold_released") {
-    if (typeof metadata.title === "string" && metadata.title.trim()) {
-      items.push({ label: "Hold", value: metadata.title.trim() });
+    const holdTitle = nonEmptyMetadataText(metadata, "title");
+    if (holdTitle) {
+      items.push({ label: "Hold", value: holdTitle });
     }
-    if (typeof metadata.recordId === "string" && metadata.recordId.trim()) {
-      items.push({ label: "Record", value: metadata.recordId.trim(), supporting: true });
+    const recordTitle = nonEmptyMetadataText(metadata, "recordTitle");
+    const recordId = nonEmptyMetadataText(metadata, "recordId");
+    if (recordTitle) {
+      items.push({ label: "Record", value: recordTitle, supporting: true });
+    } else if (recordId) {
+      items.push({ label: "Record", value: recordId, supporting: true, machine: true });
     } else if (metadata.scope === "class") {
       items.push({ label: "Scope", value: "Entire evidence class", supporting: true });
     }
   } else if (event.kind === "evidence_redacted") {
     if (detail.targetRef) {
       const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
-      items.push({ label: kindLabel, value: detail.targetRef });
+      const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
+      items.push(
+        humanTitle
+          ? { label: kindLabel, value: humanTitle }
+          : { label: kindLabel, value: detail.targetRef, machine: true },
+      );
     }
     if (Array.isArray(metadata.redactedFields)) {
       const fields = metadata.redactedFields.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
@@ -665,7 +703,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   } else if (event.kind === "audit_record_withdrawn" || event.kind === "audit_record_access_denied") {
     if (detail.targetRef) {
       const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
-      items.push({ label: kindLabel, value: detail.targetRef });
+      const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
+      items.push(
+        humanTitle
+          ? { label: kindLabel, value: humanTitle }
+          : { label: kindLabel, value: detail.targetRef, machine: true },
+      );
     }
   } else if (event.kind === "dsr_erasure_executed") {
     if (detail.targetRef) {

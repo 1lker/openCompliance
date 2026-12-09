@@ -28,14 +28,13 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, Page, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Page, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { Person, type PersonRecord } from "../ui/Person";
+import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
@@ -53,12 +52,13 @@ import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementTeamSection } from "./EngagementTeamSection";
 import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
-import { ExportRestrictionsDrawer } from "./ExportRestrictionsDrawer";
+import { ExportRestrictionsDialog } from "./ExportRestrictionsDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
   engagementHref,
   formatSelectionLabel,
   pinnedSelectionLabel,
+  restrictedExportClassLabel,
   selectionKey,
   selectionMatches,
   selectionTitles,
@@ -607,6 +607,13 @@ export function EngagementDetailSheet({
           <Text>{engagement.auditorFirm}</Text>
         </MetadataListItem>
       )}
+      {restrictedClasses.length > 0 && (
+        <MetadataListItem label="Export restrictions">
+          <Text>
+            Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+          </Text>
+        </MetadataListItem>
+      )}
     </Facts>
   );
 
@@ -643,7 +650,7 @@ export function EngagementDetailSheet({
       />
 
       {canManageProgram && !locked && (
-        <ExportRestrictionsDrawer
+        <ExportRestrictionsDialog
           isOpen={editingRestrictions}
           access={access}
           engagement={engagement}
@@ -669,7 +676,9 @@ export function EngagementDetailSheet({
       <ReasonDialog
         isOpen={withdrawingSelection !== undefined}
         onClose={closeWithdrawSelection}
-        title="Withdraw access?"
+        title={withdrawingSelection
+          ? `Withdraw "${pinnedSelectionLabel(withdrawingSelection)}"?`
+          : "Withdraw access?"}
         consequence={withdrawingSelection
           ? `The reviewer will no longer be able to read ${pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
           : undefined}
@@ -817,7 +826,6 @@ export function EngagementDetailSheet({
             periodUntil={engagement.periodUntil}
             asOfOn={engagement.asOfOn ?? undefined}
           />
-          {restrictedClasses.length > 0 && <LifecycleText kind="retention" state="restricted_export" />}
         </InlineRow>
       )}
       primaryAction={primaryAction}
@@ -871,15 +879,64 @@ export function EngagementDetailSheet({
                   {selections.map((selection) => {
                     const key = selectionKey(selection);
                     const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-                    const label = pinnedSelectionLabel(selection);
+                    const label = selection.kind === "check" && selection.title === "[Withdrawn]"
+                      ? "Withdrawn check"
+                      : pinnedSelectionLabel(selection);
+                    const labelStartsWithWithdrawn = /^withdrawn\b/i.test(label);
                     const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
                     const isWithdrawn = Boolean(selection.withdrawnAt);
+                    const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
                     const redaction = selection.kind === "check" && selection.redacted ? selection.redaction : null;
                     const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
                     const isTombstoned = selection.kind === "check" && Boolean(selection.tombstonedAt) && !redaction;
                     const hideReviewerOpen = access.role === "reviewer" && (isWithdrawn || isRedactionMissing);
                     const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
-                    const hasDetails = selfReported || Boolean(redaction) || (isRedactionMissing && !isWithdrawn) || isTombstoned || isWithdrawn;
+                    const supportingItems = [
+                      selfReported ? SELF_REPORTED : false,
+                      redaction ? "Redacted derivative" : false,
+                      redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
+                      redaction ? (
+                        <MachineText
+                          key="redacted-digest"
+                          as="span"
+                          type="supporting"
+                          color="secondary"
+                          title={redaction.redactedDigest}
+                        >
+                          {truncateMiddle(redaction.redactedDigest)}
+                        </MachineText>
+                      ) : false,
+                      redaction ? (
+                        <MachineText
+                          key="original-digest"
+                          as="span"
+                          type="supporting"
+                          color="secondary"
+                          title={redaction.originalDigest}
+                        >
+                          {truncateMiddle(redaction.originalDigest)}
+                        </MachineText>
+                      ) : false,
+                      isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
+                        <Fragment key="tombstoned">
+                          Tombstoned <DateText value={selection.tombstonedAt} withTime />
+                        </Fragment>
+                      ) : false,
+                      isWithdrawn && !labelStartsWithWithdrawn ? "Withdrawn" : false,
+                      isWithdrawn && withdrawnActor ? (
+                        <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
+                      ) : false,
+                      isWithdrawn && withdrawnActor ? personStatus(withdrawnActor) : false,
+                      isWithdrawn && selection.withdrawnAt ? (
+                        <DateText key="withdrawn-at" value={selection.withdrawnAt} withTime />
+                      ) : false,
+                    ].filter(Boolean);
+                    const bodyLine = isRedactionMissing && !isWithdrawn
+                      ? "A redacted derivative has not yet been prepared for this check."
+                      : isWithdrawn && selection.withdrawnReason
+                        ? `Reason: ${selection.withdrawnReason}`
+                        : null;
+                    const hasDetails = supportingItems.length > 0 || bodyLine !== null;
                     return (
                       <ListItem
                         key={key}
@@ -900,59 +957,8 @@ export function EngagementDetailSheet({
                         )}
                         description={hasDetails ? (
                           <TightStack>
-                            {selfReported && <Text type="supporting" color="secondary">{SELF_REPORTED}</Text>}
-                            {redaction && (
-                              <>
-                                <InlineRow>
-                                  <LifecycleText kind="retention" state="redacted" />
-                                  <Text type="supporting" color="secondary">
-                                    Redacted fields: {redaction.redactedFields.join(", ")}
-                                  </Text>
-                                </InlineRow>
-                                <InlineRow>
-                                  <Text type="supporting" color="secondary">Redacted digest</Text>
-                                  <Identifier value={redaction.redactedDigest} label="redacted digest" />
-                                </InlineRow>
-                                <InlineRow>
-                                  <Text type="supporting" color="secondary">Original digest</Text>
-                                  <Identifier value={redaction.originalDigest} label="original digest" />
-                                </InlineRow>
-                              </>
-                            )}
-                            {isRedactionMissing && !isWithdrawn && (
-                              <Text color="secondary">
-                                A redacted derivative has not yet been prepared for this check.
-                              </Text>
-                            )}
-                            {isTombstoned && selection.kind === "check" && selection.tombstonedAt && (
-                              <InlineRow>
-                                <LifecycleText kind="retention" state="tombstoned" />
-                                <Text type="supporting" color="secondary">
-                                  <DateText value={selection.tombstonedAt} withTime />
-                                </Text>
-                              </InlineRow>
-                            )}
-                            {isWithdrawn && selection.withdrawnAt && (() => {
-                              const withdrawnActor = withdrawnByPerson(selection);
-                              return (
-                                <>
-                                  <InlineRow>
-                                    <LifecycleText kind="retention" state="withdrawn" />
-                                    {withdrawnActor && (
-                                      <Person person={withdrawnActor} inline />
-                                    )}
-                                    <Text type="supporting" color="secondary">
-                                      <DateText value={selection.withdrawnAt} withTime />
-                                    </Text>
-                                  </InlineRow>
-                                  {selection.withdrawnReason && (
-                                    <Text color="secondary">
-                                      Reason: {selection.withdrawnReason}
-                                    </Text>
-                                  )}
-                                </>
-                              );
-                            })()}
+                            {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
+                            {bodyLine && <Text color="secondary">{bodyLine}</Text>}
                           </TightStack>
                         ) : undefined}
                         endContent={(selected || showWithdrawMenu) ? (

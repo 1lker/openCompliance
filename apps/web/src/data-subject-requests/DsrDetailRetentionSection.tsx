@@ -12,6 +12,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { PeopleRecordField } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
 import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -20,7 +21,6 @@ import { RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
@@ -37,6 +37,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
+import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
   dsrBlockedItemsFromError,
@@ -88,6 +89,31 @@ function eventTitle(kind: DsrEventKind): string {
 
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
+}
+
+function TruncatedMachineValue({ value }: { value: string }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as="span"
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
+  );
+}
+
+const VISIBLE_INLINE_HOLDERS = 2;
+
+function summarizeHolders(blockers: readonly { label: string; reason?: string | null }[]): string | null {
+  if (blockers.length === 0) return null;
+  if (blockers.length <= VISIBLE_INLINE_HOLDERS) {
+    return `Held by ${formatHolders(blockers)}`;
+  }
+  const extra = blockers.length - VISIBLE_INLINE_HOLDERS;
+  return `Held by ${formatHolders(blockers.slice(0, VISIBLE_INLINE_HOLDERS))} (+${extra} more)`;
 }
 
 function AuditEventRow({ event }: { event: DsrAuditEvent }) {
@@ -148,7 +174,9 @@ function DsrErasureDrawer({
   const requiresLegalBasis = blockedItems.length > 0;
 
   const recordIdError = !trimmedRecordId
-    ? "Enter the target record ID."
+    ? (evidenceClass === "people_records"
+      ? "Choose a workspace member or enter the people record identifier."
+      : "Enter the target record ID.")
     : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
       ? `Use up to ${RETENTION_RECORD_ID_MAX} characters.`
       : undefined;
@@ -272,20 +300,35 @@ function DsrErasureDrawer({
         value={evidenceClass}
         options={EVIDENCE_CLASS_OPTIONS}
         onChange={(next) => {
-          if (next) handleTargetChange(next as DsrEvidenceClass, recordId);
+          if (next) {
+            const nextClass = next as DsrEvidenceClass;
+            handleTargetChange(nextClass, nextClass === evidenceClass ? recordId : "");
+          }
         }}
         isDisabled={busy}
       />
 
-      <TextInput
-        label="Record ID"
-        description="Use check ID for connector receipts, documentId:vN for uploaded documents, member:<id> / google_admin:<id> / hr_roster:<provider> for people records, or event ID for activity log."
-        placeholder={evidenceClass === "uploaded_documents" ? "12:v1" : evidenceClass === "people_records" ? "member:alex-kim" : "record-id"}
-        value={recordId}
-        onChange={(next) => handleTargetChange(evidenceClass, next)}
-        status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
-        isDisabled={busy}
-      />
+      {evidenceClass === "people_records" ? (
+        <PeopleRecordField
+          access={access}
+          open={isOpen}
+          value={recordId}
+          onChange={(next) => handleTargetChange(evidenceClass, next)}
+          status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+          isDisabled={busy}
+          onAccessChange={onAccessChange}
+        />
+      ) : (
+        <TextInput
+          label="Record ID"
+          description="Use check ID for connector receipts, documentId:vN for uploaded documents, or event ID for activity log."
+          placeholder={evidenceClass === "uploaded_documents" ? "12:v1" : "record-id"}
+          value={recordId}
+          onChange={(next) => handleTargetChange(evidenceClass, next)}
+          status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+          isDisabled={busy}
+        />
+      )}
 
       {requiresLegalBasis && (
         <TextArea
@@ -403,26 +446,23 @@ export function DsrDetailRetentionSection({
                       label={(
                         <InlineRow>
                           <Text weight="semibold">{EVIDENCE_CLASS_LABELS[tombstone.evidenceClass]}</Text>
-                          <MachineText type="supporting">{tombstone.recordId}</MachineText>
                           <LifecycleText kind="retention" state="tombstoned" />
                         </InlineRow>
                       )}
                       description={(
-                        <TightStack>
-                          <InlineRow>
-                            <Text type="supporting" color="secondary">Original digest</Text>
-                            <Identifier value={tombstone.originalDigest} label="original digest" />
-                          </InlineRow>
-                          <InlineRow>
-                            {tombstone.deletedBy && <Person person={tombstone.deletedBy} inline />}
-                            <Text type="supporting" color="secondary">
-                              <DateText value={tombstone.deletedAt} withTime />
-                            </Text>
-                          </InlineRow>
-                          <Text color="secondary">
-                            Reason: {tombstone.deletionReason}
-                          </Text>
-                        </TightStack>
+                        <ItemLines
+                          supporting={(
+                            <InlineFacts
+                              items={[
+                                <TruncatedMachineValue key="record" value={tombstone.recordId} />,
+                                <TruncatedMachineValue key="digest" value={tombstone.originalDigest} />,
+                                tombstone.deletedBy ? personName(tombstone.deletedBy) : false,
+                                <DateText key="deleted" value={tombstone.deletedAt} withTime />,
+                              ]}
+                            />
+                          )}
+                          body={<WrittenText color="secondary">Reason: {tombstone.deletionReason}</WrittenText>}
+                        />
                       )}
                     />
                   ))}
@@ -434,39 +474,42 @@ export function DsrDetailRetentionSection({
               <TightStack>
                 <Heading level={3}>Retained with recorded legal basis</Heading>
                 <Rows aria-label="Retained items with legal basis">
-                  {erasureRetainedItems.map((item) => (
-                    <ListItem
-                      key={item.id}
-                      align="first-line"
-                      label={(
-                        <InlineRow>
-                          <Text weight="semibold">{EVIDENCE_CLASS_LABELS[item.evidenceClass]}</Text>
-                          <MachineText type="supporting">{item.recordId}</MachineText>
-                          <LifecycleText kind="retention" state="active_hold" />
-                        </InlineRow>
-                      )}
-                      description={(
-                        <TightStack>
-                          <Text>Legal basis: {item.legalBasis}</Text>
-                          {item.holdBlockers.length > 0 && (
-                            <Text type="supporting" color="secondary">
-                              Held by: {formatHolders(item.holdBlockers)}
-                            </Text>
-                          )}
+                  {erasureRetainedItems.map((item) => {
+                    const hasLegalHold = item.holdBlockers.some((blocker) => blocker.kind === "legal_hold");
+                    const holdersSummary = summarizeHolders(item.holdBlockers);
+                    return (
+                      <ListItem
+                        key={item.id}
+                        align="first-line"
+                        label={(
                           <InlineRow>
-                            <Text type="supporting" color="secondary">Original digest</Text>
-                            <Identifier value={item.originalDigest} label="original digest" />
+                            <Text weight="semibold">{EVIDENCE_CLASS_LABELS[item.evidenceClass]}</Text>
+                            {hasLegalHold ? (
+                              <LifecycleText kind="retention" state="active_hold" />
+                            ) : (
+                              <StatusMark form="plain" label="Retained under legal basis" />
+                            )}
                           </InlineRow>
-                          <InlineRow>
-                            {item.recordedBy && <Person person={item.recordedBy} inline />}
-                            <Text type="supporting" color="secondary">
-                              <DateText value={item.recordedAt} withTime />
-                            </Text>
-                          </InlineRow>
-                        </TightStack>
-                      )}
-                    />
-                  ))}
+                        )}
+                        description={(
+                          <ItemLines
+                            supporting={(
+                              <InlineFacts
+                                items={[
+                                  <TruncatedMachineValue key="record" value={item.recordId} />,
+                                  <TruncatedMachineValue key="digest" value={item.originalDigest} />,
+                                  holdersSummary ?? false,
+                                  item.recordedBy ? personName(item.recordedBy) : false,
+                                  <DateText key="recorded" value={item.recordedAt} withTime />,
+                                ]}
+                              />
+                            )}
+                            body={<WrittenText>Legal basis: {item.legalBasis}</WrittenText>}
+                          />
+                        )}
+                      />
+                    );
+                  })}
                 </Rows>
               </TightStack>
             )}

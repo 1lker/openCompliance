@@ -71,7 +71,6 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
         </InlineRow>
         {details}
         <MemberStatus member={member} detail={narrowDetail(member)} />
-        <MemberRetentionLine member={member} />
         {exampleNote}
       </ItemLines>
     );
@@ -115,10 +114,26 @@ function MemberRetentionLine({ member }: { member: MemberRow }) {
   return null;
 }
 
-/** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end of an ended one. */
-function narrowDetail(member: MemberRow) {
+function narrowRetentionSummary(member: MemberRow): ReactNode {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <>Tombstoned <DateText value={member.tombstonedAt} /></>;
+  }
+  if (member.retentionDueAt) {
+    return <>Retention due <DateText value={member.retentionDueAt} /></>;
+  }
+  return null;
+}
+
+/** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end and retention state of an ended one. */
+function narrowDetail(member: MemberRow): ReactNode {
   if (member.role) return <LastSignIn member={member} />;
-  return member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : undefined;
+  const deactivated = member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : null;
+  const retention = narrowRetentionSummary(member);
+  if (deactivated && retention) {
+    return <>{deactivated}{" · "}{retention}</>;
+  }
+  return deactivated ?? retention ?? undefined;
 }
 
 function LastSignIn({ member }: { member: MemberRow }) {

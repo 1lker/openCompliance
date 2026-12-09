@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
+import { truncateMiddle } from "../src/ui/truncate";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
@@ -292,7 +293,9 @@ test("the reviewer downloads only the selected version and sees a withdrawn one 
   await expect(gone.getByText("Priya Shah", { exact: true })).toBeVisible();
   await expect(gone.locator(`time[datetime="${withdrawn.withdrawnAt}"]`)).toBeVisible();
   await expect(gone.getByRole("link")).toHaveCount(0);
-  await expect(gone.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
+  await expect(gone).toContainText(truncateMiddle(digestTwo));
+  await expect(gone).not.toContainText(digestTwo);
+  await expect(gone.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "More document actions" })).toHaveCount(0);
   // Only the operator adds evidence.
   await expect(page.getByRole("button", { name: "Add evidence" })).toHaveCount(0);
@@ -345,7 +348,7 @@ test("the operator withdraws the reviewer's access to a selected version after c
   const section = page.getByRole("region", { name: "Documents", exact: true });
   await section.getByRole("button", { name: "More document actions" }).click();
   await page.getByRole("menuitem", { name: "Withdraw access" }).click();
-  const dialog = page.getByRole("dialog", { name: "Withdraw access?" });
+  const dialog = page.getByRole("dialog", { name: `Withdraw "${selected.documentTitle}"?` });
   await dialog.getByLabel("Reason").fill("Included personal data outside engagement scope");
   await dialog.getByRole("button", { name: "Withdraw access" }).click();
   await expect(section.getByText("Withdrawn", { exact: true })).toBeVisible();

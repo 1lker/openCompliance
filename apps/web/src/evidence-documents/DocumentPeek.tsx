@@ -4,25 +4,26 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import { RetentionScopeError } from "../evidence-retention/transport";
-import { formatHolders } from "../evidence-retention/types";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
@@ -38,6 +39,20 @@ import {
   type DocumentVersion,
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
+
+function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as={as}
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
+  );
+}
 
 function DocumentVersionRow({
   access,
@@ -62,7 +77,15 @@ function DocumentVersionRow({
   const retentionDueAt = retentionStatus.data?.retentionDueAt ?? version.retentionDueAt ?? null;
   const blockers = retentionStatus.data?.blockers ?? [];
   const hasLegalHold = blockers.some((blocker) => blocker.kind === "legal_hold");
-  const isTombstoned = tombstonedAt !== null;
+  const isTombstoned = tombstonedAt !== null || version.fileName === "[deleted]";
+  const showRetentionLine = !isTombstoned && (
+    retentionDueAt !== null || blockers.length > 0 || (canReadRetention && retentionStatus.isSuccess)
+  );
+  const holderSummary = blockers.length === 1
+    ? `Held by ${blockers[0]!.label}`
+    : blockers.length > 1
+      ? `Held by ${blockers.length} active holders`
+      : false;
 
   return (
     <ListItem
@@ -76,27 +99,26 @@ function DocumentVersionRow({
       )}
       description={(
         <TightStack>
-          <Text type="supporting" color="secondary">
-            <bdi>{version.fileName}</bdi> · {formatBytes(version.sizeBytes)}
-          </Text>
-          <Text type="supporting" color="secondary">
-            Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
-            <ThroughApiToken name={version.uploadedThrough} /> · <DateText value={version.uploadedAt} withTime />
-          </Text>
-          <InlineRow>
-            <Text type="supporting" color="secondary">Retention due</Text>
-            {retentionDueAt ? (
-              <Text type="supporting" color="secondary">
-                <DateText value={retentionDueAt} withTime />
-              </Text>
-            ) : (
-              <LifecycleText kind="retention" state="not_set" />
-            )}
-          </InlineRow>
-          {blockers.length > 0 && (
-            <Text type="supporting" color="secondary">
-              Held by {formatHolders(blockers)}
-            </Text>
+          <InlineFacts
+            items={[
+              !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
+              !isTombstoned && formatBytes(version.sizeBytes),
+              <Fragment key="uploader">
+                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+                <ThroughApiToken name={version.uploadedThrough} />
+              </Fragment>,
+              <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
+            ]}
+          />
+          {showRetentionLine && (
+            <InlineFacts
+              items={[
+                retentionDueAt
+                  ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
+                  : "Retention not set",
+                holderSummary,
+              ]}
+            />
           )}
         </TightStack>
       )}
@@ -115,6 +137,38 @@ function DocumentVersionRow({
         <Text type="supporting" color="secondary">Not available</Text>
       )}
     />
+  );
+}
+
+function DocumentVersionHoldersFact({
+  access,
+  documentId,
+  version,
+  canReadRetention,
+}: {
+  access?: WorkspaceAccess;
+  documentId: string;
+  version: DocumentVersion;
+  canReadRetention: boolean;
+}) {
+  const retentionStatus = useRecordRetentionStatus(
+    canReadRetention && access ? access : null,
+    "uploaded_documents",
+    canReadRetention ? `${documentId}:v${version.version}` : null,
+  );
+  const blockers = retentionStatus.data?.blockers ?? [];
+  if (blockers.length === 0) return null;
+  return (
+    <MetadataListItem label={`Version ${version.version} active holders`}>
+      <TightStack>
+        {blockers.map((blocker) => (
+          <Text key={`${blocker.kind}:${blocker.id}`} type="supporting" color="secondary">
+            {blocker.label}
+            {blocker.reason ? ` — ${blocker.reason}` : ""}
+          </Text>
+        ))}
+      </TightStack>
+    </MetadataListItem>
   );
 }
 
@@ -174,27 +228,20 @@ function DocumentVersionRedactions({
             key={redaction.id}
             align="first-line"
             label={(
-              <InlineRow>
-                <Text weight="semibold">
-                  Version {version.version}
-                  {redaction.redactedFileName ? ` · ${redaction.redactedFileName}` : ""}
-                </Text>
-                <LifecycleText kind="retention" state="redacted" />
-              </InlineRow>
+              <Text weight="semibold">
+                Version {version.version}
+                {redaction.redactedFileName ? ` · ${redaction.redactedFileName}` : ""}
+              </Text>
             )}
             description={(
               <TightStack>
-                <InlineRow>
-                  <Text type="supporting" color="secondary">Redacted digest</Text>
-                  <Identifier value={redaction.redactedDigest} label="redacted digest" />
-                </InlineRow>
-                <InlineRow>
-                  <Text type="supporting" color="secondary">Original digest</Text>
-                  <Identifier value={redaction.originalDigest} label="original digest" />
-                </InlineRow>
-                <Text type="supporting" color="secondary">
-                  Redacted fields: {redaction.redactedFields.join(", ")}
-                </Text>
+                <InlineFacts
+                  items={[
+                    <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
+                    `Redacted fields: ${redaction.redactedFields.join(", ")}`,
+                    <DateText key="created" value={redaction.createdAt} withTime />,
+                  ]}
+                />
                 <Text color="secondary">
                   Reason: {redaction.reason}
                 </Text>
@@ -247,10 +294,8 @@ function DocumentPeekBody({
   isLoadingMoreVersions,
   onRetry,
   onLoadMoreVersions,
-  onPlaceHold,
   onCreateRedaction,
   createRedactionButtonRef,
-  placeHoldButtonRef,
   onAccessChange,
 }: {
   access?: WorkspaceAccess;
@@ -262,19 +307,16 @@ function DocumentPeekBody({
   isLoadingMoreVersions: boolean;
   onRetry: () => void;
   onLoadMoreVersions: () => void;
-  onPlaceHold: (recordId: string) => void;
   onCreateRedaction: (version: DocumentVersion) => void;
   createRedactionButtonRef: RefObject<HTMLButtonElement | null>;
-  placeHoldButtonRef: RefObject<HTMLButtonElement | null>;
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const { document } = detail;
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
-  const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
   const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
   const canCreateRedaction = notDemo && meets(access, "program_management:workspace");
-  const nonTombstonedVersions = detail.versions.filter((version) => !version.tombstonedAt);
+  const nonTombstonedVersions = detail.versions.filter((version) => !version.tombstonedAt && version.fileName !== "[deleted]");
   const defaultTargetVersion = nonTombstonedVersions[0] ?? null;
 
   return (
@@ -339,38 +381,32 @@ function DocumentPeekBody({
             />
           ) : undefined}
         >
-          <ContentStack>
-            {detail.versions.map((version) => (
-              <DocumentVersionRedactions
-                key={version.version}
-                access={access}
-                documentId={document.id}
-                version={version}
-                isStorageSetUp={isStorageSetUp}
-                onAccessChange={onAccessChange}
-              />
-            ))}
-            <Text color="secondary">
-              Redacted copies carry their own SHA-256 digest and reference the unchanged original digest.
-            </Text>
-          </ContentStack>
+          <Text color="secondary">
+            Redacted copies carry their own SHA-256 digest and reference the unchanged original digest.
+          </Text>
+          {detail.versions.map((version) => (
+            <DocumentVersionRedactions
+              key={version.version}
+              access={access}
+              documentId={document.id}
+              version={version}
+              isStorageSetUp={isStorageSetUp}
+              onAccessChange={onAccessChange}
+            />
+          ))}
         </PeekBlock>
       )}
-      <PeekBlock
-        title="Details"
-        actions={canPlaceLegalHold && defaultTargetVersion ? (
-          <Button
-            ref={placeHoldButtonRef}
-            label="Place legal hold"
-            variant="secondary"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              onPlaceHold(`${document.id}:v${defaultTargetVersion.version}`);
-            }}
-          />
-        ) : undefined}
-      >
+      <PeekBlock title="Details">
         <Facts placement="peek">
+          {detail.versions.map((version) => (
+            <DocumentVersionHoldersFact
+              key={`holders-${version.version}`}
+              access={access}
+              documentId={document.id}
+              version={version}
+              canReadRetention={canReadRetention}
+            />
+          ))}
           {detail.versions.map((version) => (
             <MetadataListItem key={version.version} label={`Version ${version.version} fingerprint`}>
               <Identifier value={version.digest} label={`version ${version.version} fingerprint`} />
@@ -436,9 +472,12 @@ export function DocumentPeek({
 
   const readyDetail = detail.kind === "ready" ? detail.value : null;
   const readyDocumentId = readyDetail?.document.id ?? null;
+  const notDemo = access !== undefined && access.workspaceId !== "demo";
+  const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
   const nonTombstonedVersions = readyDetail
-    ? readyDetail.versions.filter((version) => !version.tombstonedAt)
+    ? readyDetail.versions.filter((version) => !version.tombstonedAt && version.fileName !== "[deleted]")
     : [];
+  const defaultHoldTarget = nonTombstonedVersions[0] ?? null;
   const holdVersionOptions = readyDetail
     ? nonTombstonedVersions.map((version) => ({
         value: `${readyDetail.document.id}:v${version.version}`,
@@ -483,6 +522,22 @@ export function DocumentPeek({
 
   const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
   const subtitle = readyDetail ? "Document" : undefined;
+  const headerEndContent = readyDetail && canPlaceLegalHold && defaultHoldTarget ? (
+    <MoreMenu
+      ref={placeHoldButtonRef}
+      label="More document actions"
+      alignment="end"
+      items={[
+        {
+          label: "Place legal hold",
+          onClick: () => {
+            lastChildActionRef.current = "hold";
+            setHoldingRecordId(`${readyDetail.document.id}:v${defaultHoldTarget.version}`);
+          },
+        },
+      ]}
+    />
+  ) : undefined;
   const footer = readyDetail && isStorageSetUp ? (
     <Button
       label="Upload new version"
@@ -507,6 +562,7 @@ export function DocumentPeek({
         onPrevious={onPrevious}
         onNext={onNext}
         hasNavigation={hasNavigation}
+        headerEndContent={headerEndContent}
         footer={footer}
       >
         {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
@@ -530,16 +586,11 @@ export function DocumentPeek({
             isLoadingMoreVersions={isLoadingMoreVersions}
             onRetry={onRetry}
             onLoadMoreVersions={onLoadMoreVersions}
-            onPlaceHold={(recordId) => {
-              lastChildActionRef.current = "hold";
-              setHoldingRecordId(recordId);
-            }}
             onCreateRedaction={(version) => {
               lastChildActionRef.current = "redaction";
               setRedactingVersion(version);
             }}
             createRedactionButtonRef={createRedactionButtonRef}
-            placeHoldButtonRef={placeHoldButtonRef}
             onAccessChange={onAccessChange}
           />
         )}

@@ -1,16 +1,27 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { ApiError } from "../shared/apiError";
+import { ControlScopeError } from "../controls/transport";
+import { listMembers, memberRoles, type MemberRow } from "../members/transport";
+import { memberLabel } from "../people/personRecord";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
+import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
@@ -27,6 +38,9 @@ import {
 } from "./types";
 
 type HoldScope = "class" | "record";
+type PeopleRecordMode = "member" | "other";
+
+const MEMBER_RECORD_PREFIX = "member:";
 
 const CLASS_OPTIONS = EVIDENCE_RETENTION_CLASSES.map((value) => ({
   value,
@@ -44,6 +58,197 @@ function recordIdDescription(evidenceClass: EvidenceRetentionClass): string {
     case "activity_log":
       return "Numeric activity event identifier.";
   }
+}
+
+async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSignal): Promise<MemberRow[]> {
+  const members: MemberRow[] = [];
+  let after: string | null = null;
+  do {
+    const page = await listMembers(access, after, withRequestTimeout(signal));
+    members.push(...page.members);
+    after = page.nextAfter;
+  } while (after !== null && !signal.aborted);
+  return members;
+}
+
+/**
+ * Shared Pattern 9 target selector for `people_records`: offers `<PersonPicker>` for workspace
+ * members (encoding `member:<memberId>`) with a fallback text input for `google_admin:<id>`,
+ * `hr_roster:<provider>`, or custom member IDs.
+ */
+export function PeopleRecordField({
+  access,
+  open,
+  value,
+  onChange,
+  onBlur,
+  status,
+  isDisabled = false,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  open: boolean;
+  value: string;
+  onChange: (nextRecordId: string) => void;
+  onBlur?: () => void;
+  status?: { type: "error"; message: string };
+  isDisabled?: boolean;
+  onAccessChange?: (error?: ApiError) => void;
+}) {
+  const membersRequires = viewRequirements.members?.requires;
+  const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
+  const canReadAssignmentMembers = meets(access, "contribution:own_controls");
+  const canPickMember = canReadMembers || canReadAssignmentMembers;
+
+  const trimmed = value.trim();
+  const initialMode: PeopleRecordMode = !canPickMember
+    ? "other"
+    : trimmed !== "" && !trimmed.startsWith(MEMBER_RECORD_PREFIX)
+      ? "other"
+      : "member";
+
+  const [mode, setMode] = useState<PeopleRecordMode>(initialMode);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      const currentTrimmed = value.trim();
+      setMode(
+        !canPickMember
+          ? "other"
+          : currentTrimmed !== "" && !currentTrimmed.startsWith(MEMBER_RECORD_PREFIX)
+            ? "other"
+            : "member",
+      );
+    }
+    wasOpenRef.current = open;
+  }, [canPickMember, open, value]);
+
+  const membersQuery = useQuery({
+    queryKey: ["members", ...sessionScopeKey(access), "people-record-picker"] as const,
+    queryFn: ({ signal }) => listAllWorkspaceMembers(access, signal),
+    enabled: open && mode === "member" && canReadMembers,
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (membersQuery.error instanceof ControlScopeError) {
+      onAccessChange?.();
+    } else if (isAuthError(membersQuery.error)) {
+      onAccessChange?.(membersQuery.error);
+    }
+  }, [membersQuery.error, onAccessChange]);
+
+  const memberOptions: PickerPerson[] = useMemo(() => {
+    return (membersQuery.data ?? [])
+      .map((member): PickerPerson => {
+        const roleText = member.role ? memberRoles[member.role] : "Deactivated";
+        const detail = [roleText, member.contactEmail].filter(Boolean).join(" · ");
+        return {
+          memberId: member.memberId,
+          displayName: memberLabel(member),
+          detail: detail || undefined,
+          disabledReason: member.tombstonedAt ? "Already tombstoned" : undefined,
+        };
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [membersQuery.data]);
+
+  const selectedMemberId = trimmed.startsWith(MEMBER_RECORD_PREFIX)
+    ? trimmed.slice(MEMBER_RECORD_PREFIX.length)
+    : "";
+
+  return (
+    <>
+      {canPickMember && (
+        <RadioList
+          label="People record target"
+          value={mode}
+          onChange={(next) => {
+            const nextMode: PeopleRecordMode = next === "other" ? "other" : "member";
+            setMode(nextMode);
+            if (nextMode === "member" && trimmed !== "" && !trimmed.startsWith(MEMBER_RECORD_PREFIX)) {
+              onChange("");
+            }
+          }}
+          isDisabled={isDisabled}
+        >
+          <RadioListItem value="member" label="Workspace member" />
+          <RadioListItem value="other" label="Directory or HR record ID" />
+        </RadioList>
+      )}
+
+      {mode === "member" && canPickMember ? (
+        canReadMembers ? (
+          membersQuery.isPending ? (
+            <Spinner label="Loading workspace members" />
+          ) : membersQuery.isError ? (
+            canReadAssignmentMembers ? (
+              <PersonPicker
+                access={access}
+                role="operator"
+                onAuthFailure={(failure) => onAccessChange?.(failure)}
+                label="Workspace member"
+                description="Encoded as member:<memberId>. Switch to Directory or HR record ID for deactivated members or external accounts."
+                value={selectedMemberId}
+                onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+                status={status}
+                isDisabled={isDisabled}
+              />
+            ) : (
+              <Banner
+                status="error"
+                role="alert"
+                title="Workspace members could not be loaded"
+                description="Try loading members again, or switch to Directory or HR record ID to enter member:<memberId> manually."
+                endContent={(
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    isDisabled={isDisabled}
+                    onClick={() => void membersQuery.refetch()}
+                  />
+                )}
+              />
+            )
+          ) : (
+            <PersonPicker
+              label="Workspace member"
+              description="Encoded as member:<memberId>."
+              people={memberOptions}
+              value={selectedMemberId}
+              onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+              status={status}
+              isDisabled={isDisabled}
+            />
+          )
+        ) : (
+          <PersonPicker
+            access={access}
+            role="operator"
+            onAuthFailure={(failure) => onAccessChange?.(failure)}
+            label="Workspace member"
+            description="Encoded as member:<memberId>. Switch to Directory or HR record ID for deactivated members or external accounts."
+            value={selectedMemberId}
+            onChange={(memberId) => onChange(memberId ? `${MEMBER_RECORD_PREFIX}${memberId}` : "")}
+            status={status}
+            isDisabled={isDisabled}
+          />
+        )
+      ) : (
+        <TextInput
+          label="Record ID"
+          description="Format: google_admin:<userId>, hr_roster:<provider>, or member:<memberId>."
+          placeholder="google_admin:user-1"
+          value={value}
+          onChange={onChange}
+          onBlur={onBlur}
+          status={status}
+          isDisabled={isDisabled}
+        />
+      )}
+    </>
+  );
 }
 
 export function PlaceLegalHoldDrawer({
@@ -111,7 +316,9 @@ export function PlaceLegalHoldDrawer({
 
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
-      ? "Enter the record identifier to hold."
+      ? (evidenceClass === "people_records"
+        ? "Choose a workspace member or enter the people record identifier."
+        : "Enter the record identifier to hold.")
       : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
         ? `Enter at most ${RETENTION_RECORD_ID_MAX} characters.`
         : null)
@@ -204,7 +411,12 @@ export function PlaceLegalHoldDrawer({
         options={CLASS_OPTIONS}
         onChange={(value) => {
           if (value) {
-            setEvidenceClass(value as EvidenceRetentionClass);
+            const nextClass = value as EvidenceRetentionClass;
+            if (nextClass !== evidenceClass) {
+              setEvidenceClass(nextClass);
+              setRecordId(nextClass === initialClass ? initialRecordId : "");
+              setTouched((current) => ({ ...current, recordId: false }));
+            }
             if (error) setError("");
           }
         }}
@@ -238,6 +450,20 @@ export function PlaceLegalHoldDrawer({
               }
             }}
             isDisabled={mutation.isPending}
+          />
+        ) : evidenceClass === "people_records" ? (
+          <PeopleRecordField
+            access={access}
+            open={open}
+            value={recordId}
+            onChange={(value) => {
+              setRecordId(value);
+              if (error) setError("");
+            }}
+            onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
+            status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
+            isDisabled={mutation.isPending}
+            onAccessChange={onAccessChange}
           />
         ) : (
           <TextInput
