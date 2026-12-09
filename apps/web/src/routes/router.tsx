@@ -32,6 +32,7 @@ import {
   viewSearchForLocation,
 } from "./paths";
 import { usePublicAppearanceMenu } from "./publicAppearance";
+import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
@@ -633,7 +634,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     component: () => null,
   });
 
-  return createRouter({
+  const router = createRouter({
     routeTree: rootRoute.addChildren([
       homeRoute,
       overviewRoute,
@@ -719,6 +720,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     defaultPendingMs: 0,
     defaultPendingMinMs: 0,
   });
+  installWorkspaceScrollRestoration(router);
+  return router;
 }
 
 export type WorkspaceRouter = ReturnType<typeof createWorkspaceRouter>;
