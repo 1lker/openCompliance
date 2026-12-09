@@ -146,7 +146,7 @@ export default function EntraNotice({
       <Banner
         status="warning"
         title="Microsoft Entra ID is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Reconnect it on Connectors to run the test again."
+        description="Scheduled runs are stopped and earlier results stay. Reconnect it on Connectors to run the tests again."
         endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
       />
     );
