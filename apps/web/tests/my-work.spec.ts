@@ -551,6 +551,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog connectio
         item({ kind: "connector_attention", id: "crowdstrike_falcon", title: "CrowdStrike Falcon", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "microsoft_defender_endpoint", title: "Microsoft Defender for Endpoint", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "datadog", title: "Datadog", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "knowbe4", title: "KnowBe4", waitingSince: "2026-12-02" }),
       ]),
     }),
   }));
@@ -562,6 +563,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog connectio
   await expect(rowLink(page, defenderRow, "Microsoft Defender for Endpoint", "Open connection")).toHaveAttribute("href", "/microsoft-defender-endpoint");
   const datadogRow = waiting.getByRole("row").filter({ hasText: "Datadog" });
   await expect(rowLink(page, datadogRow, "Datadog", "Open connection")).toHaveAttribute("href", "/datadog");
+  const knowbe4Row = waiting.getByRole("row").filter({ hasText: "KnowBe4" });
+  await expect(rowLink(page, knowbe4Row, "KnowBe4", "Open connection")).toHaveAttribute("href", "/knowbe4");
 });
 
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {

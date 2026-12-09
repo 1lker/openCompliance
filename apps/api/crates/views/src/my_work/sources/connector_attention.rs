@@ -43,6 +43,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
         "Microsoft Defender for Endpoint",
     ),
     ("datadog", "Datadog"),
+    ("knowbe4", "KnowBe4"),
 ];
 
 fn items() -> String {

@@ -562,6 +562,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Datadog's own Bits icon SVG from Datadog's official press kit (Logo_Assets.zip): purple RGB icon on light, solid white icon on dark.",
     checkedOn: "2026-12-08",
   },
+  knowbe4: {
+    decision: "file",
+    tile: "directory",
+    researchId: "knowbe4",
+    researchDecision: "use-official-mark",
+    owner: "KnowBe4, Inc.",
+    sourceUrl: "https://www.knowbe4.com/",
+    guidelinesUrl: "https://www.knowbe4.com/legal/website-terms-of-use",
+    rule: "KnowBe4's own orange circular-arrow emblem, cut from its official website logo file on knowbe4.com, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -665,6 +676,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
   assetOf("connector", "datadog", connectorMarks.datadog, "datadog-light.svg", "light", 800.55, 856.85, "https://corp.dd-static.net/zip/Logo_Assets.zip"),
   assetOf("connector", "datadog", connectorMarks.datadog, "datadog-dark.svg", "dark", 800.5, 907.77, "https://corp.dd-static.net/zip/Logo_Assets.zip"),
+  assetOf("connector", "knowbe4", connectorMarks.knowbe4, "knowbe4.svg", "any", 62.86, 60.49, "https://www.knowbe4.com/hubfs/knowbe4-logo-blk-orange-cropped-rgb_fixed.svg"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

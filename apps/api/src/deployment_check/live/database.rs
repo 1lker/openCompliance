@@ -224,6 +224,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let knowbe4 = match &target.knowbe4 {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -253,6 +257,7 @@ pub(super) async fn connector_workspaces(
             microsoft_defender_endpoint,
         ),
         (ProbeId::DatadogWorkspace, datadog),
+        (ProbeId::Knowbe4Workspace, knowbe4),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

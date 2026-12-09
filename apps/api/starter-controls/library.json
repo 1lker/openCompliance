@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 46,
+  "version": 47,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1238,6 +1238,9 @@
       "scope": "Everyone who works for the organization, including contractors.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "knowbe4-training-completion@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

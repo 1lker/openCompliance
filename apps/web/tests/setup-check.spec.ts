@@ -624,6 +624,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog pro
       hint: "Set OPEN_COMPLIANCE_DATADOG_API_KEY_FILE and OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE before restarting.",
     },
     { id: "datadog_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "knowbe4_connection",
+      status: "failed",
+      code: "api_key_unreadable",
+      hint: "Check OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE names a readable file on the server.",
+    },
+    { id: "knowbe4_workspace", status: "ok", code: "workspace_exists" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -655,4 +662,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog pro
   const datadogWorkspace = connectors.getByRole("listitem").filter({ hasText: "Datadog connector workspace" });
   await expect(datadogWorkspace.locator('[data-status-form="on"]')).toBeVisible();
   await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const knowbe4 = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connection" });
+  await expect(knowbe4.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(knowbe4.locator("[data-mark]")).toHaveCount(1);
+  await expect(knowbe4.locator("code", { hasText: "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE" })).toHaveCount(1);
+
+  const knowbe4Workspace = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connector workspace" });
+  await expect(knowbe4Workspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(knowbe4Workspace.locator("[data-mark]")).toHaveCount(1);
 });
