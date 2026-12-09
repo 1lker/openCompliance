@@ -93,7 +93,7 @@ function measureScrollArrowInsets(container: HTMLElement, stripRect: DOMRect): {
   let start = 0;
   let end = 0;
   for (const button of container.querySelectorAll<HTMLButtonElement>("button")) {
-    if (button.matches(TAB_STOP_SELECTOR) || button.closest(TAB_STOP_SELECTOR)) continue;
+    if (button.closest(TAB_STOP_SELECTOR)) continue;
     const rect = button.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
     const style = getComputedStyle(button);
@@ -222,12 +222,23 @@ export function Page({
     let rafId: number | null = null;
     let recordedScrollLeft: number | null = null;
     let wasOverflowing = isOverflowing();
+    let lastClientWidth = wasOverflowing ? strip.clientWidth : 0;
+    let lastScrollWidth = wasOverflowing ? strip.scrollWidth : 0;
+    let lastTabWidth = wasOverflowing ? activeTab.offsetWidth : 0;
 
     const cancelFrame = () => {
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
       }
+    };
+
+    const resetOverflowState = () => {
+      wasOverflowing = false;
+      recordedScrollLeft = null;
+      lastClientWidth = 0;
+      lastScrollWidth = 0;
+      lastTabWidth = 0;
     };
 
     const isAtRecordedPosition = () =>
@@ -237,8 +248,7 @@ export function Page({
     const align = (checkRecordedPosition: boolean) => {
       rafId = null;
       if (!isOverflowing()) {
-        wasOverflowing = false;
-        recordedScrollLeft = null;
+        resetOverflowState();
         return;
       }
       if (isFocusOnAnotherTab(tabsContainer, activeTab)) return;
@@ -252,12 +262,12 @@ export function Page({
       const tabRight = tabLeft + tabRect.width;
 
       let targetLeft: number;
-      if (activeTab === strip.firstElementChild || (end > 0 && tabRight <= strip.clientWidth - end)) {
+      if (activeTab === strip.firstElementChild || (end > 0 && tabRight <= stripRect.width - end)) {
         targetLeft = 0;
       } else if (activeTab === strip.lastElementChild || (start > 0 && tabLeft >= maxScroll + start)) {
         targetLeft = maxScroll;
       } else {
-        const safeCenter = (start + strip.clientWidth - end) / 2;
+        const safeCenter = (start + stripRect.width - end) / 2;
         targetLeft = Math.max(0, Math.min(maxScroll, tabLeft + tabRect.width / 2 - safeCenter));
       }
 
@@ -269,6 +279,9 @@ export function Page({
         }
         strip.dispatchEvent(new Event("scroll"));
       }
+      lastClientWidth = strip.clientWidth;
+      lastScrollWidth = strip.scrollWidth;
+      lastTabWidth = activeTab.offsetWidth;
       recordedScrollLeft = strip.scrollLeft;
     };
 
@@ -284,17 +297,26 @@ export function Page({
     const resizeObserver = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
           if (!isOverflowing()) {
-            wasOverflowing = false;
-            recordedScrollLeft = null;
+            resetOverflowState();
             cancelFrame();
             return;
           }
+          const clientWidth = strip.clientWidth;
+          const scrollWidth = strip.scrollWidth;
+          const tabWidth = activeTab.offsetWidth;
+          const sizeChanged =
+            clientWidth !== lastClientWidth
+            || scrollWidth !== lastScrollWidth
+            || tabWidth !== lastTabWidth;
+          lastClientWidth = clientWidth;
+          lastScrollWidth = scrollWidth;
+          lastTabWidth = tabWidth;
           if (!wasOverflowing) {
             wasOverflowing = true;
             scheduleAlign(false);
             return;
           }
-          if (!isFocusOnAnotherTab(tabsContainer, activeTab) && isAtRecordedPosition()) {
+          if (sizeChanged && !isFocusOnAnotherTab(tabsContainer, activeTab) && isAtRecordedPosition()) {
             scheduleAlign(true);
           }
         })
