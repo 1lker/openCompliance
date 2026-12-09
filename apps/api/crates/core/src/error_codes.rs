@@ -387,6 +387,7 @@ define_error_codes! {
     JumpcloudRunUnavailable => "jumpcloud_run_unavailable",
     JumpcloudSealUnavailable => "jumpcloud_seal_unavailable",
     JumpcloudUnavailable => "jumpcloud_unavailable",
+    Knowbe4RunInProgress => "knowbe4_run_in_progress",
     LastOperator => "last_operator",
     LeadReviewerRequired => "lead_reviewer_required",
     LibraryChanged => "library_changed",

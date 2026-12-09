@@ -22,7 +22,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -289,6 +289,20 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
+        // KnowBe4 reads the deployment's regional base URL. With none set for this workspace, or
+        // while the latest run for that base URL did not reach a decided outcome under current
+        // settings, no result counts.
+        let mut knowbe4_scopes = BTreeSet::new();
+        if let Some(config) = knowbe4::routes::configured_for(&platforms.knowbe4, workspace) {
+            let settings =
+                test_settings::resolve(connection, workspace, &knowbe4::PARAMETERS).await?;
+            if knowbe4::latest_run_decided(connection, workspace, config.base_url(), &settings)
+                .await?
+            {
+                knowbe4_scopes.insert(config.base_url().to_owned());
+            }
+        }
+        listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

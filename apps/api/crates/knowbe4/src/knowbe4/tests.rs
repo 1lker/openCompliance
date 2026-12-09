@@ -1,0 +1,1485 @@
+//! Unit and synthetic HTTP tests for the KnowBe4 Reporting API connector (`IAN-556`).
+//! No test calls a live KnowBe4 server.
+
+use std::{
+    collections::BTreeMap,
+    io::Write,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use axum::http::StatusCode;
+use chrono::{Duration as ChronoDuration, NaiveDate, TimeZone, Utc};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, portable::digest};
+use serde_json::json;
+
+use super::{
+    Config, Failure,
+    client::{ApiKey, PAGE_LIMIT, parse_region_origin, retry_after},
+    observe,
+    rules::{
+        self, Account, EXCLUDED_EMAILS, EXCLUDED_EMAILS_PARAMETER, Inputs, JudgedInputs,
+        KnowBe4User, ONBOARDING_GRACE_DAYS, ONBOARDING_GRACE_DAYS_PARAMETER, Outcome,
+        PARAMETER_INPUTS, PARAMETERS, Receipt, RecordedRoster, SourceError, Standing,
+        TRAINING_WINDOW_DAYS, TRAINING_WINDOW_DAYS_PARAMETER, TrainingCampaign,
+        TrainingEnrollment, assess, valid_work_email,
+    },
+    test_support::{
+        ACCOUNT_PATH, ALICE, BOB, CAMPAIGNS_FIRST_PAGE, CLARA, DEV, ELENA, ENROLLMENTS_FIRST_PAGE,
+        FRANK_LEAVER, FakeKnowBe4, Page, USERS_FIRST_PAGE, account_json, campaign_json,
+        complete_roster, enrollment_json, hr_person, incomplete_roster, northwind_roster,
+        secret_file, secret_file_with, settings_with, unset_settings, user_json,
+    },
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{
+        CoverageReason, CoverageState, Outcome as ContractOutcome, Provider, RuleIdentity,
+        health::HealthState, portable,
+    },
+    hr_roster::{Recorded, Status as HrStatus},
+    test_settings::{Settings, Value as SettingValue},
+};
+
+const WORKSPACE: &str = "northwind";
+const FAST_BACKOFF: Duration = Duration::from_millis(1);
+
+async fn run_fixture(
+    fake: &FakeKnowBe4,
+    roster: Option<Recorded>,
+    settings: &Settings,
+) -> super::Collected {
+    let (_dir, file) = secret_file();
+    let config =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    observe(&config, roster, settings, super::deadline()).await
+}
+
+fn standings_by_id(receipt: &Receipt) -> BTreeMap<String, Standing> {
+    receipt
+        .assessment
+        .people
+        .iter()
+        .map(|person| (person.roster_person_id.clone(), person.standing))
+        .collect()
+}
+
+fn verify_portable(
+    config: &Config,
+    collected: &super::Collected,
+) -> (portable::Bundle, portable::Verification) {
+    let check = rules::result(
+        WORKSPACE,
+        config.base_url(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert!(portable::fits(WORKSPACE, &check));
+    let bundle = portable::export(WORKSPACE, &check).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let expected = digest(&bytes);
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &expected, [rules::RULE], &[rules::JUDGE])
+            .unwrap();
+    assert_eq!(verified.outcome, check.outcome());
+    (bundle, verified)
+}
+
+fn exported_for(rule: RuleIdentity, document: serde_json::Value) -> portable::Bundle {
+    let mut canonical = document.clone();
+    canonical.sort_all_objects();
+    let expected = digest(&serde_json::to_vec(&canonical).unwrap());
+    let hex = expected.strip_prefix("sha256:").unwrap();
+    portable::Bundle {
+        format: portable::FORMAT.to_owned(),
+        workspace_id: WORKSPACE.to_owned(),
+        check_id: format!("{}-{hex}", rule.check_prefix),
+        record: document,
+    }
+}
+
+fn env_reader(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let values: Vec<(String, String)> = values
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    move |key| {
+        values
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+#[test]
+fn config_accepts_all_five_regional_origins_and_refuses_unsafe_or_incomplete_settings() {
+    let policy = AccessPolicy::new("https://app.northwind.example", false, false).unwrap();
+    let demo = AccessPolicy::new("https://demo.northwind.example", false, true).unwrap();
+
+    // Unset -> None.
+    assert!(
+        Config::from_settings(&policy, true, env_reader(&[]))
+            .unwrap()
+            .is_none()
+    );
+
+    // All five official regional HTTPS origins accepted.
+    for (url, label) in [
+        ("https://us.api.knowbe4.com", "us"),
+        ("https://eu.api.knowbe4.com/", "eu"),
+        ("https://ca.api.knowbe4.com", "ca"),
+        ("https://uk.api.knowbe4.com", "uk"),
+        ("https://de.api.knowbe4.com", "de"),
+    ] {
+        let config = Config::from_settings(
+            &policy,
+            true,
+            env_reader(&[
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", url),
+                ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", "/run/secrets/kb4"),
+            ]),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(config.region_label(), label);
+        assert_eq!(config.base_url(), url.trim_end_matches('/'));
+        assert_eq!(config.target_name(), format!("KnowBe4 ({label})"));
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("/run/secrets/kb4"));
+    }
+
+    // Rejects public demo and missing shared OIDC.
+    let valid_env = env_reader(&[
+        ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+            "https://us.api.knowbe4.com",
+        ),
+        ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", "/run/secrets/kb4"),
+    ]);
+    assert!(Config::from_settings(&demo, true, &valid_env).is_err());
+    assert!(Config::from_settings(&policy, false, &valid_env).is_err());
+
+    // Rejects demo workspace, non-official host, HTTP, path, query, fragment, port, userinfo.
+    for bad_url in [
+        "http://us.api.knowbe4.com",
+        "https://us.api.knowbe4.com/v1",
+        "https://us.api.knowbe4.com?foo=bar",
+        "https://us.api.knowbe4.com#frag",
+        "https://us.api.knowbe4.com:443",
+        "https://user:pass@us.api.knowbe4.com",
+        "https://evil.api.knowbe4.com",
+        "https://training.knowbe4.com",
+    ] {
+        assert!(parse_region_origin(bad_url).is_none(), "{bad_url}");
+    }
+
+    assert!(
+        Config::from_settings(
+            &policy,
+            true,
+            env_reader(&[
+                ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "demo"),
+                (
+                    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                    "https://us.api.knowbe4.com",
+                ),
+                ("OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE", "/run/secrets/kb4"),
+            ]),
+        )
+        .is_err()
+    );
+
+    // ApiKey rejects empty, whitespace, internal spaces, control chars, and redacts Debug.
+    assert!(ApiKey::new("").is_none());
+    assert!(ApiKey::new("   \n\t").is_none());
+    assert!(ApiKey::new("bad token").is_none());
+    assert!(ApiKey::new("bad\ntoken").is_none());
+    assert!(ApiKey::new("bad\x07token").is_none());
+    let key = ApiKey::new("  valid-token-xyz\r\n").unwrap();
+    assert_eq!(format!("{key:?}"), "ApiKey(..)");
+    assert!(!format!("{key:?}").contains("valid-token-xyz"));
+}
+
+#[test]
+fn work_email_and_parameter_input_validators_match_spec() {
+    assert!(valid_work_email("alice@northwind.example"));
+    assert!(valid_work_email("  Alice.Smith+sec@sub.northwind.example  "));
+    assert!(!valid_work_email("not-an-email"));
+    assert!(!valid_work_email("@northwind.example"));
+    assert!(!valid_work_email("alice@localhost"));
+    assert!(!valid_work_email("alice@.example.com"));
+    assert!(!valid_work_email("alice@example.com."));
+    assert!(!valid_work_email("alice@example..com"));
+    assert!(!valid_work_email("a b@example.com"));
+    assert!(!valid_work_email("a@b@example.com"));
+
+    assert!(!TRAINING_WINDOW_DAYS.accepts(&SettingValue::Days { days: 0 }));
+    assert!(TRAINING_WINDOW_DAYS.accepts(&SettingValue::Days { days: 1 }));
+    assert!(TRAINING_WINDOW_DAYS.accepts(&SettingValue::Days { days: 365 }));
+    assert!(ONBOARDING_GRACE_DAYS.accepts(&SettingValue::Days { days: 0 }));
+    assert!(ONBOARDING_GRACE_DAYS.accepts(&SettingValue::Days { days: 30 }));
+    assert_eq!(PARAMETERS.rule_id, rules::RULE_ID);
+    assert_eq!(PARAMETERS.parameters.len(), 3);
+    assert_eq!(PARAMETER_INPUTS.len(), 1);
+    assert_eq!(PARAMETER_INPUTS[0].key, TRAINING_WINDOW_DAYS.key);
+    assert_eq!(PARAMETER_INPUTS[0].input.bounds.unwrap().min, 1);
+}
+
+#[tokio::test]
+async fn all_completed_and_within_grace_passes_and_uses_read_only_cursor_queries() {
+    let now = Utc::now();
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let roster = northwind_roster(now);
+    let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
+
+    let (_dir, file) = secret_file();
+    let config =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let collected = observe(&config, Some(roster), &settings, super::deadline()).await;
+    let receipt = &collected.receipt;
+
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.health.reason, None);
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
+    assert!(receipt.assessment.coverage_reasons.is_empty());
+    assert!(receipt.assessment.missing_parameters.is_empty());
+    assert_eq!(receipt.assessment.in_scope, 4);
+    assert_eq!(receipt.assessment.completed, 3);
+    assert_eq!(receipt.assessment.within_onboarding_grace, 1);
+    assert_eq!(receipt.assessment.overdue, 0);
+    assert_eq!(receipt.assessment.incomplete, 0);
+    assert_eq!(receipt.assessment.not_enrolled, 0);
+    assert_eq!(receipt.assessment.undecided, 0);
+    assert_eq!(receipt.assessment.excluded, 1);
+    assert!(receipt.assessment.unmatched_knowbe4_users.is_empty());
+
+    let map = standings_by_id(receipt);
+    assert_eq!(map[ALICE], Standing::Completed);
+    assert_eq!(map[BOB], Standing::Completed);
+    assert_eq!(map[CLARA], Standing::WithinOnboardingGrace);
+    assert_eq!(map[DEV], Standing::Completed);
+    assert_eq!(map[ELENA], Standing::Excluded);
+
+    // Every request was GET-only and never used deprecated page=.
+    assert!(fake.methods().iter().all(|method| method == "GET"));
+    assert!(fake.uris().iter().all(|uri| !uri.contains("page=")));
+    assert_eq!(fake.hits(ACCOUNT_PATH), 1);
+    assert_eq!(fake.hits(USERS_FIRST_PAGE), 1);
+    assert_eq!(fake.hits(CAMPAIGNS_FIRST_PAGE), 1);
+    assert_eq!(fake.hits(ENROLLMENTS_FIRST_PAGE), 1);
+
+    assert_eq!(receipt.replay_recorded(), Some(Outcome::Passed));
+    verify_portable(&config, &collected);
+}
+
+#[tokio::test]
+async fn overdue_not_enrolled_cancelled_campaign_and_unmatched_sides() {
+    let now = Utc::now();
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_northwind(now);
+    let roster = northwind_roster(now);
+    let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
+
+    let (_dir, file) = secret_file();
+    let config =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let collected = observe(&config, Some(roster), &settings, super::deadline()).await;
+    let assessment = &collected.receipt.assessment;
+
+    assert_eq!(assessment.outcome, Outcome::Failed);
+    assert_eq!(assessment.coverage, CoverageState::Complete);
+    assert_eq!(assessment.campaigns_observed, 2);
+    assert_eq!(assessment.cancelled_campaigns_ignored, 1);
+    assert_eq!(assessment.in_scope, 4);
+    assert_eq!(assessment.completed, 1); // Alice (cancelled Past Due ignored!)
+    assert_eq!(assessment.within_onboarding_grace, 1); // Clara
+    assert_eq!(assessment.overdue, 1); // Bob
+    assert_eq!(assessment.not_enrolled, 1); // Dev
+    assert_eq!(assessment.excluded, 1); // Elena
+
+    let map = standings_by_id(&collected.receipt);
+    assert_eq!(map[ALICE], Standing::Completed);
+    assert_eq!(map[BOB], Standing::Overdue);
+    assert_eq!(map[CLARA], Standing::WithinOnboardingGrace);
+    assert_eq!(map[DEV], Standing::NotEnrolled);
+    assert_eq!(map[ELENA], Standing::Excluded);
+
+    // Dev matched neither active KnowBe4 user nor enrollment.
+    assert_eq!(assessment.unmatched_roster_people.len(), 1);
+    assert_eq!(assessment.unmatched_roster_people[0].roster_person_id, DEV);
+    assert_eq!(
+        assessment.unmatched_roster_people[0].standing,
+        Standing::NotEnrolled
+    );
+
+    // Frank is an active KnowBe4 user whose HR roster status is Leaver.
+    assert_eq!(assessment.unmatched_knowbe4_users.len(), 1);
+    assert_eq!(assessment.unmatched_knowbe4_users[0].user_id, 106);
+    assert_eq!(
+        assessment.unmatched_knowbe4_users[0].hr_roster_status,
+        Some(HrStatus::Leaver)
+    );
+
+    verify_portable(&config, &collected);
+}
+
+#[tokio::test]
+async fn pagination_supports_headers_link_and_envelopes_and_fails_closed_on_gaps() {
+    let now = Utc::now();
+    let recent = now - ChronoDuration::days(10);
+    let roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            hr_person(
+                ALICE,
+                HrStatus::Active,
+                Some("alice@northwind.example"),
+                Some(now.date_naive() - ChronoDuration::days(100)),
+                None,
+            ),
+            hr_person(
+                BOB,
+                HrStatus::Active,
+                Some("bob@northwind.example"),
+                Some(now.date_naive() - ChronoDuration::days(100)),
+                None,
+            ),
+        ],
+    );
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+
+    // 1. Multi-page using x-next-cursor (users), same-origin Link rel="next" (campaigns),
+    //    and JSON envelope { data, pagination.next_cursor } (enrollments).
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 20))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![
+            Page::ok(json!([user_json(
+                1,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[]
+            )]))
+            .header("x-next-cursor", "u-page-2"),
+        ],
+    );
+    fake.set(
+        "/v1/users?cursor=u-page-2&per_page=500",
+        vec![Page::ok(json!([user_json(
+            2,
+            Some("bob@northwind.example"),
+            Some("active"),
+            &[]
+        )]))],
+    );
+    fake.set(
+        CAMPAIGNS_FIRST_PAGE,
+        vec![
+            Page::ok(json!([campaign_json(10, "C1", "In Progress")])).header(
+                "link",
+                &format!(
+                    "<{}/v1/training/campaigns?exclude_percentages=true&cursor=0&per_page=500>; rel=\"first\", <{}/v1/training/campaigns?exclude_percentages=true&cursor=c-page-2&per_page=500>; rel=\"next\"",
+                    fake.origin.as_str().trim_end_matches('/'),
+                    fake.origin.as_str().trim_end_matches('/'),
+                ),
+            ),
+        ],
+    );
+    fake.set(
+        "/v1/training/campaigns?exclude_percentages=true&cursor=c-page-2&per_page=500",
+        vec![Page::ok(json!([campaign_json(11, "C2", "Completed")]))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::ok(json!({
+            "data": [enrollment_json(
+                100,
+                Some(10),
+                None,
+                "Mod 1",
+                Some(1),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(recent),
+            )],
+            "pagination": { "next_cursor": "e-page-2" }
+        }))],
+    );
+    fake.set(
+        "/v1/training/enrollments?exclude_archived_users=true&include_campaign_id=true&include_store_purchase_id=true&include_employee_number=true&cursor=e-page-2&per_page=500",
+        vec![Page::ok(json!({
+            "data": [enrollment_json(
+                101,
+                Some(11),
+                None,
+                "Mod 2",
+                Some(2),
+                Some("bob@northwind.example"),
+                Some("Passed"),
+                Some(recent),
+            )],
+            "next_cursor": null
+        }))],
+    );
+    let collected = run_fixture(&fake, Some(roster.clone()), &settings).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.assessment.campaigns_observed, 2);
+    // Campaign name resolved from /v1/training/campaigns when omitted on enrollment.
+    assert!(
+        collected
+            .receipt
+            .assessment
+            .people
+            .iter()
+            .any(|p| p.roster_person_id == ALICE && p.campaign_name.as_deref() == Some("C1"))
+    );
+
+    // 2. Repeated cursor ("0" or loop) -> PaginationGap.
+    let loop_fake = FakeKnowBe4::start().await;
+    loop_fake.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    loop_fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([])).header("x-next-cursor", "0")],
+    );
+    let collected = run_fixture(&loop_fake, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
+
+    // 3. Cross-origin Link rel="next" -> PaginationGap (SSRF / token leak prevention).
+    let evil_link = FakeKnowBe4::start().await;
+    evil_link.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    evil_link.set(
+        USERS_FIRST_PAGE,
+        vec![
+            Page::ok(json!([user_json(
+                1,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[]
+            )]))
+            .header(
+                "link",
+                "<https://evil.example/v1/users?cursor=2&per_page=500>; rel=\"next\"",
+            ),
+        ],
+    );
+    let collected = run_fixture(&evil_link, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+
+    // 4. Link rel="next" without cursor query param -> PaginationGap.
+    let no_cursor_link = FakeKnowBe4::start().await;
+    no_cursor_link.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    no_cursor_link.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!([])).header(
+            "link",
+            &format!(
+                "<{}/v1/users?per_page=500>; rel=\"next\"",
+                no_cursor_link.origin.as_str().trim_end_matches('/'),
+            ),
+        )],
+    );
+    let collected = run_fixture(&no_cursor_link, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+
+    // 5. Full page (500 items) with NO next cursor -> fail closed PaginationGap!
+    let full_page = FakeKnowBe4::start().await;
+    full_page.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 500))]);
+    let five_hundred: Vec<serde_json::Value> = (1..=PAGE_LIMIT as i64)
+        .map(|id| user_json(id, Some(&format!("u{id}@northwind.example")), Some("active"), &[]))
+        .collect();
+    full_page.set(USERS_FIRST_PAGE, vec![Page::ok(json!(five_hundred))]);
+    let collected = run_fixture(&full_page, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+
+    // 6. Full page (500 items) WITH next cursor -> page 2 returns 0 items -> complete!
+    let full_then_empty = FakeKnowBe4::start().await;
+    full_then_empty.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("N", "Diamond", 500))],
+    );
+    full_then_empty.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!(five_hundred)).header("x-cursor", "page2")],
+    );
+    full_then_empty.set(
+        "/v1/users?cursor=page2&per_page=500",
+        vec![Page::ok(json!([]))],
+    );
+    full_then_empty.set(CAMPAIGNS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    full_then_empty.set(ENROLLMENTS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let collected = run_fixture(&full_then_empty, Some(roster.clone()), &settings).await;
+    assert_eq!(collected.receipt.assessment.source_error, None);
+    assert_eq!(collected.receipt.inputs.users.len(), PAGE_LIMIT);
+
+    // 7. Page 2 HTTP 500 -> PaginationGap with Partial coverage.
+    let page2_err = FakeKnowBe4::start().await;
+    page2_err.set(ACCOUNT_PATH, vec![Page::ok(account_json("N", "Diamond", 10))]);
+    page2_err.set(
+        USERS_FIRST_PAGE,
+        vec![
+            Page::ok(json!([user_json(
+                1,
+                Some("alice@northwind.example"),
+                Some("active"),
+                &[]
+            )]))
+            .header("x-next-cursor", "p2"),
+        ],
+    );
+    page2_err.set(
+        "/v1/users?cursor=p2&per_page=500",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
+    let collected = run_fixture(&page2_err, Some(roster), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+}
+
+#[tokio::test]
+async fn http_error_classification_retries_and_unreadable_key() {
+    let now = Utc::now();
+    let roster = northwind_roster(now);
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+
+    // 1. Unreadable API key file -> SecretUnreadable + Revoked (never calls KnowBe4).
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let missing_path = tempfile::tempdir().unwrap().path().join("does-not-exist");
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        missing_path,
+        FAST_BACKOFF,
+    );
+    let collected = observe(&config, Some(roster.clone()), &settings, super::deadline()).await;
+    assert_eq!(collected.failure, Some(Failure::SecretUnreadable));
+    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.reason, None);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(fake.hits(ACCOUNT_PATH), 0);
+
+    // 2. 401 Unauthorized -> Authentication + Revoked (never MissingPermission).
+    let unauth = FakeKnowBe4::start().await;
+    unauth.expect_key("different-token");
+    unauth.serve_all_completed(now);
+    let collected = run_fixture(&unauth, Some(roster.clone()), &settings).await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.reason, None);
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(unauth.hits(USERS_FIRST_PAGE), 0);
+
+    // 3. 403 Forbidden (plan/subscription) -> OutOfLicence.
+    let licence = FakeKnowBe4::start().await;
+    licence.set(
+        ACCOUNT_PATH,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "message": "Reporting API requires a Platinum or Diamond subscription." }),
+        )],
+    );
+    let collected = run_fixture(&licence, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::OutOfLicence)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(collected.health.reason, Some(CoverageReason::OutOfLicence));
+
+    // 4. 403 Forbidden (generic permission, including substring "explanation" not matching "plan") -> AccessDenied.
+    let denied = FakeKnowBe4::start().await;
+    denied.set(
+        ACCOUNT_PATH,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "message": "Forbidden: see explanation in console access settings." }),
+        )],
+    );
+    let collected = run_fixture(&denied, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::AccessDenied)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::MissingPermission]
+    );
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+
+    // 5. 429 Too Many Requests recovers within BACKOFF_DOUBLINGS and fails after budget.
+    let recovered = FakeKnowBe4::start().await;
+    recovered.serve_all_completed(now);
+    recovered.set(
+        ACCOUNT_PATH,
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS),
+            Page::ok(account_json("Northwind", "Diamond", 50)),
+        ],
+    );
+    let collected = run_fixture(
+        &recovered,
+        Some(roster.clone()),
+        &settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"])),
+    )
+    .await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(recovered.hits(ACCOUNT_PATH), 2);
+
+    let exhausted = FakeKnowBe4::start().await;
+    exhausted.set(ACCOUNT_PATH, vec![Page::status(StatusCode::TOO_MANY_REQUESTS)]);
+    let collected = run_fixture(&exhausted, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        collected.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::RateLimit]
+    );
+    assert_eq!(
+        exhausted.hits(ACCOUNT_PATH),
+        usize::try_from(BACKOFF_DOUBLINGS).unwrap() + 2
+    );
+
+    // 6. 302 Redirect refused (Policy::none()) -> Unavailable.
+    let redirect = FakeKnowBe4::start().await;
+    redirect.set(
+        ACCOUNT_PATH,
+        vec![
+            Page::status(StatusCode::FOUND).header("location", "https://evil.example/steal-token"),
+        ],
+    );
+    let collected = run_fixture(&redirect, Some(roster.clone()), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::Unavailable)
+    );
+
+    // 7. Invalid JSON -> InvalidResponse.
+    let bad_json = FakeKnowBe4::start().await;
+    bad_json.set(ACCOUNT_PATH, vec![Page::raw(StatusCode::OK, "not json")]);
+    let collected = run_fixture(&bad_json, Some(roster), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::InvalidResponse)
+    );
+
+    // 8. Retry-After parser handles seconds and HTTP-date.
+    let fixed_now = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    assert_eq!(retry_after("42", fixed_now), Some(Duration::from_secs(42)));
+    assert_eq!(
+        retry_after("Tue, 08 Dec 2026 12:01:30 GMT", fixed_now),
+        Some(Duration::from_secs(90))
+    );
+    assert_eq!(
+        retry_after("Tue, 08 Dec 2026 11:59:00 GMT", fixed_now),
+        Some(Duration::ZERO)
+    );
+}
+
+#[test]
+fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let full_settings = settings_with(Some(365), Some(30), Some(vec![]));
+
+    let base_inputs = |roster: Option<Recorded>,
+                       users: Vec<KnowBe4User>,
+                       campaigns: Vec<TrainingCampaign>,
+                       enrollments: Vec<TrainingEnrollment>| Inputs {
+        observed_at,
+        roster: roster.map(RecordedRoster::from),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(50),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users,
+        campaigns,
+        enrollments,
+        source_error: None,
+        observed_any: true,
+    };
+
+    let kb4_user = |id: i64, email: Option<&str>, status: Option<&str>, aliases: &[&str]| {
+        KnowBe4User {
+            id,
+            email: email.map(str::to_owned),
+            aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: status.map(str::to_owned),
+            department: None,
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        }
+    };
+
+    let enrollment = |id: i64,
+                      uid: Option<i64>,
+                      email: Option<&str>,
+                      status: Option<&str>,
+                      completed: Option<chrono::DateTime<Utc>>| TrainingEnrollment {
+        enrollment_id: id,
+        campaign_id: Some(1),
+        campaign_name: Some("Annual".to_owned()),
+        store_purchase_id: Some(1),
+        content_type: Some("Store Purchase".to_owned()),
+        module_name: Some("SAT".to_owned()),
+        user_id: uid,
+        user_email: email.map(str::to_owned),
+        user_employee_number: None,
+        enrollment_date: Some(observed_at - ChronoDuration::days(10)),
+        start_date: None,
+        completion_date: completed,
+        status: status.map(str::to_owned),
+        time_spent: Some(600),
+        policy_acknowledged: None,
+    };
+
+    // 1. Missing & incomplete HR rosters -> InsufficientEvidence (health stays Verified).
+    let missing = assess(&base_inputs(None, vec![], vec![], vec![]), &full_settings);
+    assert_eq!(missing.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(missing.coverage_reasons, vec![CoverageReason::SourceUnavailable]);
+    assert_eq!(
+        rules::run_health(&base_inputs(None, vec![], vec![], vec![]), None).state,
+        HealthState::Verified
+    );
+
+    let incomplete = assess(
+        &base_inputs(
+            Some(incomplete_roster(Provider::Rippling, observed_at)),
+            vec![],
+            vec![],
+            vec![],
+        ),
+        &full_settings,
+    );
+    assert_eq!(incomplete.outcome, Outcome::InsufficientEvidence);
+    assert!(!incomplete.roster_complete);
+
+    // 2. Empty active HR roster -> InsufficientEvidence (Complete, in_scope = 0).
+    let leaver_only = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            FRANK_LEAVER,
+            HrStatus::Leaver,
+            Some("f@n.example"),
+            None,
+            None,
+        )],
+    );
+    let empty_active = assess(
+        &base_inputs(Some(leaver_only), vec![], vec![], vec![]),
+        &full_settings,
+    );
+    assert_eq!(empty_active.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(empty_active.coverage, CoverageState::Complete);
+    assert_eq!(empty_active.in_scope, 0);
+
+    // 3. Partial anonymization: active user without email, unidentifiable enrollment, unknown user status.
+    let one_person_roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("alice@northwind.example"),
+            Some(today - ChronoDuration::days(100)),
+            None,
+        )],
+    );
+    let anon_user = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(1, None, Some("active"), &[])],
+            vec![],
+            vec![],
+        ),
+        &full_settings,
+    );
+    assert_eq!(anon_user.outcome, Outcome::InsufficientEvidence);
+    assert!(anon_user.anonymized_console);
+
+    let anon_enrollment = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(1, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![],
+            vec![enrollment(1, None, Some("  "), Some("Completed"), Some(observed_at))],
+        ),
+        &full_settings,
+    );
+    assert_eq!(anon_enrollment.outcome, Outcome::InsufficientEvidence);
+    assert!(anon_enrollment.anonymized_console);
+
+    let bad_user_status = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(1, Some("alice@northwind.example"), Some("pending"), &[])],
+            vec![],
+            vec![],
+        ),
+        &full_settings,
+    );
+    assert_eq!(bad_user_status.outcome, Outcome::InsufficientEvidence);
+    assert!(bad_user_status.anonymized_console);
+
+    // 4. Active + archived KnowBe4 users sharing email -> NO false Ambiguous!
+    let active_and_archived = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![
+                kb4_user(1, Some("alice@northwind.example"), Some("archived"), &[]),
+                kb4_user(2, Some("ALICE@northwind.example"), Some("active"), &[]),
+            ],
+            vec![],
+            vec![enrollment(
+                10,
+                Some(2),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(observed_at - ChronoDuration::days(5)),
+            )],
+        ),
+        &full_settings,
+    );
+    assert_eq!(active_and_archived.outcome, Outcome::Passed);
+    assert_eq!(active_and_archived.people[0].standing, Standing::Completed);
+    assert_eq!(active_and_archived.people[0].knowbe4_user_id, Some(2));
+
+    // 5. Archived-only user -> NotEnrolled with archived_knowbe4_user_id diagnostic.
+    let archived_only = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(99, Some("alice@northwind.example"), Some("archived"), &[])],
+            vec![],
+            vec![],
+        ),
+        &full_settings,
+    );
+    assert_eq!(archived_only.outcome, Outcome::Failed);
+    assert_eq!(archived_only.people[0].standing, Standing::NotEnrolled);
+    assert_eq!(
+        archived_only.people[0].knowbe4_status.as_deref(),
+        Some("archived")
+    );
+    assert_eq!(
+        archived_only.unmatched_roster_people[0].archived_knowbe4_user_id,
+        Some(99)
+    );
+
+    // 6. Expired dated completion + undated completion -> CompletionDateUnknown (NEVER falsely fails!).
+    let expired_plus_undated = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![],
+            vec![
+                enrollment(
+                    10,
+                    Some(2),
+                    Some("alice@northwind.example"),
+                    Some("Completed"),
+                    Some(observed_at - ChronoDuration::days(400)),
+                ),
+                enrollment(
+                    11,
+                    Some(2),
+                    Some("alice@northwind.example"),
+                    Some("Passed"),
+                    None,
+                ),
+            ],
+        ),
+        &full_settings,
+    );
+    assert_eq!(expired_plus_undated.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        expired_plus_undated.people[0].standing,
+        Standing::CompletionDateUnknown
+    );
+
+    // 7. Unknown enrollment status -> UnknownStatus (undecided).
+    let unknown_enr = assess(
+        &base_inputs(
+            Some(one_person_roster.clone()),
+            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![],
+            vec![enrollment(
+                10,
+                Some(2),
+                Some("alice@northwind.example"),
+                Some("Mystery Status"),
+                None,
+            )],
+        ),
+        &full_settings,
+    );
+    assert_eq!(unknown_enr.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(unknown_enr.people[0].standing, Standing::UnknownStatus);
+
+    // 8. Onboarding grace boundaries: grace = 0 (start == today passes, start < today fails),
+    //    overflow date NaiveDate::MAX never panics or falsely fails, expired completion never gets grace.
+    let grace_zero = settings_with(Some(365), Some(0), Some(vec![]));
+    let started_today = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(ALICE, HrStatus::Active, Some("a@n.example"), Some(today), None)],
+    );
+    assert_eq!(
+        assess(&base_inputs(Some(started_today), vec![], vec![], vec![]), &grace_zero).outcome,
+        Outcome::Passed
+    );
+    let started_yesterday = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("a@n.example"),
+            Some(today - ChronoDuration::days(1)),
+            None,
+        )],
+    );
+    assert_eq!(
+        assess(&base_inputs(Some(started_yesterday), vec![], vec![], vec![]), &grace_zero).outcome,
+        Outcome::Failed
+    );
+    let max_date_roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("a@n.example"),
+            Some(NaiveDate::MAX),
+            None,
+        )],
+    );
+    let max_grace = settings_with(Some(365), Some(u16::MAX), Some(vec![]));
+    assert_eq!(
+        assess(&base_inputs(Some(max_date_roster), vec![], vec![], vec![]), &max_grace).outcome,
+        Outcome::Passed
+    );
+    // New hire started today who already has an expired completion -> fails (grace does NOT excuse!).
+    let new_hire_expired = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("alice@northwind.example"),
+            Some(today),
+            None,
+        )],
+    );
+    let expired_new_hire = assess(
+        &base_inputs(
+            Some(new_hire_expired),
+            vec![kb4_user(2, Some("alice@northwind.example"), Some("active"), &[])],
+            vec![],
+            vec![enrollment(
+                10,
+                Some(2),
+                Some("alice@northwind.example"),
+                Some("Completed"),
+                Some(observed_at - ChronoDuration::days(400)),
+            )],
+        ),
+        &full_settings,
+    );
+    assert_eq!(expired_new_hire.outcome, Outcome::Failed);
+    assert_eq!(expired_new_hire.people[0].standing, Standing::Incomplete);
+
+    // 9. Duplicate active KnowBe4 users sharing email -> Ambiguous -> InsufficientEvidence.
+    let dup_kb4 = assess(
+        &base_inputs(
+            Some(one_person_roster),
+            vec![
+                kb4_user(1, Some("alice@northwind.example"), Some("active"), &[]),
+                kb4_user(
+                    2,
+                    Some("alt@northwind.example"),
+                    Some("active"),
+                    &["alice@northwind.example"],
+                ),
+            ],
+            vec![],
+            vec![],
+        ),
+        &full_settings,
+    );
+    assert_eq!(dup_kb4.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(dup_kb4.people[0].standing, Standing::Ambiguous);
+}
+
+#[test]
+fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![
+            hr_person(
+                ALICE,
+                HrStatus::Active,
+                Some("alice@northwind.example"),
+                Some(today - ChronoDuration::days(100)),
+                None,
+            ),
+            hr_person(
+                BOB,
+                HrStatus::Active,
+                Some("bob@northwind.example"),
+                Some(today - ChronoDuration::days(100)),
+                None,
+            ),
+        ],
+    );
+    let inputs = Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(roster)),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(25),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users: vec![
+            KnowBe4User {
+                id: 1,
+                email: Some("alice@northwind.example".to_owned()),
+                aliases: vec![],
+                first_name: None,
+                last_name: None,
+                employee_number: None,
+                status: Some("active".to_owned()),
+                department: None,
+                joined_on: None,
+                employee_start_date: None,
+                archived_at: None,
+                last_sign_in: None,
+            },
+            KnowBe4User {
+                id: 2,
+                email: Some("bob@northwind.example".to_owned()),
+                aliases: vec![],
+                first_name: None,
+                last_name: None,
+                employee_number: None,
+                status: Some("active".to_owned()),
+                department: None,
+                joined_on: None,
+                employee_start_date: None,
+                archived_at: None,
+                last_sign_in: None,
+            },
+        ],
+        campaigns: vec![],
+        enrollments: vec![
+            TrainingEnrollment {
+                enrollment_id: 1,
+                campaign_id: None,
+                campaign_name: Some("Annual".to_owned()),
+                store_purchase_id: None,
+                content_type: None,
+                module_name: Some("M1".to_owned()),
+                user_id: Some(1),
+                user_email: Some("alice@northwind.example".to_owned()),
+                user_employee_number: None,
+                enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+                start_date: None,
+                completion_date: Some(observed_at - ChronoDuration::days(10)),
+                status: Some("Completed".to_owned()),
+                time_spent: None,
+                policy_acknowledged: None,
+            },
+            TrainingEnrollment {
+                enrollment_id: 2,
+                campaign_id: None,
+                campaign_name: Some("Annual".to_owned()),
+                store_purchase_id: None,
+                content_type: None,
+                module_name: Some("M1".to_owned()),
+                user_id: Some(2),
+                user_email: Some("bob@northwind.example".to_owned()),
+                user_employee_number: None,
+                enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+                start_date: None,
+                completion_date: None,
+                status: Some("Past Due".to_owned()),
+                time_spent: None,
+                policy_acknowledged: None,
+            },
+        ],
+        source_error: None,
+        observed_any: true,
+    };
+
+    // 1. All settings unset: Bob is Past Due and Alice needs trainingWindowDays.
+    let unset = unset_settings();
+    let receipt = Receipt::new(inputs.clone(), &unset);
+    assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        receipt.assessment.missing_parameters,
+        vec![
+            EXCLUDED_EMAILS_PARAMETER.to_owned(),
+            TRAINING_WINDOW_DAYS_PARAMETER.to_owned(),
+        ]
+    );
+    let check = rules::result(
+        WORKSPACE,
+        "https://us.api.knowbe4.com",
+        "KnowBe4 (us)",
+        &receipt.inputs,
+        &receipt.assessment,
+        &unset,
+        observed_at,
+    );
+    assert_eq!(
+        check.blocking_settings(),
+        &[EXCLUDED_EMAILS.key, TRAINING_WINDOW_DAYS.key]
+    );
+    let bundle = portable::export(WORKSPACE, &check).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest(&bytes),
+        [rules::RULE],
+        &[rules::JUDGE],
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::InsufficientEvidence);
+
+    // 2. Offline Receipt::replay with excluded_emails = State::None (even while window unset) -> Failed!
+    let none_excluded = settings_with(None, None, Some(vec![]));
+    let replayed_fail = receipt.replay(&none_excluded);
+    assert_eq!(replayed_fail.outcome, Outcome::Failed);
+    assert!(replayed_fail.missing_parameters.is_empty());
+    assert_eq!(replayed_fail.coverage, CoverageState::Complete);
+
+    // 3. Offline Receipt::replay excluding Bob + window = 365 -> Passed!
+    let bob_excluded = settings_with(Some(365), None, Some(vec!["bob@northwind.example"]));
+    let replayed_pass = receipt.replay(&bob_excluded);
+    assert_eq!(replayed_pass.outcome, Outcome::Passed);
+
+    // 3b. Unset onboardingGraceDays: start < today waits on onboardingGraceDays; start == today passes.
+    let grace_wait_roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("alice@northwind.example"),
+            Some(today - ChronoDuration::days(5)),
+            None,
+        )],
+    );
+    let grace_wait_inputs = Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(grace_wait_roster)),
+        account: inputs.account.clone(),
+        users: vec![],
+        campaigns: vec![],
+        enrollments: vec![],
+        source_error: None,
+        observed_any: true,
+    };
+    let grace_unset = settings_with(Some(365), None, Some(vec![]));
+    let wait_assessment = assess(&grace_wait_inputs, &grace_unset);
+    assert_eq!(wait_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        wait_assessment.missing_parameters,
+        vec![ONBOARDING_GRACE_DAYS_PARAMETER.to_owned()]
+    );
+    let wait_check = rules::result(
+        WORKSPACE,
+        "https://us.api.knowbe4.com",
+        "KnowBe4 (us)",
+        &grace_wait_inputs,
+        &wait_assessment,
+        &grace_unset,
+        observed_at,
+    );
+    assert_eq!(wait_check.blocking_settings(), &[ONBOARDING_GRACE_DAYS.key]);
+
+    // All active people excluded -> in_scope == 0 -> InsufficientEvidence (never passes!).
+    let all_excluded = settings_with(
+        Some(365),
+        Some(30),
+        Some(vec!["alice@northwind.example", "bob@northwind.example"]),
+    );
+    let all_excluded_assessment = receipt.replay(&all_excluded);
+    assert_eq!(all_excluded_assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(all_excluded_assessment.in_scope, 0);
+    assert_eq!(all_excluded_assessment.excluded, 2);
+
+    // 4. JudgedInputs consistency & overflow refusal + tamper refusal on excluded > 0.
+    let overflow = JudgedInputs {
+        judged: true,
+        overdue: u32::MAX,
+        missing_no_start: 1,
+        ..JudgedInputs::default()
+    };
+    assert!(!overflow.consistent());
+
+    let missing_date = JudgedInputs {
+        judged: true,
+        completed_only_dated_count: 1,
+        oldest_dated_completion_at: None,
+        ..JudgedInputs::default()
+    };
+    assert!(!missing_date.consistent());
+
+    // Tamper check: excluded > 0 when excluded_emails is State::None must be rejected by JUDGE.
+    let mut tampered = serde_json::to_value(&bundle.record).unwrap();
+    tampered["judged"] = serde_json::to_value(JudgedInputs {
+        judged: true,
+        excluded: 1,
+        overdue: 0,
+        completed_only_dated_count: 1,
+        oldest_dated_completion_at: Some(observed_at - ChronoDuration::days(1)),
+        ..JudgedInputs::default()
+    })
+    .unwrap();
+    tampered["outcome"] = json!("passed");
+    tampered["coverage"] = json!({ "state": "complete", "reasons": [] });
+    let tampered_bundle = exported_for(rules::RULE, tampered);
+    let tampered_bytes = serde_json::to_vec(&tampered_bundle).unwrap();
+    assert!(
+        portable::verify_judged(
+            tampered_bytes.as_slice(),
+            &digest(&tampered_bytes),
+            [rules::RULE],
+            &[rules::JUDGE],
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let old_start = observed_at.date_naive() - ChronoDuration::days(180);
+    let mut people = Vec::with_capacity(1_500);
+    let mut users = Vec::with_capacity(1_500);
+    let mut enrollments = Vec::with_capacity(1_500);
+    for idx in 1..=1_500i64 {
+        let email = format!("person-{idx:04}@northwind.example");
+        people.push(hr_person(
+            &format!("hr-{idx:04}"),
+            HrStatus::Active,
+            Some(&email),
+            Some(old_start),
+            Some("Engineering"),
+        ));
+        users.push(KnowBe4User {
+            id: idx,
+            email: Some(email.clone()),
+            aliases: vec![],
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some("active".to_owned()),
+            department: Some("Engineering".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        });
+        enrollments.push(TrainingEnrollment {
+            enrollment_id: idx,
+            campaign_id: Some(1),
+            campaign_name: Some("Annual Security Awareness".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("2026 Security Awareness Module".to_owned()),
+            user_id: Some(idx),
+            user_email: Some(email),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(30)),
+            start_date: None,
+            completion_date: (idx != 1_500).then_some(observed_at - ChronoDuration::days(10)),
+            status: Some(if idx == 1_500 { "Past Due" } else { "Completed" }.to_owned()),
+            time_spent: Some(1200),
+            policy_acknowledged: None,
+        });
+    }
+    let inputs = Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(complete_roster(
+            Provider::Rippling,
+            observed_at,
+            people,
+        ))),
+        account: Some(Account {
+            name: Some("Northwind Large".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(2000),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users,
+        campaigns: vec![],
+        enrollments,
+        source_error: None,
+        observed_any: true,
+    };
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let receipt = Receipt::new(inputs, &settings);
+    assert_eq!(receipt.assessment.outcome, Outcome::Failed);
+    let check = rules::result(
+        WORKSPACE,
+        "https://us.api.knowbe4.com",
+        "KnowBe4 (us)",
+        &receipt.inputs,
+        &receipt.assessment,
+        &settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &check));
+    let bundle = portable::export(WORKSPACE, &check).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    assert!(bytes.len() <= portable::MAX_BYTES);
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "people-not-listed")
+    );
+    // The single overdue person (hr-1500) must be kept ahead of completed people.
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "person-hr-1500")
+    );
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest(&bytes),
+        [rules::RULE],
+        &[rules::JUDGE],
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::Failed);
+}
+
+#[derive(Clone, Default)]
+struct LogSink(Arc<Mutex<Vec<u8>>>);
+
+impl Write for LogSink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
+    let now = Utc::now();
+    let fake = FakeKnowBe4::start().await;
+    let unique_secret = "kb4-super-secret-sentinel-91ab42ef";
+    fake.expect_key(unique_secret);
+    fake.serve_all_completed(now);
+
+    let (_dir, file) = secret_file_with(&format!("{unique_secret}\n"));
+    let config =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    let settings = settings_with(Some(365), Some(30), Some(vec!["elena@northwind.example"]));
+
+    let sink = LogSink::default();
+    let sink_clone = sink.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || sink_clone.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let collected = observe(
+        &config,
+        Some(northwind_roster(now)),
+        &settings,
+        super::deadline(),
+    )
+    .await;
+    let (bundle, _) = verify_portable(&config, &collected);
+
+    assert_eq!(fake.secrets(), vec![unique_secret.to_owned()]);
+    let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
+    let export_json = serde_json::to_string(&bundle).unwrap();
+    let config_debug = format!("{config:?}");
+    let logs = String::from_utf8_lossy(&sink.0.lock().unwrap()).into_owned();
+
+    for haystack in [&receipt_json, &export_json, &config_debug, &logs] {
+        assert!(!haystack.contains(unique_secret));
+    }
+}

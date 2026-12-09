@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 104] {
+fn writers() -> [Writer; 106] {
     [
         Writer {
             name: "record a remediation fix",
@@ -444,6 +444,20 @@ fn writers() -> [Writer; 104] {
             path: "/api/connectors/microsoft-defender-endpoint/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("microsoft_defender_endpoint_schedule_configured"),
+        },
+        Writer {
+            name: "run the KnowBe4 check",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("knowbe4_collected"),
+        },
+        Writer {
+            name: "configure the KnowBe4 schedule",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("knowbe4_schedule_configured"),
         },
         Writer {
             name: "record a control review",

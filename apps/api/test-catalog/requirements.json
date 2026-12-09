@@ -13268,6 +13268,37 @@
       ]
     },
     {
+      "rule": "knowbe4-training-completion",
+      "source": {
+        "file": "tests-knowbe4.json",
+        "test": "knowbe4-training-completion"
+      },
+      "review": "Evidences that every active person on the workspace's HR roster (excluding approved work emails and new hires within onboarding grace) has a Completed or Passed KnowBe4 security awareness training enrolment within the configured window and no Past Due enrolment. Directly supports personnel security awareness competence and training delivery (CC1.4, A.6.3, 3.5.2.1) while omitting broader communication or Support clauses (CC2.2, 7), DPO-specific duties (ART-39, KK-2018-10-2), management-only ICT risk training (DORA-ART-5(4), DORA-ART-13), topic-specific measures, and US-pack direct mappings deferred to the dedicated US-pack follow-up.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.3"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.5.2.1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-defender-endpoint-sensor-coverage",
       "source": {
         "file": "tests-microsoft-defender-endpoint.json",

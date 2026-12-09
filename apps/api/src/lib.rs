@@ -271,6 +271,12 @@ mod microsoft_defender_endpoint {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_knowbe4::knowbe4`, with the KnowBe4 tests that drive the router.
+mod knowbe4 {
+    pub(crate) use open_compliance_knowbe4::knowbe4::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -1000,6 +1006,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         microsoft_defender_endpoint::routes::read,
         microsoft_defender_endpoint::routes::run_now,
         microsoft_defender_endpoint::routes::configure_schedule,
+        knowbe4::routes::read,
+        knowbe4::routes::run_now,
+        knowbe4::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1609,6 +1618,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
+    let knowbe4 = knowbe4::Config::load(&state.access, state.oidc.is_some())?;
+    let knowbe4_schedule = knowbe4
+        .clone()
+        .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1733,6 +1746,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = defender {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = knowbe4 {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1847,6 +1863,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = defender_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = knowbe4_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2651,6 +2671,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER),
                 microsoft_defender_endpoint::routes::configure_schedule,
             ),
+        )
+        .route(
+            "/connectors/knowbe4",
+            route_guard::get(Members(ADMINISTER), knowbe4::routes::read),
+        )
+        .route(
+            "/connectors/knowbe4/runs",
+            route_guard::post_collecting(Members(ADMINISTER), knowbe4::routes::run_now),
+        )
+        .route(
+            "/connectors/knowbe4/schedule",
+            route_guard::post(Members(ADMINISTER), knowbe4::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

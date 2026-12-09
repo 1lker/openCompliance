@@ -1612,6 +1612,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             gitlab_interval_hours: None,
             crowdstrike_falcon_interval_hours: None,
             microsoft_defender_endpoint_interval_hours: None,
+            knowbe4_interval_hours: None,
         },
         &rules,
         shipped_library(),
