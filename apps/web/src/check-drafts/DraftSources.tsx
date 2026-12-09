@@ -2,7 +2,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { observationDetail } from "../evidence/observationDetail";
 import { DateText } from "../ui/DateText";
-import { Rows, TightStack } from "../ui/layout";
+import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import type { CheckDraft } from "./transport";
@@ -32,10 +32,13 @@ export function DraftSources({ draft }: { draft: CheckDraft }) {
               label={<Text type="label" weight="semibold">{source.label}</Text>}
               description={(
                 <TightStack as="span">
-                  <WrittenText color="secondary">{observationDetail(source.detail)}</WrittenText>
-                  <Text type="supporting" color="secondary">
-                    <bdi>{source.source}</bdi>{" · "}<DateText value={source.recordedAt} withTime />
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      <bdi key="source">{source.source}</bdi>,
+                      <DateText key="recorded" value={source.recordedAt} withTime />,
+                    ]}
+                  />
+                  <WrittenText>{observationDetail(source.detail)}</WrittenText>
                 </TightStack>
               )}
             />
