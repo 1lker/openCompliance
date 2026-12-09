@@ -251,6 +251,12 @@ ALTER TABLE evidence_document_versions
 CREATE INDEX evidence_document_versions_retention_due
     ON evidence_document_versions (workspace_id, retention_due_at)
     WHERE retention_due_at IS NOT NULL AND tombstoned_at IS NULL;
+-- Allow re-migration to create a new live document version for the same content digest
+-- once an earlier migrated version has been tombstoned by retention or DSR erasure.
+DROP INDEX evidence_document_versions_migration_digest;
+CREATE UNIQUE INDEX evidence_document_versions_migration_digest
+    ON evidence_document_versions (workspace_id, document_id, content_digest)
+    WHERE request_id LIKE 'migration:%' AND tombstoned_at IS NULL;
 
 ALTER TABLE workspace_member_profiles
     ADD COLUMN retention_due_at timestamptz,
