@@ -2236,7 +2236,9 @@ mod tests {
     async fn snyk_offline_check_validates_settings_region_org_id_and_token_file() {
         let directory = tempfile::tempdir().unwrap();
         let token_file = directory.path().join("snyk-token");
-        let policy = AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.example.com", false, false)
+                .unwrap();
 
         let mut ready = base_report();
         ready.snyk = OptionalConfiguration::Configured;

@@ -2079,13 +2079,21 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
     .await;
-    let workspace = unique_workspace("snyk-setup");
-    let other_workspace = unique_workspace("snyk-setup-other");
-    let state = state(pool.clone(), AccessPolicy::new(ORIGIN, false, false).unwrap());
-    let operator = operator_cookie(&pool, &workspace, "priya-shah").await;
-    let mut headers = HeaderMap::new();
-    headers.insert(COOKIE, operator.parse().unwrap());
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
     let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "priya-shah", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
 
     let dir = tempfile::tempdir().unwrap();
     let snyk_file = dir.path().join("snyk-token");
