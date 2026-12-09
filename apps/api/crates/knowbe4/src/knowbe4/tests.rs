@@ -1590,31 +1590,27 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
         .collect();
     assert!(keys.contains(&"unmatched-knowbe4-users"));
     assert!(keys.contains(&"people-not-listed"));
-    // Failing (hr-1500) and undecided (hr-1499) HR people appear ahead of unmatched KnowBe4 users,
-    // which in turn appear ahead of completed people.
-    let overdue_pos = keys
+    // Failing (hr-1500) and undecided (hr-1499) HR people are kept ahead of unmatched KnowBe4
+    // users, which in turn are kept ahead of completed people. (`CheckResult::new` sorts final
+    // observations by key, so priority is proven by which observations survive the 64 KiB cap.)
+    assert!(keys.contains(&"person-hr-1500"));
+    assert!(keys.contains(&"person-hr-1499"));
+    let unmatched_kept = keys
         .iter()
-        .position(|&key| key == "person-hr-1500")
-        .expect("overdue person hr-1500 must be kept");
-    let undecided_pos = keys
+        .filter(|key| key.starts_with("unmatched-knowbe4-user-"))
+        .count();
+    assert!(unmatched_kept > 0);
+    let completed_kept = keys
         .iter()
-        .position(|&key| key == "person-hr-1499")
-        .expect("undecided person hr-1499 must be kept");
-    let first_unmatched_pos = keys
-        .iter()
-        .position(|key| key.starts_with("unmatched-knowbe4-user-"))
-        .expect("at least one unmatched KnowBe4 user must be kept");
-    assert!(overdue_pos < undecided_pos);
-    assert!(undecided_pos < first_unmatched_pos);
-    if let Some(first_completed_pos) = keys
-        .iter()
-        .position(|key| key.starts_with("person-hr-0") || key.starts_with("person-hr-10"))
-    {
-        let last_unmatched_pos = keys
-            .iter()
-            .rposition(|key| key.starts_with("unmatched-knowbe4-user-"))
-            .unwrap();
-        assert!(last_unmatched_pos < first_completed_pos);
+        .filter(|&&key| {
+            key.starts_with("person-hr-") && !matches!(key, "person-hr-1500" | "person-hr-1499")
+        })
+        .count();
+    if unmatched_kept < 200 {
+        assert!(keys.contains(&"unmatched-knowbe4-users-not-listed"));
+        assert_eq!(completed_kept, 0);
+    } else {
+        assert!(!keys.contains(&"unmatched-knowbe4-users-not-listed"));
     }
     let verified = portable::verify_judged(
         bytes.as_slice(),
@@ -1624,6 +1620,113 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
     )
     .unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Failed);
+
+    // When failing HR people alone exceed 64 KiB, they take priority over individual unmatched
+    // KnowBe4 user observations while the summary fact and not-listed count still appear.
+    let mut all_overdue_people = Vec::with_capacity(300);
+    let mut all_overdue_users = Vec::with_capacity(305);
+    let mut all_overdue_enrollments = Vec::with_capacity(300);
+    for idx in 1..=300i64 {
+        let email = format!("overdue-{idx:04}@northwind.example");
+        all_overdue_people.push(hr_person(
+            &format!("ov-{idx:04}"),
+            HrStatus::Active,
+            Some(&email),
+            Some(old_start),
+            Some("Engineering"),
+        ));
+        all_overdue_users.push(KnowBe4User {
+            id: idx,
+            email: Some(email.clone()),
+            aliases: vec![],
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some("active".to_owned()),
+            department: Some("Engineering".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        });
+        all_overdue_enrollments.push(TrainingEnrollment {
+            enrollment_id: idx,
+            campaign_id: Some(1),
+            campaign_name: Some("Annual Security Awareness".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("2026 Security Awareness Module".to_owned()),
+            user_id: Some(idx),
+            user_email: Some(email),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(30)),
+            start_date: Some(observed_at - ChronoDuration::days(29)),
+            completion_date: None,
+            status: Some("Past Due".to_owned()),
+            time_spent: Some(0),
+            policy_acknowledged: None,
+        });
+    }
+    for extra in 1..=5i64 {
+        all_overdue_users.push(KnowBe4User {
+            id: 20_000 + extra,
+            email: Some(format!("extra-leaver-{extra}@northwind.example")),
+            aliases: vec![],
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some("active".to_owned()),
+            department: Some("Support".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
+        });
+    }
+    let overdue_inputs = Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(complete_roster(
+            Provider::Rippling,
+            observed_at,
+            all_overdue_people,
+        ))),
+        account: Some(Account {
+            name: Some("Northwind Overdue".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(500),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users: all_overdue_users,
+        campaigns: vec![],
+        enrollments: all_overdue_enrollments,
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+    let overdue_receipt = Receipt::new(overdue_inputs, &settings);
+    let overdue_check = rules::result(
+        WORKSPACE,
+        "https://us.api.knowbe4.com",
+        "KnowBe4 (us)",
+        &overdue_receipt.inputs,
+        &overdue_receipt.assessment,
+        &settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &overdue_check));
+    let overdue_keys: Vec<&str> = overdue_check
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert!(overdue_keys.contains(&"unmatched-knowbe4-users"));
+    assert!(overdue_keys.contains(&"people-not-listed"));
+    assert!(overdue_keys.contains(&"unmatched-knowbe4-users-not-listed"));
+    let any_unmatched = overdue_keys
+        .iter()
+        .any(|key| key.starts_with("unmatched-knowbe4-user-"));
+    assert!(!any_unmatched);
 }
 
 #[derive(Clone, Default)]
