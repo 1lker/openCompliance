@@ -1012,9 +1012,7 @@ fn evaluate_checked(
         ));
     }
 
-    let lookback_days = normalized
-        .lookback_days
-        .ok_or(ReplayError::CountOverflow)?;
+    let lookback_days = normalized.lookback_days.ok_or(ReplayError::CountOverflow)?;
     let window = Duration::try_days(i64::from(lookback_days)).ok_or(ReplayError::CountOverflow)?;
     let window_start = inputs
         .observed_at
@@ -1076,8 +1074,11 @@ fn evaluate_checked(
             ChangelogFetch::Ok { transitions } => {
                 let mut sorted = transitions.clone();
                 sorted.sort_by(|a, b| {
-                    (a.created_at, &a.from_status, &a.to_status)
-                        .cmp(&(b.created_at, &b.from_status, &b.to_status))
+                    (a.created_at, &a.from_status, &a.to_status).cmp(&(
+                        b.created_at,
+                        &b.from_status,
+                        &b.to_status,
+                    ))
                 });
                 sorted
             }
@@ -1435,9 +1436,7 @@ fn listing_error_detail(error: SourceError) -> &'static str {
         SourceError::Unavailable => {
             "Jira Cloud could not be reached, so change and access tickets could not be read."
         }
-        SourceError::InvalidResponse => {
-            "Jira Cloud returned an unreadable issue search response."
-        }
+        SourceError::InvalidResponse => "Jira Cloud returned an unreadable issue search response.",
     }
 }
 
@@ -1513,9 +1512,7 @@ pub fn result(
             .iter()
             .find(|parameter| parameter.key == key)
             .map(test_settings::missing_setting_detail)
-            .unwrap_or_else(|| {
-                format!("{key} is not set. Set it on this test's Settings page.")
-            });
+            .unwrap_or_else(|| format!("{key} is not set. Set it on this test's Settings page."));
         facts.push(Observation {
             key: format!("parameter-{key}"),
             label: "Parameter not set".to_owned(),

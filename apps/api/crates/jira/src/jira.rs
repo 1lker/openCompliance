@@ -191,7 +191,12 @@ impl Config {
             .map(|file| file.trim().to_owned())
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| invalid(TOKEN_FILE, "must name the Jira API token file on the server"))?;
+            .ok_or_else(|| {
+                invalid(
+                    TOKEN_FILE,
+                    "must name the Jira API token file on the server",
+                )
+            })?;
         let account_email = match read(ACCOUNT_EMAIL) {
             Some(raw) => {
                 let trimmed = raw.trim().to_owned();

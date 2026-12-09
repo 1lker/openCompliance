@@ -70,7 +70,12 @@ async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (Sta
     )
 }
 
-async fn post_raw(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
+async fn post_raw(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
     let response = deployment
         .clone()
         .oneshot(
@@ -305,7 +310,10 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     // Reject invalid settings (lookback_days = 0, invalid project key).
     let (status, _) = put(
         &deployment,
-        &format!("/api/test-catalog/{}/settings/{}", RULE.id, LOOKBACK_DAYS.key),
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, LOOKBACK_DAYS.key
+        ),
         &operator,
         json!({ "state": "operator", "value": { "kind": "days", "days": 0 } }),
     )
@@ -314,7 +322,10 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
 
     let (status, _) = put(
         &deployment,
-        &format!("/api/test-catalog/{}/settings/{}", RULE.id, PROJECT_KEYS.key),
+        &format!(
+            "/api/test-catalog/{}/settings/{}",
+            RULE.id, PROJECT_KEYS.key
+        ),
         &operator,
         json!({ "state": "operator", "value": { "kind": "names", "names": ["123-bad"] } }),
     )
@@ -465,7 +476,10 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
 
     let (status, conn_unreadable) = get(&deployment, "/api/connectors/jira", &operator).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(conn_unreadable["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        conn_unreadable["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
     assert_eq!(conn_unreadable["health"], "degraded");
 }
 
@@ -490,14 +504,7 @@ async fn wrong_role_refused_403_and_other_workspace_isolated_404() {
     let unconfigured = app(&pool, None);
 
     let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
-    let other_operator = sign_in(
-        &pool,
-        &deployment,
-        &other_workspace,
-        "sam",
-        Role::Operator,
-    )
-    .await;
+    let other_operator = sign_in(&pool, &deployment, &other_workspace, "sam", Role::Operator).await;
 
     // Reviewer refused with 403 role_not_allowed on every Jira route.
     let (status, body) = get(&deployment, "/api/connectors/jira", &reviewer).await;

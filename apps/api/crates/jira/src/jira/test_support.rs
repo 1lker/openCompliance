@@ -650,9 +650,10 @@ async fn handle(
     let Some(rest) = path.strip_prefix(&prefix) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let query: HashMap<String, String> = url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
+    let query: HashMap<String, String> =
+        url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
+            .into_owned()
+            .collect();
 
     if rest == "/rest/api/3/search/jql" {
         inner.search_queries.push(query.clone());
@@ -666,7 +667,9 @@ async fn handle(
         let Some(pages) = inner.search_pages.get(&token) else {
             return StatusCode::NOT_FOUND.into_response();
         };
-        return pages[(hit - 1).min(pages.len() - 1)].clone().into_response();
+        return pages[(hit - 1).min(pages.len() - 1)]
+            .clone()
+            .into_response();
     }
 
     if let Some(tail) = rest.strip_prefix("/rest/api/3/issue/") {
@@ -684,7 +687,9 @@ async fn handle(
             let Some(pages) = inner.changelogs.get(&(key.to_owned(), start_at)) else {
                 return StatusCode::NOT_FOUND.into_response();
             };
-            return pages[(hit - 1).min(pages.len() - 1)].clone().into_response();
+            return pages[(hit - 1).min(pages.len() - 1)]
+                .clone()
+                .into_response();
         }
         if let Some(key) = tail.strip_suffix("/remotelink") {
             let hit_key = format!("remotelink:{key}");
@@ -696,7 +701,9 @@ async fn handle(
             let Some(pages) = inner.remote_links.get(key) else {
                 return StatusCode::NOT_FOUND.into_response();
             };
-            return pages[(hit - 1).min(pages.len() - 1)].clone().into_response();
+            return pages[(hit - 1).min(pages.len() - 1)]
+                .clone()
+                .into_response();
         }
     }
 
@@ -716,7 +723,9 @@ async fn handle(
         let Some(pages) = inner.approvals.get(&(key.to_owned(), start)) else {
             return StatusCode::NOT_FOUND.into_response();
         };
-        return pages[(hit - 1).min(pages.len() - 1)].clone().into_response();
+        return pages[(hit - 1).min(pages.len() - 1)]
+            .clone()
+            .into_response();
     }
 
     StatusCode::NOT_FOUND.into_response()

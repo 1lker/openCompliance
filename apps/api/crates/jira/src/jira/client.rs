@@ -856,8 +856,14 @@ impl JiraClient {
                     .summary
                     .map(|summary| summary.trim().to_owned())
                     .unwrap_or_default();
-                let created_at = fields.created.as_deref().and_then(parse_atlassian_timestamp);
-                let updated_at = fields.updated.as_deref().and_then(parse_atlassian_timestamp);
+                let created_at = fields
+                    .created
+                    .as_deref()
+                    .and_then(parse_atlassian_timestamp);
+                let updated_at = fields
+                    .updated
+                    .as_deref()
+                    .and_then(parse_atlassian_timestamp);
                 let requester = fields
                     .reporter
                     .and_then(RawUser::into_actor)
@@ -939,7 +945,8 @@ impl JiraClient {
                     SourceError::PaginationGap
                 });
             }
-            let mut url = self.gateway_url(&["rest", "api", "3", "issue", issue_key, "changelog"])?;
+            let mut url =
+                self.gateway_url(&["rest", "api", "3", "issue", issue_key, "changelog"])?;
             {
                 let mut pairs = url.query_pairs_mut();
                 let start = start_at.to_string();
@@ -1039,8 +1046,11 @@ impl JiraClient {
                     return Err(SourceError::PaginationGap);
                 }
                 transitions.sort_by(|a, b| {
-                    (a.created_at, &a.from_status, &a.to_status)
-                        .cmp(&(b.created_at, &b.from_status, &b.to_status))
+                    (a.created_at, &a.from_status, &a.to_status).cmp(&(
+                        b.created_at,
+                        &b.from_status,
+                        &b.to_status,
+                    ))
                 });
                 return Ok(transitions);
             }

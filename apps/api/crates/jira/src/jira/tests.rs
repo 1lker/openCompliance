@@ -117,7 +117,10 @@ fn config_validation_enforces_modes_uuid_email_and_site_url() {
                 ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
                 ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", CLOUD_ID),
                 ("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "/run/secrets/jira-token"),
-                ("OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL", "bad:email@northwind.example"),
+                (
+                    "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
+                    "bad:email@northwind.example"
+                ),
             ]
         )
         .is_err()
@@ -154,7 +157,10 @@ fn config_validation_enforces_modes_uuid_email_and_site_url() {
             ),
             ("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "/run/secrets/jira-token"),
             ("OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL", ACCOUNT_EMAIL),
-            ("OPEN_COMPLIANCE_JIRA_SITE_URL", "https://Northwind.Atlassian.Net/"),
+            (
+                "OPEN_COMPLIANCE_JIRA_SITE_URL",
+                "https://Northwind.Atlassian.Net/",
+            ),
         ],
     )
     .unwrap()
@@ -353,10 +359,7 @@ async fn self_approved_fixture_fails_even_before_implementation_and_replays_offl
         vec!["CHG-102".to_owned()]
     );
 
-    assert_eq!(
-        collected.receipt.replay().unwrap().outcome,
-        Outcome::Failed
-    );
+    assert_eq!(collected.receipt.replay().unwrap().outcome, Outcome::Failed);
     let result = rules::result(
         "northwind",
         config.cloud_id(),
@@ -632,7 +635,10 @@ async fn unreadable_listing_401_403_404_429_and_empty_listing_classify_accuratel
         Outcome::InsufficientEvidence
     );
     assert_eq!(col_403.health.state, HealthState::Degraded);
-    assert_eq!(col_403.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        col_403.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
     assert_eq!(
         col_403.receipt.inputs.missing_scopes,
         vec!["read:servicedesk-request".to_owned()]
@@ -716,7 +722,10 @@ async fn unreadable_listing_401_403_404_429_and_empty_listing_classify_accuratel
 
     // 6. Empty 200 listing (0 sampled tickets) -> InsufficientEvidence (never Pass!).
     let fake_empty = FakeJira::start().await;
-    fake_empty.set_search("", vec![Page::ok(search_page(Vec::new(), Some(true), None))]);
+    fake_empty.set_search(
+        "",
+        vec![Page::ok(search_page(Vec::new(), Some(true), None))],
+    );
     let cfg_empty = Config::fixture(
         "northwind",
         fake_empty.origin.clone(),
@@ -915,7 +924,10 @@ async fn pagination_edge_cases_and_unknown_final_decision_fail_closed() {
         vec![CoverageReason::PaginationGap]
     );
 
-    fake_contra.set_search("", vec![Page::ok(search_page(Vec::new(), Some(false), None))]);
+    fake_contra.set_search(
+        "",
+        vec![Page::ok(search_page(Vec::new(), Some(false), None))],
+    );
     let col_missing_tok = observe(&cfg_contra, &settings, super::deadline()).await;
     assert_eq!(
         col_missing_tok.receipt.assessment.coverage_reasons,
@@ -944,7 +956,10 @@ async fn pagination_edge_cases_and_unknown_final_decision_fail_closed() {
             Some("p2-fail"),
         ))],
     );
-    fake_partial.set_search("p2-fail", vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)]);
+    fake_partial.set_search(
+        "p2-fail",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
     fake_partial.set_changelog(
         "CHG-310",
         0,
@@ -994,7 +1009,10 @@ async fn pagination_edge_cases_and_unknown_final_decision_fail_closed() {
         col_partial.receipt.assessment.coverage_reasons,
         vec![CoverageReason::PaginationGap]
     );
-    assert_eq!(col_partial.receipt.assessment.tickets[0].transitions.len(), 1);
+    assert_eq!(
+        col_partial.receipt.assessment.tickets[0].transitions.len(),
+        1
+    );
     assert!(
         !serde_json::to_string(&col_partial.receipt)
             .unwrap()
@@ -1084,7 +1102,10 @@ async fn unset_settings_block_deciding_and_empty_confirmed_issue_types_includes_
         collected_unset.receipt.assessment.coverage_reasons,
         vec![CoverageReason::SettingNotSet]
     );
-    assert_eq!(collected_unset.receipt.assessment.missing_parameters.len(), 4);
+    assert_eq!(
+        collected_unset.receipt.assessment.missing_parameters.len(),
+        4
+    );
     assert_eq!(fake.search_queries().len(), 0);
     let unset_result = rules::result(
         "northwind",
@@ -1109,7 +1130,12 @@ async fn unset_settings_block_deciding_and_empty_confirmed_issue_types_includes_
     );
     let collected_all = observe(&config, &all_types, super::deadline()).await;
     assert_eq!(collected_all.receipt.assessment.outcome, Outcome::Passed);
-    assert!(!fake.search_queries()[0].get("jql").unwrap().contains("issuetype"));
+    assert!(
+        !fake.search_queries()[0]
+            .get("jql")
+            .unwrap()
+            .contains("issuetype")
+    );
 }
 
 #[test]
@@ -1359,7 +1385,9 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
                         author: None,
                     }],
                 },
-                approvals: ApprovalFetch::Ok { records: Vec::new() },
+                approvals: ApprovalFetch::Ok {
+                    records: Vec::new(),
+                },
                 remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
             },
             ObservedTicket {
