@@ -25,7 +25,7 @@ export function DraftSources({ draft }: { draft: CheckDraft }) {
         {`Cited sources · ${cited.length} of ${draft.sources.length}`}
       </Text>
       {cited.length > 0 && (
-        <Rows kind="log">
+        <Rows>
           {cited.map((source) => (
             <ListItem
               key={source.id}

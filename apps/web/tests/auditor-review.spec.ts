@@ -264,7 +264,15 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(article.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   await expect(article.getByText("Outdated check list observation", { exact: false })).toHaveCount(0);
 
+  await expect(reviewRegion.getByText("Reviewer's decision")).toHaveCount(0);
+  await expect(reviewRegion.getByRole("heading", { name: "Follow-up requests", level: 3, exact: true })).toBeVisible();
+  await expect(reviewRegion.getByRole("heading", { level: 4 })).toHaveCount(0);
+  await expect(reviewRegion.getByRole("heading", { level: 5 })).toHaveCount(0);
+
   const recordButton = reviewRegion.getByRole("button", { name: "Record disposition", exact: true });
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    await expect(reviewHeader(page, reviewRegion).getByRole("button", { name: "Record disposition", exact: true })).toBeVisible();
+  }
   const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
   if (touchTargets) {
     const box = await recordButton.boundingBox();
@@ -623,6 +631,9 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await inspectPriorBtn.click();
   const snapshotPanel = reviewRegion.getByRole("region", { name: "Historical evidence snapshot", exact: true });
   await expect(snapshotPanel).toBeVisible();
+  await expect(snapshotPanel.getByText("Retained receipt")).toHaveCount(0);
+  await expect(snapshotPanel.getByRole("heading", { level: 4 })).toHaveCount(0);
+  await expect(snapshotPanel.getByRole("heading", { level: 5 })).toHaveCount(0);
   await expect(snapshotPanel.getByText(truncateMiddle(captureDigestV1), { exact: true })).toBeVisible();
   await expect(snapshotPanel.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
   // The snapshot keeps the GitHub account and the review number the check shows under Details.
@@ -1144,7 +1155,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   const navToggle = page.getByRole("button", { name: "Open navigation", exact: true });
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   const downloadEvidence = page.getByRole("button", { name: "Download evidence", exact: true });
-  const downloadBundle = page.getByRole("button", { name: "Download verification bundle", exact: true });
+  const downloadBundle = page.getByRole("button", { name: "More evidence actions", exact: true });
 
   async function captureShellIdentity() {
     await page.evaluate(() => {
@@ -1787,7 +1798,7 @@ test("deep-linking an open follow-up auto-opens the reply composer once, respect
   });
 
   // Switching to another check clears `followUp` from the URL.
-  await page.getByRole("button", { name: new RegExp(otherCheck.title) }).click();
+  await page.getByRole("link", { name: new RegExp(otherCheck.title) }).click();
   await expect(page).toHaveURL(/\/evidence\?check=check-43$/);
   expect(new URL(page.url()).searchParams.get("followUp")).toBeNull();
 });

@@ -2,10 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { Check } from "../api";
@@ -14,7 +12,8 @@ import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
@@ -47,17 +46,15 @@ export function HistoricalSnapshotPanel({
   onRetry: (digest: string) => void;
 }) {
   return (
-    <ContentStack as="section" aria-labelledby="historical-snapshot-heading">
-      <InlineRow justify="between">
-        <TightStack>
-          <Text as="span" type="supporting" color="secondary" weight="semibold">Retained receipt</Text>
-          <Heading level={4} id="historical-snapshot-heading">Historical evidence snapshot</Heading>
-        </TightStack>
-        {onClose && <Button label="Close snapshot" variant="ghost" size="sm" onClick={onClose} />}
-      </InlineRow>
-
+    <Region
+      title="Historical evidence snapshot"
+      level={3}
+      headingId="historical-snapshot-heading"
+      aria-busy={snapshot.kind === "loading"}
+      actions={onClose ? <Button label="Close snapshot" variant="secondary" onClick={onClose} /> : undefined}
+    >
       {snapshot.kind === "loading" && (
-        <Spinner label="Loading historical evidence snapshot" />
+        <RegionSkeleton label="Loading historical evidence snapshot" rows={3} />
       )}
 
       {snapshot.kind === "error" && (
@@ -70,7 +67,6 @@ export function HistoricalSnapshotPanel({
             <Button
               label="Retry"
               variant="secondary"
-              size="sm"
               onClick={() => onRetry(snapshot.digest)}
             />
           }
@@ -79,7 +75,7 @@ export function HistoricalSnapshotPanel({
 
       {snapshot.kind === "ready" && (
         <ContentStack>
-          <Facts placement="stack">
+          <Facts placement="page">
             <MetadataListItem label="Revision fingerprint">
               <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
             </MetadataListItem>
@@ -98,16 +94,16 @@ export function HistoricalSnapshotPanel({
           </Facts>
 
           <TightStack>
-            <Text as="span" type="supporting" color="secondary" weight="semibold">Rule at review time</Text>
+            <Text as="span" type="label">Rule at review time</Text>
             <Text as="p">{snapshot.receipt.evidence.rule}</Text>
           </TightStack>
 
           <TightStack>
-            <Text as="span" type="supporting" color="secondary" weight="semibold">
+            <Text as="span" type="label">
               Observations in snapshot ({snapshot.receipt.evidence.observations.length})
             </Text>
             {snapshot.receipt.evidence.observations.length > 0 ? (
-              <Rows kind="log" listStyle="decimal">
+              <Rows listStyle="decimal">
                 {snapshot.receipt.evidence.observations.map((observation) => (
                   <ListItem
                     key={observation.id}
@@ -115,12 +111,15 @@ export function HistoricalSnapshotPanel({
                     label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
                     description={
                       <TightStack as="span">
-                        <WrittenText as="span" color="secondary">
+                        <InlineFacts
+                          items={[
+                            <bdi key="source">{observation.source}</bdi>,
+                            <CheckTimestamp key="recorded" value={observation.recordedAt} />,
+                          ]}
+                        />
+                        <WrittenText as="span">
                           {observationDetail(observation.detail)}
                         </WrittenText>
-                        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                          <CheckTimestamp value={observation.recordedAt} /> · Source <bdi>{observation.source}</bdi>
-                        </Text>
                       </TightStack>
                     }
                   />
@@ -132,12 +131,12 @@ export function HistoricalSnapshotPanel({
           </TightStack>
           <ObservationIdentifiers
             observations={snapshot.receipt.evidence.observations}
-            title={<Text as="span" type="supporting" color="secondary" weight="semibold">Details</Text>}
+            title={<Text as="span" type="label">Details</Text>}
           />
           {supplement}
         </ContentStack>
       )}
-    </ContentStack>
+    </Region>
   );
 }
 
@@ -198,7 +197,6 @@ export function RevisionHistorySection({
                     }
                     aria-expanded={inspectedDigest === revision.evidenceRevisionDigest}
                     variant="ghost"
-                    size="sm"
                     onClick={(event) =>
                       onToggleSnapshot(
                         revision.evidenceRevisionDigest,

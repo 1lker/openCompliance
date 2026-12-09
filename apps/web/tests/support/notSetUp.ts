@@ -8,9 +8,10 @@ import { expect, type Locator } from "@playwright/test";
  */
 export async function expectNotSetUp(
   group: Locator,
-  { isOperator, onSetupCheck = false, isDemo = false }: {
+  { isOperator, onSetupCheck = false, hasSetupCheck = true, isDemo = false }: {
     isOperator: boolean;
     onSetupCheck?: boolean;
+    hasSetupCheck?: boolean;
     isDemo?: boolean;
   },
 ) {
@@ -23,7 +24,7 @@ export async function expectNotSetUp(
   if (isDemo) {
     await expect(setupCheck).toHaveCount(0);
     await expect(group).not.toContainText(/ask an operator/i);
-  } else if (isOperator && !onSetupCheck) {
+  } else if (isOperator && !onSetupCheck && hasSetupCheck) {
     await expect(setupCheck).toHaveAttribute("href", "/setup-check");
   } else {
     await expect(setupCheck).toHaveCount(0);

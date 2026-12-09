@@ -5,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
@@ -21,6 +21,9 @@ export function DispositionSection({
   review,
   role,
   busy,
+  formOpen,
+  triggerRef,
+  onCloseForm,
   inspectedDigest,
   reloadGeneration,
   resetGeneration,
@@ -31,6 +34,9 @@ export function DispositionSection({
   review: ReviewResponse;
   role: WorkspaceAccess["role"];
   busy: boolean;
+  formOpen: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onCloseForm: () => void;
   inspectedDigest?: string;
   reloadGeneration: number;
   resetGeneration: number;
@@ -43,13 +49,21 @@ export function DispositionSection({
   ) => Promise<WriteOutcome>;
 }) {
   const people = useMemberPeople(viewer);
-  const [formOpen, setFormOpen] = useState(false);
   const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition>("accepted");
   const [rationale, setRationale] = useState("");
 
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
   const staleBannerSnapshotRef = useRef<HTMLButtonElement>(null);
   const requestRef = useRef<RequestTracker | undefined>(undefined);
+
+  useEffect(() => {
+    if (formOpen && !wasOpenRef.current) {
+      requestRef.current = { id: createRequestId(), attempts: 0 };
+      setSelectedDisposition(review.currentDisposition?.disposition ?? "accepted");
+      setRationale("");
+    }
+    wasOpenRef.current = formOpen;
+  }, [formOpen, review.currentDisposition?.disposition]);
 
   useEffect(() => {
     requestRef.current = undefined;
@@ -59,8 +73,8 @@ export function DispositionSection({
     if (resetGeneration === 0) return;
     requestRef.current = undefined;
     setRationale("");
-    setFormOpen(false);
-  }, [resetGeneration]);
+    onCloseForm();
+  }, [resetGeneration, onCloseForm]);
 
   const isReviewer = role === "reviewer";
   const hasCurrentRevisionDisposition = review.disposition !== "pending_review";
@@ -73,7 +87,7 @@ export function DispositionSection({
     const outcome = await onSubmitDisposition(selectedDisposition, trimmed, tracker, () => {
       requestRef.current = undefined;
       setRationale("");
-      setFormOpen(false);
+      onCloseForm();
     });
     if (outcome === "applied") {
       window.requestAnimationFrame(() => triggerRef.current?.focus());
@@ -99,7 +113,6 @@ export function DispositionSection({
               }
               aria-expanded={inspectedDigest === review.currentDisposition.evidenceRevisionDigest}
               variant="secondary"
-              size="sm"
               onClick={() =>
                 onToggleSnapshot(
                   review.currentDisposition!.evidenceRevisionDigest,
@@ -124,7 +137,7 @@ export function DispositionSection({
 
       {review.currentDisposition ? (
         <TightStack>
-          <Text as="span" type="supporting" color="secondary" weight="semibold">
+          <Text as="span" type="label">
             Recorded rationale (Revision {review.currentDisposition.revisionNumber})
           </Text>
           <WrittenText as="p">
@@ -173,7 +186,7 @@ export function DispositionSection({
                   isDisabled={busy}
                 />
               </FormLayout>
-              <Actions>
+              <Actions stretchBelow="narrow">
                 <Button
                   type="submit"
                   label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
@@ -186,30 +199,14 @@ export function DispositionSection({
                   isDisabled={busy}
                   onClick={() => {
                     requestRef.current = undefined;
-                    setFormOpen(false);
+                    onCloseForm();
                     window.requestAnimationFrame(() => triggerRef.current?.focus());
                   }}
                 />
               </Actions>
             </ContentStack>
           </form>
-        ) : (
-          <Actions>
-            <Button
-              ref={triggerRef}
-              label={hasCurrentRevisionDisposition ? "Revise disposition" : "Record disposition"}
-              variant="secondary"
-              size="sm"
-              isDisabled={busy}
-              onClick={() => {
-                requestRef.current = { id: createRequestId(), attempts: 0 };
-                setSelectedDisposition(review.currentDisposition?.disposition ?? "accepted");
-                setRationale("");
-                setFormOpen(true);
-              }}
-            />
-          </Actions>
-        )
+        ) : null
       ) : (
         <Text as="p" color="secondary">
           Read-only for operators. Independent dispositions can only be recorded or revised by an assigned reviewer.

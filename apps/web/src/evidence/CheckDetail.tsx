@@ -1,7 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Icon } from "@astryxdesign/core/Icon";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -12,10 +11,10 @@ import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { sessionScopeKey } from "../shared/access";
 import { EvidenceRemediationWorkflow } from "../remediation";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -26,6 +25,7 @@ import { observationIdentifierItems } from "./observationIdentifiers";
 export function CheckDetail({
   check,
   checks,
+  checksHref,
   access,
   followUpId,
   confirmedReview404,
@@ -37,6 +37,7 @@ export function CheckDetail({
 }: {
   check: Check;
   checks: readonly CheckSummary[];
+  checksHref: string;
   access?: WorkspaceAccess;
   followUpId?: string | null;
   confirmedReview404?: ConfirmedReview404;
@@ -46,7 +47,6 @@ export function CheckDetail({
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const isCompact = useIsCompact();
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
   const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
   const syncEvidence = useCallback((evidence: Check, digest: string) => {
@@ -56,6 +56,19 @@ export function CheckDetail({
   return (
     <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
       <TightStack as="header">
+        <Breadcrumbs label="Check navigation">
+          <BreadcrumbItem
+            href={checksHref}
+            onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              onBack();
+            }}
+          >
+            Checks
+          </BreadcrumbItem>
+          <BreadcrumbItem isCurrent>{check.title}</BreadcrumbItem>
+        </Breadcrumbs>
         <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
           {check.title}
         </Heading>
@@ -63,16 +76,6 @@ export function CheckDetail({
           <CheckResultBadge result={check.status} />
         </InlineRow>
         <Text as="p" color="secondary">{check.description}</Text>
-        {isCompact && (
-          <Actions>
-            <Button
-              label="Back to checks"
-              variant="ghost"
-              icon={<Icon icon="chevronLeft" />}
-              onClick={onBack}
-            />
-          </Actions>
-        )}
       </TightStack>
 
       <Facts placement="peek">
@@ -88,23 +91,22 @@ export function CheckDetail({
 
       <Region title="Observations" level={3} headingId="observation-heading">
         {check.observations.length ? (
-          <Rows kind="log" listStyle="decimal">
+          <Rows listStyle="decimal">
             {check.observations.map((observation) => (
               <ListItem
                 key={observation.id}
                 label={<Text type="label" weight="semibold">{observation.label}</Text>}
                 description={(
                   <TightStack as="span">
-                    <WrittenText color="secondary">
+                    <InlineFacts
+                      items={[
+                        <bdi key="source">{observation.source}</bdi>,
+                        <DateText key="recorded" value={observation.recordedAt} withTime />,
+                      ]}
+                    />
+                    <WrittenText>
                       {observationDetail(observation.detail)}
                     </WrittenText>
-                    <Text type="supporting" color="secondary">
-                      <DateText value={observation.recordedAt} withTime />
-                    </Text>
-                    <Text type="supporting">
-                      <Text type="supporting" weight="semibold">Source</Text>{" "}
-                      <bdi>{observation.source}</bdi>
-                    </Text>
                   </TightStack>
                 )}
               />

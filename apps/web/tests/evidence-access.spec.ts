@@ -61,8 +61,8 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");
   await expectAccountRole(page, "Operator");
-  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Beta/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Beta/ })).toHaveCount(0);
   const [cookie] = await page.context().cookies();
   expect(cookie && { httpOnly: cookie.httpOnly, sameSite: cookie.sameSite }).toEqual({
     httpOnly: true,
@@ -77,8 +77,8 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
     await expectAccountRole(reviewPage, "Reviewer");
-    await expect(reviewPage.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
-    await expect(reviewPage.getByRole("button", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
+    await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+    await expect(reviewPage.getByRole("link", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
     await expect(reviewPage.getByText("Beta observation detail")).toHaveCount(0);
     const download = reviewPage.waitForEvent("download");
@@ -126,7 +126,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect((await signIn(alphaCode)).status()).toBe(204);
   await page.goto("/?view=evidence");
   await expectAccountRole(page, "Operator");
-  await page.getByRole("button", { name: /Alpha shared check/ }).click();
+  await page.getByRole("link", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
@@ -147,7 +147,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
 
   await page.reload();
   await expectAccountRole(page, "Operator");
-  await page.getByRole("button", { name: /Beta shared check/ }).click();
+  await page.getByRole("link", { name: /Beta shared check/ }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
     page.waitForEvent("download"),
@@ -269,8 +269,8 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await startLeakWatch("/evidence", ["Alpha internal check"]);
   await openNavLink("Evidence");
   await expect(page).toHaveURL("/evidence");
-  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
   await expectAccountRole(page, "Reviewer");
 
@@ -286,8 +286,8 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
 
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
-  await expect(page.getByRole("button", { name: /Beta shared check/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Alpha/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Beta shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha/ })).toHaveCount(0);
 
   // 4. Navigate to Audit engagements, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
   await openNavLink("Audit engagements");
@@ -389,8 +389,8 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await startLeakWatch("/evidence", ["Alpha internal check"]);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
-  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
 
   // Navigate Back to /?view=evidence&check=private and Back to / (Overview), then Forward.

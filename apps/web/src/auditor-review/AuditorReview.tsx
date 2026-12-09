@@ -4,14 +4,15 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
-import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -43,9 +44,16 @@ export default function AuditorReview({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [resetGeneration, setResetGeneration] = useState(0);
+  const [dispositionFormOpen, setDispositionFormOpen] = useState(false);
   const [missingHistoricalException, setMissingHistoricalException] = useState<string>();
+  const dispositionTriggerRef = useRef<HTMLButtonElement>(null);
+  const narrow = useIsNarrow();
   const handleResetDrafts = useCallback(() => {
+    setDispositionFormOpen(false);
     setResetGeneration((value) => value + 1);
+  }, []);
+  const handleCloseDispositionForm = useCallback(() => {
+    setDispositionFormOpen(false);
   }, []);
 
   const {
@@ -76,6 +84,17 @@ export default function AuditorReview({
   });
 
   const reviewedObservations = state.kind === "ready" ? state.review.evidence.observations : [];
+  const isReviewer = access.role === "reviewer";
+  const hasCurrentRevisionDisposition = state.kind === "ready" && state.review.disposition !== "pending_review";
+  const dispositionAction = state.kind === "ready" && isReviewer && !dispositionFormOpen ? (
+    <Button
+      ref={dispositionTriggerRef}
+      label={hasCurrentRevisionDisposition ? "Revise disposition" : "Record disposition"}
+      variant="secondary"
+      isDisabled={busy}
+      onClick={() => setDispositionFormOpen(true)}
+    />
+  ) : undefined;
   const historicalFailure = state.kind === "ready" && snapshot?.kind === "ready"
     && snapshot.receipt.evidence.status === "failed"
     && snapshot.receipt.evidenceRevisionDigest !== state.review.evidenceRevisionDigest
@@ -84,23 +103,26 @@ export default function AuditorReview({
   return (
     <ContentStack as="section" aria-labelledby="independent-review-heading">
       <TightStack>
-        <InlineRow justify="between" vAlign="start" fill="start">
-          <TightStack>
-            <Text as="span" type="supporting" color="secondary" weight="semibold">Reviewer's decision</Text>
+        <InlineRow justify="between" vAlign="center">
+          <InlineRow>
             <Heading level={3} id="independent-review-heading">Independent review</Heading>
-          </TightStack>
-          {state.kind === "ready" && (
-            <DispositionText disposition={state.review.disposition} />
-          )}
+            {state.kind === "ready" && (
+              <DispositionText disposition={state.review.disposition} />
+            )}
+          </InlineRow>
+          {!narrow && dispositionAction}
         </InlineRow>
         <Text as="p" color="secondary">
           Tracked separately from the automated check outcome and bound to this evidence revision.
         </Text>
       </TightStack>
+      {narrow && dispositionAction && (
+        <Actions stretchBelow="narrow">{dispositionAction}</Actions>
+      )}
 
       <ContentStack>
         {state.kind === "loading" && (
-          <Spinner label="Loading independent review" />
+          <RegionSkeleton label="Loading independent review" rows={2} />
         )}
 
         {state.kind === "unavailable" && (
@@ -108,7 +130,7 @@ export default function AuditorReview({
             status="warning"
             title="Independent review unavailable"
             description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
-            endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+            endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
           />
         )}
 
@@ -131,7 +153,7 @@ export default function AuditorReview({
                 ? "Your submission was already acknowledged and retired so it will not be sent again. Reload independent review records before taking another review action."
                 : "Independent review records could not be retrieved. Reload the current review before taking another review action."
             }
-            endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+            endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
           />
         )}
 
@@ -143,7 +165,7 @@ export default function AuditorReview({
                 role="status"
                 title={state.refreshError}
                 description={<>Showing review state loaded at <CheckTimestamp value={state.loadedAt} />.</>}
-                endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
+                endContent={<Button label="Retry" variant="secondary" onClick={() => reloadReview(false)} />}
               />
             )}
 
@@ -161,7 +183,6 @@ export default function AuditorReview({
                   <Button
                     label={feedback.refreshEvidence ? "Reload latest revision" : "Reload review"}
                     variant="secondary"
-                    size="sm"
                     onClick={() => reloadReview(false)}
                   />
                 }
@@ -192,6 +213,9 @@ export default function AuditorReview({
               review={state.review}
               role={access.role}
               busy={busy}
+              formOpen={dispositionFormOpen}
+              triggerRef={dispositionTriggerRef}
+              onCloseForm={handleCloseDispositionForm}
               inspectedDigest={inspectedDigest}
               reloadGeneration={reloadGeneration}
               resetGeneration={resetGeneration}
@@ -205,7 +229,7 @@ export default function AuditorReview({
               snapshot={snapshot}
               snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
                 <Banner status="warning" title="Historical exception unavailable"
-                  endContent={<Button label="Retry" variant="secondary" size="sm"
+                  endContent={<Button label="Retry" variant="secondary"
                     onClick={() => setMissingHistoricalException(undefined)} />} />
               ) : (
                 <ExceptionGovernance
@@ -245,17 +269,15 @@ export default function AuditorReview({
               </>
             )}
 
-            <ContentStack as="section" aria-labelledby="follow-ups-heading">
-              <FollowUpComposer
-                followUps={state.review.followUps}
-                observations={reviewedObservations}
-                role={access.role}
-                busy={busy}
-                reloadGeneration={reloadGeneration}
-                resetGeneration={resetGeneration}
-                onSubmitFollowUp={submitFollowUp}
-              />
-
+            <FollowUpComposer
+              followUps={state.review.followUps}
+              observations={reviewedObservations}
+              role={access.role}
+              busy={busy}
+              reloadGeneration={reloadGeneration}
+              resetGeneration={resetGeneration}
+              onSubmitFollowUp={submitFollowUp}
+            >
               <FollowUpThreadList
                 checkId={checkId}
                 viewer={access}
@@ -272,7 +294,7 @@ export default function AuditorReview({
                 onRespond={respondToFollowUp}
                 onResolve={resolveFollowUp}
               />
-            </ContentStack>
+            </FollowUpComposer>
           </>
         )}
       </ContentStack>
