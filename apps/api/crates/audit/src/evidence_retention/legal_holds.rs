@@ -23,7 +23,7 @@ use super::{
     types::{
         EvidenceRetentionClass, LegalHold, LegalHoldPage, LegalHoldQuery, LegalHoldResponse,
         LegalHoldStatusFilter, MAX_RECORD_ID_LEN, PAGE_SIZE, PlaceLegalHoldRequest,
-        ReleaseLegalHoldRequest, bind_actor,
+        ReleaseLegalHoldRequest, bind_actor, canonical_request_digest,
     },
 };
 use crate::{
@@ -357,6 +357,92 @@ pub async fn place_hold(
     ))
 }
 
+#[derive(FromRow)]
+struct ReleaseReplayRow {
+    id: String,
+    evidence_class: EvidenceRetentionClass,
+    record_id: Option<String>,
+    title: String,
+    reason: String,
+    #[sqlx(json)]
+    placed_by: PersonRef,
+    placed_at: DateTime<Utc>,
+    #[sqlx(json(nullable))]
+    released_by: Option<PersonRef>,
+    released_at: Option<DateTime<Utc>>,
+    release_reason: Option<String>,
+    release_request_digest: Option<Vec<u8>>,
+}
+
+impl From<ReleaseReplayRow> for LegalHold {
+    fn from(row: ReleaseReplayRow) -> Self {
+        Self {
+            id: row.id,
+            evidence_class: row.evidence_class,
+            record_id: row.record_id,
+            title: row.title,
+            reason: row.reason,
+            placed_by: row.placed_by,
+            placed_at: row.placed_at,
+            released_by: row.released_by,
+            released_at: row.released_at,
+            release_reason: row.release_reason,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct LockedHoldReleaseRow {
+    released_at: Option<DateTime<Utc>>,
+    released_by_member_id: Option<String>,
+    release_request_id: Option<String>,
+    release_request_digest: Option<Vec<u8>>,
+}
+
+async fn find_hold_by_release_request_id(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    released_by_member_id: &str,
+    release_request_id: &str,
+) -> Result<Option<ReleaseReplayRow>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT h.id::text AS id, h.evidence_class, h.record_id, h.title, h.reason, ",
+        person_sql!("h.workspace_id", "h.placed_by_member_id"),
+        " AS placed_by, h.placed_at, ",
+        person_sql!("h.workspace_id", "h.released_by_member_id"),
+        " AS released_by, h.released_at, h.release_reason, h.release_request_digest
+         FROM evidence_legal_holds h
+         WHERE h.workspace_id = $1
+           AND h.released_by_member_id = $2
+           AND h.release_request_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(released_by_member_id)
+    .bind(release_request_id)
+    .fetch_optional(connection)
+    .await
+}
+
+async fn load_hold_by_id(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    hold_id: i64,
+) -> Result<LegalHoldRow, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT h.id::text AS id, h.evidence_class, h.record_id, h.title, h.reason, ",
+        person_sql!("h.workspace_id", "h.placed_by_member_id"),
+        " AS placed_by, h.placed_at, ",
+        person_sql!("h.workspace_id", "h.released_by_member_id"),
+        " AS released_by, h.released_at, h.release_reason
+         FROM evidence_legal_holds h
+         WHERE h.workspace_id = $1 AND h.id = $2"
+    ))
+    .bind(workspace_id)
+    .bind(hold_id)
+    .fetch_one(connection)
+    .await
+}
+
 #[utoipa::path(
     post,
     path = "/api/retention/legal-holds/{id}/release",
@@ -366,12 +452,12 @@ pub async fn place_hold(
     ),
     request_body = ReleaseLegalHoldRequest,
     responses(
-        (status = 200, description = "Legal hold released with recorded reason", body = LegalHoldResponse),
-        (status = 400, description = "Invalid legal hold ID or release reason", body = ApiError),
+        (status = 200, description = "Legal hold released with recorded reason, or idempotent replay for the same requestId", body = LegalHoldResponse),
+        (status = 400, description = "Invalid legal hold ID, requestId, or release reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Legal hold capability required", body = ApiError),
         (status = 404, description = "Legal hold not found in this workspace", body = ApiError),
-        (status = 409, description = "Legal hold was already released", body = ApiError),
+        (status = 409, description = "Legal hold was already released or requestId was already used for a different release", body = ApiError),
         (status = 500, description = "Legal hold could not be released", body = ApiError)
     )
 )]
@@ -385,10 +471,40 @@ pub async fn release_hold(
     let hold_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
     let reason = text(&input.reason, TEXT_MAX)?;
+    let request_digest = canonical_request_digest(
+        "release_legal_hold",
+        &json!({
+            "holdId": hold_id,
+            "reason": &reason,
+        }),
+    );
 
-    let existing: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
-        "SELECT released_at FROM evidence_legal_holds
+    if let Some(existing) = find_hold_by_release_request_id(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await
+    .map_err(database_unavailable)?
+    {
+        if existing.release_request_digest.as_deref() == Some(request_digest.as_slice()) {
+            tx.commit().await.map_err(database_unavailable)?;
+            return Ok(Json(LegalHoldResponse {
+                access: member,
+                hold: existing.into(),
+            }));
+        }
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
+
+    let existing: Option<LockedHoldReleaseRow> = sqlx::query_as(
+        "SELECT released_at, released_by_member_id, release_request_id, release_request_digest
+         FROM evidence_legal_holds
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
     )
@@ -398,10 +514,25 @@ pub async fn release_hold(
     .await
     .map_err(database_unavailable)?;
 
-    let Some((released_at,)) = existing else {
+    let Some(existing) = existing else {
         return Err(not_found());
     };
-    if released_at.is_some() {
+    if existing.released_at.is_some() {
+        if existing.released_by_member_id.as_deref() == Some(member.member_id.as_str())
+            && existing.release_request_id.as_deref() == Some(input.request_id.as_str())
+        {
+            if existing.release_request_digest.as_deref() == Some(request_digest.as_slice()) {
+                let replayed = load_hold_by_id(&mut tx, &member.workspace_id, hold_id)
+                    .await
+                    .map_err(database_unavailable)?;
+                tx.commit().await.map_err(database_unavailable)?;
+                return Ok(Json(LegalHoldResponse {
+                    access: member,
+                    hold: replayed.into(),
+                }));
+            }
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
         return Err(conflict(ErrorCode::LegalHoldAlreadyReleased));
     }
 
@@ -409,7 +540,9 @@ pub async fn release_hold(
         "UPDATE evidence_legal_holds
          SET released_by_member_id = $3,
              released_at = statement_timestamp(),
-             release_reason = $4
+             release_reason = $4,
+             release_request_id = $5,
+             release_request_digest = $6
          WHERE workspace_id = $1 AND id = $2
          RETURNING id::text AS id, evidence_class, record_id, title, reason, ",
         person_sql!(
@@ -427,9 +560,20 @@ pub async fn release_hold(
     .bind(hold_id)
     .bind(&member.member_id)
     .bind(&reason)
+    .bind(&input.request_id)
+    .bind(request_digest.as_slice())
     .fetch_one(&mut *tx)
     .await
-    .map_err(database_unavailable)?;
+    .map_err(|error| {
+        if matches!(
+            &error,
+            sqlx::Error::Database(db) if db.code().as_deref() == Some("23505")
+        ) {
+            conflict(ErrorCode::RequestIdReused)
+        } else {
+            database_unavailable(error)
+        }
+    })?;
 
     let hold: LegalHold = updated.into();
 

@@ -13,12 +13,12 @@ use utoipa::ToSchema;
 
 use super::{
     Change, ExaminedKind, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
-    begin_revision, due_soon_days, insert_revision, request_digest, reviewed_by, tiering, today,
-    writer,
+    begin_revision, due_soon_days, insert_revision, request_digest, tiering, today, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    audit_engagement::team_open,
     config::DueSoonWindow,
     control_register::PAGE_SIZE,
     errors::{self, conflict, invalid, not_found},
@@ -248,32 +248,82 @@ const EXAMINED: [&str; 3] = ["report", "questionnaire", "certificate"];
 
 /// SQL predicate: the examined document version `prefix` of review `r` is shown to the reader.
 /// An operator (`operator` true) sees every one; a reviewer (member at `reader`) sees one only
-/// while it is pinned, and not withdrawn, in an open engagement they review.
+/// while it is pinned, not withdrawn, and (when restricted) backed by an active redacted
+/// derivative in an open engagement they review.
 fn shown(prefix: &str, operator: &str, reader: &str) -> String {
     format!(
         "({operator} OR EXISTS (
             SELECT 1 FROM audit_engagement_document_versions pinned
+            JOIN audit_engagements engagement
+              ON (engagement.workspace_id,engagement.id)=(pinned.workspace_id,pinned.engagement_id)
+            JOIN audit_engagement_reviewers reviewer
+              ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
             WHERE (pinned.workspace_id,pinned.document_id,pinned.document_version)
                   =(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version)
-              AND pinned.withdrawn_at IS NULL AND {open}
+              AND pinned.withdrawn_at IS NULL
+              AND {open}
+              AND reviewer.member_id={reader}
+              AND reviewer.removed_at IS NULL
+              AND (
+                  NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                       OR pinned.redaction_id IS NOT NULL)
+                  OR EXISTS (
+                      SELECT 1 FROM evidence_redactions red
+                      WHERE red.workspace_id = pinned.workspace_id
+                        AND red.target_kind = 'document_version'
+                        AND red.document_id = pinned.document_id
+                        AND red.document_version = pinned.document_version
+                        AND red.tombstoned_at IS NULL
+                        AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+                  )
+              )
         ))",
-        open = reviewed_by("pinned", reader),
+        open = team_open!(engagement),
     )
 }
 
 /// SQL: the examined document version whose columns start with `prefix`, as JSON, or NULL when
-/// there is none or it is not shown to the reader.
+/// there is none or it is not shown to the reader. On restricted engagements, substitutes the
+/// redacted derivative file name for reviewers.
 fn examined(prefix: &str, operator: &str, reader: &str) -> String {
     format!(
         "(SELECT jsonb_strip_nulls(jsonb_build_object(
-              'documentId',d.id::text,'version',dv.version,'title',d.title,'fileName',dv.file_name,
+              'documentId',d.id::text,'version',dv.version,'title',d.title,
+              'fileName',CASE WHEN {operator} THEN dv.file_name
+                              ELSE COALESCE(red_meta.redacted_file_name, dv.file_name) END,
               'uploadedThrough',(SELECT token.name FROM api_tokens token
                                  WHERE (token.workspace_id,token.id)=(dv.workspace_id,dv.api_token_id))
           ))
           FROM evidence_documents d
           JOIN evidence_document_versions dv ON (dv.workspace_id,dv.document_id)=(d.workspace_id,d.id)
+          LEFT JOIN LATERAL (
+              SELECT red.redacted_file_name
+              FROM audit_engagement_document_versions pinned
+              JOIN audit_engagements engagement
+                ON (engagement.workspace_id,engagement.id)=(pinned.workspace_id,pinned.engagement_id)
+              JOIN audit_engagement_reviewers reviewer
+                ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
+              JOIN evidence_redactions red
+                ON red.workspace_id = pinned.workspace_id
+               AND red.target_kind = 'document_version'
+               AND red.document_id = pinned.document_id
+               AND red.document_version = pinned.document_version
+               AND red.tombstoned_at IS NULL
+               AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+              WHERE (pinned.workspace_id,pinned.document_id,pinned.document_version)
+                    =(dv.workspace_id,dv.document_id,dv.version)
+                AND pinned.withdrawn_at IS NULL
+                AND {open}
+                AND reviewer.member_id={reader}
+                AND reviewer.removed_at IS NULL
+                AND ('document_versions' = ANY(engagement.restricted_export_classes)
+                     OR pinned.redaction_id IS NOT NULL)
+              ORDER BY red.id DESC
+              LIMIT 1
+          ) red_meta ON NOT ({operator})
           WHERE (d.workspace_id,d.id,dv.version)=(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version)
             AND {shown})",
+        open = team_open!(engagement),
         shown = shown(prefix, operator, reader),
     )
 }

@@ -849,8 +849,8 @@ pub async fn prepare_scan_import(
         ));
     }
 
-    let duplicate = sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM prowler_scan_imports
+    let duplicate = sqlx::query_as::<_, (i64, Option<DateTime<Utc>>)>(
+        "SELECT id, tombstoned_at FROM prowler_scan_imports
          WHERE workspace_id = $1 AND source_sha256 = $2",
     )
     .bind(workspace_id)
@@ -858,7 +858,10 @@ pub async fn prepare_scan_import(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some(existing_id) = duplicate {
+    if let Some((existing_id, tombstoned_at)) = duplicate {
+        if tombstoned_at.is_some() {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
         return Ok(PreparedScanImport::Duplicate(existing_id));
     }
 
@@ -1399,16 +1402,21 @@ pub async fn read_scan_source_meta(
     workspace_id: &str,
     scan_id: i64,
 ) -> Result<(String, String), AppError> {
-    sqlx::query_as::<_, (String, String)>(
-        "SELECT source_sha256, file_name FROM prowler_scan_imports
-         WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(workspace_id)
-    .bind(scan_id)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)
+    let (source_sha256, file_name, tombstoned_at) =
+        sqlx::query_as::<_, (String, String, Option<DateTime<Utc>>)>(
+            "SELECT source_sha256, file_name, tombstoned_at FROM prowler_scan_imports
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(scan_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    if tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    Ok((source_sha256, file_name))
 }
 
 /// Records an audit event when an admitted member downloads a raw Prowler scan report.

@@ -125,16 +125,22 @@ pub(crate) async fn holders(
                     1 AS kind_rank, c.id AS num_order, NULL::text AS text_order
              FROM program_controls c
              LEFT JOIN LATERAL (
-                 SELECT definition FROM program_control_revisions r
+                 SELECT r.revision, r.definition FROM program_control_revisions r
                  WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
                  ORDER BY r.revision DESC LIMIT 1
              ) latest ON TRUE
              WHERE c.workspace_id = $1 AND (EXISTS (
                  SELECT 1 FROM control_document_pins p
                  WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version) = (c.workspace_id, c.id, $2, $3)
+                   AND p.control_revision = COALESCE(latest.revision, 1)
              ) OR EXISTS (
                  SELECT 1 FROM control_evidence_request_submissions s
+                 LEFT JOIN control_evidence_request_reviews rev
+                   ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+                    = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
                  WHERE (s.workspace_id, s.control_id, s.document_id, s.document_version) = (c.workspace_id, c.id, $2, $3)
+                   AND s.control_revision = COALESCE(latest.revision, 1)
+                   AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))
              ))
              UNION ALL
              SELECT 'audit_engagement'::text, e.id, e.title, 2, NULL::bigint, e.id
@@ -142,9 +148,40 @@ pub(crate) async fn holders(
              WHERE e.workspace_id = $1
                AND e.completed_at IS NULL
                AND e.revoked_at IS NULL
-               AND EXISTS (
-                   SELECT 1 FROM audit_engagement_document_versions s
-                   WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = (e.workspace_id, e.id, $2, $3)
+               AND (
+                   EXISTS (
+                       SELECT 1 FROM audit_engagement_document_versions s
+                       WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = (e.workspace_id, e.id, $2, $3)
+                   ) OR EXISTS (
+                       SELECT 1 FROM audit_engagement_changes aec
+                       JOIN change_record_evidence_documents ced
+                         ON (ced.workspace_id, ced.change_id) = (aec.workspace_id, aec.change_id)
+                       WHERE (aec.workspace_id, aec.engagement_id) = (e.workspace_id, e.id)
+                         AND (ced.document_id, ced.document_version) = ($2, $3)
+                   ) OR EXISTS (
+                       SELECT 1 FROM audit_engagement_vendors aev
+                       JOIN vendor_reviews vr
+                         ON (vr.workspace_id, vr.vendor_id) = (aev.workspace_id, aev.vendor_id)
+                       WHERE (aev.workspace_id, aev.engagement_id) = (e.workspace_id, e.id)
+                         AND (
+                             (vr.report_document_id, vr.report_version) = ($2, $3)
+                             OR (vr.questionnaire_document_id, vr.questionnaire_version) = ($2, $3)
+                             OR (vr.certificate_document_id, vr.certificate_version) = ($2, $3)
+                         )
+                   ) OR EXISTS (
+                       SELECT 1 FROM audit_engagement_incidents aei
+                       JOIN incident_documents idoc
+                         ON (idoc.workspace_id, idoc.incident_id) = (aei.workspace_id, aei.incident_id)
+                       WHERE (aei.workspace_id, aei.engagement_id) = (e.workspace_id, e.id)
+                         AND idoc.document_id = $2
+                   ) OR EXISTS (
+                       SELECT 1 FROM audit_engagement_nonconformities aen
+                       JOIN nonconformity_effectiveness_reviews ner
+                         ON (ner.workspace_id, ner.nonconformity_id) = (aen.workspace_id, aen.nonconformity_id)
+                       WHERE (aen.workspace_id, aen.engagement_id) = (e.workspace_id, e.id)
+                         AND ner.nonconformity_revision <= aen.nonconformity_revision
+                         AND (ner.evidence_document_id, ner.evidence_document_version) = ($2, $3)
+                   )
                )
              UNION ALL
              SELECT 'legal_hold'::text, h.id::text, h.title, 3, h.id, NULL::text

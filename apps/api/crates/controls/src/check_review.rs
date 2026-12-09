@@ -132,6 +132,7 @@ type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), AppErro
     responses(
         (status = 200, description = "Evidence revision and review history", body = ReviewResponse),
         (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer", body = ApiError),
         (status = 404, description = "Check unavailable in this scope", body = ApiError),
         (status = 500, description = "Review unavailable", body = ApiError)
     )

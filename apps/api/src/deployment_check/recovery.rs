@@ -70,6 +70,7 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
                              WHERE tombstoned_at IS NULL
                        UNION SELECT content_digest FROM external_finding_report_files
                        UNION SELECT source_sha256 FROM prowler_scan_imports
+                             WHERE tombstoned_at IS NULL
                        UNION SELECT redacted_content_digest FROM evidence_redactions
                              WHERE redacted_content_digest IS NOT NULL
                                AND tombstoned_at IS NULL)",

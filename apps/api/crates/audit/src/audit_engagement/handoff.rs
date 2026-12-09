@@ -286,7 +286,8 @@ pub async fn export(
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
-    let document_selections = document_versions::selections(&mut tx, &engagement).await?;
+    let document_selections =
+        document_versions::selections(&mut tx, &engagement, false, true).await?;
     let policies = policies::selected(&mut tx, &engagement, true).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);

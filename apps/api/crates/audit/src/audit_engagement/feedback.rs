@@ -595,6 +595,30 @@ async fn verify_selection(
                 )
                 .await);
             }
+            if member.is_reviewer()
+                && (engagement.restricts_checks() || meta.redaction_id.is_some())
+            {
+                let resolved = crate::evidence_retention::redactions::resolve_check_redaction(
+                    &mut tx,
+                    &member.workspace_id,
+                    check_id,
+                    evidence_revision_digest,
+                    meta.redaction_id,
+                )
+                .await?;
+                if resolved.is_none() {
+                    return Err(deny_audit_record_access(
+                        tx,
+                        member,
+                        Some(&engagement.id),
+                        "check_receipt",
+                        check_id,
+                        "unredacted_export_restricted",
+                        ErrorCode::UnredactedExportRestricted,
+                    )
+                    .await);
+                }
+            }
             selected_check(
                 &mut tx,
                 member,

@@ -1379,12 +1379,33 @@ pub async fn load_incident_detail(
              WHERE link.workspace_id = $1 AND link.incident_id = $2
                AND EXISTS (
                    SELECT 1 FROM audit_engagement_document_versions pinned
+                   JOIN audit_engagements engagement
+                     ON (engagement.workspace_id, engagement.id)
+                      = (pinned.workspace_id, pinned.engagement_id)
+                   JOIN audit_engagement_reviewers reviewer
+                     ON (reviewer.workspace_id, reviewer.engagement_id)
+                      = (engagement.workspace_id, engagement.id)
                    WHERE (pinned.workspace_id, pinned.document_id) = (d.workspace_id, d.id)
                      AND pinned.withdrawn_at IS NULL
-                     AND {reviewed}
+                     AND {open}
+                     AND reviewer.member_id = $3
+                     AND reviewer.removed_at IS NULL
+                     AND (
+                         NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                              OR pinned.redaction_id IS NOT NULL)
+                         OR EXISTS (
+                             SELECT 1 FROM evidence_redactions red
+                             WHERE red.workspace_id = pinned.workspace_id
+                               AND red.target_kind = 'document_version'
+                               AND red.document_id = pinned.document_id
+                               AND red.document_version = pinned.document_version
+                               AND red.tombstoned_at IS NULL
+                               AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+                         )
+                     )
                )
              ORDER BY d.id",
-            reviewed = reviewed_by("pinned", "$3"),
+            open = team_open!(engagement),
         ))
         .bind(&member.workspace_id)
         .bind(incident_id)

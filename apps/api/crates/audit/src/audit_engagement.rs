@@ -222,6 +222,8 @@ pub(crate) enum PinnedSelection {
         withdrawn_by_member_id: Option<String>,
         #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
         withdrawn_by_name: Option<String>,
+        #[serde(rename = "withdrawnBy", skip_serializing_if = "Option::is_none")]
+        withdrawn_by: Option<PersonRef>,
         #[serde(rename = "withdrawnAt", skip_serializing_if = "Option::is_none")]
         withdrawn_at: Option<DateTime<Utc>>,
         #[serde(rename = "withdrawnReason", skip_serializing_if = "Option::is_none")]
@@ -243,11 +245,23 @@ pub(crate) enum PinnedSelection {
         withdrawn_by_member_id: Option<String>,
         #[serde(rename = "withdrawnByName", skip_serializing_if = "Option::is_none")]
         withdrawn_by_name: Option<String>,
+        #[serde(rename = "withdrawnBy", skip_serializing_if = "Option::is_none")]
+        withdrawn_by: Option<PersonRef>,
         #[serde(rename = "withdrawnAt", skip_serializing_if = "Option::is_none")]
         withdrawn_at: Option<DateTime<Utc>>,
         #[serde(rename = "withdrawnReason", skip_serializing_if = "Option::is_none")]
         withdrawn_reason: Option<String>,
     },
+}
+
+impl NamesPeople for PinnedSelection {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        match self {
+            Self::Check { withdrawn_by, .. } | Self::Report { withdrawn_by, .. } => {
+                withdrawn_by.as_mut().into_iter().collect()
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -872,7 +886,7 @@ pub async fn read(
 ) -> Result<Json<AuditEngagementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selections =
+    let mut selections =
         named_selections(&mut tx, &member, &engagement, (MAX_SELECTIONS + 1) as i64).await?;
     let manual_evidence_selections = manual_evidence::pinned(&mut tx, &engagement).await?;
     let mut prowler_evidence = prowler::named(&mut tx, &engagement).await?;
@@ -886,7 +900,8 @@ pub async fn read(
         (MAX_SELECTIONS + 1) as i64,
     )
     .await?;
-    let document_versions = document_versions::selections(&mut tx, &engagement).await?;
+    let mut document_versions =
+        document_versions::selections(&mut tx, &engagement, member.is_reviewer(), false).await?;
     let policies = policies::selected(&mut tx, &engagement, false).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
     let mut internal_audits =
@@ -923,6 +938,8 @@ pub async fn read(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut engagement]);
+    people::as_seen_by(member.role, &mut selections);
+    people::as_seen_by(member.role, &mut document_versions);
     people::as_seen_by(member.role, &mut applicability_statement);
     people::as_seen_by(member.role, &mut prowler_evidence);
     people::as_seen_by(member.role, &mut risks);
@@ -959,6 +976,8 @@ struct NamedCheckRow {
     redaction_id: Option<i64>,
     withdrawn_by_member_id: Option<String>,
     withdrawn_by_name: Option<String>,
+    #[sqlx(json(nullable))]
+    withdrawn_by: Option<PersonRef>,
     withdrawn_at: Option<DateTime<Utc>>,
     withdrawn_reason: Option<String>,
 }
@@ -971,6 +990,8 @@ struct NamedReportRow {
     revision_number: i32,
     withdrawn_by_member_id: Option<String>,
     withdrawn_by_name: Option<String>,
+    #[sqlx(json(nullable))]
+    withdrawn_by: Option<PersonRef>,
     withdrawn_at: Option<DateTime<Utc>>,
     withdrawn_reason: Option<String>,
 }
@@ -983,14 +1004,16 @@ async fn named_selections(
     engagement: &AuditEngagement,
     limit: i64,
 ) -> Result<Vec<PinnedSelection>, AppError> {
-    let checks: Vec<NamedCheckRow> = sqlx::query_as(
+    let checks: Vec<NamedCheckRow> = sqlx::query_as(concat!(
         "SELECT pin.check_id, pin.evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title', pin.check_id) AS title,
                 receipt.evidence->'selfReported' AS self_reported,
                 receipt.tombstoned_at,
                 pin.redaction_id,
                 pin.withdrawn_by_member_id,
-                withdrawn_by.display_name AS withdrawn_by_name,
+                withdrawn_by.display_name AS withdrawn_by_name, ",
+        person_sql!("pin.workspace_id", "pin.withdrawn_by_member_id"),
+        " AS withdrawn_by,
                 pin.withdrawn_at,
                 pin.withdrawn_reason
          FROM audit_engagement_checks pin
@@ -1001,8 +1024,8 @@ async fn named_selections(
            ON (withdrawn_by.workspace_id, withdrawn_by.member_id)
             = (pin.workspace_id, pin.withdrawn_by_member_id)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
-         ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3",
-    )
+         ORDER BY pin.check_id, pin.evidence_revision_digest LIMIT $3"
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(limit)
@@ -1010,10 +1033,12 @@ async fn named_selections(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let reports: Vec<NamedReportRow> = sqlx::query_as(
+    let reports: Vec<NamedReportRow> = sqlx::query_as(concat!(
         "SELECT pin.finding_id, pin.report_id, finding.title, report.revision_number,
                 pin.withdrawn_by_member_id,
-                withdrawn_by.display_name AS withdrawn_by_name,
+                withdrawn_by.display_name AS withdrawn_by_name, ",
+        person_sql!("pin.workspace_id", "pin.withdrawn_by_member_id"),
+        " AS withdrawn_by,
                 pin.withdrawn_at,
                 pin.withdrawn_reason
          FROM audit_engagement_reports pin
@@ -1026,8 +1051,8 @@ async fn named_selections(
            ON (withdrawn_by.workspace_id, withdrawn_by.member_id)
             = (pin.workspace_id, pin.withdrawn_by_member_id)
          WHERE pin.workspace_id = $1 AND pin.engagement_id = $2
-         ORDER BY pin.finding_id, pin.report_id LIMIT $3",
-    )
+         ORDER BY pin.finding_id, pin.report_id LIMIT $3"
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(limit)
@@ -1097,19 +1122,26 @@ async fn named_selections(
             tombstoned_at: row.tombstoned_at,
             withdrawn_by_member_id: row.withdrawn_by_member_id,
             withdrawn_by_name: row.withdrawn_by_name,
+            withdrawn_by: row.withdrawn_by,
             withdrawn_at: row.withdrawn_at,
             withdrawn_reason: row.withdrawn_reason,
         });
     }
 
     for row in reports {
+        let title = if member.is_reviewer() && row.withdrawn_at.is_some() {
+            "Withdrawn report".to_owned()
+        } else {
+            row.title
+        };
         out.push(PinnedSelection::Report {
             finding_id: row.finding_id,
             report_id: row.report_id,
-            title: row.title,
+            title,
             revision_number: row.revision_number,
             withdrawn_by_member_id: row.withdrawn_by_member_id,
             withdrawn_by_name: row.withdrawn_by_name,
+            withdrawn_by: row.withdrawn_by,
             withdrawn_at: row.withdrawn_at,
             withdrawn_reason: row.withdrawn_reason,
         });

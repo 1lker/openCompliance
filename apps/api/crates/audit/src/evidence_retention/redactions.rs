@@ -29,7 +29,10 @@ use super::{
         EVENT_EVIDENCE_REDACTED, LifecycleEvent, TARGET_CHECK_RECEIPT, TARGET_DOCUMENT_VERSION,
         record_lifecycle_event,
     },
-    types::{EvidenceRetentionClass, bind_actor, canonical_sha256_prefixed},
+    types::{
+        EvidenceRetentionClass, PAGE_SIZE, bind_actor, canonical_request_digest,
+        canonical_sha256_prefixed,
+    },
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, check_review, check_review_store as reviews,
@@ -39,7 +42,7 @@ use crate::{
     limits::TEXT_MAX,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
-    validation::{positive_id, single_line_text, text},
+    validation::{positive_id, text},
 };
 
 pub const HEADER_CONTENT_REDACTED: HeaderName = HeaderName::from_static("x-content-redacted");
@@ -47,12 +50,9 @@ pub const HEADER_ORIGINAL_DIGEST: HeaderName = HeaderName::from_static("x-origin
 pub const HEADER_REDACTED_DIGEST: HeaderName = HeaderName::from_static("x-redacted-digest");
 
 const DIGEST_PREFIX: &str = "sha256:";
-const MAX_REDACTED_FIELDS: usize = 50;
-const MAX_REDACT_TERMS: usize = 50;
-const MAX_FIELD_NAME_LEN: usize = 128;
-const MAX_TERM_LEN: usize = 256;
 const REDACTED_PLACEHOLDER: &str = "[REDACTED]";
-const PROTECTED_CHECK_FIELDS: [&str; 4] = ["id", "status", "rule", "checkedAt"];
+/// Root check fields that check-receipt redaction always preserves.
+pub const PROTECTED_CHECK_FIELDS: [&str; 4] = ["id", "status", "rule", "checkedAt"];
 
 /// Target evidence type of an immutable redacted derivative.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -120,6 +120,13 @@ impl NamesPeople for RedactionRecord {
     }
 }
 
+/// Query string for cursor-paginated redaction list endpoints.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RedactionListQuery {
+    pub before: Option<String>,
+}
+
 /// Response for `GET /api/documents/{id}/versions/{version}/redactions`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +134,8 @@ pub struct DocumentRedactionListResponse {
     pub access: crate::access::Member,
     pub original_digest: String,
     pub redactions: Vec<RedactionRecord>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
 }
 
 /// Response for `GET /api/checks/{id}/revisions/{digest}/redactions`.
@@ -136,6 +145,8 @@ pub struct CheckRedactionListResponse {
     pub access: crate::access::Member,
     pub original_digest: String,
     pub redactions: Vec<RedactionRecord>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
 }
 
 /// Response for creating a document or check redacted derivative.
@@ -155,7 +166,7 @@ pub struct UploadDocumentRedactionQuery {
     pub request_id: String,
     pub file_name: String,
     pub sha256: String,
-    /// Comma-separated list of 1..=50 non-empty field names removed in this derivative.
+    /// Comma-separated list of non-empty field names removed in this derivative (bounded by the request limit).
     pub redacted_fields: String,
     pub reason: String,
 }
@@ -168,7 +179,9 @@ pub struct CreateTextDocumentRedactionRequest {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+    /// Non-empty field labels removed in this derivative (bounded by the request body limit).
     pub redacted_fields: Vec<String>,
+    /// Non-empty literal terms masked case-insensitively with `"[REDACTED]"` (bounded by the request body limit).
     pub redact_terms: Vec<String>,
     #[schema(min_length = 1, max_length = 2000)]
     pub reason: String,
@@ -182,6 +195,8 @@ pub struct CreateCheckRedactionRequest {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+    /// Non-empty field names or dot-separated paths masked in the receipt clone (bounded by the
+    /// request body limit). Protected fields (`id`, `status`, `rule`, `checkedAt`) are always preserved.
     pub redacted_fields: Vec<String>,
     #[schema(min_length = 1, max_length = 2000)]
     pub reason: String,
@@ -227,6 +242,50 @@ struct RedactionRow {
 
 impl From<RedactionRow> for RedactionRecord {
     fn from(row: RedactionRow) -> Self {
+        Self {
+            id: row.id,
+            target_kind: row.target_kind,
+            document_id: row.document_id,
+            document_version: row.document_version,
+            check_id: row.check_id,
+            evidence_revision_digest: row.evidence_revision_digest,
+            original_digest: row.original_digest,
+            redacted_digest: row.redacted_digest,
+            redacted_file_name: row.redacted_file_name,
+            redacted_content_type: row.redacted_content_type,
+            redacted_size_bytes: row.redacted_size_bytes,
+            redacted_fields: row.redacted_fields,
+            reason: row.reason,
+            created_by: row.created_by,
+            created_at: row.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct RedactionReplayRow {
+    id: String,
+    #[sqlx(try_from = "String")]
+    target_kind: RedactionTargetKind,
+    document_id: Option<String>,
+    document_version: Option<i32>,
+    check_id: Option<String>,
+    evidence_revision_digest: Option<String>,
+    original_digest: String,
+    redacted_digest: String,
+    redacted_file_name: Option<String>,
+    redacted_content_type: Option<String>,
+    redacted_size_bytes: Option<i64>,
+    redacted_fields: Vec<String>,
+    reason: String,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    created_at: DateTime<Utc>,
+    request_digest: Vec<u8>,
+}
+
+impl From<RedactionReplayRow> for RedactionRecord {
+    fn from(row: RedactionReplayRow) -> Self {
         Self {
             id: row.id,
             target_kind: row.target_kind,
@@ -455,11 +514,12 @@ pub(crate) async fn resolve_check_redaction(
     operation_id = "listDocumentVersionRedactions",
     params(
         ("id" = String, Path, description = "Document ID"),
-        ("version" = String, Path, description = "Version number")
+        ("version" = String, Path, description = "Version number"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Active immutable redacted derivatives for this document version, newest first", body = DocumentRedactionListResponse),
-        (status = 400, description = "Invalid document ID or version", body = ApiError),
+        (status = 200, description = "Up to 30 active immutable redacted derivatives for this document version, newest first", body = DocumentRedactionListResponse),
+        (status = 400, description = "Invalid document ID, version, or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role cannot list document redactions", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
@@ -470,10 +530,13 @@ pub async fn list_document_redactions(
     State(state): State<AppState>,
     Path((id, version)): Path<(String, String)>,
     headers: HeaderMap,
+    query: Result<Query<RedactionListQuery>, QueryRejection>,
 ) -> Result<Json<DocumentRedactionListResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let document_id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
     let original_hex: String = sqlx::query_scalar(
         "SELECT content_digest FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
@@ -486,7 +549,7 @@ pub async fn list_document_redactions(
     .map_err(database_unavailable)?
     .ok_or_else(not_found)?;
 
-    let rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+    let mut rows: Vec<RedactionRow> = sqlx::query_as(&format!(
         "SELECT {REDACTION_COLUMNS}
          FROM evidence_redactions r
          WHERE r.workspace_id = $1
@@ -494,15 +557,26 @@ pub async fn list_document_redactions(
            AND r.document_id = $2
            AND r.document_version = $3
            AND r.tombstoned_at IS NULL
-         ORDER BY r.id DESC"
+           AND ($4::bigint IS NULL OR r.id < $4)
+         ORDER BY r.id DESC
+         LIMIT $5"
     ))
     .bind(&member.workspace_id)
     .bind(document_id)
     .bind(version)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
+
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
+        rows.last().map(|row| row.id.clone())
+    } else {
+        None
+    };
 
     let mut redactions: Vec<RedactionRecord> = rows.into_iter().map(Into::into).collect();
     people::as_seen_by(member.role, &mut redactions);
@@ -510,6 +584,7 @@ pub async fn list_document_redactions(
         access: member,
         original_digest: format!("{DIGEST_PREFIX}{original_hex}"),
         redactions,
+        next_before,
     }))
 }
 
@@ -525,7 +600,7 @@ pub async fn list_document_redactions(
         ("requestId" = String, Query, description = "Idempotency key for this redaction"),
         ("fileName" = String, Query, description = "Redacted derivative file name"),
         ("sha256" = String, Query, description = "SHA-256 of the redacted bytes prefixed with sha256:"),
-        ("redactedFields" = String, Query, description = "Comma-separated list of 1..=50 named fields removed"),
+        ("redactedFields" = String, Query, description = "Comma-separated list of non-empty field names removed"),
         ("reason" = String, Query, description = "Reason for creating this redacted derivative")
     ),
     request_body(content = Vec<u8>, description = "Redacted derivative file bytes. Verified against the document allow-list and magic bytes.", content_type = "application/octet-stream"),
@@ -555,7 +630,8 @@ pub async fn create_document_file_redaction(
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let Query(input) = query.map_err(|_| invalid())?;
 
-    // Phase 1: Authorize and verify version existence without holding a DB connection during streaming.
+    // Phase 1: Authorize, check early requestId replay before any refusal, and verify version
+    // existence without holding a DB connection during streaming.
     let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&input.request_id) {
@@ -564,6 +640,41 @@ pub async fn create_document_file_redaction(
     let declared_hex = parse_sha256_prefixed(&input.sha256)?;
     let redacted_fields = parse_redacted_fields_csv(&input.redacted_fields)?;
     let reason = text(&input.reason, TEXT_MAX)?;
+    let request_digest = canonical_request_digest(
+        "document_file_redaction",
+        &json!({
+            "documentId": document_id,
+            "version": version,
+            "sha256": &declared_hex,
+            "fileName": input.file_name.trim(),
+            "redactedFields": &redacted_fields,
+            "reason": &reason,
+        }),
+    );
+
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
+    {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
+
     let version_meta =
         load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
     if version_meta.tombstoned_at.is_some() {
@@ -590,22 +701,9 @@ pub async fn create_document_file_redaction(
         return Err(errors::invalid_code(ErrorCode::DocumentHashMismatch));
     }
 
-    // Phase 2: Re-check session + version state inside write transaction and store immutably.
+    // Phase 2: Re-check session, requestId replay, and version state inside write transaction.
     let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    let version_meta =
-        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
-    if version_meta.tombstoned_at.is_some() {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
-    }
-    if verified.digest == version_meta.content_digest {
-        return Err(conflict(ErrorCode::RedactionUnchanged));
-    }
-
-    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
-    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
-    let size_bytes = i64::try_from(bytes.len()).map_err(|_| invalid())?;
-
     if let Some(existing) = load_redaction_by_request(
         &mut tx,
         &member.workspace_id,
@@ -614,15 +712,7 @@ pub async fn create_document_file_redaction(
     )
     .await?
     {
-        if !same_document_file_redaction(
-            &existing,
-            document_id,
-            version,
-            &redacted_digest,
-            &verified.file_name,
-            &redacted_fields,
-            &reason,
-        ) {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -636,6 +726,19 @@ pub async fn create_document_file_redaction(
             }),
         ));
     }
+
+    let version_meta =
+        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    if verified.digest == version_meta.content_digest {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
+    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
+    let size_bytes = i64::try_from(bytes.len()).map_err(|_| invalid())?;
 
     let mut wrote_object = false;
     let outcome: Result<(StatusCode, RedactionRecord), AppError> = async {
@@ -663,6 +766,7 @@ pub async fn create_document_file_redaction(
             &redacted_fields,
             &reason,
             &input.request_id,
+            request_digest.as_slice(),
         )
         .await?
         {
@@ -676,15 +780,7 @@ pub async fn create_document_file_redaction(
             )
             .await?
             .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
-            if !same_document_file_redaction(
-                &existing,
-                document_id,
-                version,
-                &redacted_digest,
-                &verified.file_name,
-                &redacted_fields,
-                &reason,
-            ) {
+            if existing.request_digest.as_slice() != request_digest.as_slice() {
                 return Err(conflict(ErrorCode::RequestIdReused));
             }
             Ok((StatusCode::OK, existing.into()))
@@ -770,6 +866,39 @@ pub async fn create_document_text_redaction(
     let redacted_fields = normalize_redacted_fields(&input.redacted_fields)?;
     let redact_terms = normalize_redact_terms(&input.redact_terms)?;
     let reason = text(&input.reason, TEXT_MAX)?;
+    let request_digest = canonical_request_digest(
+        "document_text_redaction",
+        &json!({
+            "documentId": document_id,
+            "version": version,
+            "redactedFields": &redacted_fields,
+            "redactTerms": &redact_terms,
+            "reason": &reason,
+        }),
+    );
+
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
+    {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
 
     let version_meta =
         load_doc_version(&mut tx, &member.workspace_id, document_id, version).await?;
@@ -790,6 +919,7 @@ pub async fn create_document_text_redaction(
         evidence_documents::read_stored(store, &version_meta.content_digest).await?;
     let redacted_file_name =
         redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
+    let is_csv = version_meta.content_type == "text/csv";
     let original_content_digest = version_meta.content_digest.clone();
     let max_bytes = limits.max_bytes();
 
@@ -797,8 +927,11 @@ pub async fn create_document_text_redaction(
     let (redacted_bytes, verified) = tokio::task::spawn_blocking(move || {
         let original_text = std::str::from_utf8(&original_bytes)
             .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
-        let (redacted_text, changed) =
-            replace_case_insensitive_terms_bounded(original_text, &redact_terms, max_bytes)?;
+        let (redacted_text, changed) = if is_csv {
+            redact_csv_terms_bounded(original_text, &redact_terms, max_bytes)?
+        } else {
+            replace_case_insensitive_terms_bounded(original_text, &redact_terms, max_bytes)?
+        };
         if !changed {
             return Err(conflict(ErrorCode::RedactionUnchanged));
         }
@@ -814,22 +947,9 @@ pub async fn create_document_text_redaction(
     .await
     .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;
 
-    // Phase 2: Re-verify session and lock the original version FOR SHARE before writing the object.
+    // Phase 2: Re-verify session, check requestId replay, and lock the original version FOR SHARE.
     let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    let version_meta =
-        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
-    if version_meta.tombstoned_at.is_some() {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
-    }
-    if verified.digest == version_meta.content_digest {
-        return Err(conflict(ErrorCode::RedactionUnchanged));
-    }
-
-    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
-    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
-    let size_bytes = i64::try_from(redacted_bytes.len()).map_err(|_| invalid())?;
-
     if let Some(existing) = load_redaction_by_request(
         &mut tx,
         &member.workspace_id,
@@ -838,14 +958,7 @@ pub async fn create_document_text_redaction(
     )
     .await?
     {
-        if !same_document_text_redaction(
-            &existing,
-            document_id,
-            version,
-            &redacted_digest,
-            &redacted_fields,
-            &reason,
-        ) {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -859,6 +972,19 @@ pub async fn create_document_text_redaction(
             }),
         ));
     }
+
+    let version_meta =
+        load_doc_version_for_share(&mut tx, &member.workspace_id, document_id, version).await?;
+    if version_meta.tombstoned_at.is_some() {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    if verified.digest == version_meta.content_digest {
+        return Err(conflict(ErrorCode::RedactionUnchanged));
+    }
+
+    let original_digest = format!("{DIGEST_PREFIX}{}", version_meta.content_digest);
+    let redacted_digest = format!("{DIGEST_PREFIX}{}", verified.digest);
+    let size_bytes = i64::try_from(redacted_bytes.len()).map_err(|_| invalid())?;
 
     let mut wrote_object = false;
     let outcome: Result<(StatusCode, RedactionRecord), AppError> = async {
@@ -886,6 +1012,7 @@ pub async fn create_document_text_redaction(
             &redacted_fields,
             &reason,
             &input.request_id,
+            request_digest.as_slice(),
         )
         .await?
         {
@@ -899,14 +1026,7 @@ pub async fn create_document_text_redaction(
             )
             .await?
             .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
-            if !same_document_text_redaction(
-                &existing,
-                document_id,
-                version,
-                &redacted_digest,
-                &redacted_fields,
-                &reason,
-            ) {
+            if existing.request_digest.as_slice() != request_digest.as_slice() {
                 return Err(conflict(ErrorCode::RequestIdReused));
             }
             Ok((StatusCode::OK, existing.into()))
@@ -973,7 +1093,8 @@ pub async fn download_document_redaction(
     Path((id, version, redaction_id)): Path<(String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (mut tx, member) =
+        evidence_documents::documents_operator(&state, &headers, Some(&id)).await?;
     let document_id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let redaction_id = positive_id(&redaction_id)?;
@@ -1003,6 +1124,7 @@ pub async fn download_document_redaction(
 
     let store = evidence_documents::storage(&state)?;
     let bytes = evidence_documents::read_stored(store, &row.redacted_content_digest).await?;
+    evidence_documents::record_download(&mut tx, &member, document_id, version).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     Ok(redacted_attachment(
@@ -1020,11 +1142,12 @@ pub async fn download_document_redaction(
     operation_id = "listCheckRevisionRedactions",
     params(
         ("id" = String, Path, description = "Check ID"),
-        ("digest" = String, Path, description = "Original evidence revision digest (sha256:...)")
+        ("digest" = String, Path, description = "Original evidence revision digest (sha256:...)"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Active immutable redacted derivatives for this check revision, newest first", body = CheckRedactionListResponse),
-        (status = 400, description = "Invalid digest", body = ApiError),
+        (status = 200, description = "Up to 30 active immutable redacted derivatives for this check revision, newest first", body = CheckRedactionListResponse),
+        (status = 400, description = "Invalid digest or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role cannot list check redactions", body = ApiError),
         (status = 404, description = "Check revision not found in this workspace", body = ApiError),
@@ -1035,11 +1158,14 @@ pub async fn list_check_redactions(
     State(state): State<AppState>,
     Path((id, digest)): Path<(String, String)>,
     headers: HeaderMap,
+    query: Result<Query<RedactionListQuery>, QueryRejection>,
 ) -> Result<Json<CheckRedactionListResponse>, AppError> {
     if !check_review::valid_revision(&digest) || id.is_empty() || id.contains('\0') {
         return Err(invalid());
     }
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
 
     let receipt_exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (
@@ -1061,7 +1187,7 @@ pub async fn list_check_redactions(
         }
     }
 
-    let rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+    let mut rows: Vec<RedactionRow> = sqlx::query_as(&format!(
         "SELECT {REDACTION_COLUMNS}
          FROM evidence_redactions r
          WHERE r.workspace_id = $1
@@ -1069,15 +1195,26 @@ pub async fn list_check_redactions(
            AND r.check_id = $2
            AND r.evidence_revision_digest = $3
            AND r.tombstoned_at IS NULL
-         ORDER BY r.id DESC"
+           AND ($4::bigint IS NULL OR r.id < $4)
+         ORDER BY r.id DESC
+         LIMIT $5"
     ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&digest)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
+
+    let next_before = if rows.len() > PAGE_SIZE {
+        rows.truncate(PAGE_SIZE);
+        rows.last().map(|row| row.id.clone())
+    } else {
+        None
+    };
 
     let mut redactions: Vec<RedactionRecord> = rows.into_iter().map(Into::into).collect();
     people::as_seen_by(member.role, &mut redactions);
@@ -1085,6 +1222,7 @@ pub async fn list_check_redactions(
         access: member,
         original_digest: digest,
         redactions,
+        next_before,
     }))
 }
 
@@ -1125,6 +1263,38 @@ pub async fn create_check_redaction(
     }
     let redacted_fields = normalize_redacted_fields(&input.redacted_fields)?;
     let reason = text(&input.reason, TEXT_MAX)?;
+    let request_digest = canonical_request_digest(
+        "check_receipt_redaction",
+        &json!({
+            "checkId": &id,
+            "digest": &digest,
+            "redactedFields": &redacted_fields,
+            "reason": &reason,
+        }),
+    );
+
+    if let Some(existing) = load_redaction_by_request(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &input.request_id,
+    )
+    .await?
+    {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        let mut record: RedactionRecord = existing.into();
+        people::as_seen_by(member.role, [&mut record]);
+        return Ok((
+            StatusCode::OK,
+            Json(RedactionResponse {
+                access: member,
+                redaction: record,
+            }),
+        ));
+    }
 
     let evidence = match reviews::receipt(&mut tx, &member, &id, &digest).await {
         Ok(receipt) => receipt.evidence,
@@ -1159,43 +1329,13 @@ pub async fn create_check_redaction(
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
 
-    if let Some(existing) = load_redaction_by_request(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        &input.request_id,
-    )
-    .await?
-    {
-        if !same_check_redaction(
-            &existing,
-            &id,
-            &digest,
-            &redacted_digest,
-            &redacted_fields,
-            &reason,
-        ) {
-            return Err(conflict(ErrorCode::RequestIdReused));
-        }
-        tx.commit().await.map_err(database_unavailable)?;
-        let mut record: RedactionRecord = existing.into();
-        people::as_seen_by(member.role, [&mut record]);
-        return Ok((
-            StatusCode::OK,
-            Json(RedactionResponse {
-                access: member,
-                redaction: record,
-            }),
-        ));
-    }
-
     let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, check_id, evidence_revision_digest,
              original_digest, redacted_digest, redacted_payload,
-             redacted_fields, reason, created_by_member_id, request_id
+             redacted_fields, reason, created_by_member_id, request_id, request_digest
          )
-         VALUES ($1, 'check_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         VALUES ($1, 'check_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id::text AS id, target_kind, document_id::text AS document_id,
                    document_version, check_id, evidence_revision_digest,
@@ -1217,6 +1357,7 @@ pub async fn create_check_redaction(
     .bind(&reason)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(request_digest.as_slice())
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_input)?;
@@ -1230,14 +1371,7 @@ pub async fn create_check_redaction(
         )
         .await?
         .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
-        if !same_check_redaction(
-            &existing,
-            &id,
-            &digest,
-            &redacted_digest,
-            &redacted_fields,
-            &reason,
-        ) {
+        if existing.request_digest.as_slice() != request_digest.as_slice() {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(database_unavailable)?;
@@ -1287,56 +1421,6 @@ pub async fn create_check_redaction(
     ))
 }
 
-fn same_document_file_redaction(
-    existing: &RedactionRow,
-    document_id: i64,
-    version: i32,
-    redacted_digest: &str,
-    file_name: &str,
-    redacted_fields: &[String],
-    reason: &str,
-) -> bool {
-    existing.target_kind == RedactionTargetKind::DocumentVersion
-        && existing.document_id.as_deref() == Some(&document_id.to_string())
-        && existing.document_version == Some(version)
-        && existing.redacted_digest == redacted_digest
-        && existing.redacted_file_name.as_deref() == Some(file_name)
-        && existing.redacted_fields == redacted_fields
-        && existing.reason == reason
-}
-
-fn same_document_text_redaction(
-    existing: &RedactionRow,
-    document_id: i64,
-    version: i32,
-    redacted_digest: &str,
-    redacted_fields: &[String],
-    reason: &str,
-) -> bool {
-    existing.target_kind == RedactionTargetKind::DocumentVersion
-        && existing.document_id.as_deref() == Some(&document_id.to_string())
-        && existing.document_version == Some(version)
-        && existing.redacted_digest == redacted_digest
-        && existing.redacted_fields == redacted_fields
-        && existing.reason == reason
-}
-
-fn same_check_redaction(
-    existing: &RedactionRow,
-    check_id: &str,
-    digest: &str,
-    redacted_digest: &str,
-    redacted_fields: &[String],
-    reason: &str,
-) -> bool {
-    existing.target_kind == RedactionTargetKind::CheckReceipt
-        && existing.check_id.as_deref() == Some(check_id)
-        && existing.evidence_revision_digest.as_deref() == Some(digest)
-        && existing.redacted_digest == redacted_digest
-        && existing.redacted_fields == redacted_fields
-        && existing.reason == reason
-}
-
 #[allow(clippy::too_many_arguments)]
 async fn insert_document_redaction(
     connection: &mut PgConnection,
@@ -1352,15 +1436,16 @@ async fn insert_document_redaction(
     redacted_fields: &[String],
     reason: &str,
     request_id: &str,
+    request_digest: &[u8],
 ) -> Result<Option<RedactionRecord>, AppError> {
     let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, document_id, document_version,
              original_digest, redacted_digest, redacted_content_digest,
              redacted_file_name, redacted_content_type, redacted_size_bytes,
-             redacted_fields, reason, created_by_member_id, request_id
+             redacted_fields, reason, created_by_member_id, request_id, request_digest
          )
-         VALUES ($1, 'document_version', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         VALUES ($1, 'document_version', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
          RETURNING id::text AS id, target_kind, document_id::text AS document_id,
                    document_version, check_id, evidence_revision_digest,
@@ -1385,6 +1470,7 @@ async fn insert_document_redaction(
     .bind(reason)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(request_digest)
     .fetch_optional(&mut *connection)
     .await
     .map_err(database_input)?;
@@ -1468,9 +1554,9 @@ async fn load_redaction_by_request(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<Option<RedactionRow>, AppError> {
+) -> Result<Option<RedactionReplayRow>, AppError> {
     sqlx::query_as(&format!(
-        "SELECT {REDACTION_COLUMNS}
+        "SELECT {REDACTION_COLUMNS}, r.request_digest
          FROM evidence_redactions r
          WHERE r.workspace_id = $1 AND r.created_by_member_id = $2 AND r.request_id = $3"
     ))
@@ -1511,6 +1597,14 @@ fn map_import_file_error(error: ImportFileError) -> AppError {
     }
 }
 
+fn non_empty_single_line(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains(['\r', '\n', '\0']) {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
 fn parse_redacted_fields_csv(raw: &str) -> Result<Vec<String>, AppError> {
     let items: Vec<String> = raw.split(',').map(str::to_owned).collect();
     normalize_redacted_fields(&items)
@@ -1523,12 +1617,12 @@ fn normalize_redacted_fields(raw: &[String]) -> Result<Vec<String>, AppError> {
     let mut seen = BTreeSet::new();
     let mut normalized = Vec::new();
     for item in raw {
-        let field = single_line_text(item, MAX_FIELD_NAME_LEN).ok_or_else(invalid)?;
+        let field = non_empty_single_line(item).ok_or_else(invalid)?;
         if seen.insert(field.clone()) {
             normalized.push(field);
         }
     }
-    if normalized.is_empty() || normalized.len() > MAX_REDACTED_FIELDS {
+    if normalized.is_empty() {
         return Err(invalid());
     }
     Ok(normalized)
@@ -1541,13 +1635,13 @@ fn normalize_redact_terms(raw: &[String]) -> Result<Vec<String>, AppError> {
     let mut seen = BTreeSet::new();
     let mut normalized = Vec::new();
     for item in raw {
-        let term = single_line_text(item, MAX_TERM_LEN).ok_or_else(invalid)?;
+        let term = non_empty_single_line(item).ok_or_else(invalid)?;
         let key = term.to_lowercase();
         if seen.insert(key) {
             normalized.push(term);
         }
     }
-    if normalized.is_empty() || normalized.len() > MAX_REDACT_TERMS {
+    if normalized.is_empty() {
         return Err(invalid());
     }
     Ok(normalized)
@@ -1652,7 +1746,7 @@ fn redact_by_key_recursive(node: &mut Value, key: &str, depth: usize) -> bool {
         Value::Object(map) => {
             let mut changed = false;
             for (k, value) in map.iter_mut() {
-                if k == key && !is_protected_root_field(k, depth) {
+                if k == key && !is_protected_root_field(k, depth) && k != "id" {
                     let already_masked = value
                         .as_str()
                         .is_some_and(|text| text == REDACTED_PLACEHOLDER);
@@ -1909,9 +2003,7 @@ pub fn replace_case_insensitive_terms_bounded(
             let Some(&top) = heap.peek() else {
                 break;
             };
-            if !flush_all
-                && top.start_lower.saturating_add(matcher.max_pattern_bytes) > lower_pos
-            {
+            if !flush_all && top.start_lower.saturating_add(matcher.max_pattern_bytes) > lower_pos {
                 break;
             }
             heap.pop();
@@ -2014,6 +2106,86 @@ pub fn replace_case_insensitive_terms_bounded(
     Ok((out, changed))
 }
 
+struct BoundedCsvWriter {
+    buf: Vec<u8>,
+    max_bytes: usize,
+}
+
+impl std::io::Write for BoundedCsvWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        if self.buf.len().saturating_add(data.len()) > self.max_bytes {
+            return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
+        }
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// RFC 4180 cell-by-cell CSV redaction: parses every CSV cell, applies the linear
+/// case-insensitive matcher per cell, and writes RFC 4180 quote-preserved output bounded by
+/// `max_bytes`.
+pub fn redact_csv_terms_bounded(
+    input: &str,
+    terms: &[String],
+    max_bytes: usize,
+) -> Result<(String, bool), AppError> {
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(input.as_bytes());
+    let mut writer = csv::WriterBuilder::new().from_writer(BoundedCsvWriter {
+        buf: Vec::with_capacity(input.len().min(max_bytes)),
+        max_bytes,
+    });
+    let mut record = csv::StringRecord::new();
+    let mut any_changed = false;
+
+    while reader.read_record(&mut record).map_err(|_| invalid())? {
+        let mut redacted_row: Vec<String> = Vec::with_capacity(record.len());
+        for field in &record {
+            let (redacted_cell, cell_changed) =
+                replace_case_insensitive_terms_bounded(field, terms, max_bytes)?;
+            if cell_changed {
+                any_changed = true;
+            }
+            redacted_row.push(redacted_cell);
+        }
+        writer.write_record(&redacted_row).map_err(|err| {
+            if matches!(err.kind(), csv::ErrorKind::Io(io_err) if io_err.kind() == std::io::ErrorKind::FileTooLarge) {
+                AppError::payload_too_large(ErrorCode::DocumentTooLarge)
+            } else {
+                AppError::internal(ErrorCode::DocumentUnavailable)
+            }
+        })?;
+        writer.flush().map_err(|io_err| {
+            if io_err.kind() == std::io::ErrorKind::FileTooLarge {
+                AppError::payload_too_large(ErrorCode::DocumentTooLarge)
+            } else {
+                AppError::internal(ErrorCode::DocumentUnavailable)
+            }
+        })?;
+    }
+
+    let inner = writer.into_inner().map_err(|err| {
+        if err.error().kind() == std::io::ErrorKind::FileTooLarge {
+            AppError::payload_too_large(ErrorCode::DocumentTooLarge)
+        } else {
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        }
+    })?;
+    if inner.buf.len() > max_bytes {
+        return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+    }
+    let redacted = String::from_utf8(inner.buf)
+        .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
+    let changed = any_changed && redacted != input;
+    Ok((redacted, changed))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -2058,6 +2230,7 @@ mod tests {
         assert_eq!(redacted["repository"], "[REDACTED]");
         assert_eq!(redacted["observations"][0]["detail"], "[REDACTED]");
         assert_eq!(redacted["observations"][0]["source"], "[REDACTED]");
+        assert_eq!(redacted["observations"][0]["id"], "obs-1");
         assert_eq!(redacted["observations"][0]["label"], "PR author");
         // Canonical SHA-256 is deterministic.
         let d1 = canonical_sha256_prefixed(&redacted);
@@ -2197,5 +2370,50 @@ mod tests {
         assert_eq!(out.len(), input.len());
         assert!(out.starts_with("[REDACTED][REDACTED]"));
         assert!(out.ends_with("aaaaaaaa"));
+    }
+
+    #[test]
+    fn csv_redaction_preserves_rfc4180_quoting_and_columns() {
+        let input = "name,notes,email\n\"Smith, \"\"Alice\"\"\",\"Contains \"\"secret\"\", kept\",alice@example.com\n";
+        let (out, changed) = redact_csv_terms_bounded(
+            input,
+            &["\"secret\"".to_owned(), "alice@example.com".to_owned()],
+            4096,
+        )
+        .expect("RFC 4180 CSV redaction succeeds");
+        assert!(changed);
+
+        let mut reader = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_reader(out.as_bytes());
+        let rows: Vec<Vec<String>> = reader
+            .records()
+            .map(|row| row.unwrap().iter().map(str::to_owned).collect())
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], vec!["name", "notes", "email"]);
+        assert_eq!(
+            rows[1],
+            vec![
+                "Smith, \"Alice\"",
+                "Contains [REDACTED], kept",
+                "[REDACTED]"
+            ]
+        );
+    }
+
+    #[test]
+    fn check_payload_redaction_protects_nested_observation_id() {
+        let original = json!({
+            "id": "chk-nested",
+            "status": "passed",
+            "rule": "r1",
+            "checkedAt": "2026-01-10T00:00:00Z",
+            "observations": [{ "id": "obs-99", "detail": "keep" }]
+        });
+        let (redacted, changed) = redact_check_payload(&original, &["id".to_owned()]);
+        assert!(!changed);
+        assert_eq!(redacted["id"], "chk-nested");
+        assert_eq!(redacted["observations"][0]["id"], "obs-99");
     }
 }

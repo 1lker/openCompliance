@@ -114,6 +114,7 @@ pub(super) async fn selected_receipt_links(
            ON (selected.workspace_id,selected.engagement_id,selected.check_id,selected.evidence_revision_digest)
             = (statement.workspace_id,statement.engagement_id,frozen.check_id,frozen.evidence_revision_digest)
          WHERE statement.workspace_id=$1 AND statement.engagement_id=$2
+           AND selected.withdrawn_at IS NULL
          ORDER BY frozen.control_id,frozen.link_id LIMIT $3",
     )
     .bind(&engagement.workspace_id)

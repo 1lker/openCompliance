@@ -21,14 +21,16 @@ pub use holders::{
 pub use legal_holds::{list_holds, place_hold, release_hold};
 pub use rules::{overview, update_rule};
 pub use types::{
-    BlockerKind, DEFAULT_PREVIEW_LIMIT, DeletionTrigger, EvidenceRetentionClass, LegalHold,
-    LegalHoldPage, LegalHoldQuery, LegalHoldResponse, LegalHoldStatusFilter, MAX_PREVIEW_LIMIT,
-    MAX_RECORD_ID_LEN, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, PAGE_SIZE, PeopleRecordRef,
+    BlockerKind, ConnectorReceiptRecordRef, DEFAULT_PREVIEW_LIMIT, DeletionTrigger,
+    EVIDENCE_RETENTION_LIMITS_EXTENSION, EvidenceRetentionClass, EvidenceRetentionLimits,
+    LegalHold, LegalHoldPage, LegalHoldQuery, LegalHoldResponse, LegalHoldStatusFilter,
+    MAX_PREVIEW_LIMIT, MAX_RECORD_ID_LEN, MIN_RETENTION_DAYS, PAGE_SIZE, PeopleRecordRef,
     PlaceLegalHoldRequest, RecordRetentionStatusResponse, ReleaseLegalHoldRequest,
     RestrictedExportClass, RetentionBlocker, RetentionHeldItem, RetentionOverviewResponse,
     RetentionPreviewItem, RetentionPreviewQuery, RetentionPreviewResponse, RetentionRuleResponse,
     RetentionRuleSummary, RetentionRunResponse, RetentionRunSummary, RetentionTombstone,
     RetentionTombstonePage, RunRetentionRequest, SYSTEM_RETENTION_ACTOR, TombstoneQuery,
-    UpdateRetentionRuleRequest, bind_actor, canonical_sha256_prefixed,
-    parse_document_version_record_id, parse_people_record_id, sha256_hex, sha256_prefixed,
+    UpdateRetentionRuleRequest, bind_actor, canonical_request_digest, canonical_sha256_prefixed,
+    document_limits, parse_connector_receipt_record_id, parse_document_version_record_id,
+    parse_people_record_id, sha256_hex, sha256_prefixed,
 };

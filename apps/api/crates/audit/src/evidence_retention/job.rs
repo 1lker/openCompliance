@@ -1,11 +1,9 @@
 //! Background Tokio scheduler for automatic evidence retention execution.
 //!
-//! Polls on `OPEN_COMPLIANCE_RETENTION_POLL_SECS` (default `3600`s, minimum `5`s), skips execution
-//! whenever `open_compliance_core::installation_identity::is_paused(&pool)` returns `true`
-//! (restored/drill installations never auto-delete evidence), and invokes the shared
+//! Polls on the shared [`POLL_INTERVAL`] with [`tokio::time::MissedTickBehavior::Delay`], skips
+//! execution whenever `open_compliance_core::installation_identity::is_paused(&pool)` returns
+//! `true` (restored/drill installations never auto-delete evidence), and invokes the shared
 //! `execute_retention_run` engine per workspace with at least one configured retention rule.
-
-use std::time::Duration;
 
 use sqlx::PgPool;
 
@@ -13,33 +11,14 @@ use super::{
     engine::{ExecuteRunParams, execute_retention_run},
     types::{DeletionTrigger, SYSTEM_RETENTION_ACTOR},
 };
-use crate::{ErrorCode, evidence_store::EvidenceStore};
-
-/// Default polling interval between scheduled retention passes (1 hour).
-pub const DEFAULT_POLL_SECS: u64 = 3600;
-/// Minimum allowed polling interval when overridden via `OPEN_COMPLIANCE_RETENTION_POLL_SECS`.
-pub const MIN_POLL_SECS: u64 = 5;
-
-/// Parses `OPEN_COMPLIANCE_RETENTION_POLL_SECS`, clamping values below [`MIN_POLL_SECS`].
-pub fn poll_interval() -> Duration {
-    poll_interval_from(
-        std::env::var("OPEN_COMPLIANCE_RETENTION_POLL_SECS")
-            .ok()
-            .as_deref(),
-    )
-}
-
-fn poll_interval_from(raw: Option<&str>) -> Duration {
-    let secs = raw
-        .and_then(|value| value.trim().parse::<u64>().ok())
-        .map(|value| value.max(MIN_POLL_SECS))
-        .unwrap_or(DEFAULT_POLL_SECS);
-    Duration::from_secs(secs)
-}
+use crate::{
+    ErrorCode, connector_contract::schedule::POLL_INTERVAL, evidence_store::EvidenceStore,
+};
 
 /// Runs the periodic evidence retention scheduler until the runtime shuts down.
 pub async fn run(pool: PgPool, store: Option<EvidenceStore>) {
-    let mut tick = tokio::time::interval(poll_interval());
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
         if let Err(error) = run_once(&pool, store.as_ref()).await {
@@ -75,6 +54,8 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
                 trigger: DeletionTrigger::Schedule,
                 evidence_class: None,
                 reason: None,
+                request_id: None,
+                request_digest: None,
             },
         )
         .await
@@ -99,30 +80,4 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
     }
 
     Ok(total_deleted)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn poll_interval_uses_default_and_clamps_minimum() {
-        assert_eq!(
-            poll_interval_from(None),
-            Duration::from_secs(DEFAULT_POLL_SECS)
-        );
-        assert_eq!(
-            poll_interval_from(Some("not-a-number")),
-            Duration::from_secs(DEFAULT_POLL_SECS)
-        );
-        assert_eq!(
-            poll_interval_from(Some("0")),
-            Duration::from_secs(MIN_POLL_SECS)
-        );
-        assert_eq!(
-            poll_interval_from(Some("2")),
-            Duration::from_secs(MIN_POLL_SECS)
-        );
-        assert_eq!(poll_interval_from(Some("120")), Duration::from_secs(120));
-    }
 }

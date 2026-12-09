@@ -66,6 +66,62 @@ impl NamesPeople for CoveringException {
     }
 }
 
+/// SQL: whether the reviewer bound at `reviewer_param` holds an active `review_grants` row for
+/// `(workspace_col, check_col)` that is neither tombstoned nor blocked by withdrawn, restricted,
+/// or ended engagement access (mirroring `checks::check_scope`).
+fn reviewer_check_grant_visible(
+    workspace_col: &str,
+    check_col: &str,
+    reviewer_param: &str,
+) -> String {
+    let team_open = "e.completed_at IS NULL
+         AND e.revoked_at IS NULL
+         AND e.released_at IS NOT NULL
+         AND (
+             e.access_starts_on IS NULL
+             OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+         )";
+    format!(
+        "(EXISTS (
+             SELECT 1 FROM review_grants grant_row
+             JOIN checks chk
+               ON (chk.workspace_id, chk.id) = (grant_row.workspace_id, grant_row.check_id)
+             WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id)
+                 = ({workspace_col}, {reviewer_param}, {check_col})
+               AND chk.tombstoned_at IS NULL
+         ) AND (
+             NOT EXISTS (
+                 SELECT 1 FROM audit_engagement_checks ec
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (ec.workspace_id, ec.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE ec.workspace_id = {workspace_col}
+                   AND ec.check_id = {check_col}
+                   AND r.member_id = {reviewer_param}
+                   AND e.released_at IS NOT NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM audit_engagement_checks ec
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (ec.workspace_id, ec.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE ec.workspace_id = {workspace_col}
+                   AND ec.check_id = {check_col}
+                   AND r.member_id = {reviewer_param}
+                   AND r.removed_at IS NULL
+                   AND {team_open}
+                   AND ec.withdrawn_at IS NULL
+                   AND NOT (
+                       'check_receipts' = ANY(e.restricted_export_classes)
+                       OR ec.redaction_id IS NOT NULL
+                   )
+             )
+         ))"
+    )
+}
+
 /// SQL: the covering exception of the run `$2` in workspace `$1`, for a reviewer `$3` who may
 /// open the check it was decided on, or anyone when `$3` is NULL.
 fn covering_sql() -> String {
@@ -78,11 +134,9 @@ fn covering_sql() -> String {
          JOIN check_exception_decisions d
            ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
          WHERE coverage.workspace_id = $1 AND coverage.covered_check_id = $2
-           AND ($3::text IS NULL OR EXISTS (
-               SELECT 1 FROM review_grants grant_row
-               WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = ($1, $3, p.check_id)
-           ) OR {named})",
+           AND ($3::text IS NULL OR {grant_visible} OR {named})",
         owner = person_json("$1", "p.owner_member_id"),
+        grant_visible = reviewer_check_grant_visible("$1", "p.check_id", "$3"),
         named = checks::open_task_names("$3", "p.check_id"),
     )
 }
@@ -137,19 +191,17 @@ pub(crate) fn reviewer_sees(reviewer: &str) -> String {
     format!(
         "({reviewer}::text IS NULL
           OR {named}
-          OR EXISTS (
-              SELECT 1 FROM review_grants grant_row
-              WHERE (grant_row.workspace_id, grant_row.member_id, grant_row.check_id) = (p.workspace_id, {reviewer}, p.check_id)
-          )
+          OR {grant_visible}
           OR EXISTS (
               SELECT 1 FROM check_exception_proposals renewal
-              JOIN review_grants grant_row
-                ON (grant_row.workspace_id, grant_row.member_id, grant_row.check_id)
-                 = (renewal.workspace_id, {reviewer}, renewal.check_id)
               WHERE (renewal.workspace_id, renewal.renews_check_id, renewal.renews_exception_id)
                   = (p.workspace_id, p.check_id, p.id)
+                AND {renewal_visible}
           ))",
         named = checks::open_task_names(reviewer, "p.check_id"),
+        grant_visible = reviewer_check_grant_visible("p.workspace_id", "p.check_id", reviewer),
+        renewal_visible =
+            reviewer_check_grant_visible("renewal.workspace_id", "renewal.check_id", reviewer),
     )
 }
 

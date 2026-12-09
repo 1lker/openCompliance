@@ -42,8 +42,6 @@ pub const CREATE_UPDATE_BODY_LIMIT: usize = BODY_LIMIT
 pub const WORKFLOW_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * (NOTE_MAX * 4 + 256);
 /// Derived body limit for `/response` payloads (four `TEXT_MAX` UTF-8 fields plus metadata).
 pub const RESPONSE_BODY_LIMIT: usize = BODY_LIMIT + 4 * TEXT_MAX * 4;
-/// Body limit for `/erasure/execute` payloads (64 KiB, matching SPEC §5.4).
-pub const ERASURE_BODY_LIMIT: usize = 64 * 1024;
 
 /// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
 /// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.

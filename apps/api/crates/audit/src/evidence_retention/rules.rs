@@ -9,7 +9,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 
@@ -18,9 +18,9 @@ use super::{
         EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event,
     },
     types::{
-        DeletionTrigger, EvidenceRetentionClass, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS,
-        RetentionOverviewResponse, RetentionRuleResponse, RetentionRuleSummary,
-        RetentionRunSummary, UpdateRetentionRuleRequest, bind_actor,
+        DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS, RetentionOverviewResponse,
+        RetentionRuleResponse, RetentionRuleSummary, RetentionRunSummary,
+        UpdateRetentionRuleRequest, bind_actor,
     },
 };
 use crate::{
@@ -83,9 +83,38 @@ async fn class_stats(
 ) -> Result<ClassStatsRow, sqlx::Error> {
     let sql = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
-             FROM checks
-             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+            "SELECT (
+                 (SELECT count(*) FROM checks
+                  WHERE workspace_id = $1 AND tombstoned_at IS NULL)
+                 + (SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM azure_devops_pr_authors WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM bitbucket_workspace_identities WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM gitlab_project_identities WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM gitlab_observed_mrs WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM gitlab_retrospective_approvals WHERE workspace_id = $1)
+             )::bigint AS record_count,
+             (SELECT min(due_at) FROM (
+                 SELECT retention_due_at AS due_at FROM checks
+                 WHERE workspace_id = $1 AND tombstoned_at IS NULL AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM azure_devops_identities
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM azure_devops_pr_authors
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM bitbucket_workspace_identities
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM gitlab_project_identities
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM gitlab_observed_mrs
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM gitlab_retrospective_approvals
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+             ) combined) AS next_due_at"
         }
         EvidenceRetentionClass::UploadedDocuments => {
             "SELECT count(*)::bigint AS record_count, min(retention_due_at) AS next_due_at
@@ -150,6 +179,105 @@ pub(crate) async fn read_rule_summary(
     })
 }
 
+fn map_probe_error(error: sqlx::Error) -> AppError {
+    match &error {
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("22008") => invalid(),
+        sqlx::Error::Decode(_) | sqlx::Error::ColumnDecode { .. } => invalid(),
+        _ => database_unavailable(error),
+    }
+}
+
+async fn max_class_anchor(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    let sql = match evidence_class {
+        EvidenceRetentionClass::ConnectorReceipts => {
+            "SELECT max(anchor) FROM (
+                 SELECT max(checked_at) AS anchor FROM checks
+                 WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                 UNION ALL
+                 SELECT max(last_seen_at) AS anchor FROM azure_devops_identities
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(updated_at) AS anchor FROM azure_devops_pr_authors
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(last_seen_at) AS anchor FROM bitbucket_workspace_identities
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(last_seen_at) AS anchor FROM gitlab_project_identities
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(updated_at) AS anchor FROM gitlab_observed_mrs
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(approved_at) AS anchor FROM gitlab_retrospective_approvals
+                 WHERE workspace_id = $1
+             ) anchors"
+        }
+        EvidenceRetentionClass::UploadedDocuments => {
+            "SELECT max(uploaded_at) FROM evidence_document_versions
+             WHERE workspace_id = $1 AND tombstoned_at IS NULL"
+        }
+        EvidenceRetentionClass::PeopleRecords => {
+            "SELECT max(anchor) FROM (
+                 SELECT max(deactivated_at) AS anchor FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND deactivated_at IS NOT NULL AND tombstoned_at IS NULL
+                 UNION ALL
+                 SELECT max(read_at) AS anchor FROM google_admin_accounts
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(as_of) AS anchor FROM hr_rosters
+                 WHERE workspace_id = $1
+             ) anchors"
+        }
+        EvidenceRetentionClass::ActivityLog => {
+            "SELECT max(occurred_at) FROM access_events WHERE workspace_id = $1"
+        }
+    };
+    sqlx::query_scalar(sql)
+        .bind(workspace_id)
+        .fetch_one(connection)
+        .await
+}
+
+async fn validate_retention_days_representable(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    evidence_class: EvidenceRetentionClass,
+    days: i32,
+) -> Result<(), AppError> {
+    let probe_due: DateTime<Utc> =
+        sqlx::query_scalar("SELECT statement_timestamp() + make_interval(days => $1)")
+            .bind(days)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(map_probe_error)?;
+    if !(1..=9999).contains(&probe_due.year()) {
+        return Err(invalid());
+    }
+
+    if let Some(max_anchor) = max_class_anchor(connection, workspace_id, evidence_class)
+        .await
+        .map_err(database_unavailable)?
+    {
+        let max_due: DateTime<Utc> =
+            sqlx::query_scalar("SELECT $1::timestamptz + make_interval(days => $2)")
+                .bind(max_anchor)
+                .bind(days)
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(map_probe_error)?;
+        if !(1..=9999).contains(&max_due.year()) {
+            return Err(invalid());
+        }
+    }
+
+    Ok(())
+}
+
 async fn bulk_update_retention_due_at(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -158,7 +286,7 @@ async fn bulk_update_retention_due_at(
 ) -> Result<i64, sqlx::Error> {
     match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => {
-            let result = sqlx::query(
+            let checks = sqlx::query(
                 "UPDATE checks
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
@@ -168,9 +296,101 @@ async fn bulk_update_retention_due_at(
             )
             .bind(workspace_id)
             .bind(retention_days)
-            .execute(connection)
-            .await?;
-            Ok(result.rows_affected() as i64)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let ado_identities = sqlx::query(
+                "UPDATE azure_devops_identities
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE last_seen_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let ado_authors = sqlx::query(
+                "UPDATE azure_devops_pr_authors
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE updated_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let bb_identities = sqlx::query(
+                "UPDATE bitbucket_workspace_identities
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE last_seen_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let gl_identities = sqlx::query(
+                "UPDATE gitlab_project_identities
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE last_seen_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let gl_mrs = sqlx::query(
+                "UPDATE gitlab_observed_mrs
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE updated_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            let gl_approvals = sqlx::query(
+                "UPDATE gitlab_retrospective_approvals
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE approved_at + make_interval(days => $2)
+                 END
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
+            Ok((checks
+                + ado_identities
+                + ado_authors
+                + bb_identities
+                + gl_identities
+                + gl_mrs
+                + gl_approvals) as i64)
         }
         EvidenceRetentionClass::UploadedDocuments => {
             let result = sqlx::query(
@@ -354,7 +574,7 @@ pub async fn update_rule(
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if let Some(days) = input.retention_days
-        && !(MIN_RETENTION_DAYS..=MAX_RETENTION_DAYS).contains(&days)
+        && days < MIN_RETENTION_DAYS
     {
         return Err(invalid());
     }
@@ -370,6 +590,11 @@ pub async fn update_rule(
     .execute(&mut *tx)
     .await
     .map_err(database_unavailable)?;
+
+    if let Some(days) = input.retention_days {
+        validate_retention_days_representable(&mut tx, &member.workspace_id, evidence_class, days)
+            .await?;
+    }
 
     sqlx::query(
         "INSERT INTO evidence_retention_rules
@@ -395,7 +620,14 @@ pub async fn update_rule(
         input.retention_days,
     )
     .await
-    .map_err(database_unavailable)?;
+    .map_err(database_input)?;
+
+    let default_reason = if input.retention_days.is_some() {
+        "Retention period configured"
+    } else {
+        "Retention period cleared"
+    };
+    let event_reason = reason.as_deref().unwrap_or(default_reason);
 
     record_lifecycle_event(
         &mut tx,
@@ -406,7 +638,7 @@ pub async fn update_rule(
             evidence_class: Some(evidence_class),
             target_kind: Some(TARGET_RETENTION_RULE),
             target_ref: Some(evidence_class.as_str()),
-            reason: reason.as_deref(),
+            reason: Some(event_reason),
             audit_engagement_id: None,
             metadata: json!({
                 "retentionDays": input.retention_days,

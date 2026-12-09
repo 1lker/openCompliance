@@ -490,6 +490,25 @@ fn check_redactions(
     let restricts_documents = restricts_class(&handoff, "document_versions");
     let restricts_checks = restricts_class(&handoff, "check_receipts");
 
+    for (doc_idx, doc) in doc_versions.iter().enumerate() {
+        if (is_withdrawn(doc) || is_tombstoned(doc))
+            && doc.get("file").is_some_and(|value| !value.is_null())
+        {
+            report.problem(format!(
+                "redaction: documentVersions[{doc_idx}] is withdrawn or tombstoned and must not carry a file payload"
+            ));
+        }
+    }
+    for (check_idx, check) in checks.iter().enumerate() {
+        if (is_withdrawn(check) || is_tombstoned(check))
+            && check.get("evidence").is_some_and(|value| !value.is_null())
+        {
+            report.problem(format!(
+                "redaction: checks[{check_idx}] is withdrawn or tombstoned and must not carry an evidence payload"
+            ));
+        }
+    }
+
     if !redaction_included {
         if let Some(redactions_value) = handoff.get("redactions")
             && !redactions_value.is_null()

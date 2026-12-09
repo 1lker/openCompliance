@@ -16,9 +16,9 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use super::types::{
-    BlockerKind, EvidenceRetentionClass, MAX_RECORD_ID_LEN, PeopleRecordRef,
-    RecordRetentionStatusResponse, RetentionBlocker, parse_document_version_record_id,
-    parse_people_record_id,
+    BlockerKind, ConnectorReceiptRecordRef, EvidenceRetentionClass, MAX_RECORD_ID_LEN,
+    PeopleRecordRef, RecordRetentionStatusResponse, RetentionBlocker,
+    parse_connector_receipt_record_id, parse_document_version_record_id, parse_people_record_id,
 };
 use crate::{
     ApiError, AppError, AppState, access,
@@ -67,7 +67,7 @@ pub async fn evaluate_blockers(
                             COALESCE(latest.definition->>'title', c.title) AS label
                      FROM program_controls c
                      LEFT JOIN LATERAL (
-                         SELECT definition FROM program_control_revisions r
+                         SELECT r.revision, r.definition FROM program_control_revisions r
                          WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
                          ORDER BY r.revision DESC LIMIT 1
                      ) latest ON TRUE
@@ -76,10 +76,16 @@ pub async fn evaluate_blockers(
                              SELECT 1 FROM control_document_pins p
                              WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version)
                                  = (c.workspace_id, c.id, $2, $3)
+                               AND p.control_revision = COALESCE(latest.revision, 1)
                          ) OR EXISTS (
                              SELECT 1 FROM control_evidence_request_submissions s
+                             LEFT JOIN control_evidence_request_reviews rev
+                               ON (rev.workspace_id, rev.control_id, rev.evidence_request_id, rev.attempt)
+                                = (s.workspace_id, s.control_id, s.evidence_request_id, s.attempt)
                              WHERE (s.workspace_id, s.control_id, s.document_id, s.document_version)
                                  = (c.workspace_id, c.id, $2, $3)
+                               AND s.control_revision = COALESCE(latest.revision, 1)
+                               AND (rev.decision IS NULL OR rev.decision NOT IN ('returned', 'rejected'))
                          )
                      )
                      ORDER BY c.id",
@@ -104,10 +110,42 @@ pub async fn evaluate_blockers(
                      WHERE e.workspace_id = $1
                        AND e.completed_at IS NULL
                        AND e.revoked_at IS NULL
-                       AND EXISTS (
-                           SELECT 1 FROM audit_engagement_document_versions s
-                           WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
-                               = (e.workspace_id, e.id, $2, $3)
+                       AND (
+                           EXISTS (
+                               SELECT 1 FROM audit_engagement_document_versions s
+                               WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version)
+                                   = (e.workspace_id, e.id, $2, $3)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_changes aec
+                               JOIN change_record_evidence_documents ced
+                                 ON (ced.workspace_id, ced.change_id) = (aec.workspace_id, aec.change_id)
+                               WHERE (aec.workspace_id, aec.engagement_id) = (e.workspace_id, e.id)
+                                 AND (ced.document_id, ced.document_version) = ($2, $3)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_vendors aev
+                               JOIN vendor_reviews vr
+                                 ON (vr.workspace_id, vr.vendor_id) = (aev.workspace_id, aev.vendor_id)
+                               WHERE (aev.workspace_id, aev.engagement_id) = (e.workspace_id, e.id)
+                                 AND (
+                                     (vr.report_document_id, vr.report_version) = ($2, $3)
+                                     OR (vr.questionnaire_document_id, vr.questionnaire_version) = ($2, $3)
+                                     OR (vr.certificate_document_id, vr.certificate_version) = ($2, $3)
+                                 )
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_incidents aei
+                               JOIN incident_documents idoc
+                                 ON (idoc.workspace_id, idoc.incident_id) = (aei.workspace_id, aei.incident_id)
+                               WHERE (aei.workspace_id, aei.engagement_id) = (e.workspace_id, e.id)
+                                 AND idoc.document_id = $2
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_nonconformities aen
+                               JOIN nonconformity_effectiveness_reviews ner
+                                 ON (ner.workspace_id, ner.nonconformity_id)
+                                  = (aen.workspace_id, aen.nonconformity_id)
+                               WHERE (aen.workspace_id, aen.engagement_id) = (e.workspace_id, e.id)
+                                 AND ner.nonconformity_revision <= aen.nonconformity_revision
+                                 AND (ner.evidence_document_id, ner.evidence_document_version) = ($2, $3)
+                           )
                        )
                      ORDER BY e.id",
                 )
@@ -150,69 +188,87 @@ pub async fn evaluate_blockers(
             }
         }
         EvidenceRetentionClass::ConnectorReceipts => {
-            let controls: Vec<IdLabelRow> = sqlx::query_as(
-                "SELECT c.id::text AS id,
-                        COALESCE(latest.definition->>'title', c.title) AS label
-                 FROM program_controls c
-                 LEFT JOIN LATERAL (
-                     SELECT definition FROM program_control_revisions r
-                     WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
-                     ORDER BY r.revision DESC LIMIT 1
-                 ) latest ON TRUE
-                 WHERE c.workspace_id = $1 AND EXISTS (
-                     SELECT 1 FROM control_evidence_links l
-                     WHERE (l.workspace_id, l.control_id, l.check_id)
-                         = (c.workspace_id, c.id, $2)
-                 )
-                 ORDER BY c.id",
-            )
-            .bind(workspace_id)
-            .bind(record_id)
-            .fetch_all(&mut *connection)
-            .await?;
-            for row in controls {
-                blockers.push(RetentionBlocker {
-                    kind: BlockerKind::ControlPin,
-                    id: row.id,
-                    label: row.label,
-                    reason: Some("Linked to a control's current evidence".to_owned()),
-                });
-            }
+            if let Some(ConnectorReceiptRecordRef::Check(check_id)) =
+                parse_connector_receipt_record_id(record_id)
+            {
+                let controls: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT c.id::text AS id,
+                            COALESCE(latest.definition->>'title', c.title) AS label
+                     FROM program_controls c
+                     LEFT JOIN LATERAL (
+                         SELECT r.revision, r.definition FROM program_control_revisions r
+                         WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
+                         ORDER BY r.revision DESC LIMIT 1
+                     ) latest ON TRUE
+                     WHERE c.workspace_id = $1 AND EXISTS (
+                         SELECT 1 FROM control_evidence_links l
+                         WHERE (l.workspace_id, l.control_id, l.check_id)
+                             = (c.workspace_id, c.id, $2)
+                           AND l.control_revision = COALESCE(latest.revision, 1)
+                     )
+                     ORDER BY c.id",
+                )
+                .bind(workspace_id)
+                .bind(check_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in controls {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::ControlPin,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Linked to a control's current evidence".to_owned()),
+                    });
+                }
 
-            let engagements: Vec<IdLabelRow> = sqlx::query_as(
-                "SELECT e.id, e.title AS label
-                 FROM audit_engagements e
-                 WHERE e.workspace_id = $1
-                   AND e.completed_at IS NULL
-                   AND e.revoked_at IS NULL
-                   AND (
-                       EXISTS (
-                           SELECT 1 FROM audit_engagement_checks c
-                           WHERE (c.workspace_id, c.engagement_id, c.check_id)
-                               = (e.workspace_id, e.id, $2)
-                       ) OR EXISTS (
-                           SELECT 1 FROM audit_engagement_github_samples s
-                           WHERE (s.workspace_id, s.engagement_id, s.check_id)
-                               = (e.workspace_id, e.id, $2)
-                       ) OR EXISTS (
-                           SELECT 1 FROM audit_engagement_github_population p
-                           WHERE (p.workspace_id, p.engagement_id, p.check_id)
-                               = (e.workspace_id, e.id, $2)
+                let engagements: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT e.id, e.title AS label
+                     FROM audit_engagements e
+                     WHERE e.workspace_id = $1
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND (
+                           EXISTS (
+                               SELECT 1 FROM audit_engagement_checks c
+                               WHERE (c.workspace_id, c.engagement_id, c.check_id)
+                                   = (e.workspace_id, e.id, $2)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_github_samples s
+                               WHERE (s.workspace_id, s.engagement_id, s.check_id)
+                                   = (e.workspace_id, e.id, $2)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_github_population p
+                               WHERE (p.workspace_id, p.engagement_id, p.check_id)
+                                   = (e.workspace_id, e.id, $2)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_nonconformities aen
+                               JOIN nonconformities nc
+                                 ON (nc.workspace_id, nc.id) = (aen.workspace_id, aen.nonconformity_id)
+                               WHERE (aen.workspace_id, aen.engagement_id) = (e.workspace_id, e.id)
+                                 AND nc.check_id = $2
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_applicability_statements aeas
+                               JOIN applicability_statement_receipt_links asrl
+                                 ON (asrl.workspace_id, asrl.statement_id)
+                                  = (aeas.workspace_id, aeas.statement_id)
+                               WHERE (aeas.workspace_id, aeas.engagement_id) = (e.workspace_id, e.id)
+                                 AND asrl.check_id = $2
+                           )
                        )
-                   )
-                 ORDER BY e.id",
-            )
-            .bind(workspace_id)
-            .bind(record_id)
-            .fetch_all(&mut *connection)
-            .await?;
-            for row in engagements {
-                blockers.push(RetentionBlocker {
-                    kind: BlockerKind::OpenEngagement,
-                    id: row.id,
-                    label: row.label,
-                    reason: Some("Selected in an open audit engagement".to_owned()),
-                });
+                     ORDER BY e.id",
+                )
+                .bind(workspace_id)
+                .bind(check_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in engagements {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::OpenEngagement,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Selected in an open audit engagement".to_owned()),
+                    });
+                }
             }
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(record_id) {
@@ -376,23 +432,139 @@ async fn lookup_record_inner(
     }
 
     let row: Option<LookupRow> = match evidence_class {
-        EvidenceRetentionClass::ConnectorReceipts => {
-            let sql = if for_share {
-                "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
-                 FROM checks
-                 WHERE workspace_id = $1 AND id = $2
-                 FOR SHARE"
-            } else {
-                "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
-                 FROM checks
-                 WHERE workspace_id = $1 AND id = $2"
-            };
-            sqlx::query_as(sql)
-                .bind(workspace_id)
-                .bind(record_id)
-                .fetch_optional(connection)
-                .await?
-        }
+        EvidenceRetentionClass::ConnectorReceipts => match parse_connector_receipt_record_id(record_id)
+        {
+            Some(ConnectorReceiptRecordRef::Check(check_id)) => {
+                let sql = if for_share {
+                    "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
+                     FROM checks
+                     WHERE workspace_id = $1 AND id = $2
+                     FOR SHARE"
+                } else {
+                    "SELECT title AS label, checked_at AS recorded_at, retention_due_at, tombstoned_at
+                     FROM checks
+                     WHERE workspace_id = $1 AND id = $2"
+                };
+                sqlx::query_as(sql)
+                    .bind(workspace_id)
+                    .bind(check_id)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(identity_key)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(principal_name, mail_address, identity_key) AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM azure_devops_identities
+                     WHERE workspace_id = $1 AND identity_key = $2{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(identity_key)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
+                repository_id,
+                pull_request_id,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(created_by_unique_name, created_by_id, repository_id || ' #' || pull_request_id::text) AS label,
+                            updated_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM azure_devops_pr_authors
+                     WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(repository_id)
+                    .bind(pull_request_id)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::BitbucketIdentity(user_uuid)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(display_name, account_id, user_uuid) AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM bitbucket_workspace_identities
+                     WHERE workspace_id = $1 AND user_uuid = $2{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(user_uuid)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::GitLabIdentity {
+                project_id,
+                username_lower,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT username AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM gitlab_project_identities
+                     WHERE workspace_id = $1 AND project_id = $2 AND username_lower = $3{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(project_id)
+                    .bind(username_lower)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT (author_username || ' !' || merge_request_iid::text) AS label,
+                            updated_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM gitlab_observed_mrs
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(project_id)
+                    .bind(merge_request_iid)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
+                project_id,
+                merge_request_iid,
+            }) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT (approver_gitlab_username || ' !' || merge_request_iid::text) AS label,
+                            approved_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND project_id = $2 AND merge_request_iid = $3{lock}"
+                );
+                sqlx::query_as(&sql)
+                    .bind(workspace_id)
+                    .bind(project_id)
+                    .bind(merge_request_iid)
+                    .fetch_optional(connection)
+                    .await?
+            }
+            None => return Ok(None),
+        },
         EvidenceRetentionClass::UploadedDocuments => {
             let Some((document_id, version)) = parse_document_version_record_id(record_id) else {
                 return Ok(None);

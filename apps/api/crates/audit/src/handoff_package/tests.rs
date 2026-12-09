@@ -951,3 +951,152 @@ async fn duplicate_redaction_ledger_entries_and_withdrawn_redacted_contradiction
     });
     assert!(!check(&withdrawn_check, Some(&fp)).passed());
 }
+
+#[tokio::test]
+async fn withdrawn_or_tombstoned_entries_carrying_file_or_evidence_fail_offline_verification() {
+    let (bytes, fp, key, secret, _) = signed_redacted_package().await;
+
+    // 1. Stamping tombstonedAt onto an unredacted documentVersions entry that still carries `file`
+    // under restrictedExportClasses (with redaction marked notSelected) must fail.
+    let tombstoned_doc_with_file =
+        resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+            let section = manifest_json["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "redaction")
+                .unwrap();
+            section["status"] = json!("notSelected");
+            section.as_object_mut().unwrap().remove("note");
+            handoff["redactions"] = json!([]);
+            handoff["documentVersions"][0]["redacted"] = json!(false);
+            handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+            handoff["checks"][0] = json!({
+                "checkId": "gh-pr-42",
+                "evidenceRevisionDigest": handoff["checks"][0]["originalDigest"],
+                "tombstoned": true,
+            });
+        });
+    let report = check(&tombstoned_doc_with_file, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 2. Stamping withdrawnAt onto a documentVersions entry that still carries `file` must fail.
+    let withdrawn_doc_with_file =
+        resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+            let section = manifest_json["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "redaction")
+                .unwrap();
+            section["status"] = json!("notSelected");
+            section.as_object_mut().unwrap().remove("note");
+            handoff["redactions"] = json!([]);
+            handoff["documentVersions"][0]["redacted"] = json!(false);
+            handoff["documentVersions"][0]["withdrawnAt"] = json!("2026-01-15T00:00:00Z");
+            handoff["checks"][0] = json!({
+                "checkId": "gh-pr-42",
+                "evidenceRevisionDigest": handoff["checks"][0]["originalDigest"],
+                "withdrawn": true,
+            });
+        });
+    let report = check(&withdrawn_doc_with_file, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("documentVersions[0]") && line.contains("file payload")),
+        "{}",
+        report.render()
+    );
+
+    // 3. Stamping tombstoned=true onto an unredacted check that still carries `evidence` must fail.
+    let tombstoned_check_with_evidence =
+        resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+            let section = manifest_json["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "redaction")
+                .unwrap();
+            section["status"] = json!("notSelected");
+            section.as_object_mut().unwrap().remove("note");
+            handoff["redactions"] = json!([]);
+            handoff["documentVersions"][0]["redacted"] = json!(false);
+            handoff["documentVersions"][0]["file"] = Value::Null;
+            handoff["documentVersions"][0]["tombstonedAt"] = json!("2026-01-15T00:00:00Z");
+            handoff["checks"][0]["redacted"] = json!(false);
+            handoff["checks"][0]["tombstoned"] = json!(true);
+        });
+    let report = check(&tombstoned_check_with_evidence, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("checks[0]") && line.contains("evidence payload")),
+        "{}",
+        report.render()
+    );
+
+    // 4. Stamping withdrawn=true onto an unredacted check that still carries `evidence` must fail.
+    let withdrawn_check_with_evidence =
+        resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+            let section = manifest_json["sections"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|section| section["name"] == "redaction")
+                .unwrap();
+            section["status"] = json!("notSelected");
+            section.as_object_mut().unwrap().remove("note");
+            handoff["redactions"] = json!([]);
+            handoff["documentVersions"][0]["redacted"] = json!(false);
+            handoff["documentVersions"][0]["file"] = Value::Null;
+            handoff["documentVersions"][0]["withdrawnAt"] = json!("2026-01-15T00:00:00Z");
+            handoff["checks"][0]["redacted"] = json!(false);
+            handoff["checks"][0]["withdrawn"] = json!(true);
+        });
+    let report = check(&withdrawn_check_with_evidence, Some(&fp));
+    assert!(!report.passed(), "{}", report.render());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("checks[0]") && line.contains("evidence payload")),
+        "{}",
+        report.render()
+    );
+
+    // 5. Properly omitted file/evidence on withdrawn/tombstoned entries passes cleanly.
+    let properly_omitted = resign_package(&bytes, &key, &secret, |manifest_json, handoff| {
+        let section = manifest_json["sections"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|section| section["name"] == "redaction")
+            .unwrap();
+        section["status"] = json!("notSelected");
+        section.as_object_mut().unwrap().remove("note");
+        handoff["redactions"] = json!([]);
+        handoff["documentVersions"][0]["redacted"] = json!(false);
+        handoff["documentVersions"][0]["file"] = Value::Null;
+        handoff["documentVersions"][0]["withdrawnAt"] = json!("2026-01-15T00:00:00Z");
+        handoff["checks"][0] = json!({
+            "checkId": "gh-pr-42",
+            "evidenceRevisionDigest": handoff["checks"][0]["originalDigest"],
+            "tombstoned": true,
+        });
+    });
+    let report = check(&properly_omitted, Some(&fp));
+    assert!(report.passed(), "{}", report.render());
+}

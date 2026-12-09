@@ -1124,21 +1124,59 @@ async fn load_effectiveness_reviews(
             format!(
                 "AND EXISTS (
                     SELECT 1 FROM audit_engagement_document_versions pinned
+                    JOIN audit_engagements engagement
+                      ON (engagement.workspace_id, engagement.id)
+                       = (pinned.workspace_id, pinned.engagement_id)
+                    JOIN audit_engagement_reviewers reviewer
+                      ON (reviewer.workspace_id, reviewer.engagement_id)
+                       = (engagement.workspace_id, engagement.id)
                     WHERE (pinned.workspace_id, pinned.document_id, pinned.document_version)
                         = (er.workspace_id, er.evidence_document_id, er.evidence_document_version)
-                      AND pinned.withdrawn_at IS NULL AND {reviewed}
+                      AND pinned.withdrawn_at IS NULL
+                      AND {open}
+                      AND reviewer.member_id = $4
+                      AND reviewer.removed_at IS NULL
+                      AND (
+                          NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                               OR pinned.redaction_id IS NOT NULL)
+                          OR EXISTS (
+                              SELECT 1 FROM evidence_redactions red
+                              WHERE red.workspace_id = pinned.workspace_id
+                                AND red.target_kind = 'document_version'
+                                AND red.document_id = pinned.document_id
+                                AND red.document_version = pinned.document_version
+                                AND red.tombstoned_at IS NULL
+                                AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+                          )
+                      )
                 )",
-                reviewed = reviewed_by("pinned", "$4"),
+                open = team_open!(engagement),
             ),
             Some(member.member_id.as_str()),
         ),
         ReadScope::Engagement(engagement_id) => (
             "AND EXISTS (
                 SELECT 1 FROM audit_engagement_document_versions pinned
+                JOIN audit_engagements engagement
+                  ON (engagement.workspace_id, engagement.id)
+                   = (pinned.workspace_id, pinned.engagement_id)
                 WHERE (pinned.workspace_id, pinned.document_id, pinned.document_version)
                     = (er.workspace_id, er.evidence_document_id, er.evidence_document_version)
                   AND pinned.engagement_id = $4
                   AND pinned.withdrawn_at IS NULL
+                  AND (
+                      NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                           OR pinned.redaction_id IS NOT NULL)
+                      OR EXISTS (
+                          SELECT 1 FROM evidence_redactions red
+                          WHERE red.workspace_id = pinned.workspace_id
+                            AND red.target_kind = 'document_version'
+                            AND red.document_id = pinned.document_id
+                            AND red.document_version = pinned.document_version
+                            AND red.tombstoned_at IS NULL
+                            AND (pinned.redaction_id IS NULL OR red.id = pinned.redaction_id)
+                      )
+                  )
             )"
             .to_owned(),
             Some(engagement_id),
@@ -1390,15 +1428,50 @@ async fn load_sources(
             .await
             .map_err(errors::database_unavailable)?,
             ReadScope::Reviewer(member) => sqlx::query_scalar::<_, String>(&format!(
-                "SELECT c.title FROM checks c
-                 WHERE c.workspace_id = $1 AND c.id = $2
-                   AND EXISTS (
-                       SELECT 1 FROM audit_engagement_checks sel
-                       WHERE sel.workspace_id = c.workspace_id
-                         AND sel.check_id = c.id
-                         AND {reviewed}
-                   )",
-                reviewed = reviewed_by("sel", "$3"),
+                "SELECT CASE
+                     WHEN NOT ('check_receipts' = ANY(engagement.restricted_export_classes)
+                               OR sel.redaction_id IS NOT NULL)
+                     THEN c.title
+                     ELSE COALESCE(red.redacted_payload->>'title', c.title)
+                 END AS title
+                 FROM checks c
+                 JOIN audit_engagement_checks sel
+                   ON (sel.workspace_id, sel.check_id) = (c.workspace_id, c.id)
+                 JOIN audit_engagements engagement
+                   ON (engagement.workspace_id, engagement.id)
+                    = (sel.workspace_id, sel.engagement_id)
+                 JOIN audit_engagement_reviewers reviewer
+                   ON (reviewer.workspace_id, reviewer.engagement_id)
+                    = (engagement.workspace_id, engagement.id)
+                 LEFT JOIN LATERAL (
+                     SELECT r.redacted_payload
+                     FROM evidence_redactions r
+                     WHERE r.workspace_id = sel.workspace_id
+                       AND r.target_kind = 'check_receipt'
+                       AND r.check_id = sel.check_id
+                       AND r.evidence_revision_digest = sel.evidence_revision_digest
+                       AND r.tombstoned_at IS NULL
+                       AND (sel.redaction_id IS NULL OR r.id = sel.redaction_id)
+                     ORDER BY r.id DESC
+                     LIMIT 1
+                 ) red ON TRUE
+                 WHERE c.workspace_id = $1
+                   AND c.id = $2
+                   AND c.tombstoned_at IS NULL
+                   AND sel.withdrawn_at IS NULL
+                   AND {open}
+                   AND reviewer.member_id = $3
+                   AND reviewer.removed_at IS NULL
+                   AND (
+                       NOT ('check_receipts' = ANY(engagement.restricted_export_classes)
+                            OR sel.redaction_id IS NOT NULL)
+                       OR red.redacted_payload IS NOT NULL
+                   )
+                 ORDER BY ('check_receipts' = ANY(engagement.restricted_export_classes)
+                           OR sel.redaction_id IS NOT NULL) DESC,
+                          engagement.id ASC
+                 LIMIT 1",
+                open = team_open!(engagement),
             ))
             .bind(workspace_id)
             .bind(check_id)
@@ -1407,14 +1480,42 @@ async fn load_sources(
             .await
             .map_err(errors::database_unavailable)?,
             ReadScope::Engagement(engagement_id) => sqlx::query_scalar::<_, String>(
-                "SELECT c.title FROM checks c
-                 WHERE c.workspace_id = $1 AND c.id = $2
-                   AND EXISTS (
-                       SELECT 1 FROM audit_engagement_checks sel
-                       WHERE sel.workspace_id = c.workspace_id
-                         AND sel.engagement_id = $3
-                         AND sel.check_id = c.id
-                   )",
+                "SELECT CASE
+                     WHEN NOT ('check_receipts' = ANY(engagement.restricted_export_classes)
+                               OR sel.redaction_id IS NOT NULL)
+                     THEN c.title
+                     ELSE COALESCE(red.redacted_payload->>'title', c.title)
+                 END AS title
+                 FROM checks c
+                 JOIN audit_engagement_checks sel
+                   ON (sel.workspace_id, sel.check_id) = (c.workspace_id, c.id)
+                 JOIN audit_engagements engagement
+                   ON (engagement.workspace_id, engagement.id)
+                    = (sel.workspace_id, sel.engagement_id)
+                 LEFT JOIN LATERAL (
+                     SELECT r.redacted_payload
+                     FROM evidence_redactions r
+                     WHERE r.workspace_id = sel.workspace_id
+                       AND r.target_kind = 'check_receipt'
+                       AND r.check_id = sel.check_id
+                       AND r.evidence_revision_digest = sel.evidence_revision_digest
+                       AND r.tombstoned_at IS NULL
+                       AND (sel.redaction_id IS NULL OR r.id = sel.redaction_id)
+                     ORDER BY r.id DESC
+                     LIMIT 1
+                 ) red ON TRUE
+                 WHERE c.workspace_id = $1
+                   AND c.id = $2
+                   AND c.tombstoned_at IS NULL
+                   AND sel.engagement_id = $3
+                   AND sel.withdrawn_at IS NULL
+                   AND (
+                       NOT ('check_receipts' = ANY(engagement.restricted_export_classes)
+                            OR sel.redaction_id IS NOT NULL)
+                       OR red.redacted_payload IS NOT NULL
+                   )
+                 ORDER BY sel.evidence_revision_digest ASC
+                 LIMIT 1",
             )
             .bind(workspace_id)
             .bind(check_id)

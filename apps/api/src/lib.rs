@@ -1186,6 +1186,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         incidents::ExerciseFilter,
         audit_engagement::handoff::Handoff,
         audit_engagement::document_versions::DownloadVariant,
+        evidence_retention::EvidenceRetentionLimits,
         evidence_retention::LegalHoldStatusFilter,
         workspace_activity::LifecycleEventDetail,
         control_register::revisions::BulkReassignControlOwner,
@@ -1430,6 +1431,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
               WHERE tombstoned_at IS NULL
              UNION SELECT content_digest FROM external_finding_report_files
              UNION SELECT source_sha256 FROM prowler_scan_imports
+              WHERE tombstoned_at IS NULL
              UNION SELECT redacted_content_digest FROM evidence_redactions
               WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL",
         )
@@ -1443,7 +1445,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
                          WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM external_finding_report_files)
-             OR EXISTS (SELECT 1 FROM prowler_scan_imports)
+             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_redactions
                          WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
     )
@@ -3897,7 +3899,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/retention/rules/{evidence_class}",
             route_guard::put(Members(PRIVACY), evidence_retention::update_rule)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/retention/preview",
@@ -3910,7 +3912,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/retention/run",
             route_guard::post(Members(PRIVACY), evidence_retention::run_manual)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/retention/tombstones",
@@ -3944,12 +3946,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 evidence_retention::redactions::create_document_text_redaction,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/documents/{id}/versions/{version}/redactions/{redaction_id}/download",
             route_guard::get(
-                Members(OWN_CONTROLS),
+                MembersRecordingRefusals(OWN_CONTROLS),
                 evidence_retention::redactions::download_document_redaction,
             ),
         )
@@ -3963,7 +3965,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 evidence_retention::redactions::create_check_redaction,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/controls",
@@ -5009,9 +5011,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/data-subject-requests/{id}/erasure/execute",
             route_guard::post(Members(PRIVACY), data_subject_requests::execute_erasure)
-                .layer(DefaultBodyLimit::max(
-                    data_subject_requests::ERASURE_BODY_LIMIT,
-                )),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
         )
         .route(
             "/trust-center",
@@ -5141,6 +5141,7 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     let mut contract = Api::openapi();
     route_guard::document(&mut contract, api_routes(&access).declared());
     limits::document(&mut contract);
+    evidence_retention::document_limits(&mut contract);
     Ok(contract)
 }
 
@@ -5260,6 +5261,7 @@ async fn list_check_summaries(
     responses(
         (status = 200, description = "Authorized check with its recorded observations", body = CheckDetail),
         (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer", body = ApiError),
         (status = 404, description = "Check is unavailable in this scope", body = ApiError),
         (status = 500, description = "Check could not be read", body = ApiError)
     )

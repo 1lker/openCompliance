@@ -211,7 +211,7 @@ pub async fn list_imports(
         (status = 201, description = "Full Prowler scan report imported with IAN-82 check results and scope assessments", body = ProwlerScanImportResponse),
         (status = 400, description = "Truncated, malformed, empty, or schema-invalid report, or invalid file name", body = ProwlerImportErrorBody),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 409, description = "No AWS account configured for workspace Prowler imports", body = ApiError),
+        (status = 409, description = "No AWS account configured for workspace Prowler imports, or scan source digest was previously tombstoned (evidence_tombstoned)", body = ApiError),
         (status = 413, description = "Report exceeds maximum evidence object size", body = ProwlerImportErrorBody),
         (status = 415, description = "Content-Type must be application/json", body = ApiError),
         (status = 422, description = "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp", body = ProwlerImportErrorBody),
@@ -488,6 +488,7 @@ pub async fn get_finding_verification(
         (status = 400, description = "Invalid scan import ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scan import not found in this workspace", body = ApiError),
+        (status = 409, description = "Raw Prowler scan report was tombstoned under retention or DSR erasure", body = ApiError),
         (status = 500, description = "Stored report bytes are missing or no longer match their digest", body = ApiError),
         (status = 503, description = "Private evidence storage is not configured", body = ApiError)
     )

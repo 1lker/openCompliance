@@ -14,7 +14,7 @@ CREATE TYPE evidence_retention_class AS ENUM (
 CREATE TABLE evidence_retention_rules (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     evidence_class evidence_retention_class NOT NULL,
-    retention_days integer CHECK (retention_days IS NULL OR retention_days BETWEEN 1 AND 65535),
+    retention_days integer CHECK (retention_days IS NULL OR retention_days >= 1),
     updated_by_member_id text NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     PRIMARY KEY (workspace_id, evidence_class)
@@ -62,14 +62,21 @@ CREATE TABLE evidence_legal_holds (
     released_by_member_id text,
     released_at timestamptz,
     release_reason text CHECK (release_reason IS NULL OR length(btrim(release_reason)) BETWEEN 1 AND 2000),
+    release_request_id text CHECK (release_request_id IS NULL OR length(release_request_id) BETWEEN 1 AND 64),
+    release_request_digest bytea CHECK (release_request_digest IS NULL OR octet_length(release_request_digest) = 32),
     request_id text NOT NULL,
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, placed_by_member_id, request_id),
-    CHECK (num_nonnulls(released_by_member_id, released_at, release_reason) IN (0, 3))
+    CHECK (num_nonnulls(released_by_member_id, released_at, release_reason) IN (0, 3)),
+    CHECK ((release_request_id IS NULL) = (release_request_digest IS NULL)),
+    CHECK (release_request_id IS NULL OR released_at IS NOT NULL)
 );
 CREATE INDEX evidence_legal_holds_active
     ON evidence_legal_holds (workspace_id, evidence_class, record_id)
     WHERE released_at IS NULL;
+CREATE UNIQUE INDEX evidence_legal_holds_release_request
+    ON evidence_legal_holds (workspace_id, released_by_member_id, release_request_id)
+    WHERE release_request_id IS NOT NULL;
 
 -- Immutable retention run audit log (counts only; never deleted content).
 CREATE TABLE evidence_retention_runs (
@@ -83,10 +90,18 @@ CREATE TABLE evidence_retention_runs (
     deleted_count integer NOT NULL CHECK (deleted_count >= 0),
     held_count integer NOT NULL CHECK (held_count >= 0),
     summary jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(summary) = 'object'),
-    PRIMARY KEY (workspace_id, id)
+    request_id text CHECK (request_id IS NULL OR length(request_id) BETWEEN 1 AND 64),
+    request_digest bytea CHECK (request_digest IS NULL OR octet_length(request_digest) = 32),
+    tombstone_ids bigint[] NOT NULL DEFAULT '{}',
+    PRIMARY KEY (workspace_id, id),
+    CHECK ((trigger = 'manual') = (request_id IS NOT NULL)),
+    CHECK ((request_id IS NULL) = (request_digest IS NULL))
 );
 CREATE INDEX evidence_retention_runs_latest
     ON evidence_retention_runs (workspace_id, id DESC);
+CREATE UNIQUE INDEX evidence_retention_runs_request
+    ON evidence_retention_runs (workspace_id, actor_member_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 -- Immutable redacted derivatives linked to original digests without modifying stored originals.
 CREATE TABLE evidence_redactions (
@@ -104,12 +119,13 @@ CREATE TABLE evidence_redactions (
     redacted_content_type text CHECK (redacted_content_type IS NULL OR length(redacted_content_type) BETWEEN 1 AND 255),
     redacted_size_bytes bigint CHECK (redacted_size_bytes IS NULL OR redacted_size_bytes > 0),
     redacted_payload jsonb CHECK (redacted_payload IS NULL OR jsonb_typeof(redacted_payload) = 'object'),
-    redacted_fields text[] NOT NULL CHECK (cardinality(redacted_fields) BETWEEN 1 AND 50),
+    redacted_fields text[] NOT NULL CHECK (cardinality(redacted_fields) >= 1),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 2000),
     created_by_member_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     tombstoned_at timestamptz,
     request_id text NOT NULL,
+    request_digest bytea NOT NULL CHECK (octet_length(request_digest) = 32),
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, created_by_member_id, request_id),
     CHECK (redacted_digest <> original_digest),
@@ -190,6 +206,45 @@ ALTER TABLE github_change_captures
 ALTER TABLE review_evidence_receipts
     ADD COLUMN tombstoned_at timestamptz;
 
+ALTER TABLE prowler_scan_imports
+    ADD COLUMN tombstoned_at timestamptz;
+
+ALTER TABLE azure_devops_identities
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX azure_devops_identities_retention_due
+    ON azure_devops_identities (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
+ALTER TABLE azure_devops_pr_authors
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX azure_devops_pr_authors_retention_due
+    ON azure_devops_pr_authors (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
+ALTER TABLE bitbucket_workspace_identities
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX bitbucket_workspace_identities_retention_due
+    ON bitbucket_workspace_identities (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
+ALTER TABLE gitlab_project_identities
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX gitlab_project_identities_retention_due
+    ON gitlab_project_identities (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
+ALTER TABLE gitlab_observed_mrs
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX gitlab_observed_mrs_retention_due
+    ON gitlab_observed_mrs (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
+ALTER TABLE gitlab_retrospective_approvals
+    ADD COLUMN retention_due_at timestamptz;
+CREATE INDEX gitlab_retrospective_approvals_retention_due
+    ON gitlab_retrospective_approvals (workspace_id, retention_due_at)
+    WHERE retention_due_at IS NOT NULL;
+
 ALTER TABLE evidence_document_versions
     ADD COLUMN retention_due_at timestamptz,
     ADD COLUMN tombstoned_at timestamptz;
@@ -232,6 +287,18 @@ BEGIN
     target_class := TG_ARGV[0]::evidence_retention_class;
     IF TG_TABLE_NAME = 'checks' THEN
         anchor := NEW.checked_at;
+    ELSIF TG_TABLE_NAME = 'azure_devops_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'azure_devops_pr_authors' THEN
+        anchor := NEW.updated_at;
+    ELSIF TG_TABLE_NAME = 'bitbucket_workspace_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_project_identities' THEN
+        anchor := NEW.last_seen_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_observed_mrs' THEN
+        anchor := NEW.updated_at;
+    ELSIF TG_TABLE_NAME = 'gitlab_retrospective_approvals' THEN
+        anchor := NEW.approved_at;
     ELSIF TG_TABLE_NAME = 'evidence_document_versions' THEN
         anchor := NEW.uploaded_at;
     ELSIF TG_TABLE_NAME = 'workspace_member_profiles' THEN
@@ -273,6 +340,30 @@ CREATE TRIGGER checks_set_retention_due_at
     BEFORE INSERT OR UPDATE OF checked_at ON checks
     FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
 
+CREATE TRIGGER azure_devops_identities_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF last_seen_at ON azure_devops_identities
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
+CREATE TRIGGER azure_devops_pr_authors_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF updated_at ON azure_devops_pr_authors
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
+CREATE TRIGGER bitbucket_workspace_identities_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF last_seen_at ON bitbucket_workspace_identities
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
+CREATE TRIGGER gitlab_project_identities_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF last_seen_at ON gitlab_project_identities
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
+CREATE TRIGGER gitlab_observed_mrs_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF updated_at ON gitlab_observed_mrs
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
+CREATE TRIGGER gitlab_retrospective_approvals_set_retention_due_at
+    BEFORE INSERT OR UPDATE OF approved_at ON gitlab_retrospective_approvals
+    FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('connector_receipts');
+
 CREATE TRIGGER evidence_document_versions_set_retention_due_at
     BEFORE INSERT ON evidence_document_versions
     FOR EACH ROW EXECUTE FUNCTION set_evidence_retention_due_at('uploaded_documents');
@@ -308,17 +399,35 @@ ALTER TABLE audit_engagement_checks
     ADD COLUMN withdrawn_by_member_id text,
     ADD COLUMN withdrawn_at timestamptz,
     ADD COLUMN withdrawn_reason text,
+    ADD COLUMN withdrawn_request_id text
+        CHECK (withdrawn_request_id IS NULL OR length(withdrawn_request_id) BETWEEN 1 AND 64),
+    ADD COLUMN withdrawn_request_digest bytea
+        CHECK (withdrawn_request_digest IS NULL OR octet_length(withdrawn_request_digest) = 32),
     ADD COLUMN redaction_id bigint,
     ADD CHECK (num_nonnulls(withdrawn_by_member_id, withdrawn_at) IN (0, 2)),
     ADD CHECK (withdrawn_reason IS NULL OR (withdrawn_at IS NOT NULL AND length(btrim(withdrawn_reason)) BETWEEN 1 AND 2000)),
+    ADD CHECK ((withdrawn_request_id IS NULL) = (withdrawn_request_digest IS NULL)),
+    ADD CHECK (withdrawn_request_id IS NULL OR withdrawn_at IS NOT NULL),
     ADD FOREIGN KEY (workspace_id, redaction_id) REFERENCES evidence_redactions (workspace_id, id);
+CREATE UNIQUE INDEX audit_engagement_checks_withdraw_request
+    ON audit_engagement_checks (workspace_id, withdrawn_by_member_id, withdrawn_request_id)
+    WHERE withdrawn_request_id IS NOT NULL;
 
 ALTER TABLE audit_engagement_reports
     ADD COLUMN withdrawn_by_member_id text,
     ADD COLUMN withdrawn_at timestamptz,
     ADD COLUMN withdrawn_reason text,
+    ADD COLUMN withdrawn_request_id text
+        CHECK (withdrawn_request_id IS NULL OR length(withdrawn_request_id) BETWEEN 1 AND 64),
+    ADD COLUMN withdrawn_request_digest bytea
+        CHECK (withdrawn_request_digest IS NULL OR octet_length(withdrawn_request_digest) = 32),
     ADD CHECK (num_nonnulls(withdrawn_by_member_id, withdrawn_at) IN (0, 2)),
-    ADD CHECK (withdrawn_reason IS NULL OR (withdrawn_at IS NOT NULL AND length(btrim(withdrawn_reason)) BETWEEN 1 AND 2000));
+    ADD CHECK (withdrawn_reason IS NULL OR (withdrawn_at IS NOT NULL AND length(btrim(withdrawn_reason)) BETWEEN 1 AND 2000)),
+    ADD CHECK ((withdrawn_request_id IS NULL) = (withdrawn_request_digest IS NULL)),
+    ADD CHECK (withdrawn_request_id IS NULL OR withdrawn_at IS NOT NULL);
+CREATE UNIQUE INDEX audit_engagement_reports_withdraw_request
+    ON audit_engagement_reports (workspace_id, withdrawn_by_member_id, withdrawn_request_id)
+    WHERE withdrawn_request_id IS NOT NULL;
 
 -- 4. Companion table for structured non-sensitive metadata on lifecycle Activity events (never deleted content)
 CREATE TABLE evidence_lifecycle_event_details (

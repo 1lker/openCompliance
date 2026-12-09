@@ -876,7 +876,7 @@ pub(crate) fn offered(
 /// Signed-in operator outside the demo workspace. Any other role is refused with 403 and
 /// the attempt is recorded, before the document ID is read; a target document outside the
 /// member's workspace stays a 404.
-async fn documents_operator(
+pub async fn documents_operator(
     state: &AppState,
     headers: &HeaderMap,
     document: Option<&str>,
@@ -927,6 +927,23 @@ pub(crate) async fn record(
     version: Option<i32>,
 ) -> Result<(), AppError> {
     insert_event(connection, member, kind, None, document, version).await
+}
+
+/// Records an operator download of a document version (or its redacted derivative) in Activity.
+pub async fn record_download(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+    version: i32,
+) -> Result<(), AppError> {
+    record(
+        connection,
+        member,
+        "document_downloaded",
+        Some(document),
+        Some(version),
+    )
+    .await
 }
 
 /// Records a version read through an audit engagement, naming the engagement it was read for.
@@ -1265,7 +1282,7 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
          )
          OR EXISTS (
              SELECT 1 FROM prowler_scan_imports
-             WHERE source_sha256 = $1
+             WHERE source_sha256 = $1 AND tombstoned_at IS NULL
          )",
     )
     .bind(digest)

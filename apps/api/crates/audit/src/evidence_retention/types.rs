@@ -8,14 +8,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
+use super::redactions::PROTECTED_CHECK_FIELDS;
 use crate::{
-    AppError, ErrorCode, access::Member, errors, people::PersonRef, validation::parse_positive_id,
+    AppError, ErrorCode, access::Member, audit_engagement::MAX_SELECTIONS,
+    connector_contract::schedule::POLL_INTERVAL, errors, people::PersonRef,
+    validation::parse_positive_id,
 };
 
-/// Minimum retention period an operator may configure (reuses `data_subject_requests::types`).
+/// Minimum retention period an operator may configure.
 pub const MIN_RETENTION_DAYS: i32 = 1;
-/// Maximum retention period an operator may configure (reuses `data_subject_requests::types`).
-pub const MAX_RETENTION_DAYS: i32 = 65_535;
 /// Standard cursor page size matching `workspace_activity` and `control_register::PAGE_SIZE`.
 pub const PAGE_SIZE: usize = 30;
 /// Default number of preview rows returned per bucket.
@@ -26,6 +27,62 @@ pub const MAX_PREVIEW_LIMIT: usize = 100;
 pub const MAX_RECORD_ID_LEN: usize = 256;
 /// Actor identifier recorded on scheduled retention runs (no FK to `workspace_members`).
 pub const SYSTEM_RETENTION_ACTOR: &str = "system:retention-scheduler";
+/// OpenAPI top-level extension publishing the kept evidence retention and redaction limits.
+pub const EVIDENCE_RETENTION_LIMITS_EXTENSION: &str = "x-evidence-retention-limits";
+
+/// Kept evidence retention and redaction bounds published in the OpenAPI contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceRetentionLimits {
+    /// Minimum configurable retention period in days (`1`). The column type (`integer`) and
+    /// timestamp representability bound the upper range.
+    pub min_retention_days: i32,
+    /// Cursor page size for legal holds, tombstones, and redaction lists (`30`).
+    pub page_size: usize,
+    /// Default item limit per bucket on `GET /api/retention/preview` (`30`).
+    pub default_preview_limit: usize,
+    /// Maximum item limit per bucket on `GET /api/retention/preview` (`100`).
+    pub max_preview_limit: usize,
+    /// Maximum character length of a retention or legal-hold `recordId` (`256`).
+    pub max_record_id_len: usize,
+    /// Maximum target or retained-legal-basis selections per DSR erasure request (`50`).
+    pub max_erasure_selections: usize,
+    /// Shared scheduler polling interval in seconds (`30`).
+    pub poll_interval_seconds: u64,
+    /// Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`).
+    #[schema(value_type = Vec<String>)]
+    pub protected_check_fields: [&'static str; 4],
+}
+
+impl EvidenceRetentionLimits {
+    pub const fn current() -> Self {
+        Self {
+            min_retention_days: MIN_RETENTION_DAYS,
+            page_size: PAGE_SIZE,
+            default_preview_limit: DEFAULT_PREVIEW_LIMIT,
+            max_preview_limit: MAX_PREVIEW_LIMIT,
+            max_record_id_len: MAX_RECORD_ID_LEN,
+            max_erasure_selections: MAX_SELECTIONS,
+            poll_interval_seconds: POLL_INTERVAL.as_secs(),
+            protected_check_fields: PROTECTED_CHECK_FIELDS,
+        }
+    }
+}
+
+/// Publishes [`EvidenceRetentionLimits`] on the OpenAPI document as
+/// [`EVIDENCE_RETENTION_LIMITS_EXTENSION`].
+pub fn document_limits(contract: &mut utoipa::openapi::OpenApi) {
+    use utoipa::openapi::extensions::ExtensionsBuilder;
+
+    let value = serde_json::to_value(EvidenceRetentionLimits::current()).expect("limits serialize");
+    let extension = ExtensionsBuilder::new()
+        .add(EVIDENCE_RETENTION_LIMITS_EXTENSION, value)
+        .build();
+    match contract.extensions.as_mut() {
+        Some(extensions) => extensions.merge(extension),
+        None => contract.extensions = Some(extension),
+    }
+}
 
 /// Evidence classes governed by per-workspace retention rules and legal holds.
 #[derive(
@@ -170,6 +227,87 @@ pub enum LegalHoldStatusFilter {
     All,
 }
 
+/// Parsed connector-receipt record identifier covering `checks` and the six code-host identity
+/// tables introduced in migration `0162`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConnectorReceiptRecordRef<'a> {
+    Check(&'a str),
+    AzureDevOpsIdentity(&'a str),
+    AzureDevOpsPrAuthor {
+        repository_id: &'a str,
+        pull_request_id: i64,
+    },
+    BitbucketIdentity(&'a str),
+    GitLabIdentity {
+        project_id: i64,
+        username_lower: &'a str,
+    },
+    GitLabMrAuthor {
+        project_id: i64,
+        merge_request_iid: i64,
+    },
+    GitLabRetrospectiveApproval {
+        project_id: i64,
+        merge_request_iid: i64,
+    },
+}
+
+/// Parses a `connector_receipts` record identifier into either a plain check ID or one of the six
+/// prefixed code-host identity records. Returns `None` when the ID is empty, contains NUL, exceeds
+/// `MAX_RECORD_ID_LEN`, or uses a code-host identity prefix with malformed key parts.
+pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorReceiptRecordRef<'_>> {
+    if record_id.is_empty()
+        || record_id.contains('\0')
+        || record_id.chars().count() > MAX_RECORD_ID_LEN
+    {
+        return None;
+    }
+    if let Some(identity_key) = record_id.strip_prefix("azure_devops_identity:") {
+        (!identity_key.is_empty())
+            .then_some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(identity_key))
+    } else if let Some(rest) = record_id.strip_prefix("azure_devops_pr_author:") {
+        let (repository_id, pr_part) = rest.rsplit_once(':')?;
+        if repository_id.is_empty() {
+            return None;
+        }
+        let pull_request_id = parse_positive_id(pr_part)?;
+        Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
+            repository_id,
+            pull_request_id,
+        })
+    } else if let Some(user_uuid) = record_id.strip_prefix("bitbucket_identity:") {
+        (!user_uuid.is_empty()).then_some(ConnectorReceiptRecordRef::BitbucketIdentity(user_uuid))
+    } else if let Some(rest) = record_id.strip_prefix("gitlab_identity:") {
+        let (project_part, username_lower) = rest.split_once(':')?;
+        if username_lower.is_empty() {
+            return None;
+        }
+        let project_id = parse_positive_id(project_part)?;
+        Some(ConnectorReceiptRecordRef::GitLabIdentity {
+            project_id,
+            username_lower,
+        })
+    } else if let Some(rest) = record_id.strip_prefix("gitlab_mr_author:") {
+        let (project_part, iid_part) = rest.split_once(':')?;
+        let project_id = parse_positive_id(project_part)?;
+        let merge_request_iid = parse_positive_id(iid_part)?;
+        Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
+            project_id,
+            merge_request_iid,
+        })
+    } else if let Some(rest) = record_id.strip_prefix("gitlab_retrospective_approval:") {
+        let (project_part, iid_part) = rest.split_once(':')?;
+        let project_id = parse_positive_id(project_part)?;
+        let merge_request_iid = parse_positive_id(iid_part)?;
+        Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
+            project_id,
+            merge_request_iid,
+        })
+    } else {
+        Some(ConnectorReceiptRecordRef::Check(record_id))
+    }
+}
+
 /// Parsed people-record identifier (`member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeopleRecordRef<'a> {
@@ -220,6 +358,19 @@ pub fn canonical_sha256_prefixed(value: &serde_json::Value) -> String {
     sorted.sort_all_objects();
     let bytes = serde_json::to_vec(&sorted).expect("JSON value serializes deterministically");
     sha256_prefixed(&bytes)
+}
+
+/// Computes a 32-byte domain-separated SHA-256 digest over canonical key-sorted JSON bytes for
+/// `requestId` idempotency verification.
+pub fn canonical_request_digest(domain: &str, value: &serde_json::Value) -> [u8; 32] {
+    let mut sorted = value.clone();
+    sorted.sort_all_objects();
+    let bytes = serde_json::to_vec(&sorted).expect("JSON value serializes deterministically");
+    let mut hasher = Sha256::new();
+    hasher.update(domain.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&bytes);
+    hasher.finalize().into()
 }
 
 /// Computes `sha256:<64-lowercase-hex>` over raw bytes.
@@ -292,8 +443,9 @@ pub struct RetentionOverviewResponse {
 pub struct UpdateRetentionRuleRequest {
     pub workspace_id: String,
     pub member_id: String,
-    /// Retention period in days (`1..=65535`), or `null` to clear the rule and keep indefinitely.
-    #[schema(minimum = 1, maximum = 65535)]
+    /// Positive whole-number retention period in days (`>= 1`, bounded by column type and timestamp
+    /// representability), or `null` to clear the rule and keep indefinitely.
+    #[schema(minimum = 1)]
     pub retention_days: Option<i32>,
     #[serde(default)]
     #[schema(max_length = 2000)]
@@ -373,6 +525,8 @@ pub struct RecordRetentionStatusResponse {
 pub struct RunRetentionRequest {
     pub workspace_id: String,
     pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
     #[serde(default)]
     pub evidence_class: Option<EvidenceRetentionClass>,
     #[serde(default)]
@@ -493,6 +647,8 @@ pub struct PlaceLegalHoldRequest {
 pub struct ReleaseLegalHoldRequest {
     pub workspace_id: String,
     pub member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
     #[schema(min_length = 1, max_length = 2000)]
     pub reason: String,
 }
@@ -534,6 +690,57 @@ mod tests {
         );
         assert_eq!(parse_people_record_id("member:"), None);
         assert_eq!(parse_people_record_id("unknown:foo"), None);
+
+        assert_eq!(
+            parse_connector_receipt_record_id("chk-123"),
+            Some(ConnectorReceiptRecordRef::Check("chk-123"))
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("azure_devops_identity:alice@contoso.com"),
+            Some(ConnectorReceiptRecordRef::AzureDevOpsIdentity(
+                "alice@contoso.com"
+            ))
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("azure_devops_pr_author:org:repo-1:42"),
+            Some(ConnectorReceiptRecordRef::AzureDevOpsPrAuthor {
+                repository_id: "org:repo-1",
+                pull_request_id: 42,
+            })
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("bitbucket_identity:{abc-123}"),
+            Some(ConnectorReceiptRecordRef::BitbucketIdentity("{abc-123}"))
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("gitlab_identity:7:alice"),
+            Some(ConnectorReceiptRecordRef::GitLabIdentity {
+                project_id: 7,
+                username_lower: "alice",
+            })
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("gitlab_mr_author:7:19"),
+            Some(ConnectorReceiptRecordRef::GitLabMrAuthor {
+                project_id: 7,
+                merge_request_iid: 19,
+            })
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("gitlab_retrospective_approval:7:19"),
+            Some(ConnectorReceiptRecordRef::GitLabRetrospectiveApproval {
+                project_id: 7,
+                merge_request_iid: 19,
+            })
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("gitlab_identity:0:alice"),
+            None
+        );
+        assert_eq!(
+            parse_connector_receipt_record_id("azure_devops_pr_author:repo:bad"),
+            None
+        );
     }
 
     #[test]

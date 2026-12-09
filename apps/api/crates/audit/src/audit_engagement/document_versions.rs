@@ -26,24 +26,29 @@ use crate::{
     evidence_documents,
     evidence_retention::{
         activity::{
-            EVENT_AUDIT_RECORD_WITHDRAWN, LifecycleEvent, TARGET_DOCUMENT_VERSION,
-            record_lifecycle_event,
+            EVENT_AUDIT_RECORD_ACCESS_DENIED, EVENT_AUDIT_RECORD_WITHDRAWN, LifecycleEvent,
+            TARGET_DOCUMENT_VERSION, record_lifecycle_event,
         },
         redactions::{self, RedactionSummary},
         types::EvidenceRetentionClass,
     },
     limits::TEXT_MAX,
+    people::{self, NamesPeople, PersonRef, person_sql},
     validation::{positive_id, text},
 };
 
 /// Frozen columns of a selected version with the document's current title. Alias `s` is the selection.
-const SELECTED_FIELDS: &str = "s.control_id::text AS control_id, s.pin_id::text AS pin_id,
+const SELECTED_FIELDS: &str = concat!(
+    "s.control_id::text AS control_id, s.pin_id::text AS pin_id,
     s.document_id::text AS document_id, d.title AS document_title, s.document_version AS version,
     'sha256:' || s.content_digest AS digest, v.file_name, v.content_type, v.size_bytes, v.uploaded_at,
-    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name,
+    s.evidence_on, s.withdrawn_by_member_id, withdrawn_by.display_name AS withdrawn_by_name, ",
+    person_sql!("s.workspace_id", "s.withdrawn_by_member_id"),
+    " AS withdrawn_by,
     s.withdrawn_at, s.withdrawn_reason, v.tombstoned_at, s.redaction_id,
     (SELECT token.name FROM api_tokens token
-     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through";
+     WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id)) AS uploaded_through"
+);
 
 const SELECTED_JOINS: &str = "JOIN evidence_documents d
            ON (d.workspace_id, d.id) = (s.workspace_id, s.document_id)
@@ -119,6 +124,8 @@ struct SelectedDocumentVersionRow {
     uploaded_through: Option<String>,
     withdrawn_by_member_id: Option<String>,
     withdrawn_by_name: Option<String>,
+    #[sqlx(json(nullable))]
+    withdrawn_by: Option<PersonRef>,
     withdrawn_at: Option<DateTime<Utc>>,
     withdrawn_reason: Option<String>,
     tombstoned_at: Option<DateTime<Utc>>,
@@ -135,8 +142,11 @@ pub(crate) struct SelectedDocumentVersion {
     document_id: String,
     document_title: String,
     version: i32,
-    /// SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted).
-    digest: String,
+    /// SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted),
+    /// or `null` for reviewers when the selection is withdrawn or awaiting redaction under
+    /// restricted export.
+    #[schema(required = true)]
+    digest: Option<String>,
     /// Original immutable SHA-256 digest when `redacted` is true.
     #[serde(skip_serializing_if = "Option::is_none")]
     original_digest: Option<String>,
@@ -156,6 +166,9 @@ pub(crate) struct SelectedDocumentVersion {
     withdrawn_by_member_id: Option<String>,
     #[schema(required = true)]
     withdrawn_by_name: Option<String>,
+    /// Person who withdrew access, carrying real membership status for operators; omitted from handoff JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    withdrawn_by: Option<PersonRef>,
     /// Set once an operator withdraws the reviewer's access to this version.
     #[schema(required = true)]
     withdrawn_at: Option<DateTime<Utc>>,
@@ -177,6 +190,12 @@ pub(crate) struct SelectedDocumentVersion {
     /// 64-hex `EvidenceStore` digest of the redacted derivative bytes when `redacted` is true.
     #[serde(skip)]
     redacted_content_digest: Option<String>,
+}
+
+impl NamesPeople for SelectedDocumentVersion {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.withdrawn_by.as_mut().into_iter().collect()
+    }
 }
 
 impl SelectedDocumentVersion {
@@ -203,7 +222,12 @@ impl SelectedDocumentVersion {
     pub(super) fn stored_digest(&self) -> &str {
         self.redacted_content_digest
             .as_deref()
-            .unwrap_or_else(|| self.digest.trim_start_matches("sha256:"))
+            .or_else(|| {
+                self.digest
+                    .as_deref()
+                    .map(|digest| digest.trim_start_matches("sha256:"))
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn document_id(&self) -> Result<i64, AppError> {
@@ -227,6 +251,8 @@ async fn hydrate_selection(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     row: SelectedDocumentVersionRow,
+    is_reviewer: bool,
+    for_handoff: bool,
 ) -> Result<SelectedDocumentVersion, AppError> {
     let mut selection = SelectedDocumentVersion {
         control_id: row.control_id,
@@ -234,7 +260,7 @@ async fn hydrate_selection(
         document_id: row.document_id,
         document_title: row.document_title,
         version: row.version,
-        digest: row.digest,
+        digest: Some(row.digest),
         original_digest: None,
         file_name: row.file_name,
         content_type: row.content_type,
@@ -244,6 +270,7 @@ async fn hydrate_selection(
         uploaded_through: row.uploaded_through,
         withdrawn_by_member_id: row.withdrawn_by_member_id,
         withdrawn_by_name: row.withdrawn_by_name,
+        withdrawn_by: if for_handoff { None } else { row.withdrawn_by },
         withdrawn_at: row.withdrawn_at,
         withdrawn_reason: row.withdrawn_reason,
         tombstoned_at: row.tombstoned_at,
@@ -265,8 +292,8 @@ async fn hydrate_selection(
         )
         .await?
         {
-            selection.original_digest = Some(selection.digest.clone());
-            selection.digest = resolved.summary.redacted_digest.clone();
+            selection.original_digest = selection.digest.clone();
+            selection.digest = Some(resolved.summary.redacted_digest.clone());
             selection.file_name = resolved.file_name;
             selection.content_type = resolved.content_type;
             selection.size_bytes = resolved.size_bytes;
@@ -276,6 +303,24 @@ async fn hydrate_selection(
         } else if !selection.tombstoned() {
             selection.redaction_missing = true;
         }
+    }
+
+    if is_reviewer && (selection.withdrawn() || selection.redaction_missing) {
+        selection.document_title = if selection.withdrawn() {
+            "Withdrawn document".to_owned()
+        } else {
+            "Restricted document (redaction pending)".to_owned()
+        };
+        selection.file_name.clear();
+        selection.content_type = "application/octet-stream".to_owned();
+        selection.size_bytes = 0;
+        selection.digest = None;
+        selection.original_digest = None;
+    } else if for_handoff && selection.withdrawn() {
+        selection.document_title = "Withdrawn document".to_owned();
+        selection.file_name.clear();
+        selection.content_type = "application/octet-stream".to_owned();
+        selection.size_bytes = 0;
     }
 
     Ok(selection)
@@ -333,6 +378,28 @@ pub async fn download(
     .ok_or_else(not_found)?;
 
     if selected.version != version || selected.withdrawn_at.is_some() {
+        if selected.version == version && selected.withdrawn_at.is_some() {
+            let target_ref = format!("{document}:v{version}");
+            record_lifecycle_event(
+                &mut tx,
+                LifecycleEvent {
+                    workspace_id: &member.workspace_id,
+                    actor_member_id: &member.member_id,
+                    kind: EVENT_AUDIT_RECORD_ACCESS_DENIED,
+                    evidence_class: Some(EvidenceRetentionClass::UploadedDocuments),
+                    target_kind: Some(TARGET_DOCUMENT_VERSION),
+                    target_ref: Some(&target_ref),
+                    reason: Some("withdrawn"),
+                    audit_engagement_id: Some(&engagement.id),
+                    metadata: json!({
+                        "denialReason": "withdrawn",
+                        "errorCode": ErrorCode::DocumentAccessDenied.as_str(),
+                    }),
+                },
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
         let requested = evidence_documents::version_exists(&mut tx, &member, document, version)
             .await?
             .then_some(version);
@@ -569,6 +636,9 @@ pub async fn withdraw(
     .ok_or_else(not_found)?;
     if updated.rows_affected() == 1 {
         let target_ref = format!("{document}:v{version}");
+        let event_reason = reason
+            .as_deref()
+            .unwrap_or("Withdrawn from audit engagement");
         record_lifecycle_event(
             &mut tx,
             LifecycleEvent {
@@ -578,7 +648,7 @@ pub async fn withdraw(
                 evidence_class: Some(EvidenceRetentionClass::UploadedDocuments),
                 target_kind: Some(TARGET_DOCUMENT_VERSION),
                 target_ref: Some(&target_ref),
-                reason: reason.as_deref(),
+                reason: Some(event_reason),
                 audit_engagement_id: Some(&engagement.id),
                 metadata: json!({
                     "engagementId": engagement.id,
@@ -590,8 +660,9 @@ pub async fn withdraw(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    let selection = hydrate_selection(&mut tx, &engagement, row).await?;
+    let mut selection = hydrate_selection(&mut tx, &engagement, row, false, false).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, [&mut selection]);
     Ok(Json(WithdrawnDocumentVersion {
         access: member,
         selection,
@@ -601,6 +672,8 @@ pub async fn withdraw(
 pub(super) async fn selections(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
+    is_reviewer: bool,
+    for_handoff: bool,
 ) -> Result<Vec<SelectedDocumentVersion>, AppError> {
     let rows: Vec<SelectedDocumentVersionRow> = sqlx::query_as(&format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
@@ -616,7 +689,7 @@ pub(super) async fn selections(
 
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
-        out.push(hydrate_selection(connection, engagement, row).await?);
+        out.push(hydrate_selection(connection, engagement, row, is_reviewer, for_handoff).await?);
     }
     Ok(out)
 }
