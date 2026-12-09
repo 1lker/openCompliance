@@ -505,7 +505,7 @@ fn find_table_locking_ddl(text: &str) -> Option<&'static str> {
             prev_space = false;
         }
     }
-    for pattern in [
+    [
         "DROP TRIGGER",
         "CREATE TRIGGER",
         "CREATE CONSTRAINT TRIGGER",
@@ -513,12 +513,9 @@ fn find_table_locking_ddl(text: &str) -> Option<&'static str> {
         "CREATE OR REPLACE CONSTRAINT TRIGGER",
         "ALTER TABLE",
         "LOCK TABLE",
-    ] {
-        if contains_word_phrase(&normalized, pattern) {
-            return Some(pattern);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|pattern| contains_word_phrase(&normalized, pattern))
 }
 
 fn file_uses_only_dedicated_test_databases(source: &str) -> bool {
