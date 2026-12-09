@@ -33,6 +33,8 @@ const readiness = /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/;
 const exactControl = `**/api/controls/${old.controlId}/revisions`;
 const exactRequest = `**/api/controls/${old.controlId}/evidence-requests/${old.id}`;
 const focusPath = `/controls?control=${old.controlId}&request=${old.id}`;
+const plainControlsTitle = "Controls · Open Compliance";
+const focusedControlTitle = `${current.title} · ${plainControlsTitle}`;
 const asOf = "2026-12-10";
 
 function cursor(row: Row) {
@@ -262,21 +264,137 @@ test("ignores a held older-scope response after switching the filter", async ({ 
   await expect(overdue.getByRole("link")).toHaveText([former.prompt]);
 });
 
+async function mockEmptyControlDetail(page: Page, controlId: string) {
+  await page.route(new RegExp(`/api/controls/${controlId}/evidence-items/library-changes(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, version: 1, changes: [] } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/evidence-items(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, items: [], nextAfter: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/evidence-links(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/evidence-requests(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, requests: [], nextBefore: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/manual-evidence(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, evidence: [], nextBefore: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/document-pins(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, pins: [], nextBefore: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/prowler-evidence(?:\\?|$)`), (route) =>
+    route.fulfill({ json: { access: actor, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route(new RegExp(`/api/controls/${controlId}/prowler-findings(?:\\?|$)`), (route) =>
+    route.fulfill({
+      json: {
+        access: actor, controlId, catalogRuleIds: [],
+        summary: { passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false },
+        scopeAssessments: [], findings: [], nextAfter: null,
+      },
+    }));
+}
+
 test("a mismatched exact request never reveals another request or falls back to the control catalogue", async ({ page }) => {
   await mockWorkspace(page);
+  await mockEmptyControlDetail(page, old.controlId);
   let requested = 0;
+  let outcome: "mismatched-id" | "mismatched-control" | "not-found" | "server-error" | "ok" = "mismatched-id";
+  let holdRequest: ReturnType<typeof deferred> | undefined;
+
   await page.route(exactControl, (route) => route.fulfill({ json: { access: actor, revisions: [current], nextBefore: null } }));
-  await page.route(exactRequest, (route) => {
+  await page.route(exactRequest, async (route) => {
     requested += 1;
-    return route.fulfill({ json: { access: actor, request: { ...request, id: second.controlId, prompt: "Unexpected request" } } });
+    const held = holdRequest;
+    if (held) await held.promise;
+    if (outcome === "mismatched-id") {
+      return route.fulfill({ json: { access: actor, request: { ...request, id: second.controlId, prompt: "Unexpected request" } } });
+    }
+    if (outcome === "mismatched-control") {
+      return route.fulfill({ json: { access: actor, request: { ...request, controlId: second.controlId, prompt: "Unexpected request" } } });
+    }
+    if (outcome === "not-found") {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if (outcome === "server-error") {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({ json: { access: actor, request } });
   });
+
+  // Mismatched request id keeps the plain Controls title and reveals neither request nor control.
   await page.goto(focusPath);
   await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
   await expect(page.getByText("Unexpected request", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
+  await expect(page).toHaveTitle(plainControlsTitle);
+
+  // Request belonging to another control also keeps the plain Controls title.
+  outcome = "mismatched-control";
+  await page.goto(focusPath);
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByText("Unexpected request", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
+  await expect(page).toHaveTitle(plainControlsTitle);
+
+  // Malformed duplicate request query parameter does not fetch the request and keeps the plain title.
   await page.goto(`${focusPath}&request=5`);
   await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
-  expect(requested).toBe(1);
+  await expect(page).toHaveTitle(plainControlsTitle);
+  expect(requested).toBe(2);
+
+  // 404 after control revisions resolve keeps the plain Controls title.
+  outcome = "not-found";
+  await page.goto(focusPath);
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
+  await expect(page).toHaveTitle(plainControlsTitle);
+
+  // 500 after control revisions resolve keeps the plain Controls title.
+  outcome = "server-error";
+  await page.goto(focusPath);
+  const errorAlert = page.getByRole("alert").filter({ hasText: "Could not load the evidence request." });
+  await expect(errorAlert).toBeVisible();
+  await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
+  await expect(page).toHaveTitle(plainControlsTitle);
+
+  // Loading keeps the plain Controls title after control revisions resolve, then names the control once loaded.
+  outcome = "ok";
+  const retryHold = deferred();
+  holdRequest = retryHold;
+  const retryStarted = page.waitForRequest(exactRequest);
+  try {
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await retryStarted;
+    await expect(page.getByRole("status", { name: "Loading evidence request", exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(page).toHaveTitle(plainControlsTitle);
+    await expect(page.getByText(/Current deployment control/)).toHaveCount(0);
+  } finally {
+    holdRequest = undefined;
+    retryHold.resolve();
+  }
+  await expect(focused(page).getByRole("heading", { name: "Evidence request", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(focusedControlTitle);
+
+  // Control detail with no request focused still sets the control record title without clashing.
+  await page.getByRole("navigation", { name: "Evidence request navigation" })
+    .getByRole("link", { name: current.title, exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: current.title, exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(focusedControlTitle);
+
+  // Navigating back from loaded control detail to a loading then 404 focused request clears the control title.
+  outcome = "not-found";
+  const backHold = deferred();
+  holdRequest = backHold;
+  const backStarted = page.waitForRequest(exactRequest);
+  try {
+    await page.goBack();
+    await backStarted;
+    await expect(page.getByRole("status", { name: "Loading evidence request", exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(page).toHaveTitle(plainControlsTitle);
+  } finally {
+    holdRequest = undefined;
+    backHold.resolve();
+  }
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  await expect(page).toHaveTitle(plainControlsTitle);
 });
 
 test("withholds malformed ordered rows and inconsistent terminal totals", async ({ page }) => {

@@ -247,11 +247,13 @@ pub(crate) async fn record_event(
     Ok(())
 }
 
+/// Serializes SoA version creation within one workspace without conflicting with FK `FOR KEY SHARE`
+/// locks on `workspaces` acquired by retention rule/run writes under `L2`/`L3`.
 pub(crate) async fn lock_workspace(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
-    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR UPDATE")
+    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(workspace_id)
         .fetch_optional(connection)
         .await

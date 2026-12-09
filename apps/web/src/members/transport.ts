@@ -63,6 +63,8 @@ function isMemberRow(value: unknown): value is MemberRow {
     && isNullableTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
     && typeof value.identityLinked === "boolean"
     && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
+    && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
+    && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
     && typeof value.exampleRoster === "boolean";
 }
 

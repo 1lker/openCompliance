@@ -290,8 +290,8 @@ pub async fn attach(
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM checks WHERE workspace_id=$1 AND id=$2 FOR SHARE",
+    let tombstoned: bool = sqlx::query_scalar(
+        "SELECT tombstoned_at IS NOT NULL FROM checks WHERE workspace_id=$1 AND id=$2 FOR SHARE",
     )
     .bind(&member.workspace_id)
     .bind(&input.check_id)
@@ -299,6 +299,9 @@ pub async fn attach(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if tombstoned {
+        return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+    }
 
     let revision =
         check_review::evidence_revision(&state, &mut tx, &member, &input.check_id).await?;

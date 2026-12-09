@@ -44,6 +44,7 @@ fn open_follow_ups(org_rules_param: &str, installation_param: &str) -> String {
          JOIN review_evidence_receipts receipt
            ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
             = (fu.workspace_id, fu.check_id, fu.evidence_revision_digest)
+          AND receipt.tombstoned_at IS NULL
          WHERE fu.workspace_id = $1
            AND fu.resolved_at IS NULL
            AND NOT EXISTS (
