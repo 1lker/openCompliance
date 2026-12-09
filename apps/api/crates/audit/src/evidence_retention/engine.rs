@@ -2414,9 +2414,20 @@ pub async fn execute_retention_run_in_tx(
             .await
             .map_err(database_unavailable)?;
 
-        let candidates = due_candidates(tx, params.workspace_id, Some(class))
+        let mut candidates = due_candidates(tx, params.workspace_id, Some(class))
             .await
             .map_err(database_unavailable)?;
+        candidates.sort_by(|a, b| {
+            let a_doc = (a.evidence_class == EvidenceRetentionClass::UploadedDocuments)
+                .then(|| parse_document_version_record_id(&a.record_id))
+                .flatten();
+            let b_doc = (b.evidence_class == EvidenceRetentionClass::UploadedDocuments)
+                .then(|| parse_document_version_record_id(&b.record_id))
+                .flatten();
+            a_doc
+                .cmp(&b_doc)
+                .then_with(|| a.record_id.cmp(&b.record_id))
+        });
 
         for candidate in candidates {
             match delete_record_to_tombstone(

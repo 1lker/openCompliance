@@ -828,9 +828,6 @@ pub async fn create(
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
     }
-    if let Some(selection) = input.github_window_sample {
-        github_window_sample::pin(&state, &mut tx, &member, &engagement, selection).await?;
-    }
     if !vendors::selection::attach(
         &mut tx,
         &member.workspace_id,
@@ -869,6 +866,12 @@ pub async fn create(
     if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
     {
         return Err(selection_unavailable());
+    }
+    // Pin GitHub window sample after all other evidence attachments because `pin` inserts an
+    // `access_events` row (acquiring L3(S, ActivityLog)); completing all L4(S, CR/UD) row locks
+    // first keeps lock acquisition strictly acyclic.
+    if let Some(selection) = input.github_window_sample {
+        github_window_sample::pin(&state, &mut tx, &member, &engagement, selection).await?;
     }
     event(
         &mut tx,

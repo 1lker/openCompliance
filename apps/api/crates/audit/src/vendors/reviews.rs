@@ -416,41 +416,45 @@ async fn by_revision(
     .ok_or_else(|| conflict(ErrorCode::RequestIdReused))
 }
 
-async fn require_version(
+async fn lock_versions_ordered(
     connection: &mut PgConnection,
     member: &Member,
-    document: &DocumentVersionRef,
-) -> Result<(i64, i32), AppError> {
-    let (id, version) = document.ids()?;
-    let tombstoned = sqlx::query_scalar::<_, bool>(
-        "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
-         WHERE (workspace_id,document_id,version)=($1,$2,$3) FOR SHARE",
+    documents: &[Option<&DocumentVersionRef>],
+) -> Result<Vec<Option<(i64, i32)>>, AppError> {
+    let parsed: Vec<Option<(i64, i32)>> = documents
+        .iter()
+        .map(|doc| doc.map(DocumentVersionRef::ids).transpose())
+        .collect::<Result<_, _>>()?;
+    let mut unique: Vec<(i64, i32)> = parsed.iter().flatten().copied().collect();
+    if unique.is_empty() {
+        return Ok(parsed);
+    }
+    unique.sort_unstable();
+    unique.dedup();
+    crate::evidence_retention::engine::lock_lifecycle_shared(
+        &mut *connection,
+        &member.workspace_id,
+        crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
     )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(version)
-    .fetch_optional(connection)
     .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-    if tombstoned {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
-    }
-    Ok((id, version))
-}
-
-async fn optional_version(
-    connection: &mut PgConnection,
-    member: &Member,
-    document: Option<&DocumentVersionRef>,
-) -> Result<(Option<i64>, Option<i32>), AppError> {
-    match document {
-        Some(document) => {
-            let (id, version) = require_version(connection, member, document).await?;
-            Ok((Some(id), Some(version)))
+    .map_err(errors::database_unavailable)?;
+    for (id, version) in unique {
+        let tombstoned = sqlx::query_scalar::<_, bool>(
+            "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
+             WHERE (workspace_id,document_id,version)=($1,$2,$3) FOR SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(version)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+        if tombstoned {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
         }
-        None => Ok((None, None)),
     }
+    Ok(parsed)
 }
 
 #[utoipa::path(
@@ -507,18 +511,24 @@ pub async fn record(
             if !tiering::rule()?.review_complete(tier, &input.examined()) {
                 return Err(errors::invalid_code(ErrorCode::ReviewEvidenceRequired));
             }
-            let report = optional_version(&mut tx, &member, input.report.as_ref()).await?;
-            let questionnaire =
-                optional_version(&mut tx, &member, input.questionnaire.as_ref()).await?;
-            let certificate_document = optional_version(
+            let locked_docs = lock_versions_ordered(
                 &mut tx,
                 &member,
-                input
-                    .certificate
-                    .as_ref()
-                    .and_then(|certificate| certificate.document.as_ref()),
+                &[
+                    input.report.as_ref(),
+                    input.questionnaire.as_ref(),
+                    input
+                        .certificate
+                        .as_ref()
+                        .and_then(|certificate| certificate.document.as_ref()),
+                ],
             )
             .await?;
+            let report = locked_docs[0].map_or((None, None), |(id, ver)| (Some(id), Some(ver)));
+            let questionnaire =
+                locked_docs[1].map_or((None, None), |(id, ver)| (Some(id), Some(ver)));
+            let certificate_document =
+                locked_docs[2].map_or((None, None), |(id, ver)| (Some(id), Some(ver)));
             let mut risks = Vec::with_capacity(input.findings.len());
             for finding in &input.findings {
                 risks.push(match &finding.risk_id {

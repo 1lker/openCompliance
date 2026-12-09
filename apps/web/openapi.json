@@ -114743,21 +114743,6 @@
       }
     }
   },
-  "x-evidence-retention-limits": {
-    "defaultPreviewLimit": 30,
-    "maxErasureSelections": 50,
-    "maxPreviewLimit": 100,
-    "maxRecordIdLen": 256,
-    "minRetentionDays": 1,
-    "pageSize": 30,
-    "pollIntervalSeconds": 30,
-    "protectedCheckFields": [
-      "id",
-      "status",
-      "rule",
-      "checkedAt"
-    ]
-  },
   "x-api-limits": {
     "bodyLimit": 32768,
     "bodyLimit16k": 16384,
@@ -114772,5 +114757,20 @@
     "idMax": 64,
     "textMax": 2000,
     "titleMax": 160
+  },
+  "x-evidence-retention-limits": {
+    "defaultPreviewLimit": 30,
+    "maxErasureSelections": 50,
+    "maxPreviewLimit": 100,
+    "maxRecordIdLen": 256,
+    "minRetentionDays": 1,
+    "pageSize": 30,
+    "pollIntervalSeconds": 30,
+    "protectedCheckFields": [
+      "id",
+      "status",
+      "rule",
+      "checkedAt"
+    ]
   }
 }

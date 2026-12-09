@@ -76,6 +76,18 @@ fn check_scope() -> String {
                    AND c.check_id = checks.id
                    AND r.member_id = $2
                    AND e.released_at IS NOT NULL
+                   AND NOT (
+                       r.removed_at IS NULL
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND e.access_starts_on IS NOT NULL
+                       AND (now() AT TIME ZONE 'UTC')::date < e.access_starts_on
+                       AND c.withdrawn_at IS NULL
+                       AND NOT (
+                           'check_receipts' = ANY(e.restricted_export_classes)
+                           OR c.redaction_id IS NOT NULL
+                       )
+                   )
              )
              OR EXISTS (
                  SELECT 1 FROM audit_engagement_checks c

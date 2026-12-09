@@ -100,6 +100,18 @@ fn reviewer_check_grant_visible(
                    AND ec.check_id = {check_col}
                    AND r.member_id = {reviewer_param}
                    AND e.released_at IS NOT NULL
+                   AND NOT (
+                       r.removed_at IS NULL
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND e.access_starts_on IS NOT NULL
+                       AND (now() AT TIME ZONE 'UTC')::date < e.access_starts_on
+                       AND ec.withdrawn_at IS NULL
+                       AND NOT (
+                           'check_receipts' = ANY(e.restricted_export_classes)
+                           OR ec.redaction_id IS NOT NULL
+                       )
+                   )
              )
              OR EXISTS (
                  SELECT 1 FROM audit_engagement_checks ec

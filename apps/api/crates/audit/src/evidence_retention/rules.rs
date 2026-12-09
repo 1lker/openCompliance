@@ -580,6 +580,12 @@ pub async fn update_rule(
     }
     let reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
 
+    // Acquire L2(X, class) before L3(X, class) so rule updates follow the same global L2 -> L3
+    // lock hierarchy as retention runs and DSR erasure.
+    super::engine::lock_lifecycle_exclusive(&mut tx, &member.workspace_id, &[evidence_class])
+        .await
+        .map_err(database_unavailable)?;
+
     sqlx::query(
         "SELECT pg_advisory_xact_lock(
              hashtextextended('evidence-retention-rule:' || $1 || ':' || $2, 0)

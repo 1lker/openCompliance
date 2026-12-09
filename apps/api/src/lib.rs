@@ -1240,7 +1240,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if arguments == ["--print-openapi"] {
         test_catalog::ensure_shipped_valid()?;
-        println!("{}", contract()?.to_pretty_json()?);
+        println!("{}", format_contract_pretty(contract()?)?);
         return Ok(());
     }
     if let [command, path] = arguments.as_slice()
@@ -5143,6 +5143,34 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     limits::document(&mut contract);
     evidence_retention::document_limits(&mut contract);
     Ok(contract)
+}
+
+/// Formats an OpenAPI document deterministically, sorting top-level `x-*` extensions in a
+/// `serde_json::Map` (`BTreeMap`) so `utoipa`'s `HashMap`-backed `Extensions` never flips key
+/// order across runs.
+fn format_contract_pretty(mut spec: utoipa::openapi::OpenApi) -> io::Result<String> {
+    let extensions = spec
+        .extensions
+        .take()
+        .map(|ext| match serde_json::to_value(ext) {
+            Ok(serde_json::Value::Object(map)) => Ok(map),
+            Ok(_) => Err(io::Error::other(
+                "OpenAPI extensions did not serialize as object",
+            )),
+            Err(error) => Err(io::Error::other(error)),
+        })
+        .transpose()?;
+    let Some(extensions) = extensions else {
+        return Ok(spec.to_pretty_json()?);
+    };
+    #[derive(serde::Serialize)]
+    struct OrderedOpenApi {
+        #[serde(flatten)]
+        spec: utoipa::openapi::OpenApi,
+        #[serde(flatten)]
+        extensions: serde_json::Map<String, serde_json::Value>,
+    }
+    serde_json::to_string_pretty(&OrderedOpenApi { spec, extensions }).map_err(io::Error::other)
 }
 
 #[utoipa::path(

@@ -51,6 +51,7 @@ pub(super) struct PopulationCapture {
     pub(super) outcome: Outcome,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn validate(
     connection: &mut PgConnection,
     evidence_store: Option<&EvidenceStore>,
@@ -59,6 +60,7 @@ pub(super) async fn validate(
     window: Range<DateTime<Utc>>,
     check_ids: &[String],
     count: i64,
+    lock_for_share: bool,
 ) -> Result<Vec<PopulationCapture>, AppError> {
     if check_ids.len() > MAX_POPULATION
         || count != check_ids.len() as i64
@@ -66,16 +68,21 @@ pub(super) async fn validate(
     {
         return Err(invalid_population());
     }
-    let rows = sqlx::query_as::<_, CaptureRow>(
-        "SELECT g.check_id,
+    let lock_clause = if lock_for_share {
+        " FOR SHARE OF c, g"
+    } else {
+        ""
+    };
+    let rows = sqlx::query_as::<_, CaptureRow>(&format!(
+        "SELECT c.id AS check_id,
                 (c.tombstoned_at IS NOT NULL OR g.tombstoned_at IS NOT NULL) AS tombstoned,
                 g.record, g.artifact_digest
-         FROM github_change_captures g
-         JOIN checks c ON (c.workspace_id, c.id) = (g.workspace_id, g.check_id)
-         WHERE g.workspace_id = $1 AND g.check_id = ANY($2)
-         ORDER BY g.check_id ASC
-         FOR SHARE OF c, g",
-    )
+         FROM checks c
+         JOIN github_change_captures g
+           ON (g.workspace_id, g.check_id) = (c.workspace_id, c.id)
+         WHERE c.workspace_id = $1 AND c.id = ANY($2)
+         ORDER BY c.id ASC{lock_clause}"
+    ))
     .bind(workspace)
     .bind(check_ids)
     .fetch_all(connection)

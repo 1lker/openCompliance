@@ -2316,6 +2316,13 @@ pub async fn pin_engagement(
     .await
     .map_err(errors::database_unavailable)?;
 
+    crate::evidence_retention::engine::lock_lifecycle_shared(
+        &mut tx,
+        &member.workspace_id,
+        crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     let linked_doc_versions: Vec<(i64, bool)> = sqlx::query_as(
         "SELECT v.document_id, v.tombstoned_at IS NULL
          FROM evidence_document_versions v

@@ -409,6 +409,13 @@ pub async fn replace_links(
         .await
         .map_err(errors::database_input)?;
     if !document_ids.is_empty() {
+        crate::evidence_retention::engine::lock_lifecycle_shared(
+            &mut *conn,
+            workspace_id,
+            crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         let doc_versions: Vec<(i64, bool)> = sqlx::query_as(
             "SELECT v.document_id, v.tombstoned_at IS NULL
              FROM evidence_document_versions v

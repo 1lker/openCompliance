@@ -76,6 +76,7 @@ pub async fn deny_audit_record_access(
 struct ReviewerCheckSelection {
     engagement_id: String,
     is_open_and_active: bool,
+    is_future_scheduled: bool,
     withdrawn: bool,
     restricted: bool,
 }
@@ -91,6 +92,9 @@ struct ReviewerCheckSelection {
 ///   passes through unchanged.
 /// - If any currently open, active, released engagement of this reviewer grants unrestricted,
 ///   non-withdrawn access to `check_id`, passes through unchanged.
+/// - If the reviewer holds a standalone `review_grants` row and every released engagement selecting
+///   `check_id` is simply future-scheduled (not yet started, neither ended nor restricted nor
+///   withdrawn), passes through unchanged.
 /// - Otherwise fails closed: commits `audit_record_access_denied` and returns `403
 ///   unredacted_export_restricted` or `403 audit_record_withdrawn` when restricted/withdrawn, or
 ///   returns `404` when every released engagement selecting `check_id` has ended.
@@ -149,6 +153,13 @@ pub async fn enforce_reviewer_check_access(
                         OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
                     )
                 ) AS is_open_and_active,
+                (
+                    r.removed_at IS NULL
+                    AND e.completed_at IS NULL
+                    AND e.revoked_at IS NULL
+                    AND e.access_starts_on IS NOT NULL
+                    AND (now() AT TIME ZONE 'UTC')::date < e.access_starts_on
+                ) AS is_future_scheduled,
                 c.withdrawn_at IS NOT NULL AS withdrawn,
                 ('check_receipts' = ANY(e.restricted_export_classes) OR c.redaction_id IS NOT NULL)
                     AS restricted
@@ -177,6 +188,14 @@ pub async fn enforce_reviewer_check_access(
     if selections
         .iter()
         .any(|row| row.is_open_and_active && !row.withdrawn && !row.restricted)
+    {
+        return Ok(tx);
+    }
+
+    if has_review_grant
+        && selections
+            .iter()
+            .all(|row| row.is_future_scheduled && !row.withdrawn && !row.restricted)
     {
         return Ok(tx);
     }

@@ -610,6 +610,15 @@ pub async fn resolve_evidence_documents(
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':uploaded_documents', 0)
+         )",
+    )
+    .bind(workspace_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     let resolved = sqlx::query_as::<_, (i64, i32, bool)>(
         "SELECT v.document_id, v.version, v.tombstoned_at IS NOT NULL AS tombstoned
          FROM evidence_document_versions v
