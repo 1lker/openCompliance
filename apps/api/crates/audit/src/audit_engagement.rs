@@ -817,7 +817,6 @@ pub async fn list(
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace", body = ApiError),
         (status = 409, description = "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts", body = period::CreateConflict),
-        (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
         (status = 500, description = "Engagement could not be recorded, or selected evidence could not be read", body = ApiError)
     )
 )]
@@ -1211,7 +1210,7 @@ pub async fn create(
         (status = 200, description = "Engagement metadata, selected evidence identifiers and retained Prowler projections", body = AuditEngagementDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "The selected statement exceeds 250 entries or the engagement exceeds 50 selections", body = ApiError),
+        (status = 422, description = "The engagement exceeds 50 selections", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]

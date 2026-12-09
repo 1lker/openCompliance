@@ -597,7 +597,6 @@ define_error_codes! {
     SourceWindowLimit => "source_window_limit",
     StaleRevision => "stale_revision",
     StatementEntriesRequired => "statement_entries_required",
-    StatementTooManyEntries => "statement_too_many_entries",
     StatementTooManyFrameworkCitations => "statement_too_many_framework_citations",
     StatementTooManyReceiptLinks => "statement_too_many_receipt_links",
     StorageUnavailable => "storage_unavailable",
