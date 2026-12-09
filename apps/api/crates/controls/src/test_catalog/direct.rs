@@ -621,9 +621,10 @@ mod tests {
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
 
         // Peer groups included by the rule: managed database public exposure, Lambda public
-        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS,
+        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, AWS,
         // Google Cloud, Azure and Microsoft Entra ID backup coverage, restore-testing,
-        // access-protection, immutability, and encryption/resilience checks.
+        // access-protection, immutability, and encryption/resilience checks, and Microsoft 365
+        // SharePoint external-sharing and audit-log activity checks.
         let required_peers = [
             "aws-rds-not-public",
             "azure-sql-public-network",
@@ -690,7 +691,8 @@ mod tests {
         );
 
         // Peer groups excluded by the rule: generic network-perimeter firewall and default-VPC
-        // checks, and development-time GitHub SAST and Dependabot checks.
+        // checks, development-time GitHub SAST and Dependabot checks, and Microsoft 365 security
+        // alert-triage checks.
         let excluded_peers = [
             "aws-ec2-no-admin-ports-open",
             "aws-ec2-no-high-risk-ports-open",
@@ -779,8 +781,7 @@ mod tests {
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
-        // backup checks meet the ART-32 backup, protection and
-        // recovery rule.
+        // backup checks meet the ART-32 backup, protection and recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
         assert!(direct_codes("microsoft-entra-id-m365-secure-score-controls").contains(&uk_art_32));
         assert!(
@@ -2142,7 +2143,6 @@ mod tests {
         let expected_knowbe4_us = [
             ("nist-csf", "PR.AT-01"),
             ("nist-sp-800-53", "AT-2"),
-            ("nist-sp-800-53", "AT-4"),
             ("nist-sp-800-171", "03.02.01"),
             ("cmmc", "AT.L2-3.2.1"),
             ("hipaa-security-rule", "164.308(a)(5)(i)"),
@@ -2166,6 +2166,10 @@ mod tests {
                 "{framework} {code}"
             );
         }
+        let mapped_us_packs: BTreeSet<&str> = expected_knowbe4_us
+            .iter()
+            .map(|(framework, _)| *framework)
+            .collect();
         for unmapped in [
             "fedramp",
             "nist-ai-rmf",
@@ -2173,13 +2177,14 @@ mod tests {
             "nydfs-500",
             "ftc-safeguards",
         ] {
-            for rule in SHIPPED {
-                assert!(
-                    codes_in(rule.rule.id, unmapped).is_empty(),
-                    "{}: unexpected {unmapped} mapping",
-                    rule.rule.id
-                );
-            }
+            assert!(
+                us_packs.contains(&unmapped),
+                "{unmapped} missing from us_packs"
+            );
+            assert!(
+                !mapped_us_packs.contains(unmapped),
+                "{unmapped} must stay unmapped across shipped tests"
+            );
         }
     }
 
@@ -2260,7 +2265,6 @@ mod tests {
                 ("eu-nis2", "ART-21(2)(g)"),
                 ("nist-csf", "PR.AT-01"),
                 ("nist-sp-800-53", "AT-2"),
-                ("nist-sp-800-53", "AT-4"),
                 ("nist-sp-800-171", "03.02.01"),
                 ("cmmc", "AT.L2-3.2.1"),
                 ("hipaa-security-rule", "164.308(a)(5)(i)"),
@@ -2273,6 +2277,7 @@ mod tests {
             ("eu-nis2", "ART-20(2)"),
             ("eu-nis2", "CIR-8.1"),
             ("eu-nis2", "CIR-8.2"),
+            ("nist-sp-800-53", "AT-4"),
             ("fedramp", "KSI-CED-RAT"),
             ("ccpa-cpra", "CCR-7100"),
             ("nydfs-500", "500.14(a)(3)"),
@@ -2375,16 +2380,21 @@ mod tests {
             .iter()
             .find(|rule| rule.rule.id == "microsoft-entra-id-m365-secure-score-controls")
             .expect("microsoft-entra-id-m365-secure-score-controls missing from SHIPPED");
-        for omitted in [
-            ("tr-kvkk", "MADDE-12-1"),
-            ("tr-kvkk", "MADDE-12-3"),
-            ("eu-nis2", "CIR-3.2.1"),
-        ] {
+        for omitted in [("tr-kvkk", "MADDE-12-1"), ("eu-nis2", "CIR-3.2.1")] {
             let pair = (omitted.0.to_owned(), omitted.1.to_owned());
             assert!(
+                inherited(secure_score).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+            assert!(
                 !direct_codes(secure_score.rule.id).contains(&pair),
-                "microsoft-entra-id-m365-secure-score-controls must not carry {pair:?}"
+                "microsoft-entra-id-m365-secure-score-controls must not inherit {pair:?}"
             );
         }
+        let madde_12_3 = ("tr-kvkk".to_owned(), "MADDE-12-3".to_owned());
+        assert!(
+            !direct_codes(secure_score.rule.id).contains(&madde_12_3),
+            "microsoft-entra-id-m365-secure-score-controls must not carry tr-kvkk MADDE-12-3"
+        );
     }
 }

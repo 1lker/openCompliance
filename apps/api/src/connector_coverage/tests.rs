@@ -5405,14 +5405,13 @@ fn knowbe4_complete_run_covers_nis2_art_21_2_g_and_us_awareness_requirements() {
         ("eu-nis2", "ART-21(2)(g)"),
         ("nist-csf", "PR.AT-01"),
         ("nist-sp-800-53", "AT-2"),
-        ("nist-sp-800-53", "AT-4"),
         ("nist-sp-800-171", "03.02.01"),
         ("cmmc", "AT.L2-3.2.1"),
         ("hipaa-security-rule", "164.308(a)(5)(i)"),
     ];
     let expected_us_packs: [(usize, &[&str]); 5] = [
         (1, &["PR.AT-01"]),
-        (2, &["AT-2", "AT-4"]),
+        (2, &["AT-2"]),
         (3, &["03.02.01"]),
         (4, &["AT.L2-3.2.1"]),
         (5, &["164.308(a)(5)(i)"]),
@@ -5482,6 +5481,16 @@ fn knowbe4_complete_run_covers_nis2_art_21_2_g_and_us_awareness_requirements() {
             packs[index].framework
         );
     }
+
+    let supports_at_4 = direct.supports(
+        "knowbe4-training-completion",
+        "nist-sp-800-53",
+        "r5-5.2.0",
+        "AT-4",
+    );
+    assert!(!supports_at_4);
+    assert!(!identifiers(&covered.codes[2].with_test).contains("AT-4"));
+    assert!(!identifiers(&covered.codes[2].covered).contains("AT-4"));
 
     let unconfigured = assembled(
         SHIPPED,
