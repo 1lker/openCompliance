@@ -556,6 +556,10 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (lifecycleEventKinds.has(kind) && (checkId !== null || externalFindingId !== null || auditItemId !== null)) {
     throw new Error("Invalid activity lifecycle target");
   }
+  const scopeFirstDay = decodeScopeFirstDayCorrection(kind, value);
+  if (kind === scopeFirstDayCorrected && otherTargets.some((target) => target !== null)) {
+    throw new Error("Invalid activity scope entry target");
+  }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
@@ -572,7 +576,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeApiToken(value),
     ...decodeTestSetting(value),
     ...decodeDueDateChange(value),
-    ...decodeScopeFirstDayCorrection(kind, value),
+    ...scopeFirstDay,
     exceptionDecision,
     ...risk,
     retentionDueAt: decodeRetentionDueAt(value.retentionDueAt),
@@ -640,19 +644,23 @@ function decodeScopeFirstDayCorrection(
   { scopeEntryId, scopeEntryName, previousInScopeFrom, inScopeFrom, scopeFirstDayReason }: Record<string, unknown>,
 ) {
   const id = optionalPositiveId(scopeEntryId);
+  const name = optionalText(scopeEntryName);
   const dates = [optionalText(previousInScopeFrom), optionalText(inScopeFrom)];
+  const reason = optionalText(scopeFirstDayReason);
   if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
     throw new Error("Invalid activity detail");
   }
-  if (kind === scopeFirstDayCorrected && id === null) {
+  if (kind === scopeFirstDayCorrected) {
+    if (id === null) throw new Error("Invalid activity scope entry target");
+  } else if (id !== null || name !== null || dates[0] !== null || dates[1] !== null || reason !== null) {
     throw new Error("Invalid activity scope entry target");
   }
   return {
     scopeEntryId: id,
-    scopeEntryName: optionalText(scopeEntryName),
+    scopeEntryName: name,
     previousInScopeFrom: dates[0] ?? null,
     inScopeFrom: dates[1] ?? null,
-    scopeFirstDayReason: optionalText(scopeFirstDayReason),
+    scopeFirstDayReason: reason,
   };
 }
 

@@ -1,6 +1,4 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -53,8 +51,8 @@ export default function CorrectScopeFirstDayDialog({
       : "";
 
   const dateDescription = firstPeriod.retiredOn
-    ? `UTC, inclusive. Currently ${formatDate(firstPeriod.inScopeFrom)}. Must be on or before ${formatDate(firstPeriod.retiredOn)} (the first period's retirement day).`
-    : `UTC, inclusive. Currently ${formatDate(firstPeriod.inScopeFrom)}.`;
+    ? `Currently ${formatDate(firstPeriod.inScopeFrom)} · On or before ${formatDate(firstPeriod.retiredOn)}.`
+    : `Currently ${formatDate(firstPeriod.inScopeFrom)}.`;
 
   function submit() {
     setSubmitted(true);
@@ -72,32 +70,26 @@ export default function CorrectScopeFirstDayDialog({
       submitVariant="primary"
       isSubmitting={busy}
       error={error || undefined}
-      useFormLayout={false}
     >
-      <Text as="p">
-        Changes only the first day {entry.name} entered scope; retirement days and later periods stay unchanged.
-        The previous day and your written reason stay recorded on this entry and in Activity.
-      </Text>
-      <FormLayout defaultOptionality="required">
-        <DateField
-          label="First day in scope (UTC)"
-          presentation="native"
-          isRequired
-          isDisabled={busy}
-          value={(inScopeFrom || undefined) as DateInputProps["value"]}
-          onChange={(value) => setInScopeFrom(value ?? "")}
-          description={dateDescription}
-          status={submitted && dayError ? { type: "error", message: dayError } : undefined}
-        />
-        <TextArea
-          label="Reason"
-          value={reason}
-          onChange={setReason}
-          isRequired
-          isDisabled={busy}
-          status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
-        />
-      </FormLayout>
+      <DateField
+        label="First day in scope (UTC)"
+        presentation="native"
+        isRequired
+        isDisabled={busy}
+        value={(inScopeFrom || undefined) as DateInputProps["value"]}
+        onChange={(value) => setInScopeFrom(value ?? "")}
+        description={dateDescription}
+        status={submitted && dayError ? { type: "error", message: dayError } : undefined}
+      />
+      <TextArea
+        label="Reason"
+        description="Recorded on this entry and in Activity."
+        value={reason}
+        onChange={setReason}
+        isRequired
+        isDisabled={busy}
+        status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
+      />
     </FormDialog>
   );
 }

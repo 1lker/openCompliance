@@ -65,6 +65,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [error, setError] = useState("");
   const toast = useActionToast();
   const busyRef = useRef(false);
+  const staleConflictRef = useRef(false);
   const requests = useRef(new Map<string, string>());
   const detailRequest = useRef<AbortController | null>(null);
   const openWorkRequest = useRef<AbortController | null>(null);
@@ -108,6 +109,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }
 
   function stepEntry(entryId: string) {
+    staleConflictRef.current = false;
     setCorrectingFirstDay(false);
     setRetiring(false);
     openWorkRequest.current?.abort();
@@ -116,6 +118,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   function closePeek() {
     if (!selectedId) return;
+    staleConflictRef.current = false;
     setCorrectingFirstDay(false);
     setRetiring(false);
     openWorkRequest.current?.abort();
@@ -126,6 +129,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     const signal = records.mutationSignal();
     if (verifyingNavigation || !signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
+    staleConflictRef.current = false;
     setBusy(true);
     setError("");
     let requestId = requests.current.get(key);
@@ -142,6 +146,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       if (signal.aborted || records.rejectScope(failure)) return;
       const conflictCode = failure instanceof ApiError && failure.status === 409 ? failure.code : undefined;
       if (conflictCode) requests.current.delete(key);
+      if (conflictCode === "revision_changed" || conflictCode === "period_changed") {
+        staleConflictRef.current = true;
+      }
       const apiCode = failure instanceof ApiError ? failure.code : undefined;
       setError(conflictCode === "revision_changed" || conflictCode === "period_changed"
         ? "The record changed since you opened it. Close this and try again."
@@ -181,12 +188,17 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   function openCorrectFirstDay() {
     if (!selected || !firstPeriod) return;
+    staleConflictRef.current = false;
     setError("");
     setCorrectingFirstDay(true);
   }
 
   function closeCorrectFirstDay() {
     setCorrectingFirstDay(false);
+    if (staleConflictRef.current && selectedId) {
+      staleConflictRef.current = false;
+      void loadDetail(selectedId);
+    }
   }
 
   function correctFirstDay(input: { inScopeFrom: string; reason: string }) {
@@ -206,6 +218,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
 
   function openRetire() {
     if (!selected) return;
+    staleConflictRef.current = false;
     setError("");
     setRetiring(true);
     setOpenWork("loading");
@@ -222,6 +235,10 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function closeRetire() {
     openWorkRequest.current?.abort();
     setRetiring(false);
+    if (staleConflictRef.current && selectedId) {
+      staleConflictRef.current = false;
+      void loadDetail(selectedId);
+    }
   }
 
   function retire(input: { retiredOn: string; reason: string }) {

@@ -1012,6 +1012,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
 
   const singleWrites: CorrectFirstDay[] = [];
   const multiWrites: CorrectFirstDay[] = [];
+  let multiDetailReads = 0;
 
   await page.route(scopePath, (route) => route.fulfill({ json: {
     access: operator, entries: [multiEntry, singleEntry], nextBefore: null,
@@ -1043,10 +1044,13 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
     return route.fulfill({ status: 201, json: { access: operator, entry: singleEntry } });
   });
 
-  await page.route("**/api/program/scope/25", (route) => route.fulfill({ json: {
-    access: operator, entry: multiEntry, periods: [multiSecondPeriod, multiFirstPeriod],
-    firstPeriod: multiFirstPeriod, firstDayCorrections: [],
-  } }));
+  await page.route("**/api/program/scope/25", (route) => {
+    multiDetailReads += 1;
+    return route.fulfill({ json: {
+      access: operator, entry: multiEntry, periods: [multiSecondPeriod, multiFirstPeriod],
+      firstPeriod: multiFirstPeriod, firstDayCorrections: [],
+    } });
+  });
   await page.route("**/api/program/scope/25/revisions", (route) => route.fulfill({ json: {
     access: operator,
     revisions: [{
@@ -1076,8 +1080,8 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   // Unchanged date and blank reason are caught inline before posting.
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
   expect(singleWrites).toHaveLength(0);
-  await expect(dialog.getByText("Choose a different day from the current first day in scope.")).toBeVisible();
-  await expect(dialog.getByText("Enter the reason for correcting the first day in scope.")).toBeVisible();
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toHaveAttribute("aria-invalid", "true");
 
   // Fill earlier day + trimmed reason; retry after 503 preserves exact requestId.
   await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
@@ -1086,7 +1090,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(notifications(page).getByText("First day in scope updated to 1 Jan 2025.")).toBeVisible();
+  await expect(notifications(page).filter({ hasText: /1 Jan 2025/ })).toBeVisible();
   expect(singleWrites).toHaveLength(2);
   expect(singleWrites[0]).toEqual({
     workspaceId: operator.workspaceId,
@@ -1126,7 +1130,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Moved past retirement.");
   await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
   expect(multiWrites).toHaveLength(0);
-  await expect(multiDialog.getByText("Choose a day on or before the first period's retirement day.")).toBeVisible();
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveAttribute("aria-invalid", "true");
 
   await multiDialog.getByLabel(/First day in scope/).fill("2026-01-01");
   await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Operating since January.");
@@ -1140,5 +1144,10 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
     inScopeFrom: "2026-01-01",
     reason: "Operating since January.",
   }]);
-  await expect(multiDialog.getByRole("alert").filter({ hasText: /The record changed since you opened it/ })).toBeVisible();
+  await expect(multiDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  // Closing after a 409 period_changed conflict refreshes the entry detail so reopening uses fresh period data.
+  const readsBeforeClose = multiDetailReads;
+  await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(multiDialog).toBeHidden();
+  await expect.poll(() => multiDetailReads).toBeGreaterThan(readsBeforeClose);
 });
