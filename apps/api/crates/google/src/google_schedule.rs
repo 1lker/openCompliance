@@ -216,6 +216,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
             }
         }
     };
+    let alert_center = config.collect_alert_center().await;
     let health = if stored.is_none() || refused.is_some() {
         HealthChange {
             state: HealthState::Revoked,
@@ -257,6 +258,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         config.customer(),
         &reading,
         &essential_eight,
+        &alert_center,
         &granted,
         started_at,
     )

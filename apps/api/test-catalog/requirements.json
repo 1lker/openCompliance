@@ -11297,6 +11297,23 @@
       ]
     },
     {
+      "rule": "google-workspace.alert-center-alerts-triaged",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-alert-center-alerts-triaged"
+      },
+      "review": "Evidences that non-deleted Google Workspace Alert Center alerts at or above the configured minimum severity are triaged within the workspace's configured per-severity SLA (and optional IN_PROGRESS cap) via GET https://alertcenter.googleapis.com/v1beta1/alerts. Directly evidences SOC 2 evaluation of detected security events within SLA (CC7.3). Provides partial automated evidence for Essential Eight cross-cutting control ISM-1228 [ML2, ML3] (timely analysis of cyber security events) covering Google Workspace Alert Center alerts only; broader SIEM, endpoint, and network event analysis is evidenced separately and E8-CC remains unmapped in au-essential-eight.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-workspace.all-users-2sv",
       "source": {
         "file": "tests-google-workspace.json",

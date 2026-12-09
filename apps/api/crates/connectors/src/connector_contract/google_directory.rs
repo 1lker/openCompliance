@@ -10,6 +10,7 @@
 //! items. When even the smallest form cannot fit in one export, the result is insufficient
 //! evidence that says why. The accounts that pass are counted per organizational unit.
 
+pub mod alert_center;
 pub mod essential_eight;
 
 use std::collections::{BTreeMap, BTreeSet};

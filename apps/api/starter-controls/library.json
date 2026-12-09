@@ -5567,7 +5567,8 @@
         "microsoft-entra-id-m365-audit-log-activity@1",
         "datadog-log-retention-archives-and-detection-rules@1",
         "pagerduty-audit-trail-available@1",
-        "okta.log-streaming-enabled@1"
+        "okta.log-streaming-enabled@1",
+        "google-workspace.alert-center-alerts-triaged@1"
       ],
       "mappings": [
         {
@@ -6442,7 +6443,8 @@
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",
-        "pagerduty-incident-acknowledgement-and-resolution@1"
+        "pagerduty-incident-acknowledgement-and-resolution@1",
+        "google-workspace.alert-center-alerts-triaged@1"
       ],
       "mappings": [
         {

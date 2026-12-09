@@ -3,6 +3,7 @@
 //! still replay through [`Scope`] and [`evaluate`].
 
 pub mod admins;
+pub mod alert_center;
 pub mod chrome_policy;
 pub mod chrome_reports;
 pub mod constants;

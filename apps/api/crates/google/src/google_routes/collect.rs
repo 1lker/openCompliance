@@ -239,12 +239,14 @@ pub(crate) async fn record_with_consent_event(
 /// and Chrome reports of one collection, in the caller's transaction and beside the administrator
 /// check: the leaver check joins the list with the latest people roster an HR connector recorded
 /// for the workspace. The connection's health stays with the administrator collection.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn record_tests(
     connection: &mut PgConnection,
     workspace: &str,
     customer: &str,
     reading: &Reading,
     essential_eight: &EssentialEightReading,
+    alert_center: &open_compliance_google_workspace::alert_center::AlertCenterReading,
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
@@ -302,5 +304,19 @@ pub(crate) async fn record_tests(
             .await
             .map_err(|_| RecordError::Check)?;
     }
+    let alert_center_settings = test_settings::resolve(
+        &mut *connection,
+        workspace,
+        &google_directory::alert_center::PARAMETERS,
+    )
+    .await?;
+    let alert_center_result = google_directory::alert_center::alert_center_result(
+        &run,
+        alert_center,
+        &alert_center_settings,
+    );
+    store::record(connection, workspace, &alert_center_result)
+        .await
+        .map_err(|_| RecordError::Check)?;
     Ok(())
 }
