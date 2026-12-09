@@ -171,6 +171,21 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     json: { checks: [], access: { ...active, role } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...active, role } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: { ...active, role },
+      asOf: "2026-11-25T09:00:00Z",
+      dueSoonDays: 7,
+      asked: [],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await page.route(path, (route) => {
     scheduleRequests += 1;
     const switched = scheduleRequests === 1;
@@ -184,12 +199,13 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   });
 
   await page.goto("/");
+  await expect(page).toHaveURL("/my-work");
   await expectAccountRole(page, "Reviewer");
   await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   expect(scheduleRequests).toBe(0);
 
   role = "operator";
-  await page.reload();
+  await page.goto("/");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
   await expectAccountRole(page, "Operator");

@@ -746,12 +746,12 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   const held = deferred();
   const settled = deferred();
-  let activityReads = 0;
+  let olderReads = 0;
   await page.route(activityPath, async (route) => {
-    activityReads += 1;
     if (!new URL(route.request().url()).searchParams.has("before")) {
       return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
     }
+    olderReads += 1;
     try {
       await held.promise;
       await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -764,13 +764,15 @@ test("opens Activity through workspace navigation and ignores an older page afte
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
-  expect(activityReads).toBe(0);
+  await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
+  expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();
   await olderRequest;
+  await expect.poll(() => olderReads).toBe(1);
   try {
     await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
