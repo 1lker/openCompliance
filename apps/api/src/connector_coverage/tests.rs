@@ -5281,3 +5281,93 @@ async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complet
         assert_eq!(entry["unreadScopes"], json!([]), "{provider}");
     }
 }
+
+#[test]
+fn entra_m365_complete_run_covers_gdpr_uk_gdpr_kvkk_and_nis2_cir_3_2_1() {
+    let direct = shipped_direct();
+    let rules = &crate::entra::rules::M365_CATALOG;
+    let packs = [
+        ActivePack {
+            id: 1,
+            ..pack(GDPR)
+        },
+        ActivePack {
+            id: 2,
+            ..pack(("uk-gdpr", "2016-679-uk-2026-09-30"))
+        },
+        ActivePack {
+            id: 3,
+            ..pack(("tr-kvkk", "6698-2024"))
+        },
+        ActivePack {
+            id: 4,
+            ..pack(("eu-nis2", "2022-2555-2024-2690"))
+        },
+    ];
+
+    let per_rule: [(&str, [&[&str]; 4]); 4] = [
+        (
+            "microsoft-entra-id-m365-sharepoint-external-sharing",
+            [&["ART-32"], &["ART-32"], &["MADDE-12-1"], &["CIR-11.2.2"]],
+        ),
+        (
+            "microsoft-entra-id-m365-audit-log-activity",
+            [&["ART-32"], &["ART-32"], &["MADDE-12-1"], &["CIR-3.2.1"]],
+        ),
+        (
+            "microsoft-entra-id-m365-secure-score-controls",
+            [&["ART-32"], &["ART-32"], &[], &["CIR-6.3.1"]],
+        ),
+        (
+            "microsoft-entra-id-m365-security-alerts-triage",
+            [&[], &[], &[], &[]],
+        ),
+    ];
+
+    for (rule_id, expected_covered) in per_rule {
+        let result = assembled(
+            rules,
+            direct,
+            &packs,
+            &progress(rules, HealthState::Verified, &[rule_id]),
+        );
+        for (index, expected) in expected_covered.iter().enumerate() {
+            let want: BTreeSet<&str> = expected.iter().copied().collect();
+            assert_eq!(
+                identifiers(&result.codes[index].covered),
+                want,
+                "{rule_id} pack {}",
+                packs[index].framework
+            );
+        }
+    }
+
+    let all_ids: Vec<&str> = rules.iter().map(|rule| rule.rule.id).collect();
+    let combined = assembled(
+        rules,
+        direct,
+        &packs,
+        &progress(rules, HealthState::Verified, &all_ids),
+    );
+    let expected_combined: [&[&str]; 4] = [
+        &["ART-32"],
+        &["ART-32"],
+        &["MADDE-12-1"],
+        &["CIR-3.2.1", "CIR-6.3.1", "CIR-11.2.2"],
+    ];
+    for (index, expected) in expected_combined.iter().enumerate() {
+        let want: BTreeSet<&str> = expected.iter().copied().collect();
+        assert_eq!(
+            identifiers(&combined.codes[index].with_test),
+            want,
+            "combined with_test pack {}",
+            packs[index].framework
+        );
+        assert_eq!(
+            identifiers(&combined.codes[index].covered),
+            want,
+            "combined covered pack {}",
+            packs[index].framework
+        );
+    }
+}

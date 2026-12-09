@@ -570,8 +570,9 @@ mod tests {
 
     #[test]
     fn gdpr_article_32_and_kvkk_article_12_follow_one_rule_across_shipped_tests() {
-        const ARTICLE_32_1_D_ONLY: [&str; 2] = [
+        const ARTICLE_32_1_D_ONLY: [&str; 3] = [
             "aws-securityhub-enabled",
+            "microsoft-entra-id-m365-secure-score-controls",
             "supabase-security-advisor-no-critical-findings",
         ];
         let art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
@@ -669,6 +670,8 @@ mod tests {
             "microsoft-entra-id-backup-role-assignment-controls",
             "microsoft-entra-id-m365-backup-policies",
             "microsoft-entra-id-m365-backup-restore-sessions",
+            "microsoft-entra-id-m365-sharepoint-external-sharing",
+            "microsoft-entra-id-m365-audit-log-activity",
         ];
         let mut missing_required = Vec::new();
         for rule in required_peers {
@@ -702,6 +705,7 @@ mod tests {
             "github.dependabot-critical-within-sla",
             "github.dependabot-high-within-sla",
             "github.dependabot-medium-low-within-sla",
+            "microsoft-entra-id-m365-security-alerts-triage",
         ];
         let mut unexpected_excluded = Vec::new();
         for rule in excluded_peers {
@@ -771,13 +775,16 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 182);
+        assert_eq!(count, 185);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub and Supabase Security Advisor carry uk-gdpr ART-32, and all
-        // twenty AWS, Google Cloud, Azure and Microsoft Entra ID backup checks meet the ART-32
-        // backup, protection and
+        // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
+        // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
+        // backup checks meet the ART-32 backup, protection and
         // recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        assert!(
+            direct_codes("microsoft-entra-id-m365-secure-score-controls").contains(&uk_art_32)
+        );
         assert!(
             direct_codes("supabase-security-advisor-no-critical-findings").contains(&uk_art_32)
         );
@@ -821,6 +828,7 @@ mod tests {
             "azure-vm-os-version-and-eol",
             "google-workspace.chrome-browser-policies",
             "microsoft-entra-id-device-os-version-inventory",
+            "microsoft-entra-id-m365-security-alerts-triage",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
         }
@@ -1090,6 +1098,7 @@ mod tests {
                 "digitalocean-database-logsink-and-audit-logging",
                 "mongodb-atlas-control-plane-events-no-unremediated-weakening",
                 "datadog-log-retention-archives-and-detection-rules",
+                "microsoft-entra-id-m365-audit-log-activity",
             ])
         );
         assert_eq!(
@@ -2224,6 +2233,90 @@ mod tests {
             assert!(
                 !direct_codes(rule.rule.id).contains(&pair),
                 "knowbe4-training-completion must not inherit {pair:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn m365_checks_carry_their_direct_gdpr_uk_gdpr_kvkk_and_nis2_mappings() {
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-sharepoint-external-sharing"),
+            codes(&[
+                ("aicpa-soc2-security", "CC6.1"),
+                ("aicpa-soc2-security", "CC6.7"),
+                ("iso-iec-27001", "A.8.3"),
+                ("iso-iec-27001", "A.8.12"),
+                ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-nis2", "CIR-11.2.2"),
+                ("eu-dora", "RTS-1774-ART-11"),
+                ("eu-dora", "RTS-1774-ART-21"),
+                ("eu-dora", "RTS-1774-ART-33"),
+                ("eu-dora", "RTS-1774-ART-35"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-audit-log-activity"),
+            codes(&[
+                ("iso-iec-27001", "A.8.15"),
+                ("eu-gdpr", "ART-32"),
+                ("tr-kvkk", "MADDE-12-1"),
+                ("eu-nis2", "CIR-3.2.1"),
+                ("eu-dora", "RTS-1774-ART-12"),
+                ("eu-dora", "RTS-1774-ART-34"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-secure-score-controls"),
+            codes(&[
+                ("aicpa-soc2-security", "CC7.1"),
+                ("iso-iec-27001", "A.8.9"),
+                ("eu-gdpr", "ART-32"),
+                ("eu-nis2", "CIR-6.3.1"),
+                ("uk-gdpr", "ART-32"),
+            ])
+        );
+        assert_eq!(
+            direct_codes("microsoft-entra-id-m365-security-alerts-triage"),
+            codes(&[("aicpa-soc2-security", "CC7.3")])
+        );
+
+        let alerts_triage = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-m365-security-alerts-triage")
+            .expect("microsoft-entra-id-m365-security-alerts-triage missing from SHIPPED");
+        for omitted in [
+            ("eu-gdpr", "ART-32"),
+            ("uk-gdpr", "ART-32"),
+            ("tr-kvkk", "MADDE-12-1"),
+            ("eu-nis2", "CIR-3.2.1"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(alerts_triage).contains(&pair),
+                "expected logging-and-monitoring starter control to inherit {pair:?}"
+            );
+            assert!(
+                !direct_codes(alerts_triage.rule.id).contains(&pair),
+                "microsoft-entra-id-m365-security-alerts-triage must not inherit {pair:?}"
+            );
+        }
+
+        let secure_score = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "microsoft-entra-id-m365-secure-score-controls")
+            .expect("microsoft-entra-id-m365-secure-score-controls missing from SHIPPED");
+        for omitted in [
+            ("tr-kvkk", "MADDE-12-1"),
+            ("tr-kvkk", "MADDE-12-3"),
+            ("eu-nis2", "CIR-3.2.1"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                !direct_codes(secure_score.rule.id).contains(&pair),
+                "microsoft-entra-id-m365-secure-score-controls must not carry {pair:?}"
             );
         }
     }
