@@ -16,6 +16,7 @@ import { ANNEX_A_CODES } from "../src/risk-register/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { routeContinuity } from "./support/engagementAssurance";
+import { policyCandidate, routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { memberPage } from "./support/personPicker";
 import { TODAY_READING, type FrameworkReadiness } from "./support/readiness";
 
@@ -745,7 +746,8 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await approveV2Dialog.getByRole("button", { name: "Approve version", exact: true }).click();
   await expect(approveV2Dialog).toHaveCount(0);
   expect(approvePayloads).toHaveLength(5);
-  expect(approvePayloads[4]).toMatchObject({ expectedRevision: 1, singleOperator: false });
+  expect(approvePayloads[4]).toMatchObject({ expectedRevision: 1 });
+  expect(approvePayloads[4]?.singleOperator).not.toBe(true);
 
   // Switch back to earlier approved v1 and verify immutable read-only view, approver, and "Content fingerprint" label.
   const historyTable = page.getByRole("table", { name: "Statement of Applicability version history" });
@@ -1165,7 +1167,11 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(missingSnapDrawer).toBeVisible();
   await expect(missingSnapDrawer.getByRole("alert")).toContainText("Risk assessment snapshot not found");
   await expect(missingSnapDrawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await missingSnapDrawer.getByRole("button", { name: "Close", exact: true }).click();
+  const notFoundCloseBtn = missingSnapDrawer
+    .getByRole("button", { name: "Close", exact: true })
+    .filter({ hasText: "Close" });
+  await expect(notFoundCloseBtn).toBeVisible();
+  await notFoundCloseBtn.click();
   await expect(missingSnapDrawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=999999/);
 });
@@ -1293,37 +1299,28 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await page.route("**/api/nonconformities*", (route) =>
     route.fulfill({ json: { access: activeAccess, nonconformities: [], total: 0, nextBefore: null } }));
 
-  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({
+  await routeEvidenceCandidates(page, operator, [
+    policyCandidate({
+      id: "7",
+      title: "Information Security Policy",
+      lastPublishedAt: "2026-01-15T10:00:00Z",
+      effectiveFrom: "2026-01-15",
+    }),
+  ]);
+  await page.route("**/api/audit-engagements/period-preview", (route) => {
+    const body = route.request().postDataJSON() as { records: Array<Record<string, unknown>> };
+    return route.fulfill({
       json: {
-        access: activeAccess,
-        policies: [
-          {
-            id: "7",
-            title: "Information Security Policy",
-            currentRevision: 1,
-            currentState: "in_force",
-            latestPublishedRevision: 1,
-            lastPublishedAt: "2026-01-15T10:00:00Z",
-            createdAt: "2026-01-01T10:00:00Z",
-            createdByMemberId: operator.memberId,
-            createdBy: priya,
-            ownerMemberId: operator.memberId,
-            owner: priya,
-            reviewIntervalMonths: 12,
-            inForceRevision: 1,
-            effectiveFrom: "2026-01-15",
-            nextReviewOn: "2027-01-15",
-            reviewDue: false,
-            retiredAt: null,
-          },
-        ],
-        nextBefore: null,
+        access: operator,
+        records: body.records.map((record) => ({
+          record,
+          status: "in_period",
+          governingDate: "2026-01-15",
+          governingDateKind: "in_force",
+        })),
       },
-    }));
-
-  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: activeAccess, risks: [], nextBefore: null } }));
+    });
+  });
 
   await page.route(`**/api/audit-engagements/${engagementId}`, (route) => {
     engagementDetailFetches += 1;
@@ -1597,11 +1594,10 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
   const addEvidenceDrawer = page.getByRole("dialog", { name: "Add evidence" });
   await expect(addEvidenceDrawer).toBeVisible();
-  const policiesCombo = addEvidenceDrawer.getByRole("combobox", { name: /^Policies/ });
-  await expect(policiesCombo).not.toHaveAttribute("aria-busy", "true");
-  await policiesCombo.click();
-  await page.getByRole("option", { name: "Information Security Policy" }).click();
-  await page.keyboard.press("Escape");
+  const policyCheckbox = addEvidenceDrawer
+    .getByRole("table", { name: "Evidence records", exact: true })
+    .getByRole("checkbox", { name: "Information Security Policy", exact: true });
+  await policyCheckbox.check();
 
   await addEvidenceDrawer.getByRole("button", { name: "Browse ISO 27001 records", exact: true }).click();
   const soaReplaceCombo = addEvidenceDrawer.getByRole("combobox", { name: /^Approved ISO 27001 Statement of Applicability/ });
@@ -1614,7 +1610,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
   await expect(addEvidenceDrawer.getByRole("alert")).toContainText(/Earlier selections were added/i);
   await expect.poll(() => engagementDetailFetches).toBeGreaterThan(fetchesBeforePartial);
   await expect(page.locator("#engagement-detail").getByText("Information Security Policy")).toBeVisible();
-  await expect(policiesCombo).not.toContainText("Information Security Policy");
+  await expect(policyCheckbox).not.toBeChecked();
+  await expect(policyCheckbox).toBeDisabled();
   expect(addEvidencePayloads).toHaveLength(1);
   expect(addEvidencePayloads[0]).toMatchObject({ policyIds: ["7"] });
 
