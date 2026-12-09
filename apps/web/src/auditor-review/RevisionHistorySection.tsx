@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import type { Check } from "../api";
 import { SelfReportedSubject, sourceNoun } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
-import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
@@ -76,9 +76,6 @@ export function HistoricalSnapshotPanel({
       {snapshot.kind === "ready" && (
         <ContentStack>
           <Facts placement="page">
-            <MetadataListItem label="Revision fingerprint">
-              <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
-            </MetadataListItem>
             <MetadataListItem label="Recorded outcome">
               <CheckResultBadge result={snapshot.receipt.evidence.status} />
             </MetadataListItem>
@@ -86,11 +83,6 @@ export function HistoricalSnapshotPanel({
             <MetadataListItem label="Checked">
               <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
             </MetadataListItem>
-            {snapshot.receipt.captureDigest && (
-              <MetadataListItem label="Capture fingerprint">
-                <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
-              </MetadataListItem>
-            )}
           </Facts>
 
           <TightStack>
@@ -129,10 +121,20 @@ export function HistoricalSnapshotPanel({
               <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
             )}
           </TightStack>
-          <ObservationIdentifiers
-            observations={snapshot.receipt.evidence.observations}
-            title={<Text as="span" type="label">Details</Text>}
-          />
+          <TightStack>
+            <Text as="span" type="label">Details</Text>
+            <Facts placement="peek">
+              <MetadataListItem label="Revision fingerprint">
+                <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
+              </MetadataListItem>
+              {snapshot.receipt.captureDigest && (
+                <MetadataListItem label="Capture fingerprint">
+                  <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
+                </MetadataListItem>
+              )}
+              {observationIdentifierItems(snapshot.receipt.evidence.observations)}
+            </Facts>
+          </TightStack>
           {supplement}
         </ContentStack>
       )}

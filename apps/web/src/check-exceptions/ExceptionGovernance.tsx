@@ -182,14 +182,6 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
     <ContentStack as="section" aria-labelledby={headingId}>
       <Text type="label" id={headingId}>Verified retest</Text>
       <Facts placement="page">
-        <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
-        <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
-        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
-        <MetadataListItem label="Proof revision fingerprint">
-          <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
-        </MetadataListItem>
-      </Facts>
-      <Facts placement="page">
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <TightStack>
@@ -202,6 +194,14 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
             <MemberPerson person={retest.linkedBy} inline />
             <Text type="supporting" color="secondary"><DateText value={retest.linkedAt} withTime /></Text>
           </TightStack>
+        </MetadataListItem>
+      </Facts>
+      <Facts placement="peek">
+        <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
+        <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
+        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
+        <MetadataListItem label="Proof revision fingerprint">
+          <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
       </Facts>
     </ContentStack>
