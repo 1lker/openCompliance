@@ -18,9 +18,7 @@ use super::{
     Config, RunError, claim_due, deadline,
     rules::{MIN_LOG_RETENTION_DAYS, Outcome, RULE, Receipt},
     run_scheduled, schedule,
-    test_support::{
-        API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, Page, key_files, settings_with,
-    },
+    test_support::{API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, Page, key_files, settings_with},
 };
 use crate::{
     access::{self, Role},
@@ -154,7 +152,9 @@ async fn datadog_coverage_test(deployment: &Router, cookie: &str) -> Value {
         .unwrap()
         .iter()
         .find(|item| item["ruleId"] == RULE.id)
-        .expect("datadog-log-retention-archives-and-detection-rules missing from connector coverage")
+        .expect(
+            "datadog-log-retention-archives-and-detection-rules missing from connector coverage",
+        )
         .clone()
 }
 
@@ -510,10 +510,7 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
 
     let (_, short) = get(&deployment, "/api/connectors/datadog", &operator).await;
     assert_eq!(short["latestRun"]["outcome"], "failed");
-    assert_eq!(
-        short["latestRun"]["assessment"]["indexesShortRetention"],
-        1
-    );
+    assert_eq!(short["latestRun"]["assessment"]["indexesShortRetention"], 1);
     let short_check = short["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, short_check).await;
     let verified =
@@ -851,13 +848,11 @@ async fn permissions_cross_workspace_concurrency_disconnect_schedule_and_secret_
     assert_eq!(status, StatusCode::CONFLICT, "{err}");
     assert_eq!(err["error"], "datadog_run_in_progress");
 
-    sqlx::query(
-        "UPDATE datadog_check_schedules SET lease_until = NULL WHERE workspace_id = $1",
-    )
-    .bind(&owner)
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE datadog_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // Record one manual run before disconnecting.
     let (status, _) = post(
