@@ -3,7 +3,6 @@ import type {
   EligibleFailureCandidate,
   EligibleProofCandidate,
   RemediationCheckRef,
-  RemediationHistoryEntry,
   RemediationTask,
   ScheduleRun,
   ScheduledSourceScope,
@@ -166,6 +165,10 @@ export function selectAssignableFailures(
   );
 }
 
+/**
+ * Builds the remediation timeline newest first from server history (`ORDER BY entry.id DESC`),
+ * placing the originating failed scheduled run last.
+ */
 export function buildTimelineFromHistory(
   failureCheckId: string,
   failureRunId: string | null,
@@ -173,28 +176,27 @@ export function buildTimelineFromHistory(
   task: RemediationTask | null,
   failureDetail?: string,
 ): TimelineEntry[] {
-  const entries: TimelineEntry[] = [
-    {
-      id: `origin-${failureRunId ?? failureCheckId}`,
-      kind: "failed_observation",
-      occurredAt: observedAt,
-      summary: "Failed scheduled run recorded",
-      failureCheckId,
-      failureRunId: failureRunId ?? undefined,
-      detail: failureDetail,
-    },
-  ];
+  const origin: TimelineEntry = {
+    id: `origin-${failureRunId ?? failureCheckId}`,
+    kind: "failed_observation",
+    occurredAt: observedAt,
+    summary: "Failed scheduled run recorded",
+    failureCheckId,
+    failureRunId: failureRunId ?? undefined,
+    detail: failureDetail,
+  };
 
-  if (!task) return entries;
+  if (!task) return [origin];
 
-  const chronologicalHistory: RemediationHistoryEntry[] = [...task.history].reverse();
+  const entries: TimelineEntry[] = [];
   const proof: VerifiedProof | null = task.proof ?? null;
 
-  chronologicalHistory.forEach((item, index) => {
+  task.history.forEach((item, index) => {
+    const chronologicalIndex = task.history.length - 1 - index;
     if (item.kind === "assigned") {
-      const isInitialOpen = !task.historyTruncated && index === 0;
+      const isInitialOpen = !task.historyTruncated && chronologicalIndex === 0;
       entries.push({
-        id: `history-${index}-${item.recordedAt}-${item.actorMemberId}`,
+        id: `history-${chronologicalIndex}-${item.recordedAt}-${item.actorMemberId}`,
         kind: "assigned",
         occurredAt: item.recordedAt,
         summary: isInitialOpen
@@ -207,7 +209,7 @@ export function buildTimelineFromHistory(
     } else {
       const matchesAttachedProof = proof && proof.checkId === item.proofCheckId && proof.runId === item.proofRunId;
       entries.push({
-        id: `history-${index}-${item.recordedAt}-${item.actorMemberId}`,
+        id: `history-${chronologicalIndex}-${item.recordedAt}-${item.actorMemberId}`,
         kind: "verified",
         occurredAt: item.recordedAt,
         summary: "Later passing verification proof attached",
@@ -220,5 +222,6 @@ export function buildTimelineFromHistory(
     }
   });
 
+  entries.push(origin);
   return entries;
 }

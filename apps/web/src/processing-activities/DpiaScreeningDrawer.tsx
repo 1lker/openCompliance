@@ -144,12 +144,11 @@ export function DpiaScreeningDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const screeningMutation = useCreateDpiaScreeningMutation(access, onAccessChange);
+  const screeningMutation = useCreateDpiaScreeningMutation(access);
   const needsDetail = latestScreening === undefined;
   const detailQuery = useProcessingActivityDetailQuery(
     access,
     isOpen && needsDetail ? activity.id : null,
-    onAccessChange,
   );
 
   const detailReady = !needsDetail || detailQuery.detail !== undefined;

@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError } from "../shared/apiError";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -126,7 +126,7 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
       setCursor(page.nextBefore);
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 401) onAccessChange(failure);
+      if (isAuthError(failure)) onAccessChange(failure);
       else setFailed(true);
     }).finally(() => {
       if (reading.current === controller) reading.current = null;

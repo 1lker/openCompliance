@@ -4,6 +4,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -22,7 +23,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
   const list = usePagedRecordsQuery<EvidenceItemRevision>(
     evidenceItemKeys.history(access, controlId, item.id),
     (before, signal) => listEvidenceItemRevisions(access, controlId, item.id, before, signal),
-    (failure) => { onAccessError(failure); },
+    (failure) => { if (!isAuthError(failure)) onAccessError(failure); },
   );
   const revisions = [...(list.page?.items ?? [])].sort((left, right) => right.revision - left.revision);
   return (

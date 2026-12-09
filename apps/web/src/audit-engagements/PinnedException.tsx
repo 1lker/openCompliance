@@ -3,7 +3,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { decidedAsLabel, singleOperatorText } from "../check-exceptions/approvalMark";
-import type { CheckException } from "../check-exceptions/transport";
+import { exceptionReasons, type CheckException } from "../check-exceptions/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
@@ -40,6 +40,12 @@ export function PinnedException({ exception }: { exception: CheckException }) {
           </MetadataListItem>
         )}
       </Facts>
+      {exception.reasonCode && (
+        <TightStack>
+          <Text type="label">Reason</Text>
+          <Text as="p">{exceptionReasons[exception.reasonCode].label}</Text>
+        </TightStack>
+      )}
       <Rows>
         <ListItem label={<Text>Proposal</Text>} description={(
           <TightStack>
