@@ -63,7 +63,7 @@ export function OverviewRemediationSection({
     handleVerifyTask,
   } = useOverviewRemediations({ access, checks, onAccessChange });
 
-  const readFailed = state.kind === "error" || refreshFailed;
+  const readFailed = state.kind === "error" || (state.kind === "ready" && refreshFailed);
   useHomeRead("remediations", { failed: readFailed, hasResult: Boolean(ready), retry: reload });
 
   if (state.kind === "unavailable") return null;

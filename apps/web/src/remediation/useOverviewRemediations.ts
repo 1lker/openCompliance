@@ -277,6 +277,7 @@ export function useOverviewRemediations({
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
       if (next === null) {
         recordConfirmedSuccess(startedGen);
+        setRefreshFailed(false);
         setState({ kind: "unavailable" });
         return;
       }
@@ -285,6 +286,8 @@ export function useOverviewRemediations({
         return;
       }
       recordConfirmedSuccess(startedGen);
+      setRefreshFailed(false);
+      setLoadedAt(new Date().toISOString());
       setState({ kind: "ready", page: next, older: direction === "older" });
     } catch (failure) {
       if (baseSignal.aborted || pageController.signal.aborted || reqId !== pageSeqRef.current) return;
