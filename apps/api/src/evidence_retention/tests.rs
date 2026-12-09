@@ -11606,11 +11606,25 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
         wait_for_pg_blocker(&pool, pid_u, &mig_task).await,
         "platform_migration must acquire L3(S, UD) and block on Tx U before inserting access_events"
     );
+    let mig_pid: i32 = sqlx::query_scalar(
+        "SELECT l.pid
+         FROM pg_locks l
+         JOIN pg_locks h
+           ON h.locktype = l.locktype
+          AND h.classid IS NOT DISTINCT FROM l.classid
+          AND h.objid IS NOT DISTINCT FROM l.objid
+         WHERE h.pid = $1 AND h.granted AND NOT l.granted AND l.locktype = 'advisory'
+         LIMIT 1",
+    )
+    .bind(pid_u)
+    .fetch_one(&pool)
+    .await
+    .expect("mig_task backend pid must be waiting on Tx U's L3(X, UD) advisory lock");
 
     // Spawn Tx A: PUT /api/retention/rules/activity_log (requests L3(X, AL)).
-    // With our fix, Tx M has NOT touched L3(S, AL) yet, so Tx A completes immediately while Tx U
-    // still holds L3(X, UD). Without our fix, Tx M already holds L3(S, AL) from Loop 1, so Tx A
-    // queues behind Tx M on L3(X, AL) and Tx U's access_events insert triggers a 3-way FIFO 40P01!
+    // With `lock_rule_shared(UD)` in place, Tx M has NOT touched L3(S, AL) yet, so Tx A completes
+    // `200 OK` immediately while Tx U still holds L3(X, UD). Without `lock_rule_shared(UD)`, Tx M
+    // already holds L3(S, AL) from Loop 1, so Tx A blocks behind `mig_pid` in pg_locks!
     let al_app = app.clone();
     let al_cookie = operator.clone();
     let al_ws = workspace.clone();
@@ -11629,24 +11643,22 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
         .await
     });
 
-    // Wait deterministically until EITHER `al_task` finishes OR `al_task` is blocked in pg_locks
-    // waiting on L3(X, AL) (which happens immediately on a reverted build!).
+    // Wait deterministically (zero sleeps) until EITHER `al_task` finishes OR `al_task` blocks in
+    // `pg_locks` behind `mig_pid` waiting on L3(X, AL).
+    let mut al_blocked = false;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while std::time::Instant::now() < deadline && !al_task.is_finished() {
-        let al_blocked: bool = sqlx::query_scalar(
+        al_blocked = sqlx::query_scalar(
             "SELECT EXISTS (
                  SELECT 1 FROM pg_locks l
-                 WHERE NOT l.granted
-                   AND l.locktype = 'advisory'
-                   AND EXISTS (
-                       SELECT 1 FROM pg_locks h
-                       WHERE h.granted AND h.locktype = 'advisory'
-                         AND h.classid = l.classid AND h.objid = l.objid
-                         AND h.pid <> $1
-                   )
+                 JOIN pg_locks h
+                   ON h.locktype = l.locktype
+                  AND h.classid IS NOT DISTINCT FROM l.classid
+                  AND h.objid IS NOT DISTINCT FROM l.objid
+                 WHERE h.pid = $1 AND h.granted AND NOT l.granted AND l.locktype = 'advisory'
              )",
         )
-        .bind(pid_u)
+        .bind(mig_pid)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -11655,6 +11667,20 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
         }
         tokio::task::yield_now().await;
     }
+
+    if al_blocked {
+        // Release Tx U cleanly before panicking so no stray transaction lingers in the shared DB.
+        let _ = tx_u.rollback().await;
+        let _ = al_task.await;
+        let _ = mig_task.await;
+        panic!("platform_migration must not hold L3(S, AL) while blocked on L3(X, UD)");
+    }
+    assert!(
+        al_task.is_finished(),
+        "PUT /api/retention/rules/activity_log must complete while Tx U still holds L3(X, UD)"
+    );
+    let (al_st, al_resp) = al_task.await.unwrap();
+    assert_eq!(al_st, StatusCode::OK, "{al_resp}");
 
     // Complete Tx U by inserting an access_events row (acquiring L3(S, AL) via trigger, identical to
     // update_rule(UD)'s final record_lifecycle_event) and committing Tx U.
@@ -11667,9 +11693,6 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
     .await
     .expect("Tx U access_events insert must not hit 3-way FIFO 40P01 deadlock");
     tx_u.commit().await.unwrap();
-
-    let (al_st, al_resp) = al_task.await.unwrap();
-    assert_eq!(al_st, StatusCode::OK, "{al_resp}");
 
     let (mig_st, mig_resp) = mig_task.await.unwrap();
     assert_eq!(mig_st, StatusCode::CREATED, "{mig_resp}");
