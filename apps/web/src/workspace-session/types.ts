@@ -53,6 +53,7 @@ export type WorkspaceView =
   | "mongodb-atlas"
   | "intune"
   | "jamf-pro"
+  | "kandji"
   | "azure-devops"
   | "bitbucket"
   | "gitlab"

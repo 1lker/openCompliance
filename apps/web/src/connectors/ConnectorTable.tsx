@@ -82,6 +82,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   jumpcloud: () => providerDisplay.jumpcloud.resources,
   intune: ({ resources }) => count(resources.length, "tenant", "tenants"),
   jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
+  kandji: ({ resources }) => count(resources.length, "tenant", "tenants"),
   crowdstrike_falcon: ({ resources }) => count(resources.length, "tenant", "tenants"),
   microsoft_defender_endpoint: ({ resources }) => count(resources.length, "tenant", "tenants"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.

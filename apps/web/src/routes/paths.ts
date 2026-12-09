@@ -46,6 +46,7 @@ export const viewPaths = {
   "mongodb-atlas": "/mongodb-atlas",
   intune: "/intune",
   "jamf-pro": "/jamf-pro",
+  kandji: "/kandji",
   "azure-devops": "/azure-devops",
   bitbucket: "/bitbucket",
   gitlab: "/gitlab",

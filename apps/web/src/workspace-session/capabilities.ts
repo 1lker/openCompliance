@@ -39,6 +39,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },
   intune: { route: "GET /api/connectors/intune", requires: "workspace_administration:workspace" },
   "jamf-pro": { route: "GET /api/connectors/jamf-pro", requires: "workspace_administration:workspace" },
+  kandji: { route: "GET /api/connectors/kandji", requires: "workspace_administration:workspace" },
   "azure-devops": { route: "GET /api/connectors/azure-devops", requires: "workspace_administration:workspace" },
   bitbucket: { route: "GET /api/connectors/bitbucket", requires: "workspace_administration:workspace" },
   gitlab: { route: "GET /api/connectors/gitlab", requires: "workspace_administration:workspace" },

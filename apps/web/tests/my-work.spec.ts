@@ -532,6 +532,7 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
       waiting: group([
         item({ kind: "connector_attention", id: "intune", title: "Microsoft Intune", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "jamf_pro", title: "Jamf Pro", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "kandji", title: "Kandji (Iru)", waitingSince: "2026-12-02" }),
       ]),
     }),
   }));
@@ -541,6 +542,8 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
   await expect(rowLink(page, intuneRow, "Microsoft Intune", "Open connection")).toHaveAttribute("href", "/intune");
   const jamfRow = waiting.getByRole("row").filter({ hasText: "Jamf Pro" });
   await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
+  const kandjiRow = waiting.getByRole("row").filter({ hasText: "Kandji (Iru)" });
+  await expect(rowLink(page, kandjiRow, "Kandji (Iru)", "Open connection")).toHaveAttribute("href", "/kandji");
 });
 
 test("CrowdStrike Falcon and Microsoft Defender for Endpoint connections needing attention open their own screens", async ({ page }) => {

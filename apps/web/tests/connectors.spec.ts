@@ -489,6 +489,7 @@ test("lists every connector with its state, and its name opens its own page", as
     ["Netlify", "/netlify", "plain", true],
     ["Microsoft Intune", "/intune", "plain", true],
     ["Jamf Pro", "/jamf-pro", "plain", true],
+    ["Kandji (Iru)", "/kandji", "plain", true],
   ];
   for (const [name, href, form, notEnabled] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
@@ -916,6 +917,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/mongodb-atlas", "MongoDB Atlas"],
     ["/intune", "Microsoft Intune"],
     ["/jamf-pro", "Jamf Pro"],
+    ["/kandji", "Kandji (Iru)"],
     ["/azure-devops", "Azure DevOps"],
     ["/bitbucket", "Bitbucket Cloud"],
     ["/gitlab", "GitLab"],

@@ -30,6 +30,8 @@ const defaultScopes = [
   { scope: "providers.readonly", purpose: "Lists provider administrators.", granted: null as boolean | null },
   { scope: "users.readonly", purpose: "Lists system users.", granted: true as boolean | null },
   { scope: "directoryinsights.readonly", purpose: "Probes Directory Insights events.", granted: true as boolean | null },
+  { scope: "systems.readonly", purpose: "Lists managed systems and full-disk encryption summary.", granted: true as boolean | null },
+  { scope: "systeminsights.readonly", purpose: "Reads System Insights disk encryption and BitLocker tables.", granted: true as boolean | null },
 ];
 
 const providerAdmins: JumpcloudAdministrator[] = [
@@ -51,6 +53,7 @@ function makeRun(overrides: Partial<JumpcloudRun> = {}): JumpcloudRun {
       { ruleId: "jumpcloud.users-mfa-configured", checkId: "jc-chk-users-mfa", outcome: "passed", description: "All active users have MFA configured." },
       { ruleId: "jumpcloud.leavers-suspended", checkId: "jc-chk-leavers", outcome: "failed", description: "One leaver remains active." },
       { ruleId: "jumpcloud.directory-insights-enabled", checkId: "jc-chk-insights", outcome: "passed", description: "Directory Insights is enabled and responded." },
+      { ruleId: "jumpcloud.disk-encryption", checkId: "jc-chk-disk-encryption", outcome: "passed", description: "All managed computers report full-disk encryption." },
     ],
     receipt: {
       receiptVersion: "jumpcloud-receipt@1",
@@ -111,6 +114,47 @@ function makeRun(overrides: Partial<JumpcloudRun> = {}): JumpcloudRun {
           coverage: "complete",
           coverageReasons: [],
           description: "Directory Insights is enabled and responded.",
+        },
+        diskEncryption: {
+          ruleId: "jumpcloud.disk-encryption",
+          ruleVersion: "jumpcloud.disk-encryption@1",
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          description: "All managed computers report full-disk encryption.",
+        },
+        diskEncryptionDetail: {
+          outcome: "passed",
+          coverage: "complete",
+          coverageReasons: [],
+          missingParameters: [],
+          inScope: 1,
+          encrypted: 1,
+          notEncrypted: 0,
+          keyNotEscrowed: 0,
+          missingEncryptionReport: 0,
+          missingFromRoster: 0,
+          undecided: 0,
+          reason: "All managed computers report full-disk encryption.",
+          devices: [
+            {
+              systemId: "sys-mac-1",
+              hostname: "northwind-mac-01",
+              displayName: "Northwind Mac 01",
+              serialNumber: "C02JCMAC01",
+              os: "Mac OS X",
+              osVersion: "15.1",
+              platform: "macos",
+              active: true,
+              lastContact: "2026-12-06T08:30:00Z",
+              fdeActive: true,
+              keyPresent: true,
+              collectionTime: "2026-12-06T08:25:00Z",
+              standing: "encrypted",
+              outcome: "passed",
+              reason: "FileVault active with key escrowed.",
+            },
+          ],
         },
       },
     },
@@ -237,7 +281,7 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   ]);
 });
 
-test("displays all four JumpCloud tests, scopes, check links, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
+test("displays all five JumpCloud tests, scopes, check links, managed computers, and provider administrators when present", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   const mspRun = makeRun();
   mspRun.receipt.inputs.providerId = "prov-northwind";
@@ -276,10 +320,11 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
     "jumpcloud.users-mfa-configured",
     "jumpcloud.leavers-suspended",
     "jumpcloud.directory-insights-enabled",
+    "jumpcloud.disk-encryption",
   ]) {
     await expect(testsRegion.locator(`a[href="/tests?rule=${ruleId}"]`)).toBeVisible();
   }
-  for (const checkId of ["jc-chk-admin-mfa", "jc-chk-users-mfa", "jc-chk-leavers", "jc-chk-insights"]) {
+  for (const checkId of ["jc-chk-admin-mfa", "jc-chk-users-mfa", "jc-chk-leavers", "jc-chk-insights", "jc-chk-disk-encryption"]) {
     await expect(testsRegion.locator(`a[href="/evidence?check=${checkId}"]`)).toBeVisible();
   }
   await expect(testsRegion).toContainText("One active provider administrator lacks MFA.");
@@ -296,14 +341,122 @@ test("displays all four JumpCloud tests, scopes, check links, and provider admin
   await expect(adminsRegion).toContainText("Not counted");
   await expect(adminsRegion).toContainText("Not reported");
 
+  const computersRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(computersRegion.locator('a[href="/tests?rule=jumpcloud.disk-encryption&tab=settings"]')).toBeVisible();
+  await expect(computersRegion).toContainText("Northwind Mac 01");
+  await expect(computersRegion).toContainText("Encrypted");
+
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("64d1f2a01234567890abcdef");
   await expect(accessRegion).toContainText("prov-northwind");
-  await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(4);
+  await expect(accessRegion).toContainText("systems.readonly");
+  await expect(accessRegion).toContainText("systeminsights.readonly");
+  await expect(accessRegion).toContainText(/fdekey/i);
+  await expect(accessRegion.getByRole("list", { name: "JumpCloud access" }).getByRole("listitem")).toHaveCount(6);
 
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("displays JumpCloud System Insights HTTP 402 out-of-licence notice, disk encryption standings, and decodes legacy 4-rule runs cleanly", async ({ page }) => {
+  await mockSession(page, operator);
+
+  // (1) System Insights HTTP 402 out-of-licence notice distinct from Directory Insights 402 and missing scopes.
+  const sysInsights402Run = makeRun();
+  sysInsights402Run.receipt.inputs.diskEncryptionError = "payment_required";
+  sysInsights402Run.receipt.assessment.diskEncryptionDetail = {
+    ...sysInsights402Run.receipt.assessment.diskEncryptionDetail!,
+    outcome: "failed",
+    inScope: 3,
+    encrypted: 1,
+    notEncrypted: 1,
+    keyNotEscrowed: 0,
+    missingEncryptionReport: 0,
+    missingFromRoster: 1,
+    undecided: 0,
+    devices: [
+      {
+        systemId: "sys-sleep",
+        hostname: "sleeping-laptop",
+        displayName: "Sleeping Laptop",
+        serialNumber: "C02SLEEP01",
+        os: "Mac OS X",
+        osVersion: "15.1",
+        platform: "macos",
+        active: false,
+        lastContact: "2026-12-06T08:00:00Z",
+        fdeActive: false,
+        keyPresent: true,
+        collectionTime: null,
+        standing: "not_encrypted",
+        outcome: "failed",
+        reason: "FDE disabled on sleeping laptop.",
+      },
+      {
+        systemId: "sys-orphan",
+        hostname: "orphan-win",
+        displayName: null,
+        serialNumber: null,
+        os: "Windows",
+        osVersion: "11",
+        platform: "windows",
+        active: null,
+        lastContact: null,
+        fdeActive: null,
+        keyPresent: null,
+        collectionTime: null,
+        standing: "missing_from_roster",
+        outcome: "failed",
+        reason: "System Insights row missing from /api/systems.",
+      },
+      {
+        systemId: "sys-ios",
+        hostname: "company-iphone",
+        displayName: "Company iPhone",
+        serialNumber: "IOS001",
+        os: "iOS",
+        osVersion: "18",
+        platform: "ios",
+        active: true,
+        lastContact: "2026-12-06T08:00:00Z",
+        fdeActive: null,
+        keyPresent: null,
+        collectionTime: null,
+        standing: "out_of_scope",
+        outcome: null,
+        reason: "Non-computer device.",
+      },
+    ],
+  };
+  let state = makeConnection({ latestRun: sysInsights402Run });
+  await page.route(basePath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/jumpcloud");
+  await expect(page.getByRole("status").filter({ hasText: /System Insights is not enabled/i })).toBeVisible();
+  await expect(page.getByText("payment_required")).toHaveCount(0);
+
+  const computers = page.getByRole("region", { name: "Managed computers" });
+  await expect(computers).toContainText("Sleeping Laptop");
+  await expect(computers).toContainText("Offline");
+  await expect(computers).toContainText("Not encrypted");
+  await expect(computers).toContainText("orphan-win");
+  await expect(computers).toContainText("Missing from roster");
+  await expect(computers).toContainText("Missing serial");
+  await expect(computers).not.toContainText("Company iPhone");
+
+  // (2) Legacy pre-MDM 4-rule jumpcloud-receipt@1 without diskEncryption or diskEncryptionDetail.
+  const legacyRun = makeRun();
+  legacyRun.checks = legacyRun.checks.filter((c) => c.ruleId !== "jumpcloud.disk-encryption");
+  delete legacyRun.receipt.assessment.diskEncryption;
+  delete legacyRun.receipt.assessment.diskEncryptionDetail;
+  state = makeConnection({ latestRun: legacyRun });
+  await page.goto("/jumpcloud");
+
+  await expect(page.getByRole("region", { name: "Managed computers" })).toHaveCount(0);
+  const diskRow = page.getByRole("table", { name: "JumpCloud tests" }).getByRole("row").filter({ hasText: "Full-disk encryption" });
+  await expect(diskRow).toContainText("Not run");
+  await expect(diskRow).toContainText("Not run yet");
 });
 
 test("shows missing scope, HTTP 402 payment-required, and run failure notices without exposing raw API codes", async ({ page }) => {

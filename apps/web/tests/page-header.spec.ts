@@ -220,6 +220,11 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.jamfPro.path, (route) => route.fulfill({ json: connections.jamfPro.connected })),
   },
   {
+    name: "Kandji (Iru), connected", path: viewPaths.kandji, title: "Kandji (Iru)",
+    actions: ["Run again", "Kandji (Iru) connection actions"],
+    mock: (page) => page.route(connections.kandji.path, (route) => route.fulfill({ json: connections.kandji.connected })),
+  },
+  {
     name: "Azure DevOps, connected", path: viewPaths["azure-devops"], title: "Azure DevOps",
     actions: ["Run again", "Azure DevOps connection actions"],
     mock: async (page) => {

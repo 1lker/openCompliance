@@ -1,0 +1,186 @@
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { testRecordHref } from "../test-catalog/route";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
+import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import {
+  FILEVAULT_RULE_ID,
+  type KandjiFileVaultAssessment,
+  type KandjiFileVaultComputer,
+  type KandjiFileVaultParameters,
+} from "./transport";
+
+function daysText(days: number | null): string {
+  if (days === null) return "Not set";
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+function blueprintIdsText(blueprintIds: readonly string[]): string {
+  return blueprintIds.length === 0 ? "None" : blueprintIds.join(", ");
+}
+
+function computerTitle(computer: KandjiFileVaultComputer): string {
+  return computer.name?.trim() || computer.serialNumber?.trim() || computer.deviceId.trim() || computer.deviceId;
+}
+
+function serialText(computer: KandjiFileVaultComputer): string | null {
+  return computer.serialNumber?.trim() || null;
+}
+
+function userEmailText(email: string | null): string | null {
+  return email?.trim() || null;
+}
+
+function keyEscrowText(computer: KandjiFileVaultComputer): string {
+  if (computer.keyEscrowed === true) return computer.keyType ? `Escrowed (${computer.keyType})` : "Escrowed";
+  if (computer.keyEscrowed === false) return "Not escrowed";
+  return "Not reported";
+}
+
+function ComputerCell({ computer }: { computer: KandjiFileVaultComputer }) {
+  const serial = serialText(computer);
+  return (
+    <TightStack>
+      <Text weight="semibold">{computerTitle(computer)}</Text>
+      {serial ? (
+        <MachineText type="supporting" color="secondary">{serial}</MachineText>
+      ) : (
+        <Text type="supporting" color="secondary">Missing serial</Text>
+      )}
+    </TightStack>
+  );
+}
+
+function UserCell({ email }: { email: string | null }) {
+  const value = userEmailText(email);
+  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">Not assigned</Text>;
+}
+
+function OsCell({ computer }: { computer: KandjiFileVaultComputer }) {
+  const version = computer.osVersion?.trim() || null;
+  if (!version) return <Text color="secondary">Not reported</Text>;
+  return <Text>{version}</Text>;
+}
+
+function EscrowCell({ computer }: { computer: KandjiFileVaultComputer }) {
+  if (computer.keyEscrowed === null) return <Text color="secondary">Not reported</Text>;
+  return <Text>{keyEscrowText(computer)}</Text>;
+}
+
+function FileVaultComputersTable({ computers }: { computers: readonly KandjiFileVaultComputer[] }) {
+  const userCell = (item: KandjiFileVaultComputer) => <UserCell email={item.userEmail} />;
+  const osCell = (item: KandjiFileVaultComputer) => <OsCell computer={item} />;
+  const escrowCell = (item: KandjiFileVaultComputer) => <EscrowCell computer={item} />;
+  const checkinCell = (item: KandjiFileVaultComputer) => (
+    item.lastCheckin ? <DateText value={item.lastCheckin} withTime /> : <Text color="secondary">Never</Text>
+  );
+  const standingCell = (item: KandjiFileVaultComputer) => (
+    <LifecycleText kind="kandji_filevault" state={item.standing} />
+  );
+
+  const narrowColumns: TableColumn<KandjiFileVaultComputer>[] = [{
+    key: "deviceId",
+    header: "Computer",
+    width: proportional(1),
+    renderCell: (item) => {
+      const serial = serialText(item);
+      const email = userEmailText(item.userEmail);
+      const os = item.osVersion?.trim() || null;
+      return (
+        <TightStack>
+          <Text weight="semibold">{computerTitle(item)}</Text>
+          <InlineFacts
+            items={[
+              serial ? <MachineText type="supporting" color="secondary">{serial}</MachineText> : "Missing serial",
+              email ? <BreakAtSeparators value={email} /> : "Not assigned",
+              os,
+              item.keyEscrowed !== null ? keyEscrowText(item) : null,
+              item.lastCheckin ? <>Checked in <DateText value={item.lastCheckin} withTime /></> : "Never checked in",
+            ]}
+          />
+          {standingCell(item)}
+        </TightStack>
+      );
+    },
+  }];
+
+  const columns: TableColumn<KandjiFileVaultComputer>[] = [
+    { key: "deviceId", header: "Computer", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
+    { key: "userEmail", header: "User", width: proportional(1.3, { minWidth: 0 }), renderCell: userCell },
+    { key: "osVersion", header: "OS", width: proportional(0.8, { minWidth: 0 }), renderCell: osCell },
+    { key: "keyEscrowed", header: "Recovery key", width: proportional(0.9, { minWidth: 0 }), renderCell: escrowCell },
+    { key: "lastCheckin", header: "Last check-in", width: proportional(1.1, { minWidth: 0 }), renderCell: checkinCell },
+    { key: "standing", header: "FileVault", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+  ];
+
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label="Kandji (Iru) FileVault computers"
+      data={computers}
+      idKey="deviceId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+/**
+ * Operator settings and per-computer FileVault results from the latest Kandji (Iru) run.
+ * Managed non-Mac computers are recorded to the shared device roster while FileVault scopes to managed Macs.
+ */
+export default function KandjiManagedComputers({
+  parameters,
+  filevault,
+  hasRun,
+  disconnected,
+}: {
+  parameters: KandjiFileVaultParameters;
+  filevault: KandjiFileVaultAssessment | null;
+  hasRun: boolean;
+  disconnected: boolean;
+}) {
+  const inScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
+
+  return (
+    <Region
+      title="Managed Macs"
+      description="Managed Macs outside excluded blueprints evaluated for FileVault disk encryption and recovery-key escrow. Check-in window and excluded blueprints come from FileVault Settings."
+      actions={<Link href={testRecordHref(FILEVAULT_RULE_ID, "settings")} hasUnderline>FileVault Settings</Link>}
+    >
+      {!hasRun && (
+        <Text as="p" color="secondary">
+          {disconnected
+            ? "No run yet. Reconnect Kandji (Iru) to read managed Macs."
+            : "No run yet. Choose Run now to read managed Macs from Kandji (Iru)."}
+        </Text>
+      )}
+
+      <Facts placement="page" aria-label="FileVault parameters">
+        <MetadataListItem label="Check-in age window">
+          {daysText(parameters.maxDaysSinceLastCheckin)}
+        </MetadataListItem>
+        <MetadataListItem label="Excluded blueprints">
+          {blueprintIdsText(parameters.excludedBlueprintIds)}
+        </MetadataListItem>
+        {filevault && (
+          <MetadataListItem label="Encrypted">
+            {`${filevault.encrypted} of ${filevault.inScope}`}
+          </MetadataListItem>
+        )}
+      </Facts>
+
+      {filevault && (
+        inScope.length > 0 ? (
+          <FileVaultComputersTable computers={inScope} />
+        ) : (
+          <Text as="p" color="secondary">No managed Macs in scope in the latest run.</Text>
+        )
+      )}
+    </Region>
+  );
+}

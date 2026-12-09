@@ -13,6 +13,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -35,11 +36,17 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import JumpcloudConnectDrawer, { type ConnectDrawerMode } from "./JumpcloudConnectDrawer";
-import { JumpcloudAdministratorsTable, JumpcloudTestsTable } from "./JumpcloudTables";
+import {
+  DISK_ENCRYPTION_PARAMETER_NAMES,
+  JumpcloudAdministratorsTable,
+  JumpcloudDiskEncryptionTable,
+  JumpcloudTestsTable,
+} from "./JumpcloudTables";
 import { jumpcloudConnectionKeys, jumpcloudConnectionQuery } from "./queries";
 import {
   connectJumpcloud,
   disconnectJumpcloud,
+  DISK_ENCRYPTION_RULE_ID,
   runJumpcloudTests,
   scheduleJumpcloudTests,
   verifyJumpcloudConnection,
@@ -222,13 +229,54 @@ function PageNotice({
       />
     );
   }
-  if (run?.receipt.inputs.insightsError === "payment_required") {
+  const directoryInsightsOutOfLicence = run?.receipt.inputs.insightsError === "payment_required";
+  const systemInsightsOutOfLicence = run?.receipt.inputs.diskEncryptionError === "payment_required"
+    || run?.receipt.inputs.bitlockerError === "payment_required";
+  if (directoryInsightsOutOfLicence && systemInsightsOutOfLicence) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title="Directory Insights and System Insights are not enabled on this JumpCloud plan"
+        description="JumpCloud returned HTTP 402 (out of licence) for both Directory Insights and System Insights. Those tests record insufficient evidence until the corresponding JumpCloud add-ons are enabled for the organization. This is a plan licence requirement, not a revoked API key or missing permission."
+      />
+    );
+  }
+  if (directoryInsightsOutOfLicence) {
     return (
       <Banner
         status="warning"
         role="status"
         title="Directory Insights is not enabled on this JumpCloud plan"
         description="JumpCloud returned HTTP 402 for Directory Insights. The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud package plan for the organization."
+      />
+    );
+  }
+  if (systemInsightsOutOfLicence) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title="System Insights is not enabled on this JumpCloud plan"
+        description="JumpCloud returned HTTP 402 (out of licence) for System Insights. The disk encryption test records insufficient evidence until the paid System Insights add-on is enabled for the organization. This is a licence requirement, not a revoked API key or missing permission."
+      />
+    );
+  }
+  const missingDiskParams = run?.receipt.assessment.diskEncryptionDetail?.missingParameters ?? [];
+  if (missingDiskParams.length > 0) {
+    const names = missingDiskParams.map((name) => DISK_ENCRYPTION_PARAMETER_NAMES[name] ?? name);
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={`${names.join(", ")} not set`}
+        description={(
+          <>
+            Managed computers stay undecided and the disk encryption test records insufficient evidence until an
+            operator sets the required parameter on{" "}
+            <Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>.
+          </>
+        )}
       />
     );
   }
@@ -436,6 +484,38 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           access={access}
           consequence="JumpCloud tests cannot run until the server administrator configures a JumpCloud API key file for this workspace."
         />
+        {connection.scopes.length > 0 && (
+          <Region
+            title="Access"
+            meta={`${connection.scopes.length} scopes`}
+            description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only; never grant full-disk encryption recovery-key access (/api/v2/systems/{id}/fdekey)."
+          >
+            <Rows aria-label="JumpCloud access">
+              {connection.scopes.map((scope) => {
+                const status = (
+                  <LifecycleText
+                    kind="connector_scope"
+                    state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"}
+                  />
+                );
+                return (
+                  <ListItem
+                    key={scope.scope}
+                    align="first-line"
+                    label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+                    description={(
+                      <TightStack>
+                        <Text color="secondary">{scope.purpose}</Text>
+                        {narrow && status}
+                      </TightStack>
+                    )}
+                    endContent={narrow ? undefined : status}
+                  />
+                );
+              })}
+            </Rows>
+          </Region>
+        )}
       </Page>
     );
   }
@@ -601,6 +681,14 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   );
 
   const administrators = run?.receipt.inputs.administrators ?? null;
+  const diskEncryptionDetail = run?.receipt.assessment.diskEncryptionDetail ?? null;
+  const diskEncryptionInScope = diskEncryptionDetail?.devices.filter((device) => device.standing !== "out_of_scope") ?? [];
+  const diskEncryptionFailing = diskEncryptionDetail
+    ? diskEncryptionDetail.notEncrypted
+      + diskEncryptionDetail.keyNotEscrowed
+      + diskEncryptionDetail.missingEncryptionReport
+      + diskEncryptionDetail.missingFromRoster
+    : 0;
   const testsDescription = !details
     ? disconnected
       ? "Earlier results from this workspace stay readable after JumpCloud is disconnected."
@@ -609,8 +697,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       ? running
         ? "The first run is in progress. Results appear here when it finishes."
         : scheduleOn
-          ? "No result yet. The first scheduled run records results for all four JumpCloud tests."
-          : "No result yet. Run now, or enable the schedule, to record results for all four JumpCloud tests."
+          ? "No result yet. The first scheduled run records results for all five JumpCloud tests."
+          : "No result yet. Run now, or enable the schedule, to record results for all five JumpCloud tests."
       : details.providerId
         ? "The latest results for this provider tenant. Open any test to inspect its history, settings and rule versions."
         : "The latest results for this single-organization tenant. Because JumpCloud exposes no per-administrator API outside provider tenants, upload a screenshot of the Admin Portal Administrators list as manual evidence.";
@@ -658,9 +746,31 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         </Region>
       )}
 
+      {diskEncryptionDetail !== null && (
+        <Region
+          title="Managed computers"
+          description="Managed macOS, Windows and Linux computers evaluated for full-disk encryption (sleeping laptops stay in scope). Check-in age window and excluded systems come from Disk encryption Settings."
+          actions={<Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>}
+        >
+          <Facts placement="page" aria-label="Disk encryption summary">
+            <MetadataListItem label="In scope">{String(diskEncryptionDetail.inScope)}</MetadataListItem>
+            <MetadataListItem label="Encrypted">
+              {`${diskEncryptionDetail.encrypted} of ${diskEncryptionDetail.inScope}`}
+            </MetadataListItem>
+            <MetadataListItem label="Failing">{String(diskEncryptionFailing)}</MetadataListItem>
+            <MetadataListItem label="Undecided">{String(diskEncryptionDetail.undecided)}</MetadataListItem>
+          </Facts>
+          {diskEncryptionInScope.length > 0 ? (
+            <JumpcloudDiskEncryptionTable devices={diskEncryptionInScope} />
+          ) : (
+            <Text color="secondary">No managed computers in scope in the latest run.</Text>
+          )}
+        </Region>
+      )}
+
       <Region
         title="Access"
-        description="JumpCloud OpenAPI read-only scopes checked by the API, and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role, or a Custom Admin Role with the matching read permissions."
+        description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption), and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only; never grant full-disk encryption recovery-key access (/api/v2/systems/{id}/fdekey)."
       >
         <Facts placement="page">
           {details ? (

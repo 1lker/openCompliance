@@ -375,6 +375,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
   });
+  const kandjiRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.kandji,
+    validateSearch: searchParams(),
+    ...screenOptions("kandji", () => import("./screens/KandjiScreen")),
+  });
   const azureDevOpsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["azure-devops"],
@@ -601,6 +607,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       mongodbAtlasRoute,
       intuneRoute,
       jamfProRoute,
+      kandjiRoute,
       azureDevOpsRoute,
       bitbucketRoute,
       gitlabRoute,

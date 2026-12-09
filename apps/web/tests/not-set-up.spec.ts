@@ -187,6 +187,21 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Kandji (Iru)",
+    path: viewPaths.kandji,
+    apiPath: "**/api/connectors/kandji",
+    payload: {
+      access: operator, configured: false, apiHost: null, health: "not_configured", healthReason: null,
+      disconnected: false, schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "Device information", purpose: "Read managed device inventory.", granted: null },
+        { permission: "FileVault", purpose: "Read macOS FileVault encryption and escrow status.", granted: null },
+      ],
+      parameters: { excludedBlueprintIds: [], maxDaysSinceLastCheckin: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "CrowdStrike Falcon",
     path: viewPaths["crowdstrike-falcon"],
     apiPath: "**/api/connectors/crowdstrike-falcon",

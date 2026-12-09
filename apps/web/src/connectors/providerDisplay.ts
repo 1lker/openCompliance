@@ -126,6 +126,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Server",
     setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
   },
+  kandji: {
+    label: "Kandji (Iru)",
+    resources: "Tenant",
+    setup: { href: workspaceHref("kandji"), label: "Open Kandji (Iru)", guideAnchor: "kandji-iru-setup" },
+  },
   azure_devops: {
     label: "Azure DevOps",
     resources: "Organisation and repositories",

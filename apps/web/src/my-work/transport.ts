@@ -123,6 +123,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   mongodb_atlas: "mongodb-atlas",
   intune: "intune",
   jamf_pro: "jamf-pro",
+  kandji: "kandji",
   azure_devops: "azure-devops",
   bitbucket: "bitbucket",
   gitlab: "gitlab",

@@ -83,6 +83,9 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/jamf-pro/schedule", "POST /api/connectors/jamf-pro/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements["jamf-pro"]?.requires);
   }
+  for (const route of ["POST /api/connectors/kandji/schedule", "POST /api/connectors/kandji/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.kandji?.requires);
+  }
   for (const route of [
     "POST /api/connectors/azure-devops/connect", "POST /api/connectors/azure-devops/disconnect",
     "POST /api/connectors/azure-devops/runs", "POST /api/connectors/azure-devops/schedule",
@@ -154,6 +157,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "mongodb-atlas")).toBe(true);
   expect(lacksViewCapability(controlOwner, "intune")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jamf-pro")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "kandji")).toBe(true);
   expect(lacksViewCapability(controlOwner, "azure-devops")).toBe(true);
   expect(lacksViewCapability(controlOwner, "bitbucket")).toBe(true);
   expect(lacksViewCapability(controlOwner, "gitlab")).toBe(true);
