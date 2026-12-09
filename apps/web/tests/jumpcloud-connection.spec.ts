@@ -300,6 +300,31 @@ test("displays all five JumpCloud tests, scopes, check links, managed computers,
     coverageReasons: [],
     description: "One active provider administrator lacks MFA.",
   };
+  mspRun.receipt.assessment.diskEncryptionDetail = {
+    ...mspRun.receipt.assessment.diskEncryptionDetail!,
+    inScope: 2,
+    encrypted: 2,
+    devices: [
+      ...mspRun.receipt.assessment.diskEncryptionDetail!.devices,
+      {
+        systemId: "sys-linux-2",
+        hostname: "northwind-linux-02",
+        displayName: "Northwind Linux 02",
+        serialNumber: "LNXJC002",
+        os: "Ubuntu",
+        osVersion: "24.04",
+        platform: "linux",
+        active: true,
+        lastContact: "2026-12-06T08:25:00Z",
+        fdeActive: true,
+        keyPresent: null,
+        collectionTime: "2026-12-06T08:20:00Z",
+        standing: "encrypted",
+        outcome: "passed",
+        reason: "System Insights reports encrypted root volume.",
+      },
+    ],
+  };
   const mspConnection = makeConnection({
     scopes: defaultScopes.map((scope) => ({ ...scope, granted: true })),
     connection: { ...makeConnection().connection!, providerId: "prov-northwind" },
@@ -345,6 +370,10 @@ test("displays all five JumpCloud tests, scopes, check links, managed computers,
   await expect(computersRegion.locator('a[href="/tests?rule=jumpcloud.disk-encryption&tab=settings"]')).toBeVisible();
   await expect(computersRegion).toContainText("Northwind Mac 01");
   await expect(computersRegion).toContainText("Encrypted");
+  const linuxRow = computersRegion.getByRole("row").filter({ hasText: "Northwind Linux 02" });
+  await expect(linuxRow).toContainText("Not supported");
+  await expect(linuxRow).not.toContainText("Not escrowed");
+  await expect(linuxRow).not.toContainText("Not reported");
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("64d1f2a01234567890abcdef");
@@ -473,6 +502,11 @@ test("displays JumpCloud System Insights notices across blocking, info, and iden
   await expect(computers).toContainText("Missing serial");
   await expect(computers).toContainText("Ubuntu Eng 01");
   await expect(computers).not.toContainText("Company iPhone");
+  const linuxRow = computers.getByRole("row").filter({ hasText: "Ubuntu Eng 01" });
+  await expect(linuxRow.getByRole("cell").nth(2)).toHaveText("Not supported");
+  await expect(linuxRow.getByRole("cell").nth(2)).not.toContainText("Not escrowed");
+  const sleepingRow = computers.getByRole("row").filter({ hasText: "Sleeping Laptop" });
+  await expect(sleepingRow.getByRole("cell").nth(2)).toHaveText("Escrowed");
 
   // (1b) System Insights unlicensed on macOS/Windows fleet (no out_of_licence, inScope > 0) renders info banner cleanly.
   const sysInsightsInfoRun = makeRun();
@@ -610,7 +644,11 @@ test("shows Check-in age window not set banner and unset-setting state on the di
   const unsetRun = makeRun({ complete: false, failure: null });
   unsetRun.checks = unsetRun.checks.map((check) => (
     check.ruleId === "jumpcloud.disk-encryption"
-      ? { ...check, outcome: "insufficient_evidence", description: "Check-in age window is not set." }
+      ? {
+        ...check,
+        outcome: "insufficient_evidence",
+        description: "Full-disk encryption of 1 managed computers in scope in Northwind Corp.",
+      }
       : check
   ));
   unsetRun.receipt.assessment.diskEncryption = {
@@ -618,7 +656,7 @@ test("shows Check-in age window not set banner and unset-setting state on the di
     outcome: "insufficient_evidence",
     coverage: "partial",
     coverageReasons: ["setting_not_set"],
-    description: "Check-in age window is not set.",
+    description: "Full-disk encryption of 1 managed computers in scope in Northwind Corp.",
   };
   unsetRun.receipt.assessment.diskEncryptionDetail = {
     ...unsetRun.receipt.assessment.diskEncryptionDetail!,
@@ -628,6 +666,7 @@ test("shows Check-in age window not set banner and unset-setting state on the di
     missingParameters: ["maxDaysSinceLastCheckin"],
     encrypted: 0,
     undecided: 1,
+    reason: "Required operator parameter not set: maxDaysSinceLastCheckin.",
   };
   await page.route(basePath, (route) => route.fulfill({ json: makeConnection({ latestRun: unsetRun }) }));
 
@@ -639,8 +678,9 @@ test("shows Check-in age window not set banner and unset-setting state on the di
   const diskRow = page.getByRole("table", { name: "JumpCloud tests" })
     .getByRole("row")
     .filter({ hasText: "Full-disk encryption" });
-  await expect(diskRow).toContainText("Insufficient evidence");
-  await expect(diskRow).toContainText("Check-in age window is not set");
+  const resultCell = diskRow.getByRole("cell").nth(1);
+  await expect(resultCell).toContainText("Insufficient evidence");
+  await expect(resultCell).toContainText("Check-in age window is not set");
 });
 
 test("verifies, updates preserving schedule, runs now, edits and disables schedule, and handles 409 and 404 conflicts", async ({ page }) => {

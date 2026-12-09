@@ -269,6 +269,7 @@ function devicePlatformText(device: JumpcloudDiskEncryptionDevice): string {
 }
 
 function deviceKeyText(device: JumpcloudDiskEncryptionDevice): string {
+  if (device.platform === "linux") return "Not supported";
   if (device.keyPresent === true) return "Escrowed";
   if (device.keyPresent === false) return "Not escrowed";
   return "Not reported";
@@ -295,8 +296,8 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
   );
 
   const keyCell = (device: JumpcloudDiskEncryptionDevice) => (
-    device.keyPresent === null
-      ? <Text color="secondary">Not reported</Text>
+    device.platform === "linux" || device.keyPresent === null
+      ? <Text color="secondary">{deviceKeyText(device)}</Text>
       : <Text>{deviceKeyText(device)}</Text>
   );
 
@@ -328,7 +329,7 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
                   ? "Missing serial"
                   : null,
               devicePlatformText(device),
-              device.keyPresent !== null ? deviceKeyText(device) : null,
+              device.platform === "linux" || device.keyPresent !== null ? deviceKeyText(device) : null,
               device.lastContact ? <>Last contact <DateText value={device.lastContact} withTime /></> : "Never contacted",
               device.active === false ? "Offline" : null,
             ]}
