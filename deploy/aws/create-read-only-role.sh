@@ -1,6 +1,9 @@
 #!/bin/sh
 # Creates the Open Compliance read-only role with the plain AWS CLI, the same role the
-# CloudFormation template in this folder creates.
+# CloudFormation template in this folder creates: AWS managed SecurityAudit (which already
+# includes the read-only IAM Identity Center sso:* and identitystore:* checks when deployed
+# in the AWS Organizations management account or a delegated administrator account) plus the
+# narrow OpenComplianceBackupRestoreReadOnly inline policy (backup:ListRestoreJobs).
 #
 # Usage: deploy/aws/create-read-only-role.sh <trusted-principal-arn> <external-id> [role-name]
 # Run it with credentials allowed to create IAM roles in the account Open Compliance reads,

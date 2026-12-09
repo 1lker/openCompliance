@@ -238,6 +238,76 @@ function TestsTable({
   );
 }
 
+const IDENTITY_CENTER_SETTINGS = [
+  {
+    ruleId: "aws-identity-center-privileged-access-approved",
+    label: "Privileged access approved Settings",
+    setting: "approved_admin_principals",
+    summary: "Approve workforce user IDs, usernames, or email addresses permitted to hold administrator permission sets.",
+  },
+  {
+    ruleId: "aws-identity-center-leavers-deactivated",
+    label: "Leaver account deactivation Settings",
+    setting: "leaver_grace_days",
+    summary: "Set how many days after an HR roster end date an enabled Identity Center account must be disabled or removed.",
+  },
+  {
+    ruleId: "aws-identity-center-session-duration",
+    label: "Permission set session duration Settings",
+    setting: "max_session_duration_hours",
+    summary: "Set the maximum allowed permission set session length in whole hours (1 to 12).",
+  },
+] as const;
+
+function IdentityCenterScopeRegion() {
+  return (
+    <Region
+      level={2}
+      title="AWS IAM Identity Center"
+      description={(
+        <>
+          IAM Identity Center checks reuse this read-only AWS role: AWS managed{" "}
+          <MachineText color="secondary">SecurityAudit</MachineText> already includes the 11 read-only{" "}
+          <MachineText color="secondary">sso:*</MachineText> and{" "}
+          <MachineText color="secondary">identitystore:*</MachineText> actions. Deploy the role in the
+          AWS Organizations management account or a delegated administrator account; active instances are
+          read across whichever selected Regions host them.
+        </>
+      )}
+    >
+      <Rows aria-label="AWS IAM Identity Center test settings">
+        {IDENTITY_CENTER_SETTINGS.map((item) => (
+          <ListItem
+            key={item.ruleId}
+            align="first-line"
+            label={(
+              <Link href={testRecordHref(item.ruleId, "settings")} hasUnderline>
+                {item.label}
+              </Link>
+            )}
+            description={(
+              <Text color="secondary">
+                <MachineText color="secondary">{item.setting}</MachineText>
+                {" — "}
+                {item.summary}
+              </Text>
+            )}
+          />
+        ))}
+      </Rows>
+      <Text as="p" color="secondary">
+        AWS does not expose IAM Identity Center MFA enforcement settings or per-user MFA device
+        registrations over API. When Identity Center is federated to an external identity provider,
+        check workforce MFA through{" "}
+        <Link href={views.okta.href} hasUnderline>{views.okta.label}</Link>,{" "}
+        <Link href={views.entra.href} hasUnderline>{views.entra.label}</Link>, or{" "}
+        <Link href={views["google-workspace"].href} hasUnderline>{views["google-workspace"].label}</Link>;
+        when using Identity Center&apos;s built-in directory, record manual AWS console evidence.
+      </Text>
+    </Region>
+  );
+}
+
 function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null }) {
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
@@ -452,6 +522,7 @@ export default function AwsConnection({ access }: {
           access={access}
           consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
         />
+        <IdentityCenterScopeRegion />
         <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </Page>
     );
@@ -658,6 +729,8 @@ export default function AwsConnection({ access }: {
           </Region>
         )}
       </Region>
+
+      <IdentityCenterScopeRegion />
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
     </Page>

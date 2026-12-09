@@ -581,3 +581,152 @@ for (const [label, access, expectUnavailableHeading] of [
     expect(reads).toBe(0);
   });
 }
+
+test("renders AWS IAM Identity Center tests with their outcomes and links to each check and Settings tab", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({
+    json: connection({
+      tests: [
+        awsTest(
+          "aws-identity-center-privileged-access-approved",
+          "AWS IAM Identity Center privileged access approved",
+          "passed",
+        ),
+        awsTest(
+          "aws-identity-center-leavers-deactivated",
+          "AWS IAM Identity Center accounts disabled or removed for leavers",
+          "failed",
+        ),
+        awsTest(
+          "aws-identity-center-session-duration",
+          "AWS IAM Identity Center permission set session duration",
+          "insufficient_evidence",
+          ["us-east-1"],
+        ),
+      ],
+    }),
+  }));
+
+  await page.goto("/aws");
+  const tests = page.getByRole("table", { name: "AWS tests" });
+  await expect(tests.getByRole("row")).toHaveCount(4);
+  const row = (title: string) => tests.getByRole("row").filter({ hasText: title });
+
+  const privilegedRow = row("AWS IAM Identity Center privileged access approved");
+  await expect(privilegedRow.getByRole("link", { name: "AWS IAM Identity Center privileged access approved" }))
+    .toHaveAttribute("href", /\/tests\?rule=aws-identity-center-privileged-access-approved/);
+  await expect(privilegedRow).toContainText("Passed");
+  await expect(privilegedRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /check-aws-identity-center-privileged-access-approved/);
+
+  const leaversRow = row("AWS IAM Identity Center accounts disabled or removed for leavers");
+  await expect(leaversRow.getByRole("link", { name: "AWS IAM Identity Center accounts disabled or removed for leavers" }))
+    .toHaveAttribute("href", /\/tests\?rule=aws-identity-center-leavers-deactivated/);
+  await expect(leaversRow).toContainText("Failed");
+  await expect(leaversRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /check-aws-identity-center-leavers-deactivated/);
+
+  const sessionRow = row("AWS IAM Identity Center permission set session duration");
+  await expect(sessionRow.getByRole("link", { name: "AWS IAM Identity Center permission set session duration" }))
+    .toHaveAttribute("href", /\/tests\?rule=aws-identity-center-session-duration/);
+  await expect(sessionRow).toContainText("Insufficient evidence");
+  await expect(sessionRow).toContainText("Not read: us-east-1");
+  await expect(sessionRow.getByRole("link", { name: "Open check" }))
+    .toHaveAttribute("href", /check-aws-identity-center-session-duration/);
+
+  const identityCenterRegion = page.getByRole("region", { name: "AWS IAM Identity Center", exact: true });
+  await expect(identityCenterRegion).toBeVisible();
+  const settingsLinks = identityCenterRegion
+    .getByRole("list", { name: "AWS IAM Identity Center test settings", exact: true })
+    .getByRole("link");
+  await expect(settingsLinks).toHaveCount(3);
+  await expect(settingsLinks.nth(0))
+    .toHaveAttribute("href", "/tests?rule=aws-identity-center-privileged-access-approved&tab=settings");
+  await expect(settingsLinks.nth(1))
+    .toHaveAttribute("href", "/tests?rule=aws-identity-center-leavers-deactivated&tab=settings");
+  await expect(settingsLinks.nth(2))
+    .toHaveAttribute("href", "/tests?rule=aws-identity-center-session-duration&tab=settings");
+  await expect(identityCenterRegion.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
+  await expect(identityCenterRegion.getByRole("link", { name: "Microsoft Entra ID", exact: true }))
+    .toHaveAttribute("href", "/entra");
+  await expect(identityCenterRegion.getByRole("link", { name: "Google Workspace", exact: true }))
+    .toHaveAttribute("href", "/google-workspace");
+});
+
+test("verify surfaces missing AWS IAM Identity Center permissions in the warning banner and permissions list", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: null }) }));
+  const verification: AwsVerification = {
+    access: operator,
+    accountId: "111122223333",
+    regions: ["eu-west-1", "us-east-1"],
+    permissions: [
+      { action: "sso:ListInstances", granted: false },
+      { action: "sso:ListPermissionSets", granted: true },
+      { action: "identitystore:ListUsers", granted: false },
+    ],
+    missing: ["sso:ListInstances", "identitystore:ListUsers"],
+    notChecked: [],
+    health: "degraded",
+  } as AwsVerification;
+  await page.route(`${path}/verify`, (route) => route.fulfill({ json: verification }));
+
+  await page.goto("/aws");
+  await page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" }).click();
+
+  const warning = page.getByRole("status").filter({ hasText: "2 permissions are missing" });
+  await expect(warning).toContainText("sso:ListInstances");
+  await expect(warning).toContainText("identitystore:ListUsers");
+
+  const permissions = page.getByRole("list", { name: "AWS permissions", exact: true });
+  await expect(permissions.getByRole("listitem")).toHaveCount(3);
+  await expect(permissions.getByRole("listitem").filter({ hasText: "sso:ListInstances" })).toContainText("Missing");
+  await expect(permissions.getByRole("listitem").filter({ hasText: "sso:ListPermissionSets" })).toContainText("Granted");
+  await expect(permissions.getByRole("listitem").filter({ hasText: "identitystore:ListUsers" })).toContainText("Missing");
+});
+
+test("shows AWS IAM Identity Center settings links on both unconfigured and configured AWS pages", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, operator);
+  let current = connection({
+    configured: false,
+    accountId: null,
+    roleName: null,
+    regions: [],
+    health: "not_configured",
+    latestRun: null,
+  });
+  await page.route(path, (route) => route.fulfill({ json: current }));
+
+  const expectedSettingsHrefs = [
+    "/tests?rule=aws-identity-center-privileged-access-approved&tab=settings",
+    "/tests?rule=aws-identity-center-leavers-deactivated&tab=settings",
+    "/tests?rule=aws-identity-center-session-duration&tab=settings",
+  ] as const;
+
+  const expectSettingsLinks = async () => {
+    const region = page.getByRole("region", { name: "AWS IAM Identity Center", exact: true });
+    await expect(region).toBeVisible();
+    const links = region
+      .getByRole("list", { name: "AWS IAM Identity Center test settings", exact: true })
+      .getByRole("link");
+    await expect(links).toHaveCount(expectedSettingsHrefs.length);
+    for (const [index, href] of expectedSettingsHrefs.entries()) {
+      await expect(links.nth(index)).toHaveAttribute("href", href);
+    }
+    return links;
+  };
+
+  await page.goto("/aws");
+  const unconfiguredLinks = await expectSettingsLinks();
+  await unconfiguredLinks.first().focus();
+  await expect(unconfiguredLinks.first()).toBeFocused();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  current = connection({ latestRun: null });
+  await page.goto("/aws");
+  await expect(page.getByRole("table", { name: "AWS tests" })).toBeVisible();
+  await expectSettingsLinks();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+});
