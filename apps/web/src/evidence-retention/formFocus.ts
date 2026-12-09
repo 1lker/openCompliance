@@ -16,12 +16,20 @@ export function captureExpandedMenuTrigger(): HTMLElement | null {
 /** Restores keyboard focus to a saved trigger if closing an overlay leaves focus orphaned. */
 export function restoreTriggerFocus(trigger: HTMLElement | null): void {
   if (!trigger) return;
-  requestAnimationFrame(() => {
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+  let remainingFrames = 24;
+  const restore = () => {
+    if (document.querySelector('dialog[aria-modal="true"][open]')) {
+      if (remainingFrames > 0) {
+        remainingFrames -= 1;
+        requestAnimationFrame(restore);
+      }
+      return;
+    }
     const active = document.activeElement;
     const orphaned = !active || active === document.body || active === document.documentElement;
     if (orphaned && trigger.isConnected) {
       trigger.focus({ preventScroll: true });
     }
-  });
+  };
+  requestAnimationFrame(restore);
 }

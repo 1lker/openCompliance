@@ -506,8 +506,16 @@ export function DocumentPeek({
     if (!returnedFromChild) return;
     const action = lastChildActionRef.current;
     lastChildActionRef.current = null;
-    const frame = requestAnimationFrame(() => {
-      if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    let frame = 0;
+    let remainingFrames = 24;
+    const focusReturnedTarget = () => {
+      if (document.querySelector('dialog[aria-modal="true"][open]')) {
+        if (remainingFrames > 0) {
+          remainingFrames -= 1;
+          frame = requestAnimationFrame(focusReturnedTarget);
+        }
+        return;
+      }
       const target = action === "redaction"
         ? createRedactionButtonRef.current
         : action === "hold"
@@ -516,7 +524,8 @@ export function DocumentPeek({
       if (target?.isConnected) {
         target.focus({ preventScroll: true });
       }
-    });
+    };
+    frame = requestAnimationFrame(focusReturnedTarget);
     return () => cancelAnimationFrame(frame);
   }, [hasChildOpen, isOpen]);
 
