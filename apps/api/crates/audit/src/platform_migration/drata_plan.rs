@@ -2407,11 +2407,7 @@ pub(crate) fn plan_drata_with_snapshot(
             .as_deref()
             .map(humanize_drata_enum)
             .unwrap_or_else(|| "recorded".to_owned());
-        let test_source = test
-            .test_source
-            .as_deref()
-            .map(humanize_drata_enum)
-            .unwrap_or_else(|| "Drata".to_owned());
+        let test_source = monitoring_test_source_label(test.test_source.as_deref());
         let draft_suffix = if test.draft == Some(true) {
             " (draft)"
         } else {
@@ -2422,6 +2418,14 @@ pub(crate) fn plan_drata_with_snapshot(
             .as_deref()
             .and_then(parse_date_utc)
             .or_else(|| test.failed_since.as_deref().and_then(parse_date_utc));
+        let detail = match test_source {
+            Some(source) => format!(
+                "Drata {source} monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
+            ),
+            None => format!(
+                "Drata monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
+            ),
+        };
 
         push_finding(
             &mut provenance_only_items,
@@ -2432,9 +2436,7 @@ pub(crate) fn plan_drata_with_snapshot(
                 source_label: clamp_source_id(&test_label),
                 category: MigrationFindingCategory::NoInferredPass,
                 reason_code: "source_monitoring_test_not_imported".to_owned(),
-                detail: format!(
-                    "Drata {test_source} monitoring test result: {result_status}{draft_suffix}. Kept as provenance only."
-                ),
+                detail,
                 governing_date,
                 framework_key: None,
             },
@@ -2881,6 +2883,17 @@ fn humanize_drata_enum(raw: &str) -> String {
     sanitize_single_line(raw)
         .replace('_', " ")
         .to_ascii_lowercase()
+}
+
+fn monitoring_test_source_label(raw: Option<&str>) -> Option<String> {
+    let humanized = humanize_drata_enum(raw?);
+    let trimmed = humanized.trim();
+    let distinct = trimmed.strip_prefix("drata ").map_or(trimmed, str::trim);
+    if distinct.is_empty() || distinct == "drata" {
+        None
+    } else {
+        Some(distinct.to_owned())
+    }
 }
 
 #[cfg(test)]
