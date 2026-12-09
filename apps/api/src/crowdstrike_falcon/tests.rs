@@ -3663,7 +3663,7 @@ async fn all_five_new_crowdstrike_checks_pass_replay_cover_and_pin_end_to_end() 
     let mut exported_texts = Vec::new();
     for (rule_id, pin_entry) in rule_to_control {
         let (check_id, outcome): (String, String) = sqlx::query_as(
-            "SELECT r.check_id, c.result
+            "SELECT r.check_id, c.status::text
              FROM connector_check_records r
              JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
              WHERE r.workspace_id = $1 AND r.provider = 'crowdstrike_falcon' AND r.rule_id = $2
