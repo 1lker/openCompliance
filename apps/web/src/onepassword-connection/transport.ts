@@ -1,5 +1,5 @@
 import { isCoverageReasons, type WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
+import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   isNonNegativeSafeInteger,
@@ -55,6 +55,10 @@ function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
 }
 
+function isNullableDay(value: unknown): value is string | null {
+  return value === null || isControlDate(value);
+}
+
 function isOutcome(value: unknown): value is OnepasswordRun["outcome"] {
   return typeof value === "string" && outcomes.has(value);
 }
@@ -99,7 +103,7 @@ function isPersonResult(value: unknown): value is OnepasswordPersonResult {
     && typeof value.personId === "string"
     && isNullableString(value.workEmail)
     && typeof value.hrStatus === "string" && hrStatuses.has(value.hrStatus)
-    && isNullableString(value.endDate)
+    && isNullableDay(value.endDate)
     && isNullableString(value.matchedUserId)
     && isNullableString(value.vaultEmail)
     && isNullableString(value.vaultDisplayName)

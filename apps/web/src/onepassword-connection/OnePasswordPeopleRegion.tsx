@@ -54,6 +54,19 @@ function vaultStateText(state: OnepasswordVaultState | null, rawState: string | 
   return VAULT_STATE_LABELS[state];
 }
 
+function unresolvedAccountLabel(standing: OnepasswordPersonResult["standing"]): string | null {
+  switch (standing) {
+    case "ambiguous":
+      return "Match ambiguous";
+    case "no_work_email":
+      return "Not matched (no work email)";
+    case "roster_status_unknown":
+      return "Not checked (unknown HR status)";
+    default:
+      return null;
+  }
+}
+
 function personTitle(person: OnepasswordPersonResult): string {
   return person.workEmail?.trim() || person.personId;
 }
@@ -150,6 +163,10 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
   );
 
   const accountCell = (item: OnepasswordPersonResult) => {
+    const unresolved = unresolvedAccountLabel(item.standing);
+    if (unresolved) {
+      return <Text color="secondary">{unresolved}</Text>;
+    }
     if (!item.matchedUserId) {
       return <Text color="secondary">No vault account</Text>;
     }
@@ -182,7 +199,7 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
         <InlineFacts
           items={[
             HR_STATUS_LABELS[item.hrStatus],
-            vaultStateText(item.vaultState, item.vaultRawState),
+            unresolvedAccountLabel(item.standing) ?? vaultStateText(item.vaultState, item.vaultRawState),
             eventSummaryLine(item.events),
           ]}
         />
@@ -296,12 +313,13 @@ export default function OnePasswordPeopleRegion({
     : null;
   const people = completedAssessment ? completedAssessment.people : [];
   const unmatchedAccounts = completedAssessment ? completedAssessment.unmatchedAccounts : [];
+  const accountMfaDisabledEvents = run && run.failure === null ? run.assessment.accountMfaDisabledEvents : 0;
   const lookbackDays = run ? run.assessment.lookbackDays : DEFAULT_LOOKBACK_DAYS;
 
   return (
     <Region
       title="Workforce enrolment and leavers"
-      description="People from the workspace's latest HR people roster matched by work email against 1Password accounts, with 120-day MFA and sign-in audit event metadata."
+      description="People from the workspace's latest HR people roster matched by work email against 1Password accounts, with 120-day MFA and sign-in audit event metadata. Unmatched accounts and MFA-disable events are shown for visibility only and do not change the result."
       actions={<Link href={testHref(ONEPASSWORD_RULE_ID)} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Enrolment and leaver parameters">
@@ -314,7 +332,7 @@ export default function OnePasswordPeopleRegion({
           </MetadataListItem>
         )}
         {completedAssessment && (
-          <MetadataListItem label="Leavers checked">
+          <MetadataListItem label="Leavers suspended or absent">
             {`${completedAssessment.leaversSatisfied} of ${completedAssessment.leaversTotal}`}
           </MetadataListItem>
         )}
@@ -326,6 +344,24 @@ export default function OnePasswordPeopleRegion({
         <PeopleTable people={people} />
       ) : (
         <Text color="secondary">No active people or leavers in scope in the latest run.</Text>
+      )}
+
+      {accountMfaDisabledEvents > 0 && (
+        <Region
+          level={3}
+          title="Account MFA-disable events"
+          meta={accountMfaDisabledEvents === 1 ? "1 event" : `${accountMfaDisabledEvents} events`}
+        >
+          <Text>
+            {accountMfaDisabledEvents === 1
+              ? "1 account-level MFA-disable event ("
+              : `${accountMfaDisabledEvents} account-level MFA-disable events (`}
+            <MachineText as="span"><BreakAtSeparators value="account.mfa.disable" /></MachineText>
+            {accountMfaDisabledEvents === 1
+              ? `) was recorded in the last ${lookbackDays} days.`
+              : `) were recorded in the last ${lookbackDays} days.`}
+          </Text>
+        </Region>
       )}
 
       {unmatchedAccounts.length > 0 && (

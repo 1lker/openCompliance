@@ -19,12 +19,12 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
   InlineFacts,
   InlineRow,
-  MachineText,
   Page,
   PageHeaderMenu,
   Region,
@@ -80,7 +80,7 @@ const SHIPPED_TESTS = [
 type OnePasswordTestRow = {
   ruleId: string;
   title: string;
-  summary: string | null;
+  summaryParts: readonly string[];
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
   coverage: Coverage | null;
@@ -124,16 +124,15 @@ function buildTestRows(
     const scope = latestScope(entry, connection.accountId);
     const run = connection.latestRun;
     const isEnrolmentRule = ruleId === ONEPASSWORD_RULE_ID;
-    const summary = isEnrolmentRule
-      && run
-      && run.failure === null
-      && hasCompleteCollection(run.assessment)
-      ? run.assessment.activePeople > 0
-        ? `${run.assessment.activeEnrolled} of ${run.assessment.activePeople} active enrolled`
-        : run.assessment.leaversTotal > 0
-          ? `${run.assessment.leaversSatisfied} of ${run.assessment.leaversTotal} leavers suspended or absent`
-          : null
-      : null;
+    const summaryParts: string[] = [];
+    if (isEnrolmentRule && run && run.failure === null && hasCompleteCollection(run.assessment)) {
+      if (run.assessment.activePeople > 0) {
+        summaryParts.push(`${run.assessment.activeEnrolled} of ${run.assessment.activePeople} active enrolled`);
+      }
+      if (run.assessment.leaversTotal > 0) {
+        summaryParts.push(`${run.assessment.leaversSatisfied} of ${run.assessment.leaversTotal} leavers suspended or absent`);
+      }
+    }
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
     if (isEnrolmentRule && run && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
@@ -143,7 +142,7 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary,
+        summaryParts,
         status: "ready",
         result: run.assessment.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
@@ -164,7 +163,7 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
+        summaryParts: [],
         status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
@@ -179,7 +178,7 @@ function buildTestRows(
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
-        summary: null,
+        summaryParts: [],
         status: catalogState === "loading" ? "loading" : "unavailable",
         result: null,
         coverage: null,
@@ -192,7 +191,7 @@ function buildTestRows(
     return {
       ruleId,
       title: entry?.title ?? fallbackTitle,
-      summary: null,
+      summaryParts: [],
       status: "ready",
       result: "not_run",
       coverage: null,
@@ -262,7 +261,7 @@ function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTe
       return (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
+          {(row.summaryParts.length > 0 || time) && <InlineFacts items={[...row.summaryParts, time]} />}
           <InlineRow>
             {resultCell(row)}
             {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
@@ -280,7 +279,7 @@ function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTe
       renderCell: (row) => (
         <TightStack>
           <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
-          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+          {row.summaryParts.length > 0 && <InlineFacts items={row.summaryParts} />}
         </TightStack>
       ),
     },
@@ -598,7 +597,7 @@ export default function OnePasswordConnection({ access }: {
         </MetadataListItem>
         <MetadataListItem label="Account ID">
           {connection.accountId
-            ? <MachineText><BreakAtSeparators value={connection.accountId} /></MachineText>
+            ? <Identifier value={connection.accountId} label="account ID" />
             : "Not available"}
         </MetadataListItem>
       </Facts>

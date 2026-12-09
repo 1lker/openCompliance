@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint and 1Password probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const edrProbes: Probe[] = [
+  const connectorProbes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -617,8 +617,15 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
       hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "onepassword_connection",
+      status: "failed",
+      code: "client_secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE names a readable file on the server.",
+    },
+    { id: "onepassword_workspace", status: "ok", code: "workspace_exists" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -638,30 +645,13 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
-});
 
-test("lists 1Password probes with their marks, connection states and setting names", async ({ page }) => {
-  await mockSession(page, operator);
-  const onePasswordProbes: Probe[] = [
-    ...working,
-    {
-      id: "onepassword_connection",
-      status: "failed",
-      code: "client_secret_unreadable",
-      hint: "Check OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE names a readable file on the server.",
-    },
-    { id: "onepassword_workspace", status: "ok", code: "workspace_exists" },
-  ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(onePasswordProbes, "fix_failed_probes") }));
-  await page.goto("/setup-check");
+  const onePassword = connectors.getByRole("listitem").filter({ hasText: "1Password connection" });
+  await expect(onePassword.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(onePassword.locator("[data-mark]")).toHaveCount(1);
+  await expect(onePassword.locator("code", { hasText: "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE" })).toHaveCount(1);
 
-  const connectors = page.getByRole("list", { name: "Connectors items" });
-  const connection = connectors.getByRole("listitem").filter({ hasText: "1Password connection" });
-  await expect(connection.locator('[data-status-form="failure"]')).toBeVisible();
-  await expect(connection.locator("[data-mark]")).toHaveCount(1);
-  await expect(connection.locator("code", { hasText: "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE" })).toHaveCount(1);
-
-  const workspace = connectors.getByRole("listitem").filter({ hasText: "1Password connector workspace" });
-  await expect(workspace.locator('[data-status-form="on"]')).toBeVisible();
-  await expect(workspace.locator("[data-mark]")).toHaveCount(1);
+  const onePasswordWorkspace = connectors.getByRole("listitem").filter({ hasText: "1Password connector workspace" });
+  await expect(onePasswordWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(onePasswordWorkspace.locator("[data-mark]")).toHaveCount(1);
 });

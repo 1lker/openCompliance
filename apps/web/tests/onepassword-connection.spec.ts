@@ -234,7 +234,7 @@ function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the unconfigured state with both required scopes, plan requirement, SCIM note, and never asks for credentials", async ({ page }) => {
+test("shows the unconfigured state with both required scopes and never asks for credentials", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -245,21 +245,17 @@ test("shows the unconfigured state with both required scopes, plan requirement, 
   await expect(page.getByRole("heading", { name: "1Password", level: 1 })).toBeVisible();
   const group = page.getByRole("group", { name: "1Password", exact: true });
   await expectNotSetUp(group, { isOperator: true });
-  await expect(group).toContainText(/Business or Enterprise/i);
 
   const accessRegion = page.getByRole("region", { name: "Access" });
   await expect(accessRegion).toContainText("users.view");
   await expect(accessRegion).toContainText("audit-events.view");
-  await expect(accessRegion).toContainText(/SCIM/i);
-  await expect(accessRegion).toContainText(/Business or Enterprise/i);
-  await expect(accessRegion).toContainText(/vault item/i);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
   await expectAccessible(page);
 });
 
-test("renders tests, enrolled/missing/leaver workforce results, unmatched accounts, 120-day event metadata, and scope status", { tag: "@narrow" }, async ({ page }) => {
+test("renders tests, workforce and unresolved rows, MFA-disable events, unmatched accounts, and scope status", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page, [{
     ruleId: "onepassword-enrolment-and-leavers",
@@ -290,7 +286,72 @@ test("renders tests, enrolled/missing/leaver workforce results, unmatched accoun
       checkId: "chk-1p-older",
     }],
   }]);
-  await page.route(connectionPath, (route) => route.fulfill({ json: completedConnection() }));
+
+  const base = completedConnection();
+  let state: OnepasswordConnection = {
+    ...base,
+    latestRun: {
+      ...base.latestRun!,
+      assessment: {
+        ...base.latestRun!.assessment,
+        accountMfaDisabledEvents: 2,
+        activePeople: 4,
+        activeEnrolled: 1,
+        activeMissingOrSuspended: 1,
+        leaversTotal: 3,
+        leaversSatisfied: 1,
+        leaversActivePastGrace: 1,
+        leaversWithinGrace: 1,
+        undecided: 3,
+        people: [
+          ...base.latestRun!.assessment.people,
+          {
+            personId: "hr-6",
+            workEmail: "alice@northwind.example",
+            hrStatus: "active",
+            endDate: null,
+            matchedUserId: null,
+            vaultEmail: null,
+            vaultDisplayName: null,
+            vaultState: null,
+            vaultRawState: null,
+            standing: "ambiguous",
+            reason: "Multiple 1Password users share this work email, so enrolment is ambiguous.",
+            events: emptyEvents,
+          },
+          {
+            personId: "hr-7",
+            workEmail: null,
+            hrStatus: "active",
+            endDate: null,
+            matchedUserId: null,
+            vaultEmail: null,
+            vaultDisplayName: null,
+            vaultState: null,
+            vaultRawState: null,
+            standing: "no_work_email",
+            reason: "Active person has no work email on the HR roster to match against 1Password.",
+            events: emptyEvents,
+          },
+          {
+            personId: "hr-8",
+            workEmail: "contractor@northwind.example",
+            hrStatus: "other",
+            endDate: null,
+            matchedUserId: null,
+            vaultEmail: null,
+            vaultDisplayName: null,
+            vaultState: null,
+            vaultRawState: null,
+            standing: "roster_status_unknown",
+            reason: "HR roster status 'contractor' is not mapped to active, leaver, or not started.",
+            events: emptyEvents,
+          },
+        ],
+      },
+    },
+  };
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
 
   await page.goto("/onepassword");
   await expect(page.getByRole("heading", { name: "1Password", level: 1 })).toBeVisible();
@@ -299,30 +360,39 @@ test("renders tests, enrolled/missing/leaver workforce results, unmatched accoun
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
 
-  // Connection facts follow DESIGN.md pattern 18 order with Account ID last.
+  // Connection facts follow DESIGN.md pattern 18 order with truncated Account ID and copy control.
   const connectionFacts = page.getByRole("region", { name: "Connection" });
   await expect(connectionFacts).toContainText("1Password.com (US)");
-  await expect(connectionFacts).toContainText(defaultAccountId);
+  await expect(connectionFacts).toContainText("WX52YX…WKXI");
+  await expect(connectionFacts.getByRole("button", { name: "Copy account ID" })).toBeVisible();
 
-  // Tests region uses the fresher run checkId rather than the stale catalog checkId.
+  // Tests region uses the fresher run checkId and shows both active and leaver summaries beside Failed.
   const testsTable = page.getByRole("table", { name: "1Password tests" });
   await expect(testsTable.getByRole("link", { name: "1Password workforce enrolment and leaver suspension" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers");
   await expect(testsTable.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-1p-latest");
-  await expect(testsTable.locator('[data-status-form="badge"]')).toHaveCount(1);
+  await expect(testsTable).toContainText("Failed");
+  await expect(testsTable).not.toContainText("Insufficient evidence");
+  await expect(testsTable).toContainText("1 of 4 active enrolled");
+  await expect(testsTable).toContainText("1 of 3 leavers suspended or absent");
 
-  // Workforce region shows enrolled, missing vault, active past grace, suspended, within grace, and unmatched accounts.
+  // Workforce region shows facts, enrolled/missing/leaver/unresolved rows, MFA-disable events, and unmatched accounts.
   const workforceRegion = page.getByRole("region", { name: "Workforce enrolment and leavers" });
   await expect(workforceRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", "/tests?rule=onepassword-enrolment-and-leavers");
+  const workforceFacts = workforceRegion.locator("dl");
+  await expect(workforceFacts).toContainText("Leavers suspended or absent");
+  await expect(workforceFacts).toContainText("1 of 3");
+  await expect(workforceFacts).not.toContainText("Leavers checked");
+
   const peopleTable = page.getByRole("table", { name: "1Password workforce enrolment and leavers" });
   await expect(peopleTable).toContainText("wendy@northwind.example");
   await expect(peopleTable).toContainText("Enrolled");
   await expect(peopleTable).toContainText("18 sign-ins");
   await expect(peopleTable).toContainText("12 MFA");
-  await expect(peopleTable).toContainText("omar@northwind.example");
-  await expect(peopleTable).toContainText("No vault account");
+  const missingVaultRow = peopleTable.getByRole("row").filter({ hasText: "omar@northwind.example" });
+  await expect(missingVaultRow).toContainText("No vault account");
   await expect(peopleTable).toContainText("former-active@northwind.example");
   await expect(peopleTable).toContainText("Active past grace");
   await expect(peopleTable).toContainText("former-suspended@northwind.example");
@@ -330,15 +400,40 @@ test("renders tests, enrolled/missing/leaver workforce results, unmatched accoun
   await expect(peopleTable).toContainText("recent-leaver@northwind.example");
   await expect(peopleTable).toContainText("Within grace");
 
+  const ambiguousRow = peopleTable.getByRole("row").filter({ hasText: "alice@northwind.example" });
+  await expect(ambiguousRow).toContainText("Match ambiguous");
+  await expect(ambiguousRow).toContainText("Ambiguous match");
+  await expect(ambiguousRow).not.toContainText("No vault account");
+
+  const noEmailRow = peopleTable.getByRole("row").filter({ hasText: "hr-7" });
+  await expect(noEmailRow).toContainText("Not matched (no work email)");
+  await expect(noEmailRow).toContainText("No work email");
+  await expect(noEmailRow).not.toContainText("No vault account");
+
+  const unknownStatusRow = peopleTable.getByRole("row").filter({ hasText: "contractor@northwind.example" });
+  await expect(unknownStatusRow).toContainText("Not checked (unknown HR status)");
+  await expect(unknownStatusRow).toContainText("Roster status unknown");
+  await expect(unknownStatusRow).not.toContainText("No vault account");
+
+  const mfaDisabledRegion = page.getByRole("region", { name: "Account MFA-disable events" });
+  await expect(mfaDisabledRegion).toBeVisible();
+  await expect(mfaDisabledRegion).toContainText("2");
+  await expect(mfaDisabledRegion).toContainText("account.mfa.disable");
+
   const unmatchedTable = page.getByRole("table", { name: "Accounts with no HR roster match" });
   await expect(unmatchedTable).toContainText("Break-glass Admin");
   await expect(unmatchedTable).toContainText("breakglass@northwind.example");
 
   const accessRegion = page.getByRole("region", { name: "Access" });
-  await expect(accessRegion).toContainText("users.view");
-  await expect(accessRegion).toContainText("audit-events.view");
-  await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(2);
+  await expect(accessRegion.getByRole("listitem").filter({ hasText: "users.view" })).toContainText("Granted");
+  await expect(accessRegion.getByRole("listitem").filter({ hasText: "audit-events.view" })).toContainText("Granted");
   await expectAccessible(page);
+
+  // Account MFA-disable events sub-region is omitted when the count is zero.
+  state = completedConnection();
+  await page.reload();
+  await expect(peopleTable).toBeVisible();
+  await expect(page.getByRole("region", { name: "Account MFA-disable events" })).toHaveCount(0);
 });
 
 test("starts a manual run with the signed-in member payload and handles 409, 404, and 500 errors", async ({ page }) => {
@@ -464,13 +559,35 @@ test("enables, edits, disables, and validates the recurring schedule", async ({ 
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
 
+  // Edit active schedule via action menu; 409 connector_disconnected keeps dialog open with feedback.
+  await page.getByRole("button", { name: "1Password connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveValue("12");
+  failCode = "connector_disconnected";
+  await dialog.getByRole("textbox").fill("6");
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(/disconnected/i);
+
+  // Saving the edited interval succeeds and updates the schedule payload and facts strip.
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toBeHidden();
+  expect(payloads.at(-1)).toEqual({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    intervalHours: 6,
+    enabled: true,
+  });
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Every 6 hours");
+
   // Disable schedule via action menu.
   await page.getByRole("button", { name: "1Password connection actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect.poll(() => payloads.at(-1)).toEqual({
     workspaceId: "northwind",
     memberId: "priya-shah",
-    intervalHours: 12,
+    intervalHours: 6,
     enabled: false,
   });
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
@@ -723,14 +840,37 @@ test("surfaces SCIM unsupported, missing scope, missing/incomplete roster, unset
   await expect(page.getByRole("table", { name: "1Password tests" })).toContainText(/Leaver grace period/i);
   await expect(page.getByRole("table", { name: "1Password workforce enrolment and leavers" }))
     .toContainText("wendy@northwind.example");
+
+  // Malformed non-calendar endDate fails strict transport decoding and renders the error banner with Retry.
+  const malformedBase = completedConnection();
+  state = {
+    ...malformedBase,
+    latestRun: {
+      ...malformedBase.latestRun!,
+      assessment: {
+        ...malformedBase.latestRun!.assessment,
+        people: malformedBase.latestRun!.assessment.people.map((person, index) => (
+          index === 2 ? { ...person, endDate: "2026-02-30" } : person
+        )),
+      },
+    },
+  };
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(/Could not load the 1Password connection/i);
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
 test("enforces 401 session expiry, 403 refusal, and hides the page from non-operator roles", async ({ page }) => {
-  // 403 on the connection endpoint shows unavailable banner.
+  // 403 on the connection endpoint settles into the unavailable refusal state with no Retry or actions.
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+  const refused = page.waitForResponse((response) =>
+    response.url().includes("/api/connectors/onepassword") && response.status() === 403);
   await page.goto("/onepassword");
+  await refused;
+  await expect(page.getByRole("heading", { name: /unavailable/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
 
   // 401 on the connection endpoint triggers sign-in flow when session expires.
