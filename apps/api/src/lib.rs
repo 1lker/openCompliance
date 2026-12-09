@@ -277,6 +277,18 @@ mod datadog {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_knowbe4::knowbe4`, with the KnowBe4 tests that drive the router.
+mod knowbe4 {
+    pub(crate) use open_compliance_knowbe4::knowbe4::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_onepassword::onepassword`, with the 1Password tests that drive the router.
+mod onepassword {
+    pub(crate) use open_compliance_onepassword::onepassword::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -1061,6 +1073,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         datadog::routes::read,
         datadog::routes::run_now,
         datadog::routes::configure_schedule,
+        knowbe4::routes::read,
+        knowbe4::routes::run_now,
+        knowbe4::routes::configure_schedule,
+        onepassword::routes::read,
+        onepassword::routes::run_now,
+        onepassword::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1694,6 +1712,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let datadog_schedule = datadog
         .clone()
         .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
+    let knowbe4 = knowbe4::Config::load(&state.access, state.oidc.is_some())?;
+    let knowbe4_schedule = knowbe4
+        .clone()
+        .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
+    let onepassword = onepassword::Config::load(&state.access, state.oidc.is_some())?;
+    let onepassword_schedule = onepassword
+        .clone()
+        .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1821,6 +1847,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = datadog {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = knowbe4 {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = onepassword {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1943,6 +1975,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = datadog_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = knowbe4_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = onepassword_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2759,6 +2799,33 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/datadog/schedule",
             route_guard::post(Members(ADMINISTER), datadog::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/knowbe4",
+            route_guard::get(Members(ADMINISTER), knowbe4::routes::read),
+        )
+        .route(
+            "/connectors/knowbe4/runs",
+            route_guard::post_collecting(Members(ADMINISTER), knowbe4::routes::run_now),
+        )
+        .route(
+            "/connectors/knowbe4/schedule",
+            route_guard::post(Members(ADMINISTER), knowbe4::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/onepassword",
+            route_guard::get(Members(ADMINISTER), onepassword::routes::read),
+        )
+        .route(
+            "/connectors/onepassword/runs",
+            route_guard::post_collecting(Members(ADMINISTER), onepassword::routes::run_now),
+        )
+        .route(
+            "/connectors/onepassword/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                onepassword::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/inventory",

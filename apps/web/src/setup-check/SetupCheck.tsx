@@ -70,6 +70,10 @@ const probeLabels: Record<ProbeId, string> = {
   microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
   datadog_connection: "Datadog connection",
   datadog_workspace: "Datadog connector workspace",
+  knowbe4_connection: "KnowBe4 connection",
+  knowbe4_workspace: "KnowBe4 connector workspace",
+  onepassword_connection: "1Password connection",
+  onepassword_workspace: "1Password connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -85,6 +89,8 @@ const connectorIds: readonly ProbeId[] = [
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
   "datadog_connection", "datadog_workspace",
+  "knowbe4_connection", "knowbe4_workspace",
+  "onepassword_connection", "onepassword_workspace",
   "prowler_workspace",
 ];
 
@@ -138,6 +144,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
   datadog_connection: "datadog",
   datadog_workspace: "datadog",
+  knowbe4_connection: "knowbe4",
+  knowbe4_workspace: "knowbe4",
+  onepassword_connection: "onepassword",
+  onepassword_workspace: "onepassword",
   prowler_workspace: "prowler",
 };
 

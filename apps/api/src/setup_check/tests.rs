@@ -191,6 +191,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "microsoft_defender_endpoint_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "knowbe4_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "onepassword_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -321,6 +329,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -557,6 +567,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -591,6 +603,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -831,6 +845,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -865,6 +881,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1035,6 +1053,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
                 find(&defender_entries),
             ),
             datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1069,6 +1089,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1212,6 +1234,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             datadog: live::datadog::load_with(&policy, true, read),
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1246,6 +1270,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1304,4 +1330,350 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         status_of(&missing_json, "datadog_connection"),
         ("failed", "app_key_unreadable")
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_probes_are_reported_for_own_workspace_only() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("knowbe4-api-key");
+    let knowbe4_secret = "knowbe4-setup-check-sentinel-secret";
+    std::fs::write(&key_file, format!("{knowbe4_secret}\n")).unwrap();
+
+    let configured_target = |owner_workspace: &str| {
+        let knowbe4_entries = [
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", owner_workspace),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://us.api.knowbe4.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ];
+        let find = |entries: &[(&str, &str)]| {
+            let owned: Vec<(String, String)> = entries
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            move |key: &str| {
+                owned
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then(|| value.clone()))
+            }
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: live::knowbe4::load_with(&policy, true, find(&knowbe4_entries)),
+            onepassword: ConnectorSetup::Disabled,
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let find_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::Knowbe4Connection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(find_probe(&with_other), find_probe(&without));
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::Knowbe4Workspace)
+    );
+
+    let own_target = configured_target(&workspace);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "knowbe4_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "knowbe4_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let serialized = own_json.to_string();
+    assert!(!serialized.contains(knowbe4_secret));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn onepassword_probes_are_reported_for_own_workspace_only() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let op_file = directory.path().join("onepassword-secret");
+    let op_secret = "onepassword-setup-check-sentinel-secret";
+    std::fs::write(&op_file, format!("{op_secret}\n")).unwrap();
+
+    let configured_target = |owner_workspace: &str| {
+        let entries = [
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", owner_workspace),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                op_file.to_str().unwrap(),
+            ),
+        ];
+        let owned: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let find = move |key: &str| {
+            owned
+                .iter()
+                .find_map(|(name, value)| (name == key).then(|| value.clone()))
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: live::onepassword::load_with(&policy, true, find),
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let find_probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::OnepasswordConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(find_probe(&with_other), find_probe(&without));
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::OnepasswordWorkspace)
+    );
+
+    let own_target = configured_target(&workspace);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "onepassword_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "onepassword_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert!(!own_json.to_string().contains(op_secret));
 }

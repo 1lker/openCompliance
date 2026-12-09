@@ -1554,6 +1554,8 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     crowdstrike: "crowdstrike_falcon",
     "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
     datadog: "datadog",
+    knowbe4: "knowbe4",
+    "1password": "onepassword",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

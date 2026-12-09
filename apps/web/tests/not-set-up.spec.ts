@@ -228,6 +228,46 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "KnowBe4",
+    path: viewPaths.knowbe4,
+    apiPath: "**/api/connectors/knowbe4",
+    payload: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "1Password",
+    path: viewPaths.onepassword,
+    apiPath: "**/api/connectors/onepassword",
+    payload: {
+      access: operator, configured: false, accountId: null, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: null,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: null,
+        },
+      ],
+      parameters: { leaverGraceDays: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

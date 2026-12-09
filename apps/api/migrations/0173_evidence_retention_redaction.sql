@@ -564,6 +564,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
     'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
     'datadog_collected', 'datadog_schedule_configured',
+    'knowbe4_collected', 'knowbe4_schedule_configured',
+    'onepassword_collected', 'onepassword_schedule_configured',
     'retention_rule_updated', 'retention_run_completed',
     'legal_hold_placed', 'legal_hold_released',
     'evidence_redacted', 'audit_export_restriction_updated',

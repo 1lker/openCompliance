@@ -203,6 +203,28 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn knowbe4(result: io::Result<Option<Arc<crate::knowbe4::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::knowbe4::api_key_readable(Path::new(&config.api_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn onepassword(result: io::Result<Option<Arc<crate::onepassword::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::onepassword::secret_readable(Path::new(&config.client_secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -261,6 +283,8 @@ pub(crate) struct Report {
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
     datadog: OptionalConfiguration,
+    knowbe4: OptionalConfiguration,
+    onepassword: OptionalConfiguration,
 }
 
 impl Report {
@@ -299,6 +323,8 @@ impl Report {
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
             && self.datadog.valid()
+            && self.knowbe4.valid()
+            && self.onepassword.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -435,8 +461,12 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
+        knowbe4,
+        onepassword,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -506,6 +536,14 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::knowbe4(crate::knowbe4::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::onepassword(crate::onepassword::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
@@ -522,9 +560,13 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -663,6 +705,8 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
+        knowbe4,
+        onepassword,
     }
 }
 
@@ -813,6 +857,8 @@ mod tests {
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
             datadog: OptionalConfiguration::Disabled,
+            knowbe4: OptionalConfiguration::Disabled,
+            onepassword: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1447,6 +1493,155 @@ mod tests {
         std::fs::write(&datadog_app_key, "datadog-offline-app-key\n").unwrap();
         assert_eq!(
             OptionalConfiguration::datadog(load_datadog()).await,
+            OptionalConfiguration::Configured
+        );
+
+        // 1Password: disabled, invalid settings, missing/empty/control-char/valid secret.
+        let mut ready_op = base_report();
+        ready_op.onepassword = OptionalConfiguration::Configured;
+        assert!(ready_op.ready());
+        assert_eq!(
+            serde_json::to_value(&ready_op).unwrap()["onepassword"],
+            "configured"
+        );
+        let mut invalid_op = base_report();
+        invalid_op.onepassword = OptionalConfiguration::Invalid;
+        assert!(!invalid_op.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_op).unwrap()["onepassword"],
+            "invalid"
+        );
+        assert_eq!(
+            OptionalConfiguration::onepassword(crate::onepassword::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        let op_secret = directory.path().join("onepassword-secret");
+        let op_entries = [
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                op_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_op =
+            || crate::onepassword::Config::from_settings(&policy, true, lookup(&op_entries));
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "bad\nsecret").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "onepassword-offline-secret\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn knowbe4_offline_check_validates_settings_and_api_key_file() {
+        let policy =
+            crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let key_file = directory.path().join("knowbe4-api-key");
+
+        let mut ready = base_report();
+        ready.knowbe4 = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        assert_eq!(
+            serde_json::to_value(&ready).unwrap()["knowbe4"],
+            "configured"
+        );
+
+        let mut invalid = base_report();
+        invalid.knowbe4 = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid).unwrap()["knowbe4"],
+            "invalid"
+        );
+
+        assert_eq!(
+            OptionalConfiguration::knowbe4(crate::knowbe4::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::knowbe4(crate::knowbe4::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_KNOWBE4_BASE_URL", "https://evil.example"),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+
+        let entries = [
+            ("OPEN_COMPLIANCE_KNOWBE4_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "https://eu.api.knowbe4.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ];
+        let load_knowbe4 =
+            || crate::knowbe4::Config::from_settings(&policy, true, lookup(&entries));
+        assert_eq!(
+            OptionalConfiguration::knowbe4(load_knowbe4()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::knowbe4(load_knowbe4()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "bad\nkey").unwrap();
+        assert_eq!(
+            OptionalConfiguration::knowbe4(load_knowbe4()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "knowbe4-offline-reporting-key\n").unwrap();
+        std::fs::set_permissions(&key_file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = std::fs::read_to_string(&key_file).is_ok();
+        let unreadable_status = OptionalConfiguration::knowbe4(load_knowbe4()).await;
+        std::fs::set_permissions(&key_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        if !readable_anyway {
+            assert_eq!(unreadable_status, OptionalConfiguration::Invalid);
+        }
+        assert_eq!(
+            OptionalConfiguration::knowbe4(load_knowbe4()).await,
             OptionalConfiguration::Configured
         );
     }

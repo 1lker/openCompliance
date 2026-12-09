@@ -160,6 +160,20 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Site",
     setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
   },
+  knowbe4: {
+    label: "KnowBe4",
+    resources: "Account",
+    setup: {
+      href: workspaceHref("knowbe4"),
+      label: "Open KnowBe4",
+      guideAnchor: "knowbe4-setup",
+    },
+  },
+  onepassword: {
+    label: "1Password",
+    resources: "Account",
+    setup: { href: workspaceHref("onepassword"), label: "Open 1Password", guideAnchor: "1password-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

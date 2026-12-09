@@ -494,6 +494,33 @@ async fn a_jumpcloud_connection_that_needs_attention_is_named_jumpcloud() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_knowbe4_connection_that_needs_attention_is_named_knowbe4() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+         VALUES ($1,'knowbe4','revoked','2026-12-09T08:00:00Z'::timestamptz)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("connector_attention", "knowbe4", 1)]
+    );
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["primaryAction"], "open_connection");
+    assert_eq!(item["title"], "KnowBe4");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target() {
     let pool = pool().await;
     let app = app(&pool, None);
@@ -939,12 +966,14 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
     let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
     let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
 
-    // Each connection's latest event decides: Azure is revoked, Slack was verified and then revoked,
-    // AWS was revoked and then verified again, and Google Workspace was never set up.
+    // Each connection's latest event decides: Azure and 1Password are revoked, Slack was verified
+    // and then revoked, AWS was revoked and then verified again, and Google Workspace was never
+    // set up.
     for (provider, state, recorded_at) in [
         ("azure", "revoked", "2026-12-01T08:00:00Z"),
         ("slack", "verified", "2026-11-20T08:00:00Z"),
         ("slack", "revoked", "2026-12-02T08:00:00Z"),
+        ("onepassword", "revoked", "2026-12-03T08:00:00Z"),
         ("aws", "revoked", "2026-11-25T08:00:00Z"),
         ("aws", "verified", "2026-11-26T08:00:00Z"),
         ("google_workspace", "not_configured", "2026-11-20T08:00:00Z"),
@@ -969,7 +998,8 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
             rows(&body, "waiting"),
             [
                 row("connector_attention", "azure", 1),
-                row("connector_attention", "slack", 1)
+                row("connector_attention", "slack", 1),
+                row("connector_attention", "onepassword", 1),
             ]
         );
         let waiting = &body["groups"]["waiting"]["items"];
@@ -978,6 +1008,9 @@ async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again
         assert_eq!(waiting[0]["waitingSince"], "2026-12-01");
         assert_eq!(waiting[1]["title"], "Slack");
         assert_eq!(waiting[1]["waitingSince"], "2026-12-02");
+        assert_eq!(waiting[2]["title"], "1Password");
+        assert_eq!(waiting[2]["primaryAction"], "open_connection");
+        assert_eq!(waiting[2]["waitingSince"], "2026-12-03");
     }
     let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
     assert_eq!(rows(&body, "waiting"), []);
