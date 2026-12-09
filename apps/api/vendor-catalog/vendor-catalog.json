@@ -4544,38 +4544,38 @@
         },
         {
           "type": "ISO/IEC 27001",
-          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; 101 Townsend St., San Francisco, CA) and subsidiary offices; ISO/IEC 27001:2022 on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; SoA v4.4 dated 2025-12-01; SoA requires NDA)",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27001:2022 on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; SoA v4.4 dated 2025-12-01)",
           "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; original registration 2019-04-12; annual surveillance audits)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
           "dateRead": "2026-12-09"
         },
         {
           "type": "ISO/IEC 27017",
-          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; 101 Townsend St., San Francisco, CA), with the extended control set and implementation guidance from ISO/IEC 27017:2015 on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01); certificate PDF is publicly downloadable via Schellman's Certificate Directory while Cloudflare distributes ISO certificates in the Super Admin dashboard and gates the SoA under NDA (note Cloudflare's iso-certifications FAQ still omits 27017, though Compliance Resources displays the ISO 27017:2015 Schellman-certified card)",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS), with the extended control set and implementation guidance from ISO/IEC 27017:2015 on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01)",
           "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; original ISMS registration 2019-04-12; annual surveillance audits)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/",
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
           "dateRead": "2026-12-09"
         },
         {
           "type": "ISO/IEC 27018",
-          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; 101 Townsend St., San Francisco, CA) and subsidiary offices; ISO/IEC 27018:2025 extended controls on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01), certified since 2022",
-          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; ISO 27018 certified since 2022; annual surveillance audits)",
+          "scope": "ISMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27018:2025 extended controls on joint ISO/IEC 27001:2022 certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27001 SoA v4.4 dated 2025-12-01)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; annual surveillance audits)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
           "dateRead": "2026-12-09"
         },
         {
           "type": "ISO/IEC 27701",
-          "scope": "PIMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; 101 Townsend St., San Francisco, CA) and subsidiary offices; ISO/IEC 27701:2019 as PII processor and PII controller on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27701 SoA v2.4 dated 2025-10-03), certified since 2021",
-          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; ISO 27701 certified since 2021; annual surveillance audits)",
+          "scope": "PIMS supporting Cloudflare's global cloud platform (Cloudflare, Inc.; the only in-scope location listed is 101 Townsend St., San Francisco, CA, Corporate Headquarters and Main Location of the ISMS and PIMS); ISO/IEC 27701:2019 as PII processor and PII controller on joint certificate #1188448-7 (Version 7, Schellman Compliance, LLC; ISO 27701 SoA v2.4 dated 2025-10-03)",
+          "periodOrExpiry": "2026-03-09 to 2028-04-09 (Certificate #1188448-7, Version 7; annual surveillance audits)",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
+          "sourceUrl": "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
           "dateRead": "2026-12-09"
         },
         {
@@ -22678,7 +22678,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (Level 1 and Level 2)",
+          "type": "CSA STAR (Level 1)",
           "scope": "Zendesk (Trusted Cloud Provider, AI Solution): current Cloud Controls Matrix STAR Level 1 CAIQ Self-assessment v4.1.0; STAR for AI Level 1 ValidAIted AI CAIQ Self-assessment v1.0.2 (marked deprecated on the CSA STAR Registry); STAR for AI Level 2 (ValidAIted AI CAIQ + ISO/IEC 42001, with current ISO/IEC 42001 v1.0 Partner Entry)",
           "periodOrExpiry": "Listed since 2014-03-25; CCM Level 1 CAIQ v4.1.0 renewed 2026-06-30 (current); STAR for AI Level 1 ValidAIted AI CAIQ v1.0.2 dated 2025-11-18 (deprecated); ISO/IEC 42001 Partner Entry dated 2025-10-22 (current)",
           "access": "public",

@@ -1128,10 +1128,15 @@ mod tests {
 
     const CSA_STAR_REGISTRY: &str = "cloudsecurityalliance.org";
 
-    /// Reviewed official public certification registries (non-PSL domains) that certification
-    /// `sourceUrl` links may cite directly alongside the vendor's own site.
-    const CERTIFICATION_REGISTRIES: &[&str] =
-        &["cloudsecurityalliance.org", "globalcbpr.org", "govramp.org"];
+    /// Reviewed official public certification registries and certification-body certificate
+    /// directories (non-PSL domains) that certification `sourceUrl` links may cite directly
+    /// alongside the vendor's own site.
+    const CERTIFICATION_REGISTRIES: &[&str] = &[
+        "cloudsecurityalliance.org",
+        "globalcbpr.org",
+        "govramp.org",
+        "schellman.com",
+    ];
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum ReviewedSite<'a> {
@@ -1368,6 +1373,25 @@ mod tests {
                 true,
             ),
             Ok(ReviewedSite::CertificationRegistry("govramp.org"))
+        );
+        assert_eq!(
+            reviewed_site_for(
+                "cloudflare",
+                "cloudflare.com",
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                true,
+            ),
+            Ok(ReviewedSite::CertificationRegistry("schellman.com"))
+        );
+        assert!(
+            reviewed_site_for(
+                "cloudflare",
+                "cloudflare.com",
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                false,
+            )
+            .is_err(),
+            "the certificate directory must not be accepted for non-certification links"
         );
     }
 
@@ -2827,55 +2851,46 @@ mod tests {
                 "cloudflare must omit {omitted}"
             );
         }
-        let cf_iso27017 = cert_by_kind(cloudflare, "ISO/IEC 27017");
-        assert_eq!(
-            cf_iso27017.source_url,
-            "https://www.cloudflare.com/trust-hub/compliance-resources/"
-        );
-        assert_eq!(cf_iso27017.access, Some(CertificationAccess::Public));
-        assert_eq!(cf_iso27017.date_read, audit_date);
-        assert!(
-            cf_iso27017
-                .scope
-                .as_deref()
-                .unwrap_or_default()
-                .contains("1188448-7"),
-            "cloudflare ISO/IEC 27017 scope must cite joint certificate 1188448-7"
-        );
-        assert!(
-            cf_iso27017
-                .period_or_expiry
-                .as_deref()
-                .unwrap_or_default()
-                .contains("2026-03-09 to 2028-04-09"),
-            "cloudflare ISO/IEC 27017 periodOrExpiry must match certificate validity"
-        );
-        for iso_sibling in ["ISO/IEC 27001", "ISO/IEC 27018", "ISO/IEC 27701"] {
-            let cert = cert_by_kind(cloudflare, iso_sibling);
+        // All four rows state facts of joint certificate #1188448-7, so each cites the public
+        // certificate file Schellman serves for it (it states the number, version, dates, SoA
+        // versions and in-scope location) and lists only the one in-scope location printed there.
+        for iso_kind in [
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+        ] {
+            let cert = cert_by_kind(cloudflare, iso_kind);
             assert_eq!(
                 cert.source_url,
-                "https://www.cloudflare.com/trust-hub/compliance-resources/iso-certifications/",
-                "cloudflare {iso_sibling}"
+                "https://integrator.schellman.com/public/v2/certificate/1188448-7/file",
+                "cloudflare {iso_kind}"
             );
             assert_eq!(
                 cert.access,
                 Some(CertificationAccess::Public),
-                "cloudflare {iso_sibling}"
+                "cloudflare {iso_kind}"
             );
-            assert_eq!(cert.date_read, audit_date, "cloudflare {iso_sibling}");
+            assert_eq!(cert.date_read, audit_date, "cloudflare {iso_kind}");
+            let scope = cert.scope.as_deref().unwrap_or_default();
             assert!(
-                cert.scope
-                    .as_deref()
-                    .unwrap_or_default()
-                    .contains("1188448-7"),
-                "cloudflare {iso_sibling} must cite joint certificate 1188448-7"
+                scope.contains("1188448-7"),
+                "cloudflare {iso_kind} must cite joint certificate 1188448-7"
+            );
+            assert!(
+                scope.contains("101 Townsend St., San Francisco, CA"),
+                "cloudflare {iso_kind} must name the one in-scope location on the certificate"
+            );
+            assert!(
+                !scope.to_ascii_lowercase().contains("subsidiar"),
+                "cloudflare {iso_kind}: the certificate lists no subsidiary office in scope"
             );
             assert!(
                 cert.period_or_expiry
                     .as_deref()
                     .unwrap_or_default()
                     .contains("2026-03-09 to 2028-04-09"),
-                "cloudflare {iso_sibling} must match certificate validity"
+                "cloudflare {iso_kind} must match certificate validity"
             );
         }
         assert!(
@@ -3438,7 +3453,7 @@ mod tests {
             ),
             (
                 "zendesk",
-                "CSA STAR (Level 1 and Level 2)",
+                "CSA STAR (Level 1)",
                 "https://cloudsecurityalliance.org/star/registry/zendesk/services/zendesk",
             ),
             (
@@ -3548,5 +3563,26 @@ mod tests {
                 "{vendor_id}: already-compliant {expected_kind} row must keep deprecated in scope"
             );
         }
+    }
+
+    #[test]
+    fn csa_star_level_2_in_type_is_reserved_for_ccm_star_level_2_listings() {
+        // The CSA STAR Registry pages of microsoft-365 and zendesk hold the same tiers: a
+        // current CCM STAR Level 1 CAIQ, a deprecated STAR for AI Level 1 self-assessment,
+        // and STAR for AI Level 2 with an ISO/IEC 42001 partner entry. Neither lists a CCM
+        // STAR Level 2 certification or attestation, and STAR for AI Level 2 is a different
+        // programme, so both carry the same Level 1 type.
+        let catalog = parse(SHIPPED).unwrap();
+        let csa_kinds = |vendor_id: &str| -> Vec<String> {
+            shipped_vendor(&catalog, vendor_id)
+                .certifications
+                .iter()
+                .filter(|cert| cert.kind.starts_with("CSA STAR"))
+                .map(|cert| cert.kind.clone())
+                .collect()
+        };
+        let expected = vec!["CSA STAR (Level 1)".to_owned()];
+        assert_eq!(csa_kinds("microsoft-365"), expected);
+        assert_eq!(csa_kinds("zendesk"), expected);
     }
 }
