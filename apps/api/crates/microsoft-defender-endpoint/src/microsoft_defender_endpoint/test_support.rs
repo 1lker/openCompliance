@@ -20,7 +20,7 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use super::{
-    auth::DEFENDER_SCOPE,
+    auth::{DEFENDER_SCOPE, GRAPH_SCOPE},
     client::PAGE_SIZE,
     rules::{EXCLUDED_DEVICE_NAMES, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS},
 };
@@ -115,11 +115,23 @@ pub enum TokenBehavior {
 
 struct Inner {
     token_behavior: TokenBehavior,
+    graph_token_behavior: Option<TokenBehavior>,
     token_hits: usize,
+    graph_token_hits: usize,
     last_token_form: Option<HashMap<String, String>>,
+    token_forms: Vec<HashMap<String, String>>,
     issued_tokens: BTreeSet<String>,
+    issued_graph_tokens: BTreeSet<String>,
     observed_secrets: Vec<String>,
+    prefer_headers: HashMap<String, Vec<Option<String>>>,
     fleet: Option<Vec<Value>>,
+    scan_definitions: Vec<Value>,
+    scan_history: HashMap<String, Vec<Value>>,
+    software_vulnerabilities: Vec<Value>,
+    vulnerabilities: Vec<Value>,
+    alerts: Vec<Value>,
+    incidents: Vec<Value>,
+    hunting_enabled: bool,
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
     api_override: Option<Page>,
@@ -127,13 +139,51 @@ struct Inner {
 
 impl Default for Inner {
     fn default() -> Self {
+        let recent = (Utc::now() - Duration::hours(12)).to_rfc3339();
+        let published = (Utc::now() - Duration::days(3)).to_rfc3339();
         Self {
             token_behavior: TokenBehavior::Accept,
+            graph_token_behavior: None,
             token_hits: 0,
+            graph_token_hits: 0,
             last_token_form: None,
+            token_forms: Vec::new(),
             issued_tokens: BTreeSet::new(),
+            issued_graph_tokens: BTreeSet::new(),
             observed_secrets: Vec::new(),
+            prefer_headers: HashMap::new(),
             fleet: None,
+            scan_definitions: vec![json!({
+                "id": "scan-def-001",
+                "scanType": "SNMPv3",
+                "isActive": true,
+                "intervalInHours": 168,
+                "targetType": "Range",
+                "scanAuthenticationParams": {
+                    "authPassword": "synthetic-snmp-secret-never-stored"
+                }
+            })],
+            scan_history: HashMap::from([(
+                "scan-def-001".to_owned(),
+                vec![json!({
+                    "LastScanned": recent,
+                    "ScanStatus": "Completed"
+                })],
+            )]),
+            software_vulnerabilities: vec![json!({
+                "id": "sv-001",
+                "deviceId": MDE_ONBOARDED_AAD,
+                "cveId": "CVE-2026-0001",
+                "lastSeen": recent
+            })],
+            vulnerabilities: vec![json!({
+                "id": "CVE-2026-0001",
+                "publishedOn": published,
+                "updatedOn": recent
+            })],
+            alerts: Vec::new(),
+            incidents: Vec::new(),
+            hunting_enabled: false,
             pages: HashMap::new(),
             hits: HashMap::new(),
             api_override: None,
@@ -192,7 +242,43 @@ impl FakeDefender {
         inner.token_hits = 0;
     }
 
-    /// Forces every `/api/*` request to return `page` regardless of bearer token validity.
+    pub fn set_graph_token_behavior(&self, behavior: Option<TokenBehavior>) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.graph_token_behavior = behavior;
+        inner.graph_token_hits = 0;
+    }
+
+    pub fn set_alerts(&self, alerts: Vec<Value>) {
+        self.inner.lock().unwrap().alerts = alerts;
+    }
+
+    pub fn set_incidents(&self, incidents: Vec<Value>) {
+        self.inner.lock().unwrap().incidents = incidents;
+    }
+
+    pub fn set_scan_definitions(
+        &self,
+        definitions: Vec<Value>,
+        history: HashMap<String, Vec<Value>>,
+    ) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.scan_definitions = definitions;
+        inner.scan_history = history;
+    }
+
+    pub fn set_software_vulnerabilities(&self, rows: Vec<Value>) {
+        self.inner.lock().unwrap().software_vulnerabilities = rows;
+    }
+
+    pub fn set_vulnerabilities(&self, entries: Vec<Value>) {
+        self.inner.lock().unwrap().vulnerabilities = entries;
+    }
+
+    pub fn set_hunting_enabled(&self, enabled: bool) {
+        self.inner.lock().unwrap().hunting_enabled = enabled;
+    }
+
+    /// Forces every `/api/*` and `/v1.0/*` request to return `page` regardless of bearer token validity.
     pub fn set_api_override(&self, page: Option<Page>) {
         self.inner.lock().unwrap().api_override = page;
     }
@@ -217,6 +303,27 @@ impl FakeDefender {
 
     pub fn last_token_form(&self) -> Option<HashMap<String, String>> {
         self.inner.lock().unwrap().last_token_form.clone()
+    }
+
+    pub fn token_form_for_scope(&self, scope: &str) -> Option<HashMap<String, String>> {
+        self.inner
+            .lock()
+            .unwrap()
+            .token_forms
+            .iter()
+            .rev()
+            .find(|form| form.get("scope").map(String::as_str) == Some(scope))
+            .cloned()
+    }
+
+    pub fn prefer_headers(&self, path_and_query: &str) -> Vec<Option<String>> {
+        self.inner
+            .lock()
+            .unwrap()
+            .prefer_headers
+            .get(path_and_query)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Every secret, JWT assertion, and issued bearer token observed by the synthetic server.
@@ -630,9 +737,14 @@ async fn handle(
 ) -> Response {
     let mut inner = inner.lock().unwrap();
     if method == Method::POST && uri.path().ends_with("/oauth2/v2.0/token") {
-        inner.token_hits += 1;
         let form: HashMap<String, String> =
             url::form_urlencoded::parse(&body).into_owned().collect();
+        let requested_scope = form.get("scope").map(String::as_str).unwrap_or("");
+        let is_graph = requested_scope == GRAPH_SCOPE;
+        inner.token_hits += 1;
+        if is_graph {
+            inner.graph_token_hits += 1;
+        }
         if let Some(secret) = form.get("client_secret") {
             inner.observed_secrets.push(secret.clone());
         }
@@ -640,7 +752,21 @@ async fn handle(
             inner.observed_secrets.push(assertion.clone());
         }
         inner.last_token_form = Some(form.clone());
-        match inner.token_behavior.clone() {
+        inner.token_forms.push(form.clone());
+        let behavior = if is_graph {
+            inner
+                .graph_token_behavior
+                .clone()
+                .unwrap_or_else(|| inner.token_behavior.clone())
+        } else {
+            inner.token_behavior.clone()
+        };
+        let hit_index = if is_graph && inner.graph_token_behavior.is_some() {
+            inner.graph_token_hits
+        } else {
+            inner.token_hits
+        };
+        match behavior {
             TokenBehavior::ConsentMissing => {
                 return build_response(Page::json(
                     StatusCode::BAD_REQUEST,
@@ -680,11 +806,15 @@ async fn handle(
                 ));
             }
             TokenBehavior::Sequence(pages) => {
-                let page = pages[(inner.token_hits - 1).min(pages.len() - 1)].clone();
+                let page = pages[(hit_index - 1).min(pages.len() - 1)].clone();
                 if page.status.is_success()
                     && let Some(token) = page.body.get("access_token").and_then(Value::as_str)
                 {
-                    inner.issued_tokens.insert(token.to_owned());
+                    if is_graph {
+                        inner.issued_graph_tokens.insert(token.to_owned());
+                    } else {
+                        inner.issued_tokens.insert(token.to_owned());
+                    }
                     inner.observed_secrets.push(token.to_owned());
                 }
                 return build_response(page);
@@ -692,7 +822,7 @@ async fn handle(
             TokenBehavior::Accept => {
                 let grant_ok =
                     form.get("grant_type").map(String::as_str) == Some("client_credentials");
-                let scope_ok = form.get("scope").map(String::as_str) == Some(DEFENDER_SCOPE);
+                let scope_ok = requested_scope == DEFENDER_SCOPE || requested_scope == GRAPH_SCOPE;
                 let client_ok = form.get("client_id").map(String::as_str) == Some(CLIENT_ID);
                 let secret_ok =
                     form.get("client_secret").map(String::as_str) == Some(CLIENT_SECRET);
@@ -711,8 +841,16 @@ async fn handle(
                         }),
                     ));
                 }
-                let token = format!("{ACCESS_TOKEN_PREFIX}{}", inner.token_hits);
-                inner.issued_tokens.insert(token.clone());
+                let token = if is_graph {
+                    format!("{ACCESS_TOKEN_PREFIX}graph-{}", inner.token_hits)
+                } else {
+                    format!("{ACCESS_TOKEN_PREFIX}{}", inner.token_hits)
+                };
+                if is_graph {
+                    inner.issued_graph_tokens.insert(token.clone());
+                } else {
+                    inner.issued_tokens.insert(token.clone());
+                }
                 inner.observed_secrets.push(token.clone());
                 return build_response(Page::ok(json!({
                     "token_type": "Bearer",
@@ -727,12 +865,37 @@ async fn handle(
         return build_response(override_page);
     }
 
-    let authorized = headers
+    let is_graph_path = uri.path().starts_with("/v1.0/");
+    let bearer = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| inner.issued_tokens.contains(token));
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let authorized = bearer.is_some_and(|token| {
+        if is_graph_path {
+            inner.issued_graph_tokens.contains(token)
+        } else {
+            inner.issued_tokens.contains(token)
+        }
+    });
     if !authorized {
+        let wrong_audience = bearer.is_some_and(|token| {
+            if is_graph_path {
+                inner.issued_tokens.contains(token)
+            } else {
+                inner.issued_graph_tokens.contains(token)
+            }
+        });
+        if wrong_audience {
+            return build_response(Page::json(
+                StatusCode::UNAUTHORIZED,
+                json!({
+                    "error": {
+                        "code": "InvalidAudience",
+                        "message": "Token audience mismatch for requested API."
+                    }
+                }),
+            ));
+        }
         return build_response(Page::json(
             StatusCode::UNAUTHORIZED,
             json!({
@@ -748,6 +911,15 @@ async fn handle(
         .path_and_query()
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
+    let prefer = headers
+        .get("prefer")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    inner
+        .prefer_headers
+        .entry(key.clone())
+        .or_default()
+        .push(prefer);
     let hit = {
         let hits = inner.hits.entry(key.clone()).or_default();
         *hits += 1;
@@ -794,6 +966,66 @@ async fn handle(
         }
         let slice: Vec<Value> = fleet.iter().skip(skip).take(top).cloned().collect();
         return build_response(Page::ok(machines_page(slice, None)));
+    }
+    if uri.path() == "/api/DeviceAuthenticatedScanDefinitions" {
+        return build_response(Page::ok(json!({ "value": inner.scan_definitions })));
+    }
+    if method == Method::POST
+        && uri.path() == "/api/DeviceAuthenticatedScanDefinitions/GetScanHistoryByScanDefinitionId"
+    {
+        let def_id = serde_json::from_slice::<Value>(&body)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("scanDefinitionId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+            .unwrap_or_default();
+        let rows = inner.scan_history.get(&def_id).cloned().unwrap_or_default();
+        return build_response(Page::ok(json!({ "value": rows })));
+    }
+    if uri.path() == "/api/machines/SoftwareVulnerabilitiesByMachine" {
+        return build_response(Page::ok(json!({ "value": inner.software_vulnerabilities })));
+    }
+    if uri.path() == "/api/vulnerabilities" {
+        return build_response(Page::ok(json!({ "value": inner.vulnerabilities })));
+    }
+    if uri.path() == "/v1.0/security/alerts_v2" {
+        return build_response(Page::ok(json!({ "value": inner.alerts })));
+    }
+    if uri.path() == "/v1.0/security/incidents" {
+        return build_response(Page::ok(json!({ "value": inner.incidents })));
+    }
+    if method == Method::POST && uri.path() == "/v1.0/security/runHuntingQuery" {
+        if !inner.hunting_enabled {
+            return build_response(Page::json(
+                StatusCode::FORBIDDEN,
+                json!({
+                    "error": {
+                        "code": "Forbidden",
+                        "message": "Missing optional ThreatHunting.Read.All application permission."
+                    }
+                }),
+            ));
+        }
+        let query = serde_json::from_slice::<Value>(&body)
+            .ok()
+            .and_then(|value| value.get("Query").and_then(Value::as_str).map(str::to_owned))
+            .unwrap_or_default();
+        let recent = (Utc::now() - Duration::hours(6)).to_rfc3339();
+        if query.contains("DeviceTvmSoftwareVulnerabilitiesKB") {
+            return build_response(Page::ok(json!({
+                "results": [{ "LastModifiedTime": recent }]
+            })));
+        }
+        return build_response(Page::ok(json!({
+            "results": [{
+                "totalDevices": 2,
+                "unmanagedDevices": 1,
+                "newestTimestamp": recent
+            }]
+        })));
     }
     build_response(Page::json(
         StatusCode::NOT_FOUND,

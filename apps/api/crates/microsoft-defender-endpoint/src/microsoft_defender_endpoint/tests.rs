@@ -23,15 +23,22 @@ use tracing_subscriber::fmt::MakeWriter;
 use url::Url;
 
 use super::{
-    Config, Failure, FixtureCredentials,
-    auth::{self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE},
-    client::{API_ORIGIN, DefenderClient, PAGE_SIZE, resolve_next_link, retry_after},
-    deadline, observe,
+    Config, Failure, FixtureCredentials, RuleSettings, alerts_triaged, asset_discovery,
+    auth::{
+        self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE, GRAPH_SCOPE,
+    },
+    client::{
+        API_ORIGIN, DefenderClient, PAGE_SIZE, VULNERABILITIES_EXPORT_PAGE_SIZE,
+        resolve_next_link, retry_after,
+    },
+    deadline, edr_telemetry, incidents_handled, observe, observe_all,
     rules::{
-        self, DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
-        EXCLUDED_DEVICE_NAMES_PARAMETER_NAME, Inputs, JUDGE, JudgedInputs,
+        self, ALL_JUDGES, ALL_RULES, DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL,
+        EXCLUDED_DEVICE_NAMES, EXCLUDED_DEVICE_NAMES_PARAMETER_NAME, Inputs, JUDGE, JudgedInputs,
         MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN, Machine, MatchedBy, Outcome,
-        PARAMETERS, RULE, Receipt, Settings, SourceError, Standing, assess,
+        PARAMETERS, RULE, Receipt, SECURITY_ALERT_READ_ALL_PERMISSION,
+        SECURITY_INCIDENT_READ_ALL_PERMISSION, Settings, SourceError, Standing,
+        VULNERABILITY_READ_ALL_PERMISSION, assess,
     },
     test_support::{
         AAD_NOT_ONBOARDED, AAD_ONBOARDED, AAD_STALE, CLIENT_ID, CLIENT_SECRET,
@@ -42,6 +49,7 @@ use super::{
         machine, machines_page, northwind_roster, recorded_roster, rippling_serial_only_roster,
         roster_device, rsa_certificate_file, secret_file, settings_with,
     },
+    vuln_freshness,
 };
 use crate::{
     access::AccessPolicy,
@@ -325,8 +333,16 @@ async fn all_onboarded_and_recent_within_seven_day_default_passes_even_with_unse
         Some(MDE_ONBOARDED_HOST)
     );
 
-    let form = fake.last_token_form().unwrap();
-    assert_eq!(form.get("scope").map(String::as_str), Some(DEFENDER_SCOPE));
+    let defender_form = fake.token_form_for_scope(DEFENDER_SCOPE).unwrap();
+    assert_eq!(
+        defender_form.get("scope").map(String::as_str),
+        Some(DEFENDER_SCOPE)
+    );
+    let graph_form = fake.token_form_for_scope(GRAPH_SCOPE).unwrap();
+    assert_eq!(
+        graph_form.get("scope").map(String::as_str),
+        Some(GRAPH_SCOPE)
+    );
 
     assert_eq!(
         collected.receipt.replay(&collected.receipt.settings),
@@ -418,6 +434,9 @@ fn individual_failure_stale_boundary_and_undecided_cases_give_stated_outcomes() 
         onboarding_status: status.map(str::to_owned),
         health_status: Some("Active".to_owned()),
         last_seen,
+        exposure_level: None,
+        device_value: None,
+        machine_tags: Vec::new(),
     };
     let eval = |machines: Vec<Machine>, settings: &Settings| {
         let inputs = Inputs {
@@ -584,6 +603,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             }],
             machines_error: None,
             missing_permissions: Vec::new(),
@@ -616,6 +638,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             }],
             machines_error: None,
             missing_permissions: Vec::new(),
@@ -651,6 +676,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             }],
             machines_error: None,
             missing_permissions: Vec::new(),
@@ -684,6 +712,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                     onboarding_status: Some("Onboarded".to_owned()),
                     health_status: Some("Active".to_owned()),
                     last_seen: recent,
+                    exposure_level: None,
+                    device_value: None,
+                    machine_tags: Vec::new(),
                 },
                 Machine {
                     id: "m2".to_owned(),
@@ -694,6 +725,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                     onboarding_status: Some("Onboarded".to_owned()),
                     health_status: Some("Active".to_owned()),
                     last_seen: recent,
+                    exposure_level: None,
+                    device_value: None,
+                    machine_tags: Vec::new(),
                 },
             ],
             machines_error: None,
@@ -724,6 +758,9 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             }],
             machines_error: None,
             missing_permissions: Vec::new(),
@@ -804,6 +841,9 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         onboarding_status: Some("Onboarded".to_owned()),
         health_status: Some("Active".to_owned()),
         last_seen: recent,
+        exposure_level: None,
+        device_value: None,
+        machine_tags: Vec::new(),
     };
 
     // Unset exclusions with excludable failing computer -> InsufficientEvidence naming excludedDeviceNames.
@@ -1475,8 +1515,9 @@ async fn rsa_ps256_certificate_auth_and_non_rsa_key_and_unreadable_file() {
     assert_eq!(collected.failure, None);
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
 
-    let form = fake.last_token_form().unwrap();
+    let form = fake.token_form_for_scope(DEFENDER_SCOPE).unwrap();
     assert_eq!(form.get("scope").map(String::as_str), Some(DEFENDER_SCOPE));
+    assert!(fake.token_form_for_scope(GRAPH_SCOPE).is_some());
     assert_eq!(
         form.get("client_assertion_type").map(String::as_str),
         Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
@@ -1643,6 +1684,9 @@ fn judged_inputs_tamper_and_overflow_rejection_and_400_computer_fleet_export() {
             onboarding_status: Some("Onboarded".to_owned()),
             health_status: Some("Inactive".to_owned()),
             last_seen: Some(observed_at - ChronoDuration::days(10)),
+            exposure_level: None,
+            device_value: None,
+            machine_tags: Vec::new(),
         }],
         machines_error: None,
         missing_permissions: Vec::new(),
@@ -1730,6 +1774,9 @@ fn judged_inputs_tamper_and_overflow_rejection_and_400_computer_fleet_export() {
             onboarding_status: Some(status.to_owned()),
             health_status: Some("Active".to_owned()),
             last_seen: Some(observed_at - ChronoDuration::days(days_ago)),
+            exposure_level: None,
+            device_value: None,
+            machine_tags: Vec::new(),
         });
     }
     let fleet_inputs = Inputs {
@@ -1839,13 +1886,18 @@ async fn no_secret_private_key_assertion_or_bearer_token_leaks_to_logs_debug_rec
     inspected.push_str(&String::from_utf8(sink.0.lock().unwrap().clone()).unwrap());
     inspected.push_str(&serde_json::to_string(&sec_run.receipt).unwrap());
     inspected.push_str(&serde_json::to_string(&cert_run.receipt).unwrap());
-    inspected.push_str(
-        &serde_json::to_string(&portable::export(WORKSPACE, &check_from(&sec_run)).unwrap())
-            .unwrap(),
-    );
-    inspected.push_str(
-        &serde_json::to_string(&portable::export(WORKSPACE, &check_from(&cert_run)).unwrap())
-            .unwrap(),
+    for result in sec_run
+        .check_results(WORKSPACE, TENANT_ID)
+        .iter()
+        .chain(cert_run.check_results(WORKSPACE, TENANT_ID).iter())
+    {
+        inspected.push_str(
+            &serde_json::to_string(&portable::export(WORKSPACE, result).unwrap()).unwrap(),
+        );
+    }
+    assert!(
+        !inspected.contains("synthetic-snmp-secret-never-stored"),
+        "SNMP authentication parameter must be discarded at the wire boundary"
     );
 
     let key_line = rsa_pem
@@ -1910,6 +1962,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
             onboarding_status: Some("Onboarded".to_owned()),
             health_status: Some("Active".to_owned()),
             last_seen: recent,
+            exposure_level: None,
+            device_value: None,
+            machine_tags: Vec::new(),
         }],
         machines_error: None,
         missing_permissions: Vec::new(),
@@ -1962,6 +2017,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             },
             Machine {
                 id: "m2-dup-aad".to_owned(),
@@ -1972,6 +2030,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             },
         ],
         machines_error: None,
@@ -2038,6 +2099,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             },
             Machine {
                 id: "m-ios".to_owned(),
@@ -2048,6 +2112,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
                 onboarding_status: Some("Onboarded".to_owned()),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             },
         ],
         machines_error: None,
@@ -2086,6 +2153,9 @@ fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_devi
             onboarding_status: Some("Onboarded".to_owned()),
             health_status: Some("Active".to_owned()),
             last_seen: recent,
+            exposure_level: None,
+            device_value: None,
+            machine_tags: Vec::new(),
         }],
         machines_error: None,
         missing_permissions: Vec::new(),
@@ -2411,6 +2481,9 @@ async fn http_200_empty_fails_unlike_404_onboarding_casing_blank_token_and_retry
                 onboarding_status: status.map(str::to_owned),
                 health_status: Some("Active".to_owned()),
                 last_seen: recent,
+                exposure_level: None,
+                device_value: None,
+                machine_tags: Vec::new(),
             }],
             machines_error: None,
             missing_permissions: Vec::new(),
@@ -2599,6 +2672,9 @@ fn receipt_replay_detects_settings_regression_from_decided_to_undecided() {
             onboarding_status: Some("Onboarded".to_owned()),
             health_status: Some("Active".to_owned()),
             last_seen: Some(observed_at - ChronoDuration::days(10)),
+            exposure_level: None,
+            device_value: None,
+            machine_tags: Vec::new(),
         }],
         machines_error: None,
         missing_permissions: Vec::new(),
@@ -2948,7 +3024,14 @@ async fn unset_exclusions_on_excludable_failure_records_setting_not_set_and_keep
     );
     assert_eq!(check.blocking_settings(), [EXCLUDED_DEVICE_NAMES.key]);
     assert!(check.collection().coverage.complete_for_connection());
-    assert!(super::run_complete(&collected, &check));
+    assert!(super::run_complete(
+        &collected,
+        std::slice::from_ref(&check)
+    ));
+    assert!(super::run_complete(
+        &collected,
+        &collected.check_results(WORKSPACE, TENANT_ID)
+    ));
     assert_eq!(
         verify_portable(&check).outcome,
         ContractOutcome::InsufficientEvidence
@@ -2969,7 +3052,10 @@ async fn unset_exclusions_on_excludable_failure_records_setting_not_set_and_keep
             .coverage
             .complete_for_connection()
     );
-    assert!(!super::run_complete(&missing_roster, &missing_check));
+    assert!(!super::run_complete(
+        &missing_roster,
+        std::slice::from_ref(&missing_check)
+    ));
 }
 
 #[tokio::test]
@@ -3066,4 +3152,458 @@ async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_sin
         replayed.replay_versioned(&replayed.settings),
         Some(replayed_assessment)
     );
+}
+
+#[tokio::test]
+async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbing_and_audience() {
+    let now = Utc::now();
+    let recent = (now - ChronoDuration::hours(2)).to_rfc3339();
+    let old = (now - ChronoDuration::hours(48)).to_rfc3339();
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+
+    // 1. Paginated Graph alerts_v2 with Prefer header on every page and free-text stripped.
+    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=status%20ne%20'resolved'";
+    let alerts_p2 = "/v1.0/security/alerts_v2?$skiptoken=alerts-p2";
+    fake.set(
+        alerts_p1,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "alert-001",
+                "incidentId": "inc-101",
+                "title": "Suspicious PowerShell",
+                "serviceSource": "microsoftDefenderForEndpoint",
+                "severity": "high",
+                "status": "new",
+                "createdDateTime": old,
+                "lastUpdateDateTime": recent,
+                "description": "FREE-TEXT-SECRET-DESCRIPTION-NEVER-STORED",
+                "comments": [{"comment": "FREE-TEXT-COMMENT-NEVER-STORED"}],
+                "evidence": [{"@odata.type": "#microsoft.graph.security.processEvidence"}]
+            }],
+            "@odata.nextLink": fake.link(alerts_p2)
+        }))],
+    );
+    fake.set(
+        alerts_p2,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "alert-002",
+                "incidentId": "inc-102",
+                "title": "Non-MDE alert",
+                "serviceSource": "microsoftDefenderForOffice365",
+                "severity": "high",
+                "status": "new",
+                "createdDateTime": old,
+                "lastUpdateDateTime": recent
+            }]
+        }))],
+    );
+
+    // 2. Paginated Graph incidents with $expand=alerts, omitted $top, and Prefer header on every page.
+    let inc_p1 = "/v1.0/security/incidents?$filter=status%20ne%20'redirected'&$expand=alerts";
+    let inc_p2 = "/v1.0/security/incidents?$skiptoken=inc-p2";
+    fake.set(
+        inc_p1,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "inc-101",
+                "displayName": "Endpoint incident",
+                "severity": "high",
+                "status": "active",
+                "assignedTo": null,
+                "createdDateTime": old,
+                "lastUpdateDateTime": recent,
+                "comments": [{"comment": "INCIDENT-COMMENT-NEVER-STORED"}],
+                "alerts": [{"serviceSource": "microsoftDefenderForEndpoint"}]
+            }],
+            "@odata.nextLink": fake.link(inc_p2)
+        }))],
+    );
+    fake.set(
+        inc_p2,
+        vec![Page::ok(json!({
+            "value": [{
+                "id": "inc-102",
+                "displayName": "Resolved incident",
+                "severity": "medium",
+                "status": "resolved",
+                "assignedTo": "analyst@northwind.example",
+                "classification": "truePositive",
+                "determination": "malware",
+                "createdDateTime": old,
+                "lastUpdateDateTime": recent,
+                "alerts": [{"serviceSource": "microsoftDefenderForOffice365"}]
+            }]
+        }))],
+    );
+
+    // 3. Paginated SoftwareVulnerabilitiesByMachine using pageSize=200000 and no $top.
+    let sw_p1 = format!(
+        "/api/machines/SoftwareVulnerabilitiesByMachine?pageSize={VULNERABILITIES_EXPORT_PAGE_SIZE}"
+    );
+    let sw_p2 = "/api/machines/SoftwareVulnerabilitiesByMachine?$skiptoken=sw-p2";
+    fake.set(
+        &sw_p1,
+        vec![Page::ok(json!({
+            "value": [{"id": "sv-1", "deviceId": MDE_ONBOARDED_AAD, "lastSeen": recent}],
+            "@odata.nextLink": fake.link(sw_p2)
+        }))],
+    );
+    fake.set(
+        sw_p2,
+        vec![Page::ok(json!({
+            "value": [{"id": "sv-2", "deviceId": MDE_ONBOARDED_HOST, "lastSeen": recent}]
+        }))],
+    );
+
+    let mut rule_settings = RuleSettings::with_sensor_coverage(confirmed_no_exclusions_settings());
+    rule_settings.alerts_triaged = TestSettings::from_values(
+        &alerts_triaged::PARAMETERS,
+        [
+            (
+                alerts_triaged::MIN_SEVERITY.key,
+                SettingValue::Label("high".to_owned()),
+            ),
+            (
+                alerts_triaged::HIGH_TRIAGE_SLA_HOURS.key,
+                SettingValue::Label("4".to_owned()),
+            ),
+            (
+                alerts_triaged::MAX_IN_PROGRESS_HOURS.key,
+                SettingValue::Label("72".to_owned()),
+            ),
+        ],
+    )
+    .unwrap();
+    rule_settings.asset_discovery = TestSettings::from_values(
+        &asset_discovery::PARAMETERS,
+        [(
+            asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+            SettingValue::Label("true".to_owned()),
+        )],
+    )
+    .unwrap();
+    rule_settings.incidents_handled = TestSettings::from_values(
+        &incidents_handled::PARAMETERS,
+        [
+            (
+                incidents_handled::MIN_INCIDENT_SEVERITY.key,
+                SettingValue::Label("high".to_owned()),
+            ),
+            (
+                incidents_handled::MAX_INITIAL_RESPONSE_HOURS.key,
+                SettingValue::Label("4".to_owned()),
+            ),
+            (
+                incidents_handled::MAX_RESOLUTION_HOURS.key,
+                SettingValue::Label("72".to_owned()),
+            ),
+            (
+                incidents_handled::MDE_ONLY_INCIDENTS.key,
+                SettingValue::Label("true".to_owned()),
+            ),
+        ],
+    )
+    .unwrap();
+    rule_settings.edr_telemetry = TestSettings::from_values(
+        &edr_telemetry::PARAMETERS,
+        [
+            (
+                edr_telemetry::MAX_LAST_SEEN_STALENESS_HOURS.key,
+                SettingValue::Label("168".to_owned()),
+            ),
+            (
+                edr_telemetry::CONFIRM_EDR_LICENSING.key,
+                SettingValue::Label("true".to_owned()),
+            ),
+        ],
+    )
+    .unwrap();
+    rule_settings.vuln_freshness = TestSettings::from_values(
+        &vuln_freshness::PARAMETERS,
+        [(
+            vuln_freshness::MAX_DB_AGE_DAYS.key,
+            SettingValue::Days(14),
+        )],
+    )
+    .unwrap();
+
+    let (_dir, secret) = secret_file();
+    let config = secret_config(&fake, secret);
+    let collected = observe_all(&config, Some(healthy_roster()), &rule_settings, deadline()).await;
+
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.hunting_permission_granted, Some(false));
+
+    // Prefer: include-unknown-enum-members sent on every Graph alerts & incidents page.
+    for path in [alerts_p1, alerts_p2, inc_p1, inc_p2] {
+        let prefers = fake.prefer_headers(path);
+        assert_eq!(
+            prefers,
+            vec![Some("include-unknown-enum-members".to_owned())],
+            "missing Prefer header on {path}"
+        );
+    }
+    assert_eq!(fake.hits(&sw_p1), 1);
+    assert_eq!(fake.hits(sw_p2), 1);
+
+    // Every one of the 6 check results exports within 64 KiB and verifies portably under ALL_JUDGES.
+    let results = collected.check_results(WORKSPACE, TENANT_ID);
+    assert_eq!(results.len(), 6);
+    let outcomes: BTreeMap<&str, ContractOutcome> = results
+        .iter()
+        .map(|check| {
+            let bundle = portable::export(WORKSPACE, check).unwrap();
+            let bytes = serde_json::to_vec(&bundle).unwrap();
+            assert!(bytes.len() <= MAX_BYTES, "export exceeded 64 KiB");
+            let expected = digest(&bytes);
+            let verified =
+                portable::verify_judged(bytes.as_slice(), &expected, ALL_RULES, &ALL_JUDGES)
+                    .unwrap();
+            (check.collection().rule.id, verified.outcome)
+        })
+        .collect();
+
+    assert_eq!(outcomes[RULE.id], ContractOutcome::Passed);
+    assert_eq!(outcomes[alerts_triaged::RULE.id], ContractOutcome::Failed);
+    assert_eq!(outcomes[asset_discovery::RULE.id], ContractOutcome::Passed);
+    assert_eq!(
+        outcomes[incidents_handled::RULE.id],
+        ContractOutcome::Failed
+    );
+    assert_eq!(outcomes[edr_telemetry::RULE.id], ContractOutcome::Passed);
+    assert_eq!(outcomes[vuln_freshness::RULE.id], ContractOutcome::Passed);
+
+    // Wire scrubbing: SNMP secrets and free-text descriptions/comments never appear in the receipt.
+    let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
+    for forbidden in [
+        "synthetic-snmp-secret-never-stored",
+        "FREE-TEXT-SECRET-DESCRIPTION-NEVER-STORED",
+        "FREE-TEXT-COMMENT-NEVER-STORED",
+        "INCIDENT-COMMENT-NEVER-STORED",
+    ] {
+        assert!(!receipt_json.contains(forbidden), "leaked {forbidden}");
+    }
+
+    // SoftwareVulnerabilitiesByMachine pagination counts aggregated across both pages.
+    let sw_summary = collected
+        .receipt
+        .vuln_freshness
+        .as_ref()
+        .unwrap()
+        .inputs
+        .software_vulnerabilities
+        .as_ref()
+        .unwrap();
+    assert_eq!(sw_summary.pages_read, 2);
+    assert_eq!(sw_summary.record_count, 2);
+    assert_eq!(sw_summary.distinct_device_count, 2);
+}
+
+#[tokio::test]
+async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_health_accurately() {
+    let (_dir, secret) = secret_file();
+
+    // 1. Optional ThreatHunting.Read.All returns 403 by default in FakeDefender; health stays Verified.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    let config = secret_config(&fake, secret.clone());
+    let run = observe_all(
+        &config,
+        Some(healthy_roster()),
+        &RuleSettings::with_sensor_coverage(confirmed_no_exclusions_settings()),
+        deadline(),
+    )
+    .await;
+    assert_eq!(run.health.state, HealthState::Verified);
+    assert_eq!(run.receipt.hunting_permission_granted, Some(false));
+    // With max_db_age_days unset, /api/vulnerabilities is not queried.
+    assert_eq!(
+        run.receipt
+            .vuln_freshness
+            .as_ref()
+            .unwrap()
+            .inputs
+            .vulnerabilities_queried_since,
+        None
+    );
+
+    // 2. Graph token 401/Refused -> Revoked (reason: None) even though MDE succeeded.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set_graph_token_behavior(Some(TokenBehavior::InvalidClient));
+    let graph_refused = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(graph_refused.failure, Some(Failure::TokenRefused));
+    assert_eq!(graph_refused.health.state, HealthState::Revoked);
+    assert_eq!(graph_refused.health.reason, None);
+    assert_eq!(
+        graph_refused
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .inputs
+            .alerts_error,
+        Some(SourceError::Authentication)
+    );
+
+    // 3. Graph alerts_v2 403 -> Degraded(MissingPermission) naming SecurityAlert.Read.All.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/alerts_v2?$filter=status%20ne%20'resolved'",
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let graph_403 = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(graph_403.health.state, HealthState::Degraded);
+    assert_eq!(
+        graph_403.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        graph_403
+            .receipt
+            .alerts_triaged
+            .as_ref()
+            .unwrap()
+            .inputs
+            .missing_permissions,
+        vec![SECURITY_ALERT_READ_ALL_PERMISSION.to_owned()]
+    );
+    assert!(
+        graph_403
+            .receipt
+            .incidents_handled
+            .as_ref()
+            .unwrap()
+            .inputs
+            .missing_permissions
+            .is_empty()
+    );
+
+    // 4. Graph incidents cross-origin @odata.nextLink -> PaginationGap and Degraded(PaginationGap).
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/v1.0/security/incidents?$filter=status%20ne%20'redirected'",
+        vec![Page::ok(json!({
+            "value": [],
+            "@odata.nextLink": "https://evil.example/v1.0/security/incidents?$skiptoken=leak"
+        }))],
+    );
+    let graph_gap = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        graph_gap
+            .receipt
+            .incidents_handled
+            .as_ref()
+            .unwrap()
+            .inputs
+            .incidents_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(graph_gap.health.state, HealthState::Degraded);
+    assert_eq!(graph_gap.health.reason, Some(CoverageReason::PaginationGap));
+
+    // 5. Preview DeviceAuthenticatedScanDefinitions 404 keeps health Verified when
+    //    require_authenticated_network_scans is false, and degrades when required/unset.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        "/api/DeviceAuthenticatedScanDefinitions",
+        vec![Page::status(StatusCode::NOT_FOUND)],
+    );
+    let mut opt_out = RuleSettings::defaults();
+    opt_out.asset_discovery = TestSettings::from_values(
+        &asset_discovery::PARAMETERS,
+        [(
+            asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+            SettingValue::Label("false".to_owned()),
+        )],
+    )
+    .unwrap();
+    let opted_out_run = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &opt_out,
+        deadline(),
+    )
+    .await;
+    assert_eq!(opted_out_run.health.state, HealthState::Verified);
+    assert_eq!(
+        opted_out_run
+            .receipt
+            .asset_discovery
+            .as_ref()
+            .unwrap()
+            .inputs
+            .scan_definitions_error,
+        Some(SourceError::EndpointNotFound)
+    );
+
+    let required_run = observe_all(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(required_run.health.state, HealthState::Degraded);
+    assert_eq!(
+        required_run.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+
+    // 6. SoftwareVulnerabilitiesByMachine 403 names Vulnerability.Read.All and degrades health.
+    let fake = FakeDefender::start().await;
+    fake.all_onboarded();
+    fake.set(
+        &format!(
+            "/api/machines/SoftwareVulnerabilitiesByMachine?pageSize={VULNERABILITIES_EXPORT_PAGE_SIZE}"
+        ),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let vuln_403 = observe_all(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &RuleSettings::defaults(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(vuln_403.health.state, HealthState::Degraded);
+    assert_eq!(
+        vuln_403.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        vuln_403
+            .receipt
+            .vuln_freshness
+            .as_ref()
+            .unwrap()
+            .inputs
+            .missing_permissions,
+        vec![VULNERABILITY_READ_ALL_PERMISSION.to_owned()]
+    );
+    assert_eq!(SECURITY_INCIDENT_READ_ALL_PERMISSION, "SecurityIncident.Read.All");
 }

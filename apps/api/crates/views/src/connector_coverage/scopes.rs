@@ -198,7 +198,7 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
-    defender_decided: bool,
+    defender_decided: BTreeSet<&'static str>,
     datadog_decided: bool,
     knowbe4_decided: bool,
     onepassword_decided: bool,
@@ -435,28 +435,27 @@ impl Configured {
         ));
         // Microsoft Defender for Endpoint reads the deployment's tenant. Keeping that target in
         // scope preserves unread scopes, partial reasons, and earlier complete run times while
-        // `defender_decided` keeps the test uncovered unless the latest run replays to a decided
-        // outcome under current settings.
+        // `defender_decided` keeps each test uncovered unless the latest run replays to a decided
+        // outcome under that rule's current settings.
         let mut defender_scopes = BTreeSet::new();
-        let mut defender_decided = false;
+        let mut defender_decided = BTreeSet::new();
         if let Some(config) = microsoft_defender_endpoint::routes::configured_for(
             &platforms.microsoft_defender_endpoint,
             workspace,
         ) {
             defender_scopes.insert(config.tenant_id().to_owned());
-            let settings = test_settings::resolve(
-                connection,
-                workspace,
-                &microsoft_defender_endpoint::PARAMETERS,
-            )
-            .await?;
-            defender_decided = microsoft_defender_endpoint::latest_run_decided(
-                connection,
-                workspace,
-                config.tenant_id(),
-                &settings,
-            )
-            .await?;
+            for rule in microsoft_defender_endpoint::ALL_RULES {
+                if microsoft_defender_endpoint::rule_scope_decided(
+                    connection,
+                    workspace,
+                    config.tenant_id(),
+                    rule.id,
+                )
+                .await?
+                {
+                    defender_decided.insert(rule.id);
+                }
+            }
         }
         listed.push((
             Provider::MicrosoftDefenderEndpoint,
@@ -837,7 +836,7 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
-            Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            Provider::MicrosoftDefenderEndpoint => self.defender_decided.contains(rule_id),
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided,
