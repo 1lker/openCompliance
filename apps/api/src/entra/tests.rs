@@ -606,7 +606,10 @@ mod microsoft {
                 }]
             })
         } else if method == "GET"
-            && path == graph(&format!("security/auditLog/queries/{AUDIT_QUERY_ID}/records"))
+            && path
+                == graph(&format!(
+                    "security/auditLog/queries/{AUDIT_QUERY_ID}/records"
+                ))
         {
             json!({
                 "value": [{
@@ -1386,7 +1389,11 @@ async fn m365_checks_record_with_workspace_settings_and_replay_offline() {
 
     let mut tx = pool.begin().await.unwrap();
     // Rule 1: SharePoint external sharing
-    for (param_idx, label) in [(0, "Authenticated-Guests-Only"), (1, "Allow-List"), (2, "TRUE")] {
+    for (param_idx, label) in [
+        (0, "Authenticated-Guests-Only"),
+        (1, "Allow-List"),
+        (2, "TRUE"),
+    ] {
         apply_m365(
             &mut tx,
             &workspace,

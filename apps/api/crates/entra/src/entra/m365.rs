@@ -17,9 +17,9 @@ use sqlx::PgConnection;
 use super::{
     Config,
     collect::{
-        MAX_SECURE_SCORE_MILLIS, SecureScoreControlProfile, SecureScoreControlScore,
-        SecurityAlert, SecurityAlertSeverity, SecurityAlertStatus,
-        SharePointDomainRestrictionMode, SharePointSharingCapability, Snapshot,
+        MAX_SECURE_SCORE_MILLIS, SecureScoreControlProfile, SecureScoreControlScore, SecurityAlert,
+        SecurityAlertSeverity, SecurityAlertStatus, SharePointDomainRestrictionMode,
+        SharePointSharingCapability, Snapshot,
     },
     constants::{
         AUDIT_LOGS_QUERY_ENTRA, AUDIT_LOGS_QUERY_EXCHANGE, AUDIT_LOGS_QUERY_ONEDRIVE,
@@ -1117,7 +1117,11 @@ fn evaluate_sharepoint_external_sharing(
                 Err(error) => format!(
                     "Tenant {}: {}",
                     config.tenant_id,
-                    read_m365_error_text(*error, SHAREPOINT_TENANT_SETTINGS, SHAREPOINT_ONLINE_LICENCE)
+                    read_m365_error_text(
+                        *error,
+                        SHAREPOINT_TENANT_SETTINGS,
+                        SHAREPOINT_ONLINE_LICENCE
+                    )
                 ),
             },
             observed_at,
@@ -1473,16 +1477,17 @@ fn classify_alert(alert: &SecurityAlert, finished_at: DateTime<Utc>) -> AlertBuc
     ) {
         return AlertBucket::Unclassified;
     }
-    let Some(severity) = alert.severity.and_then(SecurityAlertSeverity::canonical_str) else {
+    let Some(severity) = alert
+        .severity
+        .and_then(SecurityAlertSeverity::canonical_str)
+    else {
         return AlertBucket::Unclassified;
     };
     if alert.created_at_unparseable {
         return AlertBucket::CorruptTimestamp;
     }
     match alert.created_at {
-        Some(created_at) if created_at <= finished_at => {
-            AlertBucket::Active(severity, created_at)
-        }
+        Some(created_at) if created_at <= finished_at => AlertBucket::Active(severity, created_at),
         _ => AlertBucket::CorruptTimestamp,
     }
 }
@@ -1578,10 +1583,7 @@ fn evaluate_security_alerts_triage(
                 let partial_note = if alerts.is_empty() {
                     String::new()
                 } else {
-                    format!(
-                        " Evaluated {} alert(s) read before the gap.",
-                        alerts.len()
-                    )
+                    format!(" Evaluated {} alert(s) read before the gap.", alerts.len())
                 };
                 format!(
                     "Tenant {}: {}{partial_note}",
@@ -1694,9 +1696,7 @@ fn evaluate_security_alerts_triage(
         .map(|alert| {
             let priority = match classify_alert(alert, finished_at) {
                 AlertBucket::Active(sev, created_at) => {
-                    let is_in_scope = severities
-                        .as_ref()
-                        .is_some_and(|set| set.contains(sev));
+                    let is_in_scope = severities.as_ref().is_some_and(|set| set.contains(sev));
                     let is_overdue = limit_secs
                         .is_some_and(|limit| age_exceeds_seconds(created_at, finished_at, limit));
                     if is_in_scope && is_overdue {
@@ -1915,11 +1915,7 @@ fn secure_score_outcome(
             any_indeterminate = true;
             continue;
         };
-        if !state.in_snapshot
-            || !state.profile_present
-            || state.deprecated
-            || state.corrupt_score
-        {
+        if !state.in_snapshot || !state.profile_present || state.deprecated || state.corrupt_score {
             any_indeterminate = true;
             continue;
         }
@@ -2005,8 +2001,7 @@ fn evaluate_secure_score_controls(
         None => (None, false),
     };
 
-    let duplicate_control_conflict = score_snap
-        .is_some_and(|snap| snap.duplicate_control_conflict)
+    let duplicate_control_conflict = score_snap.is_some_and(|snap| snap.duplicate_control_conflict)
         || profiles_data.is_some_and(|profiles| profiles.duplicate_profile_conflict);
 
     let mut score_by_name: BTreeMap<String, &SecureScoreControlScore> = BTreeMap::new();
@@ -2702,7 +2697,11 @@ fn evaluate_audit_log_activity(
 
         // Emit per-workload observations first so bundle trimming always keeps workload summaries.
         for workload in ["entra", "exchange", "onedrive", "sharepoint"] {
-            let detail = match inputs.workloads.iter().find(|entry| entry.workload == workload) {
+            let detail = match inputs
+                .workloads
+                .iter()
+                .find(|entry| entry.workload == workload)
+            {
                 Some(entry) => format!(
                     "Observed {} audit record(s); newest createdDateTime: {}.",
                     entry.record_count,
@@ -2759,7 +2758,9 @@ fn evaluate_audit_log_activity(
         Outcome::Passed => {
             "Recent Microsoft Purview Unified Audit Log activity was observed for every required workload."
         }
-        _ => "Recent Microsoft Purview Unified Audit Log activity could not be verified for every required workload.",
+        _ => {
+            "Recent Microsoft Purview Unified Audit Log activity could not be verified for every required workload."
+        }
     };
     let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 

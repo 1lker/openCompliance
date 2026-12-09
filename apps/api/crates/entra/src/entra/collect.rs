@@ -1408,7 +1408,11 @@ async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivity
         .into_iter()
         .partition(|query| query.filter_end_at.is_none());
     unbounded.sort_by(|a, b| a.id.cmp(&b.id));
-    bounded.sort_by(|a, b| b.filter_end_at.cmp(&a.filter_end_at).then_with(|| a.id.cmp(&b.id)));
+    bounded.sort_by(|a, b| {
+        b.filter_end_at
+            .cmp(&a.filter_end_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
 
     let mut seen_record_ids = BTreeSet::new();
     let mut records = Vec::new();

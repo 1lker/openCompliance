@@ -206,7 +206,13 @@ pub fn results_of_all(
         primary: rules::result(snapshot, config, now, now),
         additional: rules::essential_eight_results(snapshot, config, settings, now, now)
             .into_iter()
-            .chain(rules::m365_results(snapshot, config, m365_settings, now, now))
+            .chain(rules::m365_results(
+                snapshot,
+                config,
+                m365_settings,
+                now,
+                now,
+            ))
             .collect(),
     }
 }
@@ -291,7 +297,13 @@ pub fn unread_all_with_m365(
         primary: rules::result(&snapshot, config, now, now),
         additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
             .into_iter()
-            .chain(rules::m365_results(&snapshot, config, m365_settings, now, now))
+            .chain(rules::m365_results(
+                &snapshot,
+                config,
+                m365_settings,
+                now,
+                now,
+            ))
             .collect(),
     }
 }

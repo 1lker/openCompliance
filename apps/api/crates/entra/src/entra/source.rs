@@ -343,7 +343,10 @@ mod tests {
 
     #[test]
     fn unauthorized_is_never_classified_as_missing_permission() {
-        assert_eq!(classify(StatusCode::UNAUTHORIZED), SourceError::Unauthorized);
+        assert_eq!(
+            classify(StatusCode::UNAUTHORIZED),
+            SourceError::Unauthorized
+        );
         for code in [
             "InvalidAuthenticationToken",
             "ExpiredAuthenticationToken",
@@ -373,10 +376,7 @@ mod tests {
             classify(StatusCode::TOO_MANY_REQUESTS),
             SourceError::RateLimited
         );
-        assert_eq!(
-            SourceError::RateLimited.reason(),
-            CoverageReason::RateLimit
-        );
+        assert_eq!(SourceError::RateLimited.reason(), CoverageReason::RateLimit);
         for code in ["TooManyRequests", "ActivityLimitReached"] {
             let body = json!({ "error": { "code": code } });
             assert_eq!(

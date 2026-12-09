@@ -123,7 +123,8 @@ async fn restricted_sharepoint_configurations_pass_and_replay_offline() {
             Some(false),
         )),
     );
-    let strict_settings = M365Settings::defaults().with_sharepoint_sharing("disabled", "allow-list", true);
+    let strict_settings =
+        M365Settings::defaults().with_sharepoint_sharing("disabled", "allow-list", true);
     let check = run_sharepoint(&fetch, &strict_settings).await;
     assert_eq!(check.outcome(), Outcome::Passed);
     assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
@@ -145,7 +146,11 @@ async fn restricted_sharepoint_configurations_pass_and_replay_offline() {
         .find(|item| item.key == "summary:api-scope-boundary")
         .expect("missing API scope boundary observation");
     assert!(scope_obs.detail.contains("OneDriveSharingCapability"));
-    assert!(scope_obs.detail.contains("RequireAnonymousLinksExpireInDays"));
+    assert!(
+        scope_obs
+            .detail
+            .contains("RequireAnonymousLinksExpireInDays")
+    );
 
     // 2. Existing guests + allow-list with normalized, deduplicated domains passes.
     let mut fetch = tenant();
@@ -227,7 +232,8 @@ async fn open_sharepoint_configurations_fail_and_replay_offline() {
         "existing-guests-only",
         "authenticated-guests-only",
     ] {
-        let settings = M365Settings::defaults().with_sharepoint_sharing(max_option, "allow-list", true);
+        let settings =
+            M365Settings::defaults().with_sharepoint_sharing(max_option, "allow-list", true);
         let check = run_sharepoint(&fetch, &settings).await;
         assert_eq!(check.outcome(), Outcome::Failed, "max={max_option}");
         assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
@@ -315,7 +321,10 @@ async fn unlicensed_refused_expired_rate_limited_and_unreadable_cases_are_insuff
     //    OutOfLicence only, NEVER Passed, NEVER SettingNotSet (even when settings are unset).
     for settings in [&configured_settings, &unset_settings] {
         let mut fetch = tenant();
-        fetch.set(collect::sharepoint_settings_url(), Err(SourceError::NotFound));
+        fetch.set(
+            collect::sharepoint_settings_url(),
+            Err(SourceError::NotFound),
+        );
         let check = run_sharepoint(&fetch, settings).await;
         assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(check.collection().coverage.state(), CoverageState::Unknown);
@@ -460,8 +469,14 @@ async fn malformed_sharepoint_payloads_reject_strictly_as_unavailable() {
         ("non-object array", json!([])),
         ("non-object string", json!("ok")),
         ("missing sharingCapability", json!({})),
-        ("null sharingCapability", json!({ "sharingCapability": null })),
-        ("non-string sharingCapability", json!({ "sharingCapability": 1 })),
+        (
+            "null sharingCapability",
+            json!({ "sharingCapability": null }),
+        ),
+        (
+            "non-string sharingCapability",
+            json!({ "sharingCapability": 1 }),
+        ),
         (
             "unknown sharingCapability",
             json!({ "sharingCapability": "unknownFutureValue" }),
@@ -782,7 +797,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
     let mut inconsistent = portable::export("northwind", &passed).unwrap();
     inconsistent.record["judged"]["settingsRead"] = json!(false);
     let inconsistent = readdress(inconsistent, M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix);
-    assert!(inconsistent.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        inconsistent
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     // 4. Tampered judged unknown field rejected by deny_unknown_fields.
     let mut extra_field = portable::export("northwind", &passed).unwrap();
@@ -797,7 +816,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         flipped_outcome,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(flipped_outcome.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        flipped_outcome
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     // 6. Tampered setting value (stricter max_sharing_capability = "disabled" on a passed record)
     //    rejected.
@@ -811,7 +834,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         tampered_setting,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(tampered_setting.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        tampered_setting
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     // 7. Tampered setting to invalid choice rejected by conforms().
     let mut invalid_setting = portable::export("northwind", &passed).unwrap();
@@ -820,7 +847,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         invalid_setting,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(invalid_setting.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        invalid_setting
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     // 8. Tampered blockingSettings on a Passed record rejected.
     let mut bogus_blocking = portable::export("northwind", &passed).unwrap();
@@ -829,7 +860,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         bogus_blocking,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(bogus_blocking.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        bogus_blocking
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     // 9. Tampered blockingSettings on an Unset record (unknown key or empty array) rejected.
     let unset = run_sharepoint(&fetch, &M365Settings::defaults()).await;
@@ -839,7 +874,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         unknown_blocking,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(unknown_blocking.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        unknown_blocking
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     let mut empty_blocking = portable::export("northwind", &unset).unwrap();
     empty_blocking.record["blockingSettings"] = json!([]);
@@ -847,7 +886,11 @@ async fn offline_replay_rejects_tampered_inputs_outcome_settings_and_blocking_se
         empty_blocking,
         M365_SHAREPOINT_EXTERNAL_SHARING.check_prefix,
     );
-    assert!(empty_blocking.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        empty_blocking
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 
     let mut missing_reason_blocking = portable::export("northwind", &unset).unwrap();
     missing_reason_blocking.record["coverage"] = json!({ "state": "complete", "reasons": [] });
@@ -985,9 +1028,11 @@ fn m365_parameter_validators_and_inputs_match_contract() {
         "block-list",
         "allow-or-block-list",
     ] {
-        assert!(REQUIRED_DOMAIN_RESTRICTION_MODE.accepts(&SettingValue::Label {
-            label: valid.to_owned(),
-        }));
+        assert!(
+            REQUIRED_DOMAIN_RESTRICTION_MODE.accepts(&SettingValue::Label {
+                label: valid.to_owned(),
+            })
+        );
     }
     for invalid in ["", "invalid", "allowList", "blockList"] {
         assert!(
@@ -1131,7 +1176,10 @@ async fn security_alerts_pass_fail_u32_max_hours_and_partial_pagination_semantic
 
     // 1. Zero open alerts passes and replays offline.
     let mut fetch = tenant();
-    fetch.set(collect::security_alerts_v2_url(), Ok(json!({ "value": [] })));
+    fetch.set(
+        collect::security_alerts_v2_url(),
+        Ok(json!({ "value": [] })),
+    );
     let check = run_security_alerts(&fetch, &settings).await;
     assert_eq!(check.outcome(), Outcome::Passed);
     assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
@@ -1190,7 +1238,10 @@ async fn security_alerts_pass_fail_u32_max_hours_and_partial_pagination_semantic
     assert_eq!(replay_m365(&check).unwrap().outcome, Outcome::Failed);
 
     // 4. Overflow-safe u32::MAX hours SLA: 50-year-old alert does NOT panic and passes cleanly.
-    let ancient = Utc.with_ymd_and_hms(1976, 1, 1, 0, 0, 0).unwrap().to_rfc3339();
+    let ancient = Utc
+        .with_ymd_and_hms(1976, 1, 1, 0, 0, 0)
+        .unwrap()
+        .to_rfc3339();
     let max_hours_settings =
         M365Settings::defaults().with_security_alerts_triage(&["high"], u32::MAX);
     let mut fetch = tenant();
@@ -1253,7 +1304,10 @@ async fn security_alerts_unclassified_corrupt_unlicensed_unset_state_none_and_ta
 
     // 1. All 5 Graph alertStatus values + unclassified / corrupt-timestamp fail-closed cases.
     for (label, item) in [
-        ("status unknown", alert_json("a1", "high", "unknown", &fresh)),
+        (
+            "status unknown",
+            alert_json("a1", "high", "unknown", &fresh),
+        ),
         (
             "status unknownFutureValue",
             alert_json("a2", "high", "unknownFutureValue", &fresh),
@@ -1349,7 +1403,10 @@ async fn security_alerts_unclassified_corrupt_unlicensed_unset_state_none_and_ta
     // 3. Both State::Unset and confirmed-empty State::None emit SettingNotSet + blocking_settings
     //    when readable.
     let mut fetch = tenant();
-    fetch.set(collect::security_alerts_v2_url(), Ok(json!({ "value": [] })));
+    fetch.set(
+        collect::security_alerts_v2_url(),
+        Ok(json!({ "value": [] })),
+    );
     let state_none = M365Settings::defaults().with_security_alerts_triage(&[], 24);
     let check = run_security_alerts(&fetch, &state_none).await;
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
@@ -1366,7 +1423,14 @@ async fn security_alerts_unclassified_corrupt_unlicensed_unset_state_none_and_ta
 
     // 4. Bundle trimming for 450 alerts stays <= portable::MAX_BYTES preserving fixed_facts.
     let many_alerts: Vec<Value> = (0..450)
-        .map(|idx| alert_json(&format!("alert-bulk-{idx:04}"), "high", "inProgress", &fresh))
+        .map(|idx| {
+            alert_json(
+                &format!("alert-bulk-{idx:04}"),
+                "high",
+                "inProgress",
+                &fresh,
+            )
+        })
         .collect();
     let mut fetch = tenant();
     fetch.set(
@@ -1414,7 +1478,11 @@ async fn security_alerts_unclassified_corrupt_unlicensed_unset_state_none_and_ta
         json!((now - Duration::hours(48)).to_rfc3339());
     split_single.record["outcome"] = json!("failed");
     let split_single = readdress(split_single, M365_SECURITY_ALERTS_TRIAGE.check_prefix);
-    assert!(split_single.replay_judged(M365_RULES, &M365_JUDGES).is_err());
+    assert!(
+        split_single
+            .replay_judged(M365_RULES, &M365_JUDGES)
+            .is_err()
+    );
 }
 
 // ===========================================================================
@@ -2049,8 +2117,7 @@ async fn audit_log_honest_fail_closed_truncation_unlicensed_trimming_and_tamper_
     let fresh = (now - Duration::hours(12)).to_rfc3339();
     let stale_7d_1ns = (now - Duration::days(7) - Duration::nanoseconds(1)).to_rfc3339();
     let future = (now + Duration::hours(1)).to_rfc3339();
-    let settings =
-        M365Settings::defaults().with_audit_log_activity(&["exchange", "sharepoint"], 7);
+    let settings = M365Settings::defaults().with_audit_log_activity(&["exchange", "sharepoint"], 7);
 
     // 1. Empty queries (`200 OK { "value": [] }`) -> ALWAYS InsufficientEvidence (NEVER Passed,
     //    NEVER false Failed!). Scope observation explicitly documents auth-context isolation &
