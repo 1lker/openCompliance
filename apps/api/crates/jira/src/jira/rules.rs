@@ -102,7 +102,9 @@ pub fn valid_jira_name(value: &str) -> bool {
     let trimmed = value.trim();
     !trimmed.is_empty()
         && test_settings::any_name(value)
-        && !value.chars().any(|ch| matches!(ch, '\u{2028}' | '\u{2029}'))
+        && !value
+            .chars()
+            .any(|ch| matches!(ch, '\u{2028}' | '\u{2029}'))
 }
 
 /// Issue types treated as change or access requests. Starts unset; confirming empty includes all
@@ -294,9 +296,12 @@ impl Parameters {
         if !issue_types_ok {
             missing.push(ISSUE_TYPES.key);
         }
-        let statuses_ok = self.implemented_statuses.as_deref().is_some_and(|statuses| {
-            !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
-        });
+        let statuses_ok = self
+            .implemented_statuses
+            .as_deref()
+            .is_some_and(|statuses| {
+                !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
+            });
         if !statuses_ok {
             missing.push(IMPLEMENTED_STATUSES.key);
         }
@@ -341,7 +346,10 @@ impl Parameters {
                 return false;
             }
             let stored_type_set: BTreeSet<&str> = stored_types.iter().map(String::as_str).collect();
-            if !req_types.iter().all(|item| stored_type_set.contains(item.as_str())) {
+            if !req_types
+                .iter()
+                .all(|item| stored_type_set.contains(item.as_str()))
+            {
                 return false;
             }
         }

@@ -47,8 +47,14 @@ const PR_SOURCE_TYPES: [&str; 4] = ["github", "gitlab", "bitbucket", "azure_devo
 
 /// Linear rate-limit bucket pairs: `(remaining_header, reset_header)`.
 const RATE_LIMIT_BUCKETS: [(&str, &str); 2] = [
-    ("x-ratelimit-requests-remaining", "x-ratelimit-requests-reset"),
-    ("x-ratelimit-complexity-remaining", "x-ratelimit-complexity-reset"),
+    (
+        "x-ratelimit-requests-remaining",
+        "x-ratelimit-requests-reset",
+    ),
+    (
+        "x-ratelimit-complexity-remaining",
+        "x-ratelimit-complexity-reset",
+    ),
 ];
 
 const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
