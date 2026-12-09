@@ -922,16 +922,27 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
         0
     );
 
-    #[allow(clippy::type_complexity)]
-    let kept: Vec<(
-        i64,
-        String,
-        String,
-        Option<String>,
-        Option<chrono::NaiveDate>,
-        String,
-        chrono::DateTime<chrono::Utc>,
-    )> = sqlx::query_as(
+    #[derive(sqlx::FromRow)]
+    struct KeptDecision {
+        id: i64,
+        user_id: String,
+        decision: String,
+        reason: Option<String>,
+        expires_on: Option<chrono::NaiveDate>,
+        decided_by_member_id: String,
+        decided_at: chrono::DateTime<chrono::Utc>,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct DecisionSummary<'a> {
+        user_id: &'a str,
+        decision: &'a str,
+        reason: Option<&'a str>,
+        expires_on: Option<chrono::NaiveDate>,
+        actor: &'a str,
+    }
+
+    let kept: Vec<KeptDecision> = sqlx::query_as(
         "SELECT id, user_id, decision, reason, expires_on, decided_by_member_id, decided_at
          FROM okta_roster_decisions
          WHERE workspace_id = $1
@@ -944,53 +955,60 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
 
     let expected_first_expiry = chrono::NaiveDate::from_ymd_opt(2999, 1, 31);
     let expected_second_expiry = chrono::NaiveDate::from_ymd_opt(2999, 3, 15);
-    let summary: Vec<(&str, &str, Option<&str>, Option<chrono::NaiveDate>, &str)> = kept
+    let summary: Vec<DecisionSummary<'_>> = kept
         .iter()
-        .map(|(_, user, decision, reason, expiry, actor, _)| {
-            (
-                user.as_str(),
-                decision.as_str(),
-                reason.as_deref(),
-                *expiry,
-                actor.as_str(),
-            )
+        .map(|row| DecisionSummary {
+            user_id: row.user_id.as_str(),
+            decision: row.decision.as_str(),
+            reason: row.reason.as_deref(),
+            expires_on: row.expires_on,
+            actor: row.decided_by_member_id.as_str(),
         })
         .collect();
     assert_eq!(
         summary,
         vec![
-            (
-                PRIYA,
-                "expected",
-                Some("Platform super admin"),
-                None,
-                "priya"
-            ),
-            (
-                LENA,
-                "excluded",
-                Some("Covers support until the new hire starts"),
-                expected_first_expiry,
-                "priya"
-            ),
-            (
-                LENA,
-                "excluded",
-                Some("Extended while onboarding finishes"),
-                expected_second_expiry,
-                "omar"
-            ),
-            (
-                LENA,
-                "removed",
-                Some("Support handover finished"),
-                None,
-                "omar"
-            ),
-            (PRIYA, "removed", None, None, "priya"),
+            DecisionSummary {
+                user_id: PRIYA,
+                decision: "expected",
+                reason: Some("Platform super admin"),
+                expires_on: None,
+                actor: "priya",
+            },
+            DecisionSummary {
+                user_id: LENA,
+                decision: "excluded",
+                reason: Some("Covers support until the new hire starts"),
+                expires_on: expected_first_expiry,
+                actor: "priya",
+            },
+            DecisionSummary {
+                user_id: LENA,
+                decision: "excluded",
+                reason: Some("Extended while onboarding finishes"),
+                expires_on: expected_second_expiry,
+                actor: "omar",
+            },
+            DecisionSummary {
+                user_id: LENA,
+                decision: "removed",
+                reason: Some("Support handover finished"),
+                expires_on: None,
+                actor: "omar",
+            },
+            DecisionSummary {
+                user_id: PRIYA,
+                decision: "removed",
+                reason: None,
+                expires_on: None,
+                actor: "priya",
+            },
         ]
     );
-    assert!(kept.windows(2).all(|pair| pair[0].6 <= pair[1].6));
+    assert!(
+        kept.windows(2)
+            .all(|pair| pair[0].decided_at <= pair[1].decided_at)
+    );
 
     // Each Activity event points at its immutable okta_roster_decisions row ID.
     let events: Vec<(String, Option<String>)> = sqlx::query_as(
@@ -1005,7 +1023,7 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
     .unwrap();
     let expected_events: Vec<(String, Option<String>)> = kept
         .iter()
-        .map(|(id, _, _, _, _, actor, _)| (actor.clone(), Some(id.to_string())))
+        .map(|row| (row.decided_by_member_id.clone(), Some(row.id.to_string())))
         .collect();
     assert_eq!(events, expected_events);
 
