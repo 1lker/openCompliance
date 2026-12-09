@@ -1,0 +1,58 @@
+/*
+ * Shared motion rules (DESIGN.md Motion, IAN-602).
+ * All durations and easings come from Astryx theme tokens; prefers-reduced-motion turns all motion off.
+ */
+
+@keyframes oc-dialog-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+dialog[data-oc-dialog-closing="true"] {
+  animation: oc-dialog-exit var(--duration-exit) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+dialog[data-oc-dialog-closing="true"]::backdrop {
+  animation: oc-dialog-exit var(--duration-exit) var(--ease-exit) forwards;
+}
+
+@keyframes oc-row-saved-highlight {
+  from {
+    background-color: var(--color-accent-muted);
+  }
+}
+
+.oc-register-table tbody tr[data-oc-recently-saved="true"] {
+  animation: oc-row-saved-highlight var(--duration-slow) var(--ease-standard) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-name: none !important;
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /*
+   * Astryx Drawer (useDrawerDialogPresence on dialog[data-side]) and ToastViewport (onTransitionEnd
+   * on [data-toast-id]) finish closing/unmounting from transitionend. Keep Astryx's own 0.01ms
+   * reduced-motion duration on those two hosts only so transitionend still fires in under a frame
+   * while every other element stays at 0ms.
+   */
+  dialog[data-side],
+  [data-toast-id] {
+    transition-duration: 0.01ms !important;
+  }
+}
