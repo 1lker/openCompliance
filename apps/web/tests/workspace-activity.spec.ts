@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { oktaRosterDecisionLabels, type OktaRosterDecisionRecord } from "../src/activity/transport";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -1602,6 +1603,14 @@ test("rejects check exception activity events with an unknown or misplaced reaso
   }
 });
 
+/** The row or peek reads its own roster decision and none of the other two. */
+async function expectOktaDecision(scope: Locator, decision: OktaRosterDecisionRecord) {
+  await expect(scope).toContainText(oktaRosterDecisionLabels[decision]);
+  for (const [other, label] of Object.entries(oktaRosterDecisionLabels)) {
+    if (other !== decision) await expect(scope).not.toContainText(label);
+  }
+}
+
 test("shows account, decision, reason and expiry on Okta roster events after change and removal", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const priya = person("fixture-operator", "Priya Shah");
@@ -1661,11 +1670,13 @@ test("shows account, decision, reason and expiry on Okta roster events after cha
   await expect(rows).toHaveCount(4);
 
   // Newest first: removed, changed exclusion, initial exclusion, expected.
+  await expectOktaDecision(rows.nth(0), "removed");
   await expect(rows.nth(0)).toContainText("lena.novak@northwind.example");
   await expect(rows.nth(0)).toContainText("Omar Patel");
   await expect(rows.nth(0)).toContainText("Support handover finished");
   await expect(rows.nth(0)).not.toContainText("Audit item");
 
+  await expectOktaDecision(rows.nth(1), "excluded");
   await expect(rows.nth(1)).toContainText("lena.novak@northwind.example");
   await expect(rows.nth(1)).toContainText("Omar Patel");
   await expect(rows.nth(1)).toContainText("Extended while onboarding finishes");
@@ -1673,6 +1684,7 @@ test("shows account, decision, reason and expiry on Okta roster events after cha
   await expect(rows.nth(1)).not.toContainText("2999-03-15");
   await expect(rows.nth(1)).not.toContainText("Audit item");
 
+  await expectOktaDecision(rows.nth(2), "excluded");
   await expect(rows.nth(2)).toContainText("lena.novak@northwind.example");
   await expect(rows.nth(2)).toContainText("Priya Shah");
   await expect(rows.nth(2)).toContainText("Covers support until the new hire starts");
@@ -1680,6 +1692,7 @@ test("shows account, decision, reason and expiry on Okta roster events after cha
   await expect(rows.nth(2)).not.toContainText("2999-01-31");
   await expect(rows.nth(2)).not.toContainText("Audit item");
 
+  await expectOktaDecision(rows.nth(3), "expected");
   await expect(rows.nth(3)).toContainText("priya.shah@northwind.example");
   await expect(rows.nth(3)).not.toContainText("Audit item");
   await expect(activityAlert(page)).toHaveCount(0);
@@ -1688,6 +1701,7 @@ test("shows account, decision, reason and expiry on Okta roster events after cha
   await rows.nth(2).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
   const initialPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
   await expect(initialPeek).toBeVisible();
+  await expectOktaDecision(initialPeek, "excluded");
   await expect(initialPeek).toContainText("lena.novak@northwind.example");
   await expect(initialPeek).toContainText("Covers support until the new hire starts");
   await expect(initialPeek).toContainText("31 Jan 2999");
@@ -1700,6 +1714,7 @@ test("shows account, decision, reason and expiry on Okta roster events after cha
   await rows.nth(0).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
   const removedPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
   await expect(removedPeek).toBeVisible();
+  await expectOktaDecision(removedPeek, "removed");
   await expect(removedPeek).toContainText("lena.novak@northwind.example");
   await expect(removedPeek).toContainText("Support handover finished");
   await expect(removedPeek).not.toContainText("Audit item");

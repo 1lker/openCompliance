@@ -23,7 +23,6 @@ import {
   namedTargets,
   numberedTargets,
   oidcPolicySummary,
-  oktaRosterDecisionLabels,
   restoreDrillSummary,
   riskDecisionRule,
   settingStateText,
@@ -32,7 +31,7 @@ import {
   type NamedTarget,
 } from "./eventLabels";
 import { recordLinkFor } from "./recordLinks";
-import { reviewerEventKinds, type ActivityEvent } from "./transport";
+import { oktaRosterDecisionLabels, reviewerEventKinds, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 

@@ -216,6 +216,11 @@ const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", 
 /** What an operator decided about an Okta administrator. */
 export type OktaRosterDecisionRecord = "expected" | "excluded" | "removed";
 const oktaRosterDecisions: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
+export const oktaRosterDecisionLabels: Record<OktaRosterDecisionRecord, string> = {
+  expected: "Added to the roster",
+  excluded: "Excluded from the check",
+  removed: "Removed from the roster",
+};
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([

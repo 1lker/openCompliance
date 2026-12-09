@@ -32,7 +32,6 @@ import {
   type ApiTokenRefusal,
   type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
-  type OktaRosterDecisionRecord,
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
@@ -376,12 +375,6 @@ const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   removed: "Removed from the roster",
   excluded: "Excluded from the checked population",
   returned: "Returned to the roster",
-};
-
-export const oktaRosterDecisionLabels: Record<OktaRosterDecisionRecord, string> = {
-  expected: "Added to the roster",
-  excluded: "Excluded from the check",
-  removed: "Removed from the roster",
 };
 
 const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
