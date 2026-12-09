@@ -921,6 +921,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/gitlab", "GitLab"],
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
+    ["/knowbe4", "KnowBe4"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -1345,11 +1346,18 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
     resources: ["bbbbbbbb-cccc-dddd-eeee-ffffffffffff"],
     secretReference: { source: "file", reference: "/run/secrets/defender_client_secret" },
   };
-  await openInventory(page, [github, falcon, defender]);
+  const knowbe4: Connector = {
+    ...intune,
+    provider: "knowbe4",
+    resources: ["https://us.api.knowbe4.com"],
+    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
+  };
+  await openInventory(page, [github, falcon, defender, knowbe4]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
+    { label: "KnowBe4", href: "/knowbe4", resourceText: "1 account", secretFile: "…/knowbe4_reporting_api_key" },
   ] as const;
 
   for (const item of cases) {

@@ -610,6 +610,13 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
       hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "knowbe4_connection",
+      status: "failed",
+      code: "api_key_unreadable",
+      hint: "Check OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE names a readable file on the server.",
+    },
+    { id: "knowbe4_workspace", status: "ok", code: "workspace_exists" },
   ];
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
@@ -631,4 +638,13 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const knowbe4 = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connection" });
+  await expect(knowbe4.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(knowbe4.locator("[data-mark]")).toHaveCount(1);
+  await expect(knowbe4.locator("code", { hasText: "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE" })).toHaveCount(1);
+
+  const knowbe4Workspace = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connector workspace" });
+  await expect(knowbe4Workspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(knowbe4Workspace.locator("[data-mark]")).toHaveCount(1);
 });

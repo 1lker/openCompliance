@@ -254,6 +254,11 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Microsoft Defender for Endpoint connection actions"],
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
+  {
+    name: "KnowBe4, connected", path: viewPaths.knowbe4, title: "KnowBe4",
+    actions: ["Run again", "KnowBe4 connection actions"],
+    mock: (page) => page.route(connections.knowbe4.path, (route) => route.fulfill({ json: connections.knowbe4.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",
