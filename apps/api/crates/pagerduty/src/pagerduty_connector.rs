@@ -717,7 +717,10 @@ pub async fn observe(
                         &mut inputs,
                     )
                     .await;
-                    if !inputs.source_errors().contains(&SourceError::Authentication) {
+                    if !inputs
+                        .source_errors()
+                        .contains(&SourceError::Authentication)
+                    {
                         fetch_incident_reviews(
                             &config.client,
                             &auth_header,
@@ -780,7 +783,10 @@ pub async fn observe(
                         &mut inputs,
                     )
                     .await;
-                    if !inputs.source_errors().contains(&SourceError::Authentication) {
+                    if !inputs
+                        .source_errors()
+                        .contains(&SourceError::Authentication)
+                    {
                         fetch_oauth_incident_reviews(
                             config,
                             subdomain,

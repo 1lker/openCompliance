@@ -4489,7 +4489,11 @@ async fn receipt_and_portable_exports_exclude_emails_and_unused_pii_fields() {
             .get("title")
             .is_none()
     );
-    assert!(receipt_val["inputs"]["actionItems"][0].get("name").is_none());
+    assert!(
+        receipt_val["inputs"]["actionItems"][0]
+            .get("name")
+            .is_none()
+    );
     assert!(
         receipt_val["inputs"]["actionItems"][0]
             .get("priority")
@@ -4769,11 +4773,7 @@ async fn observe_surfaces_persistent_429_as_degraded_rate_limit() {
         vec![CoverageReason::RateLimit]
     );
     assert_eq!(
-        oauth_run
-            .receipt
-            .assessments
-            .post_incident_reviews
-            .outcome,
+        oauth_run.receipt.assessments.post_incident_reviews.outcome,
         Outcome::InsufficientEvidence
     );
     assert_eq!(
