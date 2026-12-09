@@ -12388,8 +12388,15 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
     // --- Sub-case C (356-63): single-tx Read-Committed race across all three StoredBlobRow
     //     variants, live-missing 500 vs tombstoned 409 on all four GET download routes, and
     //     real SQLSTATE 25P02 DB-lookup error preserving 500 with caller's exact ErrorCode ---
-    let ctrl_id =
-        create_control(&app, &workspace, "operator", &operator, "b75d-63-ctrl", "CC6.1").await;
+    let ctrl_id = create_control(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "b75d-63-ctrl",
+        "CC6.1",
+    )
+    .await;
     let dl_live_orig = format!("%PDF-1.7 b75d-63 live original {workspace}").into_bytes();
     let dl_live_red = format!("%PDF-1.7 b75d-63 live redacted {workspace}").into_bytes();
     let dl_tomb_orig = format!("%PDF-1.7 b75d-63 tomb original {workspace}").into_bytes();
@@ -14270,7 +14277,10 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
     )
     .await
     .unwrap();
-    assert_eq!(failed_capture.outcome, crate::github_approval::Outcome::Failed);
+    assert_eq!(
+        failed_capture.outcome,
+        crate::github_approval::Outcome::Failed
+    );
     let failed_check_id = failed_capture.check_id;
 
     let passed_snapshot = serde_json::from_value(json!({
@@ -14307,7 +14317,10 @@ async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadl
     )
     .await
     .unwrap();
-    assert_eq!(passed_capture.outcome, crate::github_approval::Outcome::Passed);
+    assert_eq!(
+        passed_capture.outcome,
+        crate::github_approval::Outcome::Passed
+    );
     let passed_check_id = passed_capture.check_id;
 
     for (run_id, lower, upper, outcome, check_id) in [

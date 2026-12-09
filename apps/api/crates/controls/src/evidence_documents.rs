@@ -809,40 +809,46 @@ where
             workspace_id,
             document_id,
             version,
-        } => sqlx::query_scalar::<_, bool>(
-            "SELECT tombstoned_at IS NOT NULL
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
              FROM evidence_document_versions
              WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
-        )
-        .bind(workspace_id)
-        .bind(document_id)
-        .bind(version)
-        .fetch_optional(executor)
-        .await,
+            )
+            .bind(workspace_id)
+            .bind(document_id)
+            .bind(version)
+            .fetch_optional(executor)
+            .await
+        }
         StoredBlobRow::DocumentRedaction {
             workspace_id,
             redaction_id,
-        } => sqlx::query_scalar::<_, bool>(
-            "SELECT tombstoned_at IS NOT NULL
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
              FROM evidence_redactions
              WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(workspace_id)
-        .bind(redaction_id)
-        .fetch_optional(executor)
-        .await,
+            )
+            .bind(workspace_id)
+            .bind(redaction_id)
+            .fetch_optional(executor)
+            .await
+        }
         StoredBlobRow::ProwlerScanImport {
             workspace_id,
             scan_id,
-        } => sqlx::query_scalar::<_, bool>(
-            "SELECT tombstoned_at IS NOT NULL
+        } => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL
              FROM prowler_scan_imports
              WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(workspace_id)
-        .bind(scan_id)
-        .fetch_optional(executor)
-        .await,
+            )
+            .bind(workspace_id)
+            .bind(scan_id)
+            .fetch_optional(executor)
+            .await
+        }
     }
     .ok()
     .flatten()
