@@ -2447,7 +2447,8 @@ async fn owner_acceptance_replay_returns_accepted_revision_snapshot_after_reasse
 /// and missing risks while revision history and management writes remain forbidden.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risks_and_sees_my_work() {
+async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risks_and_sees_my_work()
+{
     let pool = database().await;
     let app = signed_app(&pool);
     let today = db_today_utc(&pool).await;
@@ -2618,7 +2619,10 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
         .iter()
         .map(|risk| risk["id"].as_str().unwrap())
         .collect();
-    assert_eq!(owner_ids, vec![owned_mitigate_id.as_str(), owned_accept_id.as_str()]);
+    assert_eq!(
+        owner_ids,
+        vec![owned_mitigate_id.as_str(), owned_accept_id.as_str()]
+    );
     assert_eq!(owner_list["nextBefore"], Value::Null);
 
     let (status, contributor_list) = call(&app, RISKS, Some(&contributor), None).await;
@@ -2646,7 +2650,13 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
     );
 
     // 2. Owner reads their risk detail, treatment controls, and treatment items.
-    let (status, read_owned) = call(&app, &format!("{RISKS}/{owned_accept_id}"), Some(&owner), None).await;
+    let (status, read_owned) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{read_owned}");
     assert_eq!(read_owned["risk"]["id"], owned_accept_id);
     assert_eq!(
@@ -2692,7 +2702,9 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
         }
     }
     assert_eq!(
-        call(&app, &format!("{RISKS}/not-a-number"), Some(&owner), None).await.0,
+        call(&app, &format!("{RISKS}/not-a-number"), Some(&owner), None)
+            .await
+            .0,
         StatusCode::BAD_REQUEST
     );
 
@@ -2706,7 +2718,11 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
             format!("{RISKS}/{owned_accept_id}/treatment-controls"),
             format!("{RISKS}/{owned_accept_id}/treatment-items"),
         ] {
-            assert_eq!(call(&app, &path, Some(ext), None).await, wrong_role, "{path}");
+            assert_eq!(
+                call(&app, &path, Some(ext), None).await,
+                wrong_role,
+                "{path}"
+            );
         }
     }
     for path in [
@@ -2714,7 +2730,11 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
         format!("{RISKS}/method"),
         format!("{RISKS}/snapshots"),
     ] {
-        assert_eq!(call(&app, &path, Some(&owner), None).await, wrong_role, "{path}");
+        assert_eq!(
+            call(&app, &path, Some(&owner), None).await,
+            wrong_role,
+            "{path}"
+        );
     }
     assert_eq!(
         call(
@@ -2748,7 +2768,13 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
             &app,
             &format!("{RISKS}/{owned_accept_id}/acceptances"),
             Some(&owner),
-            Some(proposal(&workspace, "owner", "denied-prop", &json!(1), &plus_days(today, 30))),
+            Some(proposal(
+                &workspace,
+                "owner",
+                "denied-prop",
+                &json!(1),
+                &plus_days(today, 30)
+            )),
         )
         .await,
         wrong_role
@@ -2785,9 +2811,18 @@ async fn risk_owner_without_program_management_reads_and_accepts_only_owned_risk
     .await;
     assert_eq!(status, StatusCode::CREATED, "{accepted}");
     assert_eq!(accepted["risk"]["ownerAcceptance"]["riskRevision"], 1);
-    assert_eq!(accepted["risk"]["ownerAcceptance"]["acceptedByMemberId"], "owner");
+    assert_eq!(
+        accepted["risk"]["ownerAcceptance"]["acceptedByMemberId"],
+        "owner"
+    );
 
-    let (status, read_after) = call(&app, &format!("{RISKS}/{owned_accept_id}"), Some(&owner), None).await;
+    let (status, read_after) = call(
+        &app,
+        &format!("{RISKS}/{owned_accept_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{read_after}");
     assert_eq!(read_after["risk"]["ownerAcceptance"]["riskRevision"], 1);
     assert!(

@@ -1403,12 +1403,7 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 155] = [
     (Preset::Approver, "GET", VENDOR_QUESTIONS, Pinned::Refused),
     (Preset::Approver, "GET", DUE_DATES, Pinned::Refused),
     (Preset::Approver, "GET", TEST_CATALOG, Pinned::Refused),
-    (
-        Preset::Approver,
-        "GET",
-        RETENTION_OVERVIEW,
-        Pinned::Refused,
-    ),
+    (Preset::Approver, "GET", RETENTION_OVERVIEW, Pinned::Refused),
     (Preset::Approver, "POST", LEGAL_HOLDS, Pinned::Refused),
     (Preset::Approver, "POST", VERIFY_FIX, Pinned::Refused),
 ];
@@ -2781,12 +2776,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         .as_array()
         .unwrap()
         .iter()
-        .map(|item| {
-            (
-                item["kind"].as_str().unwrap(),
-                item["id"].as_str().unwrap(),
-            )
-        })
+        .map(|item| (item["kind"].as_str().unwrap(), item["id"].as_str().unwrap()))
         .collect();
     assert!(
         waiting.contains(&("policy_approval", policy_id.as_str())),
@@ -2951,7 +2941,10 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         (Method::POST, format!("/api/vendors/{vendor_id}/tier")),
         (Method::POST, format!("/api/vendors/{vendor_id}/use")),
         (Method::POST, format!("/api/vendors/{vendor_id}/reviews")),
-        (Method::POST, format!("/api/vendors/{vendor_id}/offboarding")),
+        (
+            Method::POST,
+            format!("/api/vendors/{vendor_id}/offboarding"),
+        ),
         (Method::GET, "/api/vendors/catalog".to_owned()),
         (
             Method::GET,
@@ -3120,7 +3113,14 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     assert_eq!(status, StatusCode::OK, "{decided_risk}");
     assert_eq!(decided_risk["risk"]["acceptance"]["state"], "approved");
 
-    let missing_risk_404 = send(&app, Method::GET, "/api/program/risks/999999999", &alex, None).await;
+    let missing_risk_404 = send(
+        &app,
+        Method::GET,
+        "/api/program/risks/999999999",
+        &alex,
+        None,
+    )
+    .await;
     assert_eq!(missing_risk_404.0, StatusCode::NOT_FOUND);
     for hidden in [&unrelated_risk_id, &foreign_risk_id] {
         assert_eq!(
@@ -3162,5 +3162,8 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     // With all three approval items decided, Alex's waiting queue is empty.
     let (status, queue_after) = call(&app, Method::GET, "/api/my-work", &alex, None).await;
     assert_eq!(status, StatusCode::OK, "{queue_after}");
-    assert_eq!(queue_after["groups"]["waiting"]["total"], 0, "{queue_after}");
+    assert_eq!(
+        queue_after["groups"]["waiting"]["total"], 0,
+        "{queue_after}"
+    );
 }

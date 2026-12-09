@@ -92,7 +92,8 @@ fn find_risk<'a>(risks: &'a Value, id: &str) -> &'a Value {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn pinned_risk_detail_and_signed_handoff_carry_owner_acceptance_beside_independent_approval() {
+async fn pinned_risk_detail_and_signed_handoff_carry_owner_acceptance_beside_independent_approval()
+{
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
@@ -164,11 +165,12 @@ async fn pinned_risk_detail_and_signed_handoff_carry_owner_acceptance_beside_ind
     let recorded_owner_a = owner_acc_a["risk"]["ownerAcceptance"].clone();
     assert_eq!(recorded_owner_a["riskRevision"], 1);
     assert_eq!(recorded_owner_a["acceptedByMemberId"], "owner");
-    assert_eq!(recorded_owner_a["acceptedBy"]["displayName"], "Samira Patel");
-    assert_eq!(recorded_owner_a["acceptedBy"]["active"], true);
-    assert!(
-        DateTime::parse_from_rfc3339(recorded_owner_a["acceptedAt"].as_str().unwrap()).is_ok()
+    assert_eq!(
+        recorded_owner_a["acceptedBy"]["displayName"],
+        "Samira Patel"
     );
+    assert_eq!(recorded_owner_a["acceptedBy"]["active"], true);
+    assert!(DateTime::parse_from_rfc3339(recorded_owner_a["acceptedAt"].as_str().unwrap()).is_ok());
 
     let (status, proposed_a) = call(
         &app,
@@ -308,7 +310,10 @@ async fn pinned_risk_detail_and_signed_handoff_carry_owner_acceptance_beside_ind
     let op_a = find_risk(&op_detail["risks"], &risk_a_id);
     assert_eq!(op_a["ownerAcceptance"], recorded_owner_a);
     assert_eq!(op_a["acceptance"]["state"], "approved");
-    assert_eq!(op_a["acceptance"]["decision"]["decidedBy"]["id"], "approver");
+    assert_eq!(
+        op_a["acceptance"]["decision"]["decidedBy"]["id"],
+        "approver"
+    );
     assert_eq!(op_a["acceptance"]["decision"]["singleOperator"], false);
     let op_b = find_risk(&op_detail["risks"], &risk_b_id);
     assert_eq!(op_b["ownerAcceptance"], recorded_owner_b);
@@ -333,12 +338,19 @@ async fn pinned_risk_detail_and_signed_handoff_carry_owner_acceptance_beside_ind
         rev_a["ownerAcceptance"],
         crate::people::without_status(&recorded_owner_a)
     );
-    assert!(rev_a["ownerAcceptance"]["acceptedBy"].get("active").is_none());
+    assert!(
+        rev_a["ownerAcceptance"]["acceptedBy"]
+            .get("active")
+            .is_none()
+    );
     assert_eq!(
         rev_a["ownerAcceptance"]["acceptedBy"]["displayName"],
         "Samira Patel"
     );
-    assert_eq!(rev_a["acceptance"]["decision"]["decidedBy"]["id"], "approver");
+    assert_eq!(
+        rev_a["acceptance"]["decision"]["decidedBy"]["id"],
+        "approver"
+    );
     assert!(
         rev_a["acceptance"]["decision"]["decidedBy"]
             .get("active")
