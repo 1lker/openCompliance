@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 138] {
+fn writers() -> [Writer; 140] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1270,6 +1270,32 @@ fn writers() -> [Writer; 138] {
             path: "/api/audit-engagements/1/risk-snapshots/1",
             body: |_, _| json!({}),
             event: Some("audit_risk_snapshot_removed"),
+        },
+        Writer {
+            name: "accept a data subject request and open system tasks",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/accept",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "accept-policy-1",
+                })
+            },
+            event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "reassign a data subject request system task owner",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/systems/1/owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("dsr_updated"),
         },
     ]
 }

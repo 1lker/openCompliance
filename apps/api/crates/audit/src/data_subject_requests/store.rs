@@ -45,6 +45,13 @@ use crate::{
     },
     limits::TEXT_MAX,
     people::{self, PersonRef, person_json},
+    remediation_tasks::{
+        REMEDIATION_OWNERS,
+        store::{
+            FindingRemediation, ReassignDsrTaskResult, finding_remediation_json,
+            open_dsr_system_task, reassign_dsr_system_task, sync_dsr_task_due_dates,
+        },
+    },
     route_guard::{Admits, Internal},
     validation::positive_id,
 };
@@ -182,6 +189,9 @@ struct RawDsrRow {
     closed_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     closed_by: Option<PersonRef>,
+    accepted_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    accepted_by: Option<PersonRef>,
     anonymised_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     anonymised_by: Option<PersonRef>,
@@ -288,12 +298,14 @@ fn dsr_select_columns() -> String {
          d.outcome, d.refusal_reason, d.refusal_legal_basis, d.responded_on,
          d.response_evidence_ref, d.effective_due_on_at_close, d.answered_late,
          d.closed_at, {closed_by} AS closed_by,
+         d.accepted_at, {accepted_by} AS accepted_by,
          d.anonymised_at, {anonymised_by} AS anonymised_by,
          {created_by} AS created_by, d.created_at,
          {updated_by} AS updated_by, d.updated_at,
          pause_agg.completed_pause_days, pause_agg.active_paused_on",
         owner = person_json("d.workspace_id", "d.owner_member_id"),
         closed_by = person_json("d.workspace_id", "d.closed_by_member_id"),
+        accepted_by = person_json("d.workspace_id", "d.accepted_by_member_id"),
         anonymised_by = person_json("d.workspace_id", "d.anonymised_by_member_id"),
         created_by = person_json("d.workspace_id", "d.created_by_member_id"),
         updated_by = person_json("d.workspace_id", "d.updated_by_member_id"),
@@ -640,6 +652,8 @@ struct RawSystemRow {
     execution_status: String,
     completed_on: Option<NaiveDate>,
     note: Option<String>,
+    #[sqlx(json(nullable))]
+    remediation_task: Option<FindingRemediation>,
 }
 
 #[derive(FromRow)]
@@ -833,6 +847,8 @@ pub async fn load_detail(
     let response_evidence_ref = raw.response_evidence_ref.clone();
     let effective_due_on_at_close = raw.effective_due_on_at_close;
     let closed_by = raw.closed_by.clone();
+    let accepted_at = raw.accepted_at;
+    let accepted_by = raw.accepted_by.clone();
     let anonymised_by = raw.anonymised_by.clone();
     let created_by = raw.created_by.clone();
     let updated_by = raw.updated_by.clone();
@@ -877,15 +893,17 @@ pub async fn load_detail(
         .find(|pause| pause.resumed_on.is_none())
         .cloned();
 
-    let raw_systems = sqlx::query_as::<_, RawSystemRow>(
+    let raw_systems = sqlx::query_as::<_, RawSystemRow>(&format!(
         "SELECT s.scope_entry_id, entry.name, entry.kind::text AS kind,
-                s.execution_status, s.completed_on, s.note
+                s.execution_status, s.completed_on, s.note,
+                {remediation_task} AS remediation_task
          FROM dsr_affected_systems s
          JOIN program_scope_current_entries entry
            ON (entry.workspace_id, entry.id) = (s.workspace_id, s.scope_entry_id)
          WHERE s.workspace_id = $1 AND s.dsr_id = $2
          ORDER BY entry.name ASC, s.scope_entry_id ASC",
-    )
+        remediation_task = finding_remediation_json("s"),
+    ))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .fetch_all(&mut *connection)
@@ -904,6 +922,7 @@ pub async fn load_detail(
                 execution_status,
                 completed_on: row.completed_on,
                 note: row.note,
+                remediation_task: row.remediation_task,
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -975,6 +994,8 @@ pub async fn load_detail(
         response_evidence_ref,
         effective_due_on_at_close,
         closed_by,
+        accepted_at,
+        accepted_by,
         anonymised_by,
         created_by,
         updated_by,
@@ -1299,6 +1320,11 @@ struct LockedDsr {
     identity_verification_status: String,
     art19_applicable: bool,
     art19_notice_status: String,
+    request_types: Vec<String>,
+    owner_member_id: String,
+    accepted_at: Option<DateTime<Utc>>,
+    accept_request_id: Option<String>,
+    accept_request_digest: Option<Vec<u8>>,
 }
 
 async fn lock_dsr(
@@ -1309,7 +1335,9 @@ async fn lock_dsr(
     sqlx::query_as::<_, LockedDsr>(
         "SELECT received_on, initial_due_on, extension_months, extended_due_on,
                 closed_at, anonymised_at, identity_verification_status,
-                art19_applicable, art19_notice_status
+                art19_applicable, art19_notice_status,
+                request_types, owner_member_id,
+                accepted_at, accept_request_id, accept_request_digest
          FROM data_subject_requests
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1356,6 +1384,71 @@ pub async fn update(
         &params.affected_system_ids,
     )
     .await?;
+
+    let mut newly_added_systems: Vec<i64> = Vec::new();
+    let mut accepted_due_on: Option<NaiveDate> = None;
+    if locked.accepted_at.is_some() {
+        if !params
+            .request_types
+            .iter()
+            .any(|right| right.requires_system_tasks())
+        {
+            return Err(conflict(ErrorCode::DsrNotActionable));
+        }
+        let existing_systems = sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT scope_entry_id, remediation_task_id
+             FROM dsr_affected_systems
+             WHERE workspace_id = $1 AND dsr_id = $2
+             ORDER BY scope_entry_id ASC
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(dsr_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let requested_set: BTreeSet<i64> = params.affected_system_ids.iter().copied().collect();
+        let existing_set: BTreeSet<i64> = existing_systems.iter().map(|(id, _)| *id).collect();
+        if existing_systems
+            .iter()
+            .any(|(scope_id, task_id)| task_id.is_some() && !requested_set.contains(scope_id))
+        {
+            return Err(conflict(ErrorCode::DsrSystemHasTask));
+        }
+        newly_added_systems = params
+            .affected_system_ids
+            .iter()
+            .copied()
+            .filter(|scope_id| !existing_set.contains(scope_id))
+            .collect();
+        if !newly_added_systems.is_empty() {
+            if access::require_admitted_member(
+                connection,
+                &member.workspace_id,
+                &params.owner_member_id,
+                &REMEDIATION_OWNERS,
+            )
+            .await
+            .is_err()
+            {
+                return Err(invalid_code(ErrorCode::InvalidRemediationOwner));
+            }
+            let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
+            let active_paused_on = active_pause(connection, &member.workspace_id, dsr_id)
+                .await?
+                .map(|(_, paused_on)| paused_on);
+            let today = today_utc(connection).await?;
+            let (due_on, _) = compute_effective_due_on(
+                locked.initial_due_on,
+                locked.extended_due_on,
+                paused,
+                active_paused_on,
+                today,
+            )
+            .map_err(deadline_error)?;
+            accepted_due_on = Some(due_on);
+        }
+    }
 
     let art19_applicable = params
         .request_types
@@ -1415,6 +1508,36 @@ pub async fn update(
         &params.affected_system_ids,
     )
     .await?;
+
+    if let Some(due_on) = accepted_due_on {
+        for scope_id in newly_added_systems {
+            let task_id = open_dsr_system_task(
+                connection,
+                &member.workspace_id,
+                &member.member_id,
+                dsr_id,
+                scope_id,
+                &params.owner_member_id,
+                due_on,
+            )
+            .await
+            .map_err(errors::database_input)?;
+            sqlx::query(
+                "UPDATE dsr_affected_systems
+                 SET remediation_task_id = $4,
+                     execution_status = 'pending',
+                     completed_on = NULL
+                 WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(scope_id)
+            .bind(task_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
+        }
+    }
 
     record_dsr_event(
         connection,
@@ -1523,7 +1646,7 @@ pub async fn update_identity(
             .map_err(|_| invalid_code(ErrorCode::InvalidResumeDate))?;
         let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
         let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
-        compute_effective_due_on(
+        let (effective_due_on, _) = compute_effective_due_on(
             locked.initial_due_on,
             locked.extended_due_on,
             total_completed,
@@ -1544,6 +1667,11 @@ pub async fn update_identity(
         .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?;
+        if locked.accepted_at.is_some() {
+            sync_dsr_task_due_dates(connection, &member.workspace_id, dsr_id, effective_due_on)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
         record_dsr_event(
             connection,
             &member.workspace_id,
@@ -1758,7 +1886,7 @@ pub async fn resume_clock(
     let completed = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
     let total_completed = sum_pause_days([completed, days]).map_err(deadline_error)?;
     let today = today_utc(connection).await?;
-    compute_effective_due_on(
+    let (effective_due_on, _) = compute_effective_due_on(
         locked.initial_due_on,
         locked.extended_due_on,
         total_completed,
@@ -1780,6 +1908,12 @@ pub async fn resume_clock(
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+
+    if locked.accepted_at.is_some() {
+        sync_dsr_task_due_dates(connection, &member.workspace_id, dsr_id, effective_due_on)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -1844,7 +1978,7 @@ pub async fn extend_deadline(
         .await?
         .map(|(_, paused_on)| paused_on);
     let today = today_utc(connection).await?;
-    compute_effective_due_on(
+    let (effective_due_on, _) = compute_effective_due_on(
         locked.initial_due_on,
         Some(extended_due_on),
         paused,
@@ -1873,6 +2007,12 @@ pub async fn extend_deadline(
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+
+    if locked.accepted_at.is_some() {
+        sync_dsr_task_due_dates(connection, &member.workspace_id, dsr_id, effective_due_on)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
 
     record_dsr_event(
         connection,
@@ -1994,25 +2134,61 @@ pub async fn update_workflow(
             }
         }
         let note = optional_text(item.note.as_deref(), super::types::NOTE_MAX)?;
-        let updated = sqlx::query(
-            "UPDATE dsr_affected_systems
-             SET execution_status = $4,
-                 completed_on = $5,
-                 note = $6
-             WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3",
-        )
-        .bind(&member.workspace_id)
-        .bind(dsr_id)
-        .bind(scope_id)
-        .bind(item.execution_status.as_str())
-        .bind(item.completed_on)
-        .bind(note.as_deref())
-        .execute(&mut *connection)
-        .await
-        .map_err(errors::database_input)?
-        .rows_affected();
-        if updated == 0 {
-            return Err(not_found());
+        let (current_status, current_completed_on, linked_task_id) =
+            sqlx::query_as::<_, (String, Option<NaiveDate>, Option<i64>)>(
+                "SELECT execution_status, completed_on, remediation_task_id
+                 FROM dsr_affected_systems
+                 WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3
+                 FOR UPDATE",
+            )
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(scope_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
+
+        if linked_task_id.is_some() {
+            if item.execution_status.as_str() != current_status {
+                return Err(conflict(ErrorCode::DsrTaskControlsSystemStatus));
+            }
+            let effective_completed_on = if current_status == "completed" {
+                item.completed_on.or(current_completed_on)
+            } else {
+                None
+            };
+            sqlx::query(
+                "UPDATE dsr_affected_systems
+                 SET completed_on = $4,
+                     note = $5
+                 WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(scope_id)
+            .bind(effective_completed_on)
+            .bind(note.as_deref())
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
+        } else {
+            sqlx::query(
+                "UPDATE dsr_affected_systems
+                 SET execution_status = $4,
+                     completed_on = $5,
+                     note = $6
+                 WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(scope_id)
+            .bind(item.execution_status.as_str())
+            .bind(item.completed_on)
+            .bind(note.as_deref())
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
         }
     }
 
@@ -2036,6 +2212,251 @@ pub async fn update_workflow(
     )
     .await?;
     Ok(())
+}
+
+pub async fn accept(
+    connection: &mut PgConnection,
+    member: &Member,
+    dsr_id: i64,
+    request_id: &str,
+    request_digest: [u8; 32],
+    system_assignments: &BTreeMap<i64, String>,
+) -> Result<(), AppError> {
+    let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
+    if locked.accept_request_id.as_deref() == Some(request_id) {
+        if locked.accept_request_digest.as_deref() == Some(request_digest.as_slice()) {
+            return Ok(());
+        }
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
+    if locked.accepted_at.is_some() {
+        return Err(conflict(ErrorCode::AlreadyAccepted));
+    }
+    if locked.closed_at.is_some() {
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
+    }
+    if !locked.request_types.iter().any(|right| {
+        DsrRightType::parse(right).is_some_and(DsrRightType::requires_system_tasks)
+    }) {
+        return Err(conflict(ErrorCode::DsrNotActionable));
+    }
+    if active_pause(connection, &member.workspace_id, dsr_id)
+        .await?
+        .is_some()
+    {
+        return Err(conflict(ErrorCode::ClockPaused));
+    }
+    if !DsrVerificationStatus::parse(&locked.identity_verification_status)
+        .is_some_and(DsrVerificationStatus::satisfies_verification_step)
+    {
+        return Err(conflict(ErrorCode::IdentityVerificationRequired));
+    }
+
+    let system_ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT scope_entry_id
+         FROM dsr_affected_systems
+         WHERE workspace_id = $1 AND dsr_id = $2
+         ORDER BY scope_entry_id ASC
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    if system_ids.is_empty() {
+        return Err(conflict(ErrorCode::DsrAffectedSystemsRequired));
+    }
+    let linked_set: BTreeSet<i64> = system_ids.iter().copied().collect();
+    if system_assignments
+        .keys()
+        .any(|scope_id| !linked_set.contains(scope_id))
+    {
+        return Err(not_found());
+    }
+
+    let mut resolved: Vec<(i64, String)> = Vec::with_capacity(system_ids.len());
+    let mut validated_owners = BTreeSet::new();
+    for scope_id in system_ids {
+        let owner = system_assignments
+            .get(&scope_id)
+            .cloned()
+            .unwrap_or_else(|| locked.owner_member_id.clone());
+        if validated_owners.insert(owner.clone())
+            && access::require_admitted_member(
+                connection,
+                &member.workspace_id,
+                &owner,
+                &REMEDIATION_OWNERS,
+            )
+            .await
+            .is_err()
+        {
+            return Err(invalid_code(ErrorCode::InvalidRemediationOwner));
+        }
+        resolved.push((scope_id, owner));
+    }
+
+    let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
+    let today = today_utc(connection).await?;
+    let (effective_due_on, _) = compute_effective_due_on(
+        locked.initial_due_on,
+        locked.extended_due_on,
+        paused,
+        None,
+        today,
+    )
+    .map_err(deadline_error)?;
+
+    sqlx::query(
+        "UPDATE data_subject_requests
+         SET accepted_at = statement_timestamp(),
+             accepted_by_member_id = $3,
+             accept_request_id = $4,
+             accept_request_digest = $5,
+             step_assessment_done = true,
+             updated_by_member_id = $3,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(request_digest.as_slice())
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+
+    let task_count = resolved.len();
+    for (scope_id, owner_member_id) in resolved {
+        let task_id = open_dsr_system_task(
+            connection,
+            &member.workspace_id,
+            &member.member_id,
+            dsr_id,
+            scope_id,
+            &owner_member_id,
+            effective_due_on,
+        )
+        .await
+        .map_err(errors::database_input)?;
+        sqlx::query(
+            "UPDATE dsr_affected_systems
+             SET remediation_task_id = $4,
+                 execution_status = 'pending',
+                 completed_on = NULL
+             WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(dsr_id)
+        .bind(scope_id)
+        .bind(task_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_input)?;
+    }
+
+    record_dsr_event(
+        connection,
+        &member.workspace_id,
+        dsr_id,
+        DsrEventKind::Accepted,
+        &member.member_id,
+        json!({
+            "taskCount": task_count,
+            "dueOn": effective_due_on,
+        }),
+    )
+    .await?;
+    record_activity(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        "dsr_updated",
+        Some(dsr_id),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn reassign_system_task_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    dsr_id: i64,
+    scope_entry_id: i64,
+    owner_member_id: &str,
+) -> Result<(), AppError> {
+    let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
+    if locked.closed_at.is_some() {
+        return Err(conflict(ErrorCode::RequestAlreadyClosed));
+    }
+    let task_id = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT remediation_task_id
+         FROM dsr_affected_systems
+         WHERE workspace_id = $1 AND dsr_id = $2 AND scope_entry_id = $3
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .bind(scope_entry_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .flatten()
+    .ok_or_else(not_found)?;
+
+    if access::require_admitted_member(
+        connection,
+        &member.workspace_id,
+        owner_member_id,
+        &REMEDIATION_OWNERS,
+    )
+    .await
+    .is_err()
+    {
+        return Err(invalid_code(ErrorCode::InvalidRemediationOwner));
+    }
+
+    match reassign_dsr_system_task(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        task_id,
+        owner_member_id,
+    )
+    .await
+    .map_err(errors::database_input)?
+    {
+        ReassignDsrTaskResult::Updated => {
+            sqlx::query(
+                "UPDATE data_subject_requests
+                 SET updated_by_member_id = $3,
+                     updated_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(dsr_id)
+            .bind(&member.member_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_input)?;
+            record_activity(
+                connection,
+                &member.workspace_id,
+                &member.member_id,
+                "dsr_updated",
+                Some(dsr_id),
+            )
+            .await?;
+            Ok(())
+        }
+        ReassignDsrTaskResult::Unchanged => Ok(()),
+        ReassignDsrTaskResult::AlreadyClosed => Err(conflict(ErrorCode::RemediationConflict)),
+        ReassignDsrTaskResult::FixRecorded => Err(conflict(ErrorCode::RemediationFixRecorded)),
+        ReassignDsrTaskResult::NotFound => Err(not_found()),
+    }
 }
 
 pub struct ResponseParams {
@@ -2065,6 +2486,25 @@ pub async fn record_response(
         .is_some()
     {
         return Err(conflict(ErrorCode::ClockPaused));
+    }
+    let has_open_tasks: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1
+             FROM dsr_affected_systems s
+             JOIN remediation_tasks t
+               ON (t.workspace_id, t.id) = (s.workspace_id, s.remediation_task_id)
+             WHERE s.workspace_id = $1
+               AND s.dsr_id = $2
+               AND t.verified_at IS NULL
+         )",
+    )
+    .bind(&member.workspace_id)
+    .bind(dsr_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if has_open_tasks {
+        return Err(conflict(ErrorCode::DsrOpenRemediationTasks));
     }
     if params.responded_on < locked.received_on {
         return Err(invalid_code(ErrorCode::InvalidResponseDate));

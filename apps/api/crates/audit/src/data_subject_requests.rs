@@ -27,20 +27,21 @@ pub mod store;
 pub mod types;
 
 pub use types::{
-    BODY_LIMIT, CREATE_UPDATE_BODY_LIMIT, ChangeDsrOwner, CreateDataSubjectRequest,
-    DataSubjectRequestDetail, DataSubjectRequestDetailResponse, DataSubjectRequestPage,
-    DataSubjectRequestSummary, DsrActorBinding, DsrAffectedSystem, DsrArt19Status, DsrAuditEvent,
-    DsrClockPause, DsrErasureBlockedError, DsrErasureBlockedItem, DsrErasureResultResponse,
+    ACCEPT_BODY_LIMIT, AcceptDataSubjectRequest, BODY_LIMIT, CREATE_UPDATE_BODY_LIMIT,
+    ChangeDsrOwner, CreateDataSubjectRequest, DataSubjectRequestDetail,
+    DataSubjectRequestDetailResponse, DataSubjectRequestPage, DataSubjectRequestSummary,
+    DsrActorBinding, DsrAffectedSystem, DsrArt19Status, DsrAuditEvent, DsrClockPause,
+    DsrErasureBlockedError, DsrErasureBlockedItem, DsrErasureResultResponse,
     DsrErasureRetainedItem, DsrEventKind, DsrEventPage, DsrExportRow, DsrIntakeChannel, DsrOutcome,
     DsrPauseReason, DsrPeriodExport, DsrProcessingRole, DsrQueueCounts, DsrQueueState,
     DsrRequesterType, DsrRetentionRunResult, DsrRightType, DsrSettings, DsrSettingsResponse,
-    DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
+    DsrSystemAssignment, DsrSystemExecutionStatus, DsrSystemExecutionUpdate, DsrTimelinessSummary,
     DsrVerificationStatus, DsrWorkflowSteps, ErasureTarget, ExecuteDsrErasureRequest,
     ExportDsrRequest, ExtendDsrDeadline, ListDsrEventsQuery, ListDsrQuery, PauseDsrClock,
-    RESPONSE_BODY_LIMIT, RecordDsrResponse, RequesterDetails, RequesterDetailsInput,
-    RequesterDetailsResponse, ResumeDsrClock, RetainedLegalBasisInput, SelectDsrEngagement,
-    UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings, UpdateDsrWorkflow,
-    WORKFLOW_BODY_LIMIT,
+    RESPONSE_BODY_LIMIT, ReassignDsrSystemTaskOwner, RecordDsrResponse, RequesterDetails,
+    RequesterDetailsInput, RequesterDetailsResponse, ResumeDsrClock, RetainedLegalBasisInput,
+    SelectDsrEngagement, UpdateDataSubjectRequest, UpdateDsrIdentity, UpdateDsrSettings,
+    UpdateDsrWorkflow, WORKFLOW_BODY_LIMIT,
 };
 
 fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoonWindow> {
@@ -689,6 +690,115 @@ pub async fn update_workflow(
 
 #[utoipa::path(
     post,
+    path = "/api/data-subject-requests/{id}/accept",
+    operation_id = "acceptDataSubjectRequest",
+    params(("id" = String, Path, description = "Data subject request ID")),
+    request_body = AcceptDataSubjectRequest,
+    responses(
+        (status = 200, description = "Erasure, rectification, or restriction request accepted and one remediation task opened per affected system (or idempotent replay for the same requestId)", body = DataSubjectRequestDetailResponse),
+        (status = 400, description = "Invalid request, duplicate system assignment, or assignee not admitted to own remediation tasks", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Privacy capability required", body = ApiError),
+        (status = 404, description = "Data subject request or assigned affected system not found", body = ApiError),
+        (status = 409, description = "Request already accepted or closed, not erasure/rectification/restriction, clock paused, identity not verified, no affected systems linked, or requestId reused with different assignments", body = ApiError),
+        (status = 500, description = "Data subject request could not be accepted", body = ApiError)
+    )
+)]
+pub async fn accept(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AcceptDataSubjectRequest>, JsonRejection>,
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let dsr_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let system_assignments = types::normalize_system_assignments(&input.system_assignments)?;
+    let digest = types::accept_request_digest(dsr_id, &system_assignments)?;
+
+    store::accept(
+        &mut tx,
+        &member,
+        dsr_id,
+        &input.request_id,
+        digest,
+        &system_assignments,
+    )
+    .await?;
+
+    let settings =
+        store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let can_privacy = member.has_privacy();
+    Ok(Json(DataSubjectRequestDetailResponse {
+        access: member,
+        can_read_requester_details: can_privacy,
+        can_manage: can_privacy,
+        settings,
+        request,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/data-subject-requests/{id}/systems/{scopeEntryId}/owner",
+    operation_id = "reassignDataSubjectRequestSystemTaskOwner",
+    params(
+        ("id" = String, Path, description = "Data subject request ID"),
+        ("scopeEntryId" = String, Path, description = "Affected Program scope entry ID")
+    ),
+    request_body = ReassignDsrSystemTaskOwner,
+    responses(
+        (status = 200, description = "Linked system remediation task assignee updated", body = DataSubjectRequestDetailResponse),
+        (status = 400, description = "Invalid ID or assignee not admitted to own remediation tasks", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Privacy capability required", body = ApiError),
+        (status = 404, description = "Data subject request or linked system remediation task not found", body = ApiError),
+        (status = 409, description = "Request or task already closed, or task has a recorded fix waiting for verification", body = ApiError),
+        (status = 500, description = "System task assignee could not be updated", body = ApiError)
+    )
+)]
+pub async fn reassign_system_task_owner(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path((id, scope_entry_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<ReassignDsrSystemTaskOwner>, JsonRejection>,
+) -> Result<Json<DataSubjectRequestDetailResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let dsr_id = positive_id(&id)?;
+    let scope_id = positive_id(&scope_entry_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    types::validate_member_id(&input.owner_member_id)?;
+
+    store::reassign_system_task_owner(&mut tx, &member, dsr_id, scope_id, &input.owner_member_id)
+        .await?;
+
+    let settings =
+        store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let can_privacy = member.has_privacy();
+    Ok(Json(DataSubjectRequestDetailResponse {
+        access: member,
+        can_read_requester_details: can_privacy,
+        can_manage: can_privacy,
+        settings,
+        request,
+    }))
+}
+
+#[utoipa::path(
+    post,
     path = "/api/data-subject-requests/{id}/response",
     operation_id = "recordDataSubjectRequestResponse",
     params(("id" = String, Path, description = "Data subject request ID")),
@@ -699,7 +809,7 @@ pub async fn update_workflow(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request not found", body = ApiError),
-        (status = 409, description = "Request already closed or clock still paused", body = ApiError),
+        (status = 409, description = "Request already closed, clock still paused, or linked system remediation tasks are still open", body = ApiError),
         (status = 500, description = "Response could not be recorded", body = ApiError)
     )
 )]

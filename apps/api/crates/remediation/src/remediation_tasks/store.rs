@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::constants::{
@@ -77,19 +77,23 @@ pub enum SourceKind {
     ControlReview,
     /// A nonconformity and corrective action (ISO/IEC 27001 clause 10.2).
     Nonconformity,
+    /// An affected system of an accepted erasure, rectification, or restriction data subject request.
+    DataSubjectRequest,
 }
 
 impl SourceKind {
     /// How a task of this source closes: automated sources by a later complete passing run,
-    /// findings and noted exceptions by a recorded fix with evidence, vendor findings by either a
-    /// recorded fix with evidence or an operator's decision with a note, control reviews by an
-    /// operator's decision with a note, and nonconformities by an independent effectiveness
-    /// review.
+    /// findings and noted exceptions by a recorded fix with evidence, vendor findings and data
+    /// subject request system tasks by either a recorded fix with evidence or an operator's
+    /// decision with a note, control reviews by an operator's decision with a note, and
+    /// nonconformities by an independent effectiveness review.
     fn closed_by(self) -> ClosedBy {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
             Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
-            Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
+            Self::VendorFinding | Self::ControlReview | Self::DataSubjectRequest => {
+                ClosedBy::Decision
+            }
             Self::Nonconformity => ClosedBy::EffectivenessReview,
         }
     }
@@ -99,7 +103,10 @@ impl SourceKind {
     pub(crate) const fn supports_fix_document(self) -> bool {
         matches!(
             self,
-            Self::ReviewDisposition | Self::ExternalFinding | Self::VendorFinding
+            Self::ReviewDisposition
+                | Self::ExternalFinding
+                | Self::VendorFinding
+                | Self::DataSubjectRequest
         )
     }
 }
@@ -194,10 +201,10 @@ pub(crate) enum RemediationTaskStatus {
     ClosedWithoutProof,
 }
 
-#[derive(Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-pub(crate) enum FindingRemediationStatus {
+pub enum FindingRemediationStatus {
     Open,
     Fixed,
     Verified,
@@ -293,6 +300,11 @@ pub struct RemediationTask {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     vendor: Option<VendorSource>,
+    /// The data subject request and affected system a DSR task was opened from (strictly non-PII).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    data_subject_request: Option<DataSubjectRequestSource>,
     verified_at: Option<DateTime<Utc>>,
     /// The member who verified the fix or recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
@@ -360,26 +372,38 @@ pub(crate) struct VendorSource {
     finding_title: String,
 }
 
-/// The task a vendor finding opened, as the finding shows it.
+/// The data subject request and affected system a task was opened from (pseudonymous, non-PII).
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct DataSubjectRequestSource {
+    dsr_id: String,
+    requester_ref: String,
+    request_types: Vec<String>,
+    scope_entry_id: String,
+    system_name: String,
+    system_kind: String,
+}
+
+/// The task a vendor finding or DSR affected system opened, as the parent record shows it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct FindingRemediation {
-    id: String,
-    status: FindingRemediationStatus,
+    pub id: String,
+    pub status: FindingRemediationStatus,
     /// The owner by display name; `active` (still a member of the workspace) is sent to
     /// operators only.
     #[schema(required = true)]
-    owner: Option<PersonRef>,
+    pub owner: Option<PersonRef>,
     /// True when the owner is no longer a current operator, so the item needs a new owner.
-    unowned: bool,
+    pub unowned: bool,
     /// Fixed when the item was opened; a new owner is recorded under the same severity.
     #[schema(required = true)]
-    severity: Option<Severity>,
+    pub severity: Option<Severity>,
     #[schema(required = true)]
-    due_on: Option<NaiveDate>,
-    overdue: bool,
+    pub due_on: Option<NaiveDate>,
+    pub overdue: bool,
     #[schema(required = true)]
-    closure_note: Option<String>,
+    pub closure_note: Option<String>,
 }
 
 impl NamesPeople for FindingRemediation {
@@ -537,8 +561,11 @@ fn task_select() -> String {
     format!(
         "SELECT task.id::text AS id, task.source_kind,
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
-                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
-                subject.repository AS target_name,
+                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title},
+                         CASE WHEN dsr_source.dsr_id IS NOT NULL
+                              THEN dsr_source.requester_ref || ' · ' || dsr_source.system_name END,
+                         task.source_id) AS title,
+                COALESCE(subject.repository, dsr_source.system_name) AS target_name,
                 COALESCE(
                     record.provider,
                     CASE WHEN task.source_kind = 'github_scheduled_check'
@@ -560,7 +587,7 @@ fn task_select() -> String {
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
                          nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
-                         task.opened_at) AS failed_at,
+                         dsr_source.accepted_at, task.opened_at) AS failed_at,
                 COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
@@ -600,6 +627,14 @@ fn task_select() -> String {
                     'reviewId', vendor_review.id::text, 'reviewedOn', vendor_review.reviewed_on,
                     'findingId', vendor_finding.id::text, 'findingTitle', vendor_finding.title
                 ) END AS vendor,
+                CASE WHEN dsr_source.dsr_id IS NOT NULL THEN jsonb_build_object(
+                    'dsrId', dsr_source.dsr_id::text,
+                    'requesterRef', dsr_source.requester_ref,
+                    'requestTypes', to_jsonb(dsr_source.request_types),
+                    'scopeEntryId', dsr_source.scope_entry_id::text,
+                    'systemName', dsr_source.system_name,
+                    'systemKind', dsr_source.system_kind
+                ) END AS data_subject_request,
                 COALESCE(task.verified_at, proof.checked_at) AS verified_at,
                 COALESCE({verifier}, 'null'::jsonb) AS verified_by,
                 COALESCE((
@@ -641,6 +676,18 @@ fn task_select() -> String {
          LEFT JOIN nonconformities nonconformity
            ON task.source_kind = 'nonconformity'
           AND (nonconformity.workspace_id, nonconformity.id::text) = (task.workspace_id, task.source_id)
+         LEFT JOIN LATERAL (
+             SELECT d.id AS dsr_id, d.requester_ref, d.request_types, d.accepted_at,
+                    entry.id AS scope_entry_id, entry.name AS system_name, entry.kind::text AS system_kind
+             FROM dsr_affected_systems s
+             JOIN data_subject_requests d
+               ON (d.workspace_id, d.id) = (s.workspace_id, s.dsr_id)
+             JOIN program_scope_current_entries entry
+               ON (entry.workspace_id, entry.id) = (s.workspace_id, s.scope_entry_id)
+             WHERE task.source_kind = 'data_subject_request'
+               AND (s.workspace_id, s.remediation_task_id) = (task.workspace_id, task.id)
+             LIMIT 1
+         ) dsr_source ON TRUE
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
@@ -833,7 +880,8 @@ async fn source(
     let sql = match kind {
         SourceKind::GithubScheduledCheck
         | SourceKind::ConnectorCheck
-        | SourceKind::Nonconformity => {
+        | SourceKind::Nonconformity
+        | SourceKind::DataSubjectRequest => {
             return Err(Error::NotEligible);
         }
         SourceKind::ReviewDisposition => {
@@ -1305,6 +1353,97 @@ async fn lock_vendor_finding(
     Ok(())
 }
 
+/// Locks the parent data subject request pointing at task `id` before the task row itself,
+/// matching the `data_subject_requests -> dsr_affected_systems / remediation_tasks` lock order
+/// taken by DSR writers so concurrent task closure and DSR response/updates never deadlock.
+/// A no-op for non-DSR tasks.
+async fn lock_dsr_parent(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: i64,
+) -> Result<(), Error> {
+    sqlx::query(
+        "SELECT 1
+         FROM data_subject_requests d
+         JOIN dsr_affected_systems s
+           ON (s.workspace_id, s.dsr_id) = (d.workspace_id, d.id)
+         WHERE s.workspace_id = $1 AND s.remediation_task_id = $2
+         FOR UPDATE OF d",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Updates the linked `dsr_affected_systems` row to `completed` and appends a non-PII
+/// `system_task_closed` audit event when a DSR remediation task closes (by verified fix evidence
+/// or by operator decision with a note).
+async fn complete_dsr_system_on_task_close(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    actor_member_id: &str,
+    task_id: i64,
+    closed_by: &str,
+    note: Option<&str>,
+    overwrite_note: bool,
+) -> Result<(), Error> {
+    let updated = sqlx::query_as::<_, (i64, i64)>(&format!(
+        "UPDATE dsr_affected_systems s
+         SET execution_status = 'completed',
+             completed_on = GREATEST(d.received_on, {TODAY_UTC}),
+             note = CASE WHEN $4 THEN $3 ELSE COALESCE(s.note, $3) END
+         FROM data_subject_requests d
+         WHERE (d.workspace_id, d.id) = (s.workspace_id, s.dsr_id)
+           AND s.workspace_id = $1
+           AND s.remediation_task_id = $2
+         RETURNING s.dsr_id, s.scope_entry_id"
+    ))
+    .bind(workspace)
+    .bind(task_id)
+    .bind(note)
+    .bind(overwrite_note)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some((dsr_id, scope_entry_id)) = updated {
+        sqlx::query(
+            "UPDATE data_subject_requests
+             SET updated_by_member_id = $3,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(dsr_id)
+        .bind(actor_member_id)
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO dsr_events (workspace_id, dsr_id, kind, actor_member_id, detail)
+             VALUES (
+                 $1,
+                 $2,
+                 'system_task_closed',
+                 $3,
+                 jsonb_build_object(
+                     'taskId', $4::text,
+                     'scopeEntryId', $5::text,
+                     'closedBy', $6::text
+                 )
+             )",
+        )
+        .bind(workspace)
+        .bind(dsr_id)
+        .bind(actor_member_id)
+        .bind(task_id.to_string())
+        .bind(scope_entry_id.to_string())
+        .bind(closed_by)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Refuses a fix step on a task of the source `kind` by a member other than its assignee (`owner`,
 /// none once the assignee left). Another member's task reads as not found to a member whose
 /// contribution reaches only their own work. A source no fix closes is refused as such; on any
@@ -1366,6 +1505,7 @@ pub(crate) async fn fix(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, recorded_id, recorded_version, verified, owner) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL,
@@ -1440,6 +1580,7 @@ pub(crate) async fn send_back(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, document, version, verified) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL
@@ -1497,6 +1638,7 @@ pub(crate) async fn verify(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let (kind, document, version, verified, fixer) =
         sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL, fixed_by
@@ -1550,6 +1692,26 @@ pub(crate) async fn verify(
     .bind(version)
     .execute(&mut **tx)
     .await?;
+    if kind == SourceKind::DataSubjectRequest {
+        let doc_note = sqlx::query_scalar::<_, String>(
+            "SELECT title FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(document)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(|title| format!("Verified fix document: {title}"));
+        complete_dsr_system_on_task_close(
+            tx,
+            workspace,
+            &member.member_id,
+            id,
+            "evidence",
+            doc_note.as_deref(),
+            false,
+        )
+        .await?;
+    }
     task(tx, workspace, id).await
 }
 
@@ -1575,6 +1737,7 @@ pub(crate) async fn close(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
+    lock_dsr_parent(tx, workspace, id).await?;
     let CloseTask {
         source_kind: kind,
         closure_note: recorded,
@@ -1629,6 +1792,18 @@ pub(crate) async fn close(
             .execute(&mut **tx)
             .await
             .map_err(Error::InputStorage)?;
+            if kind == SourceKind::DataSubjectRequest {
+                complete_dsr_system_on_task_close(
+                    tx,
+                    workspace,
+                    &member.member_id,
+                    id,
+                    "decision",
+                    Some(note),
+                    true,
+                )
+                .await?;
+            }
             task(tx, workspace, id).await
         }
         ClosedBy::Run => {
@@ -1990,5 +2165,148 @@ pub async fn close_nonconformity_task(
         .execute(&mut **tx)
         .await?;
     }
+    Ok(())
+}
+
+/// Outcome of reassigning an open DSR affected-system remediation task.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReassignDsrTaskResult {
+    Updated,
+    Unchanged,
+    AlreadyClosed,
+    FixRecorded,
+    NotFound,
+}
+
+/// Opens a remediation task for one affected system of an accepted data subject request inside
+/// the caller's transaction. Uses the DSR's GDPR statutory deadline as `due_on` with no invented
+/// CVSS severity.
+pub async fn open_dsr_system_task(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor: &str,
+    dsr_id: i64,
+    scope_entry_id: i64,
+    owner_member_id: &str,
+    due_on: NaiveDate,
+) -> Result<i64, sqlx::Error> {
+    let source_id = format!("{dsr_id}:{scope_entry_id}");
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by, due_on)
+         VALUES ($1, 'data_subject_request', $2, $3, $4, $4, $5)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(&source_id)
+    .bind(owner_member_id)
+    .bind(actor)
+    .bind(due_on)
+    .fetch_one(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, due_on)
+         VALUES ($1, $2, 'assigned', $3, $4, $5)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(actor)
+    .bind(owner_member_id)
+    .bind(due_on)
+    .execute(&mut *connection)
+    .await?;
+    Ok(id)
+}
+
+/// Reassigns an open DSR affected-system remediation task whose fix has not yet been recorded.
+pub async fn reassign_dsr_system_task(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor: &str,
+    task_id: i64,
+    owner_member_id: &str,
+) -> Result<ReassignDsrTaskResult, sqlx::Error> {
+    let Some((current_owner, fixed, closed)) =
+        sqlx::query_as::<_, (Option<String>, bool, bool)>(
+            "SELECT owner_member_id, fixed_at IS NOT NULL, verified_at IS NOT NULL
+             FROM remediation_tasks
+             WHERE workspace_id = $1 AND id = $2 AND source_kind = 'data_subject_request'
+             FOR UPDATE",
+        )
+        .bind(workspace)
+        .bind(task_id)
+        .fetch_optional(&mut *connection)
+        .await?
+    else {
+        return Ok(ReassignDsrTaskResult::NotFound);
+    };
+    if closed {
+        return Ok(ReassignDsrTaskResult::AlreadyClosed);
+    }
+    if current_owner.as_deref() == Some(owner_member_id) {
+        return Ok(ReassignDsrTaskResult::Unchanged);
+    }
+    if fixed {
+        return Ok(ReassignDsrTaskResult::FixRecorded);
+    }
+    sqlx::query(
+        "UPDATE remediation_tasks
+         SET owner_member_id = $3,
+             assigned_by = $4,
+             assigned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .bind(owner_member_id)
+    .bind(actor)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+         VALUES ($1, $2, 'assigned', $3, $4)",
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .bind(actor)
+    .bind(owner_member_id)
+    .execute(&mut *connection)
+    .await?;
+    Ok(ReassignDsrTaskResult::Updated)
+}
+
+/// Updates `due_on` on every still-open remediation task linked to a data subject request when
+/// its statutory deadline changes (e.g. Art. 12(3) extension or resumed ID-verification pause).
+pub async fn sync_dsr_task_due_dates(
+    connection: &mut PgConnection,
+    workspace: &str,
+    dsr_id: i64,
+    due_on: NaiveDate,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH locked AS MATERIALIZED (
+             SELECT t.id
+             FROM dsr_affected_systems s
+             JOIN remediation_tasks t
+               ON (t.workspace_id, t.id) = (s.workspace_id, s.remediation_task_id)
+             WHERE s.workspace_id = $1
+               AND s.dsr_id = $2
+               AND t.source_kind = 'data_subject_request'
+               AND t.verified_at IS NULL
+             ORDER BY t.id ASC
+             FOR UPDATE OF t
+         )
+         UPDATE remediation_tasks t
+         SET due_on = $3
+         FROM locked
+         WHERE t.workspace_id = $1 AND t.id = locked.id",
+    )
+    .bind(workspace)
+    .bind(dsr_id)
+    .bind(due_on)
+    .execute(&mut *connection)
+    .await?;
     Ok(())
 }
