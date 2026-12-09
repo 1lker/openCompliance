@@ -2043,11 +2043,8 @@ fn hr_matching_edge_cases() {
 
     // 7. Empty HR roster (complete, 0 people) with non-empty 1Password users -> InsufficientEvidence
     //    and replays offline to InsufficientEvidence.
-    let empty_roster = RosterSnapshot::from_recorded(complete_roster(
-        Provider::Rippling,
-        now,
-        Vec::new(),
-    ));
+    let empty_roster =
+        RosterSnapshot::from_recorded(complete_roster(Provider::Rippling, now, Vec::new()));
     let users = vec![
         active_user("U1", "ana@northwind.example"),
         active_user("U2", "ben@northwind.example"),

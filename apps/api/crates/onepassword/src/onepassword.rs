@@ -91,7 +91,10 @@ fn invalid(key: &str, problem: &str) -> io::Error {
 }
 
 fn valid_client_id(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic() && byte != b':')
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
 impl Config {

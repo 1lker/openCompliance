@@ -553,8 +553,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     assert_eq!(test1["lastCompleteRunAt"], Value::Null, "{test1}");
     assert_eq!(test1["unreadScopes"][0]["targetId"], ACCOUNT_ID, "{test1}");
     assert_eq!(
-        test1["unreadScopes"][0]["targetName"],
-        "1Password (1Password.com (US))",
+        test1["unreadScopes"][0]["targetName"], "1Password (1Password.com (US))",
         "{test1}"
     );
     assert_eq!(test1["unreadScopes"][0]["kind"], "account", "{test1}");
