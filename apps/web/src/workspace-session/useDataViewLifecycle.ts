@@ -199,8 +199,8 @@ export function useDataViewLifecycle({
 
     async function loadData() {
       const known = accessRef.current;
-      // Participants and testers have no checks to read, so for them, as before the first read, the session answers for the view.
-      if (!known || known.role === "participant" || known.role === "tester") {
+      // Roles without checks on this view (participants, testers, and any member restricted from it) let the session answer first.
+      if (!known || known.role === "participant" || known.role === "tester" || isRoleRestricted(known, targetView)) {
         let admitted: WorkspaceAccess | undefined;
         try {
           admitted = await loadSession(signal);
@@ -229,7 +229,8 @@ export function useDataViewLifecycle({
       if (isSuperseded()) return;
       // A member whose role or capabilities do not reach this view is shown it as unavailable, and their
       // session stays; the view's own read would only be refused.
-      if (accessRef.current && isRoleRestricted(accessRef.current, targetView)) {
+      const currentAccess = admittedForLoad ?? accessRef.current;
+      if (currentAccess && isRoleRestricted(currentAccess, targetView)) {
         settleInFlight();
         setSessionResolved(true);
         setVerifiedNavRevision((current) => Math.max(current, startedNav));
@@ -247,7 +248,7 @@ export function useDataViewLifecycle({
         });
       } else {
         const route = parseEvidenceRoute(evidenceSearch);
-        const key = pageKey(route.cursor);
+        const key = pageKey(route.cursor, route.result);
         const held = heldPageRef.current;
         const sameVisit = held !== undefined && held.attempt === attempt && held.revision === revision;
         // Only the opened check changed since the held page was read: read that check, not the page again.

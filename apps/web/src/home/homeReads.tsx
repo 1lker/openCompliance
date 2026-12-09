@@ -18,8 +18,13 @@ const homeParts = {
   queue: "the queue",
   checklist: "the setup checklist",
   counts: "the framework counts",
+  activity: "recent activity",
+  remediations: "GitHub remediations",
   overdue: "the overdue evidence requests",
   overduePolicies: "the overdue policy acknowledgements",
+  scopedEvidence: "the control evidence by program scope",
+  githubCoverage: "the recorded GitHub coverage",
+  githubSchedule: "the GitHub schedule",
 } as const;
 
 export type HomePart = keyof typeof homeParts;
@@ -111,7 +116,6 @@ export function HomeReadsBanner() {
       status="warning"
       role="status"
       title={`${capitalize(list(earlier))} could not be refreshed`}
-      description="Each part shows its earlier results, loaded at the time beside its heading."
       endContent={retry}
     />
   );
