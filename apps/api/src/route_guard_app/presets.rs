@@ -2362,12 +2362,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     );
 }
 
-fn evidence_request_body(
-    workspace: &str,
-    actor: &str,
-    request: &str,
-    assignee: &str,
-) -> Value {
+fn evidence_request_body(workspace: &str, actor: &str, request: &str, assignee: &str) -> Value {
     json!({
         "workspaceId": workspace,
         "memberId": actor,
@@ -2487,8 +2482,7 @@ async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_ow
     assert_eq!(created["request"]["requestedByMemberId"], "omar");
     assert_eq!(created["request"]["assigneeMemberId"], "jonas");
     let own_req = created["request"]["id"].as_str().unwrap().to_owned();
-    let (status, replayed) =
-        call(&app, Method::POST, &own_requests, &omar, Some(ask_jonas)).await;
+    let (status, replayed) = call(&app, Method::POST, &own_requests, &omar, Some(ask_jonas)).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["request"]["id"], own_req);
 
@@ -2534,7 +2528,12 @@ async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_ow
         Method::POST,
         &format!("/api/controls/{foreign_control}/evidence-requests"),
         &omar,
-        Some(evidence_request_body(&workspace, "omar", "foreign-create", "jonas")),
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "foreign-create",
+            "jonas",
+        )),
     )
     .await;
     let missing_create = send(
@@ -2542,7 +2541,12 @@ async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_ow
         Method::POST,
         "/api/controls/999999999/evidence-requests",
         &omar,
-        Some(evidence_request_body(&workspace, "omar", "missing-create", "jonas")),
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "missing-create",
+            "jonas",
+        )),
     )
     .await;
     assert_eq!(
@@ -2646,7 +2650,9 @@ async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_ow
         Method::POST,
         &own_requests,
         &omar,
-        Some(evidence_request_body(&workspace, "omar", "ask-cara", "cara")),
+        Some(evidence_request_body(
+            &workspace, "omar", "ask-cara", "cara",
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{second_req}");
@@ -2730,7 +2736,9 @@ async fn a_control_owner_requests_and_reviews_evidence_only_for_controls_they_ow
         Method::POST,
         &other_requests,
         &lena,
-        Some(evidence_request_body(&workspace, "lena", "lena-ask", "jonas")),
+        Some(evidence_request_body(
+            &workspace, "lena", "lena-ask", "jonas",
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{lena_req}");
@@ -2883,7 +2891,12 @@ async fn control_owner_review_independence_tracks_workspace_reviewers_and_the_co
         Method::POST,
         &omar_reqs,
         &omar,
-        Some(evidence_request_body(&workspace, "omar", "self-omar", "omar")),
+        Some(evidence_request_body(
+            &workspace,
+            "omar",
+            "self-omar",
+            "omar",
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{ask_omar}");
@@ -3019,10 +3032,7 @@ async fn control_owner_review_independence_tracks_workspace_reviewers_and_the_co
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{ask_priya_own}");
-    let r_priya_own = ask_priya_own["request"]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let r_priya_own = ask_priya_own["request"]["id"].as_str().unwrap().to_owned();
     let (status, _) = call(
         &app,
         Method::POST,

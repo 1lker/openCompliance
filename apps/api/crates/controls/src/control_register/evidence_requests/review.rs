@@ -17,7 +17,8 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, current_control_definitions, evidence_schedule::periods::PersonRef,
+        ControlActivity, current_control_definitions,
+        evidence_schedule::periods::PersonRef,
         record_activity,
         revisions::{require_control, require_own_control},
     },
