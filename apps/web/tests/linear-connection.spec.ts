@@ -19,7 +19,7 @@ const catalogPath = /\/api\/test-catalog(?:\?|$)/;
 
 const ORGANIZATION = "northwind-eng";
 const RULE_ID = "linear.change-and-access-approvals";
-const RULE_TITLE = "Linear change and access requests approved before implementation";
+const RULE_TITLE = "Linear change and access request approvals";
 const SETTINGS_HREF = `/tests?rule=${RULE_ID}&tab=settings`;
 
 const defaultScopes: LinearConnection["scopes"] = [
@@ -455,7 +455,7 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/pagination|ended early/i);
 
-  // Missing approver identity on a pre-implementation transition -> insufficient evidence & ticket standing.
+  // Undecided issue standings (missing approver identity, unreadable history, missing creator) -> insufficient evidence.
   state = passedConnection({
     health: "verified",
     scopes: grantedScopes,
@@ -466,11 +466,11 @@ test("surfaces load error retry, token failure, missing scope or private team, u
       assessment: {
         ...passedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
-        coverage: "complete",
-        coverageReasons: [],
-        sampledTickets: 1,
+        coverage: "partial",
+        coverageReasons: ["source_unavailable"],
+        sampledTickets: 3,
         approved: 0,
-        undecided: 1,
+        undecided: 3,
         tickets: [
           makeTicket({
             identifier: "SEC-19",
@@ -481,16 +481,79 @@ test("surfaces load error retry, token failure, missing scope or private team, u
             standing: "approver_identity_missing",
             reason: "Approved state transition lacked an actor identity.",
           }),
+          makeTicket({
+            identifier: "SEC-20",
+            issueId: "lin-issue-20",
+            teamKey: "SEC",
+            approver: null,
+            approvalAt: null,
+            implementedAt: null,
+            standing: "unreadable_history",
+            reason: "Issue state transition history could not be read in full.",
+          }),
+          makeTicket({
+            identifier: "SEC-21",
+            issueId: "lin-issue-21",
+            teamKey: "SEC",
+            requester: null,
+            approver: null,
+            approvalAt: null,
+            standing: "missing_requester",
+            reason: "Issue lacked a creator identity.",
+          }),
         ],
       },
     },
   });
   await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
-  const missingActorRow = page.getByRole("table", { name: "Linear sampled issues" })
-    .getByRole("row")
-    .filter({ hasText: "SEC-19" });
-  await expect(missingActorRow.locator('[data-status-form="attention"]')).toContainText("Approver identity missing");
+  const issuesTable = page.getByRole("table", { name: "Linear sampled issues" });
+  const undecidedCases = [
+    ["SEC-19", "Approver identity missing"],
+    ["SEC-20", "History unreadable"],
+    ["SEC-21", "Requester missing"],
+  ] as const;
+  for (const [identifier, label] of undecidedCases) {
+    const row = issuesTable.getByRole("row").filter({ hasText: identifier });
+    await expect(row.locator('[data-status-form="attention"]')).toContainText(label);
+  }
+  await expect(issuesTable.getByRole("row").filter({ hasText: "SEC-21" }).getByText("Missing", { exact: true })).toBeVisible();
+
+  // Mid-run token_refused after evaluating a failing issue still displays that failing issue row.
+  state = passedConnection({
+    health: "revoked",
+    scopes: grantedScopes,
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "failed",
+      failure: "token_refused",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "failed",
+        coverage: "partial",
+        coverageReasons: ["source_unavailable"],
+        sampledTickets: 1,
+        approved: 0,
+        selfApproved: 1,
+        tickets: [
+          makeTicket({
+            identifier: "CHG-209",
+            issueId: "lin-issue-209",
+            requester: { id: "lin-user-omar", name: "Omar Haddad" },
+            approver: { id: "lin-user-omar", name: "Omar Haddad" },
+            standing: "self_approved",
+            reason: "Issue was approved by its creator before token revocation.",
+          }),
+        ],
+        ticketsWithoutApproval: ["CHG-209"],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_LINEAR_TOKEN_FILE");
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Failed");
+  const midRunRow = issuesTable.getByRole("row").filter({ hasText: "CHG-209" });
+  await expect(midRunRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
 
   // Unset or overlapping test settings -> insufficient evidence and notice linking to /tests?rule=linear.change-and-access-approvals&tab=settings.
   state = passedConnection({

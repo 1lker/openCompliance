@@ -603,9 +603,23 @@ pub async fn store_run(
     })
 }
 
+/// Pure helper for [`latest_run_decided`]: returns true only when `receipt` was collected over a
+/// scope that covers `settings` AND replaying `receipt` under `settings` reaches a decided outcome
+/// (`passed` or `failed`).
+pub(crate) fn receipt_decides_under(receipt: &Receipt, settings: &Settings) -> bool {
+    let requested = Parameters::from_settings(settings);
+    if !receipt.parameters.covers(&requested) {
+        return false;
+    }
+    receipt
+        .replay_with_settings(settings)
+        .is_ok_and(|assessment| matches!(assessment.outcome, Outcome::Passed | Outcome::Failed))
+}
+
 /// Whether the latest recorded run for `(workspace, organization)` reached a decided outcome
-/// (`passed` or `failed`) AND replaying that run's stored receipt under current resolved settings
-/// still reaches a decided outcome (`passed` or `failed`).
+/// (`passed` or `failed`), collected a scope covering current resolved settings, AND replaying
+/// that run's stored receipt under current resolved settings still reaches a decided outcome
+/// (`passed` or `failed`).
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,
@@ -631,9 +645,7 @@ pub async fn latest_run_decided(
     let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
         return Ok(false);
     };
-    Ok(receipt
-        .replay_with_settings(settings)
-        .is_ok_and(|assessment| matches!(assessment.outcome, Outcome::Passed | Outcome::Failed)))
+    Ok(receipt_decides_under(&receipt, settings))
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.

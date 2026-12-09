@@ -341,6 +341,52 @@ impl Parameters {
         }
         missing
     }
+
+    /// Whether data collected under `self` (stored run parameters) covers every upstream scope
+    /// required to evaluate `requested` (current settings) without missing unqueried teams,
+    /// labels, implemented states, or lookback window days.
+    pub fn covers(&self, requested: &Self) -> bool {
+        let old = self.normalized();
+        let new = requested.normalized();
+        if !old.blocking_keys().is_empty()
+            || !old.overlapping_states().is_empty()
+            || !new.blocking_keys().is_empty()
+            || !new.overlapping_states().is_empty()
+        {
+            return false;
+        }
+        let (
+            Some(old_teams),
+            Some(new_teams),
+            Some(old_labels),
+            Some(new_labels),
+            Some(old_impl),
+            Some(new_impl),
+            Some(old_days),
+            Some(new_days),
+        ) = (
+            old.team_keys.as_deref(),
+            new.team_keys.as_deref(),
+            old.ticket_labels.as_deref(),
+            new.ticket_labels.as_deref(),
+            old.implemented_states.as_deref(),
+            new.implemented_states.as_deref(),
+            old.lookback_days,
+            new.lookback_days,
+        )
+        else {
+            return false;
+        };
+
+        let teams_covered = new_teams.iter().all(|key| old_teams.contains(key));
+        let labels_covered = old_labels.is_empty()
+            || (!new_labels.is_empty()
+                && new_labels.iter().all(|label| old_labels.contains(label)));
+        let implemented_covered = new_impl.iter().all(|state| old_impl.contains(state));
+        let window_covered = new_days <= old_days;
+
+        teams_covered && labels_covered && implemented_covered && window_covered
+    }
 }
 
 /// A Linear user account identity (immutable `id` plus display `name`; email is never stored).
@@ -694,9 +740,37 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
+fn started_in_implemented_state(
+    transitions: &[StateTransition],
+    implemented_states: &BTreeSet<String>,
+) -> bool {
+    let Some(min_t) = transitions
+        .iter()
+        .map(|transition| transition.created_at)
+        .min()
+    else {
+        return false;
+    };
+    let at_min = |transition: &&StateTransition| transition.created_at == min_t;
+    let any_from_impl = transitions.iter().filter(at_min).any(|transition| {
+        transition
+            .from_state
+            .as_deref()
+            .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
+    });
+    let any_to_impl = transitions.iter().filter(at_min).any(|transition| {
+        transition
+            .to_state
+            .as_deref()
+            .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
+    });
+    any_from_impl && !any_to_impl
+}
+
 /// Finds when a Linear issue first entered one of `implemented_states` from its complete workflow
-/// state transitions, falling back to `completed_at.or(created_at)` when its current state is
-/// already implemented.
+/// state transitions, accounting for issues created directly in an implemented state (earliest
+/// transition's `from_state` is implemented with no same-timestamp entry into an implemented state)
+/// and falling back to `completed_at.or(created_at)` when its current state is already implemented.
 pub(crate) fn determine_implemented_at(
     transitions: &[StateTransition],
     current_state: &str,
@@ -704,6 +778,9 @@ pub(crate) fn determine_implemented_at(
     created_at: Option<DateTime<Utc>>,
     implemented_states: &BTreeSet<String>,
 ) -> Option<DateTime<Utc>> {
+    if started_in_implemented_state(transitions, implemented_states) {
+        return created_at;
+    }
     let mut earliest: Option<DateTime<Utc>> = None;
     for transition in transitions {
         if let Some(to_state) = transition.to_state.as_deref()
@@ -729,12 +806,14 @@ fn has_implemented_state_or_transition(
     current_state: &str,
     implemented_states: &BTreeSet<String>,
 ) -> bool {
-    transitions.iter().any(|transition| {
-        transition
-            .to_state
-            .as_deref()
-            .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
-    }) || implemented_states.contains(&normalize_token(current_state))
+    started_in_implemented_state(transitions, implemented_states)
+        || transitions.iter().any(|transition| {
+            transition
+                .to_state
+                .as_deref()
+                .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
+        })
+        || implemented_states.contains(&normalize_token(current_state))
 }
 
 fn deduplicated_tickets(tickets: &[ObservedTicket]) -> Vec<&ObservedTicket> {
@@ -1077,13 +1156,10 @@ fn evaluate_checked(
             continue;
         }
 
-        let linked_pull_requests = match &ticket.attachments {
-            AttachmentsFetch::Ok { links } => links.clone(),
-            AttachmentsFetch::NotRequested => Vec::new(),
-            AttachmentsFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
-                Vec::new()
-            }
+        let (linked_pull_requests, attachments_error) = match &ticket.attachments {
+            AttachmentsFetch::Ok { links } => (links.clone(), None),
+            AttachmentsFetch::NotRequested => (Vec::new(), None),
+            AttachmentsFetch::Error { error } => (Vec::new(), Some(*error)),
         };
 
         let transitions = match &ticket.history {
@@ -1100,6 +1176,9 @@ fn evaluate_checked(
             }
             HistoryFetch::Error { error } => {
                 coverage = coverage.and(true, coverage_reason(*error));
+                if let Some(att_error) = attachments_error {
+                    coverage = coverage.and(true, coverage_reason(att_error));
+                }
                 checked_inc(&mut judged.sampled_tickets)?;
                 checked_inc(&mut judged.undecided)?;
                 ticket_results.push(TicketResult {
@@ -1138,6 +1217,9 @@ fn evaluate_checked(
             &implemented_set,
         ) else {
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            if let Some(att_error) = attachments_error {
+                coverage = coverage.and(true, coverage_reason(att_error));
+            }
             checked_inc(&mut judged.sampled_tickets)?;
             checked_inc(&mut judged.undecided)?;
             ticket_results.push(TicketResult {
@@ -1162,6 +1244,9 @@ fn evaluate_checked(
 
         if implemented_at < window_start {
             continue;
+        }
+        if let Some(att_error) = attachments_error {
+            coverage = coverage.and(true, coverage_reason(att_error));
         }
         if implemented_at > inputs.observed_at {
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
@@ -1211,12 +1296,8 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, reason) = evaluate_linear_approvals(
-            &transitions,
-            &approved_set,
-            requester_id,
-            implemented_at,
-        );
+        let (standing, approver, approval_at, reason) =
+            evaluate_linear_approvals(&transitions, &approved_set, requester_id, implemented_at);
 
         match standing {
             TicketStanding::Approved => checked_inc(&mut judged.approved)?,
@@ -1569,7 +1650,11 @@ pub fn result(
         } else {
             2u8
         };
-        (priority, ticket.identifier.as_str(), ticket.issue_id.as_str())
+        (
+            priority,
+            ticket.identifier.as_str(),
+            ticket.issue_id.as_str(),
+        )
     });
 
     let description = if !assessment.missing_parameters.is_empty()
@@ -1670,7 +1755,7 @@ pub struct Receipt {
 
 impl Receipt {
     pub fn new(inputs: Inputs, settings: &Settings) -> Self {
-        let parameters = Parameters::from_settings(settings);
+        let parameters = Parameters::from_settings(settings).normalized();
         let observed_at = inputs.observed_at;
         let assessment = assess_parameters(&inputs, &parameters);
         Self {
@@ -1686,16 +1771,20 @@ impl Receipt {
     }
 
     /// Deterministically re-evaluates `self.inputs` and `self.parameters` offline using checked
-    /// arithmetic, returning `Err` if schema/rule metadata is unrecognized, counts overflow, or
-    /// the replayed assessment diverges from the stored assessment.
+    /// arithmetic, returning `Err` if schema/rule/collector metadata is unrecognized, parameters
+    /// are unnormalized, counts overflow, or the replayed assessment diverges from the stored
+    /// assessment.
     pub fn replay(&self) -> Result<Assessment, ReplayError> {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || self.rule_version != RULE_VERSION
+            || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);
         }
-        if self.observed_at != self.inputs.observed_at {
+        if self.observed_at != self.inputs.observed_at
+            || self.parameters != self.parameters.normalized()
+        {
             return Err(ReplayError::Diverged);
         }
         let (replayed, _) = evaluate_checked(&self.inputs, &self.parameters)?;
@@ -1711,10 +1800,11 @@ impl Receipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || self.rule_version != RULE_VERSION
+            || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);
         }
-        let parameters = Parameters::from_settings(settings);
+        let parameters = Parameters::from_settings(settings).normalized();
         evaluate_checked(&self.inputs, &parameters).map(|(assessment, _)| assessment)
     }
 }

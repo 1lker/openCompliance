@@ -274,7 +274,10 @@ pub fn issue_json_with_labels_page(
     labels_has_next: bool,
     labels_end_cursor: Option<&str>,
 ) -> Value {
-    let label_nodes: Vec<Value> = labels.into_iter().map(|name| json!({ "name": name })).collect();
+    let label_nodes: Vec<Value> = labels
+        .into_iter()
+        .map(|name| json!({ "name": name }))
+        .collect();
     json!({
         "id": id,
         "identifier": identifier,

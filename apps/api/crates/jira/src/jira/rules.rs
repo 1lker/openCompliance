@@ -96,6 +96,15 @@ pub const PROJECT_KEYS: Parameter = Parameter {
     ignore_case: true,
 };
 
+/// Validates a Jira issue type or workflow status name: admits non-empty printable names without
+/// control characters or Unicode line/paragraph separators (`U+2028`, `U+2029`).
+pub fn valid_jira_name(value: &str) -> bool {
+    let trimmed = value.trim();
+    !trimmed.is_empty()
+        && test_settings::any_name(value)
+        && !value.chars().any(|ch| matches!(ch, '\u{2028}' | '\u{2029}'))
+}
+
 /// Issue types treated as change or access requests. Starts unset; confirming empty includes all
 /// issue types in the configured projects.
 pub const ISSUE_TYPES: Parameter = Parameter {
@@ -104,7 +113,7 @@ pub const ISSUE_TYPES: Parameter = Parameter {
     description: "Jira issue type names to sample; confirm none to include every issue type in the configured projects.",
     kind: Kind::Names,
     default: None,
-    valid_name: test_settings::any_name,
+    valid_name: valid_jira_name,
     name_hint: "Jira issue type name (for example Change or Access Request)",
     ignore_case: true,
 };
@@ -116,7 +125,7 @@ pub const IMPLEMENTED_STATUSES: Parameter = Parameter {
     description: "Jira workflow status names that mark a change or access request as implemented.",
     kind: Kind::Names,
     default: None,
-    valid_name: test_settings::any_name,
+    valid_name: valid_jira_name,
     name_hint: "Jira workflow status name (for example Done or Implemented)",
     ignore_case: true,
 };
@@ -278,13 +287,16 @@ impl Parameters {
         if !project_keys_ok {
             missing.push(PROJECT_KEYS.key);
         }
-        if self.issue_types.is_none() {
+        let issue_types_ok = self
+            .issue_types
+            .as_deref()
+            .is_some_and(|types| types.iter().all(|item| valid_jira_name(item)));
+        if !issue_types_ok {
             missing.push(ISSUE_TYPES.key);
         }
-        let statuses_ok = self
-            .implemented_statuses
-            .as_deref()
-            .is_some_and(|statuses| !statuses.is_empty());
+        let statuses_ok = self.implemented_statuses.as_deref().is_some_and(|statuses| {
+            !statuses.is_empty() && statuses.iter().all(|status| valid_jira_name(status))
+        });
         if !statuses_ok {
             missing.push(IMPLEMENTED_STATUSES.key);
         }
@@ -295,6 +307,64 @@ impl Parameters {
             missing.push(LOOKBACK_DAYS.key);
         }
         missing
+    }
+
+    /// Whether a completed collection run under `self` collected every upstream scope required by
+    /// `requested` (so replaying the stored receipt under `requested` cannot silently skip a newly
+    /// added project, issue type, implemented status, or wider audit window).
+    pub fn covers(&self, requested: &Self) -> bool {
+        let stored = self.normalized();
+        let req = requested.normalized();
+        if !stored.blocking_keys().is_empty() || !req.blocking_keys().is_empty() {
+            return false;
+        }
+        let stored_projects: BTreeSet<&str> = stored
+            .project_keys
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(String::as_str)
+            .collect();
+        if !req
+            .project_keys
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .all(|key| stored_projects.contains(key.as_str()))
+        {
+            return false;
+        }
+        let stored_types = stored.issue_types.as_deref().unwrap_or(&[]);
+        let req_types = req.issue_types.as_deref().unwrap_or(&[]);
+        if !stored_types.is_empty() {
+            if req_types.is_empty() {
+                return false;
+            }
+            let stored_type_set: BTreeSet<&str> = stored_types.iter().map(String::as_str).collect();
+            if !req_types.iter().all(|item| stored_type_set.contains(item.as_str())) {
+                return false;
+            }
+        }
+        let stored_statuses: BTreeSet<&str> = stored
+            .implemented_statuses
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(String::as_str)
+            .collect();
+        if !req
+            .implemented_statuses
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .all(|status| stored_statuses.contains(status.as_str()))
+        {
+            return false;
+        }
+        matches!(
+            (stored.lookback_days, req.lookback_days),
+            (Some(stored_days), Some(req_days)) if req_days <= stored_days
+        )
     }
 }
 
@@ -690,14 +760,46 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
+/// Returns true when the chronologically earliest status transition(s) start from an implemented
+/// status without an entering transition from a non-implemented status at that same timestamp,
+/// proving the ticket was created directly in an implemented status.
+fn created_in_implemented_status(
+    transitions: &[StatusTransition],
+    implemented_statuses: &BTreeSet<String>,
+) -> bool {
+    let Some(earliest_at) = transitions.iter().map(|t| t.created_at).min() else {
+        return false;
+    };
+    let earliest_from_impl = transitions.iter().any(|t| {
+        t.created_at == earliest_at
+            && t.from_status
+                .as_deref()
+                .is_some_and(|status| implemented_statuses.contains(&normalize_token(status)))
+    });
+    let entered_from_non_impl = transitions.iter().any(|t| {
+        t.created_at == earliest_at
+            && t.to_status
+                .as_deref()
+                .is_some_and(|status| implemented_statuses.contains(&normalize_token(status)))
+            && t.from_status
+                .as_deref()
+                .is_none_or(|status| !implemented_statuses.contains(&normalize_token(status)))
+    });
+    earliest_from_impl && !entered_from_non_impl
+}
+
 /// Finds when a ticket first entered one of `implemented_statuses` from its complete status
-/// transitions, falling back to `created_at` when its current status is already implemented.
+/// transitions, returning `created_at` when the ticket was created directly in an implemented
+/// status (whether it stayed there or later moved out and back).
 pub(crate) fn determine_implemented_at(
     transitions: &[StatusTransition],
     current_status: &str,
     created_at: Option<DateTime<Utc>>,
     implemented_statuses: &BTreeSet<String>,
 ) -> Option<DateTime<Utc>> {
+    if created_in_implemented_status(transitions, implemented_statuses) {
+        return created_at;
+    }
     let mut earliest: Option<DateTime<Utc>> = None;
     for transition in transitions {
         if let Some(to_status) = transition.to_status.as_deref()
@@ -723,12 +825,14 @@ fn has_implemented_status_or_transition(
     current_status: &str,
     implemented_statuses: &BTreeSet<String>,
 ) -> bool {
-    transitions.iter().any(|transition| {
-        transition
-            .to_status
-            .as_deref()
-            .is_some_and(|status| implemented_statuses.contains(&normalize_token(status)))
-    }) || implemented_statuses.contains(&normalize_token(current_status))
+    created_in_implemented_status(transitions, implemented_statuses)
+        || transitions.iter().any(|transition| {
+            transition
+                .to_status
+                .as_deref()
+                .is_some_and(|status| implemented_statuses.contains(&normalize_token(status)))
+        })
+        || implemented_statuses.contains(&normalize_token(current_status))
 }
 
 fn deduplicated_tickets(tickets: &[ObservedTicket]) -> Vec<&ObservedTicket> {
@@ -947,6 +1051,19 @@ fn changelog_error_reason(error: SourceError) -> String {
     }
 }
 
+fn apply_remote_links(
+    remote_links: &RemoteLinksFetch,
+    coverage: Coverage,
+) -> (Vec<LinkedPullRequest>, Coverage) {
+    match remote_links {
+        RemoteLinksFetch::Ok { links } => (links.clone(), coverage),
+        RemoteLinksFetch::NotRequested => (Vec::new(), coverage),
+        RemoteLinksFetch::Error { error } => {
+            (Vec::new(), coverage.and(true, coverage_reason(*error)))
+        }
+    }
+}
+
 fn checked_inc(counter: &mut u32) -> Result<(), ReplayError> {
     *counter = counter.checked_add(1).ok_or(ReplayError::CountOverflow)?;
     Ok(())
@@ -1061,15 +1178,6 @@ fn evaluate_checked(
             continue;
         }
 
-        let linked_pull_requests = match &ticket.remote_links {
-            RemoteLinksFetch::Ok { links } => links.clone(),
-            RemoteLinksFetch::NotRequested => Vec::new(),
-            RemoteLinksFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
-                Vec::new()
-            }
-        };
-
         let transitions = match &ticket.changelog {
             ChangelogFetch::Ok { transitions } => {
                 let mut sorted = transitions.clone();
@@ -1083,7 +1191,9 @@ fn evaluate_checked(
                 sorted
             }
             ChangelogFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
+                let (linked_pull_requests, next) =
+                    apply_remote_links(&ticket.remote_links, coverage);
+                coverage = next.and(true, coverage_reason(*error));
                 checked_inc(&mut judged.sampled_tickets)?;
                 checked_inc(&mut judged.undecided)?;
                 ticket_results.push(TicketResult {
@@ -1120,7 +1230,8 @@ fn evaluate_checked(
             ticket.created_at,
             &implemented_set,
         ) else {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            let (linked_pull_requests, next) = apply_remote_links(&ticket.remote_links, coverage);
+            coverage = next.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
             checked_inc(&mut judged.undecided)?;
             ticket_results.push(TicketResult {
@@ -1146,6 +1257,8 @@ fn evaluate_checked(
         if implemented_at < window_start {
             continue;
         }
+        let (linked_pull_requests, next) = apply_remote_links(&ticket.remote_links, coverage);
+        coverage = next;
         if implemented_at > inputs.observed_at {
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
             checked_inc(&mut judged.sampled_tickets)?;
@@ -1646,16 +1759,20 @@ impl Receipt {
     }
 
     /// Deterministically re-evaluates `self.inputs` and `self.parameters` offline using checked
-    /// arithmetic, returning `Err` if schema/rule metadata is unrecognized, counts overflow, or
-    /// the replayed assessment diverges from the stored assessment.
+    /// arithmetic, returning `Err` if schema/rule/collector metadata is unrecognized, stored
+    /// parameters are unnormalized, counts overflow, or the replayed assessment diverges from the
+    /// stored assessment.
     pub fn replay(&self) -> Result<Assessment, ReplayError> {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || self.rule_version != RULE_VERSION
+            || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);
         }
-        if self.observed_at != self.inputs.observed_at {
+        if self.observed_at != self.inputs.observed_at
+            || self.parameters != self.parameters.normalized()
+        {
             return Err(ReplayError::Diverged);
         }
         let (replayed, _) = evaluate_checked(&self.inputs, &self.parameters)?;
@@ -1671,10 +1788,22 @@ impl Receipt {
         if self.schema_version != SCHEMA_VERSION
             || self.rule_id != RULE_ID
             || self.rule_version != RULE_VERSION
+            || self.collector_version != COLLECTOR_VERSION
         {
             return Err(ReplayError::UnsupportedVersion);
         }
         let parameters = Parameters::from_settings(settings);
         evaluate_checked(&self.inputs, &parameters).map(|(assessment, _)| assessment)
+    }
+
+    /// Whether this receipt's stored collection scope covers `settings` and replaying the receipt
+    /// under `settings` reaches a decided outcome (`passed` or `failed`).
+    pub fn decided_under(&self, settings: &Settings) -> bool {
+        let requested = Parameters::from_settings(settings);
+        if !self.parameters.covers(&requested) {
+            return false;
+        }
+        self.replay_with_settings(settings)
+            .is_ok_and(|assessment| matches!(assessment.outcome, Outcome::Passed | Outcome::Failed))
     }
 }

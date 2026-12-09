@@ -691,8 +691,8 @@ pub async fn store_run(
 }
 
 /// Whether the latest recorded run for `(workspace, cloud_id)` reached a decided outcome
-/// (`passed` or `failed`) AND replaying that run's stored receipt under current resolved settings
-/// still reaches a decided outcome (`passed` or `failed`).
+/// (`passed` or `failed`), covered the upstream collection scope of `settings`, and replaying its
+/// stored receipt under `settings` still reaches a decided outcome (`passed` or `failed`).
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,
@@ -718,9 +718,7 @@ pub async fn latest_run_decided(
     let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
         return Ok(false);
     };
-    Ok(receipt
-        .replay_with_settings(settings)
-        .is_ok_and(|assessment| matches!(assessment.outcome, Outcome::Passed | Outcome::Failed)))
+    Ok(receipt.decided_under(settings))
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.

@@ -15,7 +15,7 @@ use super::{
         ApiToken, PAGE_SIZE, TokenParseError, parse_linear_timestamp, parse_organization,
         parse_reset_header, sanitize_attachment_pr_url,
     },
-    observe,
+    observe, receipt_decides_under,
     rules::{
         self, Actor, AttachmentsFetch, HistoryFetch, Inputs, JUDGE, JudgedInputs, ObservedTicket,
         Outcome, PARAMETERS, RULE, Receipt, ReplayError, SourceError, StateTransition,
@@ -24,14 +24,14 @@ use super::{
     test_support::{
         APPROVER_ID, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION, Page, attachment_json,
         default_settings, issue_details_data, issue_json, issue_json_with_labels_page, issues_data,
-        page_info_json, settings_with, state_transition_json, team_json, teams_data, token_file,
-        token_file_with, unset_settings, user_json,
+        linear_ts, page_info_json, settings_with, state_transition_json, team_json, teams_data,
+        token_file, token_file_with, unset_settings, user_json,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, Outcome as ContractOutcome,
+        CoverageReason, CoverageState, Outcome as ContractOutcome,
         health::HealthState,
         portable::{self, Judged},
     },
@@ -184,7 +184,10 @@ fn parsers_reject_personal_api_keys_sanitize_pr_urls_and_validate_inputs() {
         Err(TokenParseError::PersonalApiKey)
     );
     assert!(ApiToken::parse("lin_api_secretpersonalkey123").is_none());
-    assert_eq!(ApiToken::parse_checked("   "), Err(TokenParseError::Invalid));
+    assert_eq!(
+        ApiToken::parse_checked("   "),
+        Err(TokenParseError::Invalid)
+    );
     assert_eq!(
         ApiToken::parse_checked("bad\ntoken"),
         Err(TokenParseError::Invalid)
@@ -430,7 +433,12 @@ async fn unapproved_noop_transition_and_post_implementation_tickets_all_fail() {
     let fake_unapproved = FakeLinear::start().await;
     fake_unapproved.serve_unapproved(Utc::now());
     let (_d1, p1) = token_file();
-    let cfg1 = Config::fixture("northwind", fake_unapproved.origin.clone(), ORGANIZATION, p1);
+    let cfg1 = Config::fixture(
+        "northwind",
+        fake_unapproved.origin.clone(),
+        ORGANIZATION,
+        p1,
+    );
     let col1 = observe(&cfg1, &settings, super::deadline()).await;
     assert_eq!(col1.receipt.assessment.outcome, Outcome::Failed);
     assert_eq!(col1.receipt.assessment.unapproved, 1);
@@ -954,7 +962,12 @@ async fn multi_page_teams_issues_labels_history_attachments_and_cursor_anomalies
         vec![Page::data(issues_data(Vec::new(), true, Some("   ")))],
     );
     let (_d2, p2) = token_file();
-    let cfg2 = Config::fixture("northwind", fake_bad_cursor.origin.clone(), ORGANIZATION, p2);
+    let cfg2 = Config::fixture(
+        "northwind",
+        fake_bad_cursor.origin.clone(),
+        ORGANIZATION,
+        p2,
+    );
     let col2 = observe(&cfg2, &default_settings(), super::deadline()).await;
     assert_eq!(
         col2.receipt.assessment.outcome,
@@ -1335,8 +1348,7 @@ async fn personal_api_key_or_unreadable_token_file_marks_revoked_without_network
 
     // 2. Missing file rejected locally before any HTTP call.
     let missing_path = std::env::temp_dir().join("open-compliance-nonexistent-linear-token");
-    let cfg_missing =
-        Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, missing_path);
+    let cfg_missing = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, missing_path);
     let col_missing = observe(&cfg_missing, &default_settings(), super::deadline()).await;
     assert_eq!(col_missing.failure, Some(Failure::TokenUnreadable));
     assert_eq!(col_missing.health.state, HealthState::Revoked);
@@ -1435,4 +1447,877 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
         TicketStanding::ApproverIdentityMissing
     );
     assert_eq!(PARAMETERS.parameters.len(), 5);
+}
+
+#[test]
+fn created_in_implemented_state_blocks_retroactive_approval_bypass_and_evasion() {
+    let now = Utc::now();
+    let settings = default_settings();
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+
+    let eval_single = |ticket: ObservedTicket| {
+        let inputs = Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ticket],
+        };
+        rules::assess(&inputs, &settings)
+    };
+
+    // 1. Created directly in Done (T0), peer moves Done -> Approved (T1), creator moves
+    // Approved -> Done (T2) -> MUST fail as ApprovedAfterImplementation, never Approved.
+    let bypass = eval_single(ObservedTicket {
+        issue_id: "iss-999".to_owned(),
+        identifier: "ENG-999".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Created directly in Done then reopened for retroactive approval".to_owned(),
+        current_state: "Done".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(6)),
+        completed_at: Some(now - ChronoDuration::hours(2)),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![
+                StateTransition {
+                    created_at: now - ChronoDuration::hours(4),
+                    from_state: Some("Done".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(priya.clone()),
+                },
+                StateTransition {
+                    created_at: now - ChronoDuration::hours(2),
+                    from_state: Some("Approved".to_owned()),
+                    to_state: Some("Done".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+            ],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    });
+    assert_eq!(bypass.outcome, Outcome::Failed);
+    assert_eq!(bypass.sampled_tickets, 1);
+    assert_eq!(
+        bypass.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(
+        bypass.tickets[0].implemented_at,
+        Some(now - ChronoDuration::hours(6))
+    );
+
+    // 2. Created directly in Done (T0), moved Done -> Open (T1), left in Open -> MUST be sampled
+    // and fail as Unapproved (cannot evade sampling).
+    let evasion = eval_single(ObservedTicket {
+        issue_id: "iss-998".to_owned(),
+        identifier: "ENG-998".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Created in Done then moved back to Open".to_owned(),
+        current_state: "Open".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(6)),
+        completed_at: None,
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Done".to_owned()),
+                to_state: Some("Open".to_owned()),
+                actor: Some(alice.clone()),
+            }],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    });
+    assert_eq!(evasion.outcome, Outcome::Failed);
+    assert_eq!(evasion.sampled_tickets, 1);
+    assert_eq!(evasion.tickets[0].standing, TicketStanding::Unapproved);
+
+    // 3. Created in Done with missing created_at and Done -> Open -> UnreadableHistory.
+    let missing_created = eval_single(ObservedTicket {
+        issue_id: "iss-997".to_owned(),
+        identifier: "ENG-997".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Created in Done without createdAt".to_owned(),
+        current_state: "Open".to_owned(),
+        created_at: None,
+        completed_at: None,
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Done".to_owned()),
+                to_state: Some("Open".to_owned()),
+                actor: Some(alice.clone()),
+            }],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    });
+    assert_eq!(missing_created.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        missing_created.tickets[0].standing,
+        TicketStanding::UnreadableHistory
+    );
+
+    // 4. Created in Done with zero history -> Unapproved (Fail).
+    let zero_history = eval_single(ObservedTicket {
+        issue_id: "iss-995".to_owned(),
+        identifier: "ENG-995".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Created in Done with empty history".to_owned(),
+        current_state: "Done".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(6)),
+        completed_at: Some(now - ChronoDuration::hours(6)),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: Vec::new(),
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    });
+    assert_eq!(zero_history.outcome, Outcome::Failed);
+    assert_eq!(zero_history.tickets[0].standing, TicketStanding::Unapproved);
+
+    // 5. Same-timestamp Open -> Done and Done -> Deployed after pre-implementation approval must
+    // NOT false-positive as created-in-Done.
+    let same_ts = now - ChronoDuration::hours(2);
+    let legit = eval_single(ObservedTicket {
+        issue_id: "iss-994".to_owned(),
+        identifier: "ENG-994".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Same-timestamp implemented transition".to_owned(),
+        current_state: "Deployed".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(6)),
+        completed_at: Some(same_ts),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![
+                StateTransition {
+                    created_at: now - ChronoDuration::hours(4),
+                    from_state: Some("In Review".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(priya),
+                },
+                StateTransition {
+                    created_at: same_ts,
+                    from_state: Some("Approved".to_owned()),
+                    to_state: Some("Done".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+                StateTransition {
+                    created_at: same_ts,
+                    from_state: Some("Done".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice),
+                },
+            ],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    });
+    assert_eq!(legit.outcome, Outcome::Passed);
+    assert_eq!(legit.tickets[0].standing, TicketStanding::Approved);
+}
+
+#[tokio::test]
+async fn graphql_errors_classified_before_data_deserialization_on_null_or_partial_data() {
+    let settings = default_settings();
+
+    // HTTP 200 with malformed/null data.issues.nodes=[null] + AUTHENTICATION_ERROR -> Revoked.
+    let fake_auth = FakeLinear::start().await;
+    fake_auth.serve_default_teams();
+    fake_auth.set_issues(
+        "",
+        vec![Page::ok(json!({
+            "data": { "issues": { "nodes": [null] } },
+            "errors": [{
+                "message": "Authentication required",
+                "extensions": { "code": "AUTHENTICATION_ERROR" }
+            }]
+        }))],
+    );
+    let (_d1, p1) = token_file();
+    let cfg1 = Config::fixture("northwind", fake_auth.origin.clone(), ORGANIZATION, p1);
+    let col1 = observe(&cfg1, &settings, super::deadline()).await;
+    assert_eq!(col1.failure, Some(Failure::TokenRefused));
+    assert_eq!(col1.health.state, HealthState::Revoked);
+    assert_eq!(
+        col1.receipt.inputs.listing_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(
+        col1.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    // HTTP 200 with data.issues.nodes=[null] + FORBIDDEN -> MissingPermission + ["read"].
+    let fake_forb = FakeLinear::start().await;
+    fake_forb.serve_default_teams();
+    fake_forb.set_issues(
+        "",
+        vec![Page::ok(json!({
+            "data": { "issues": { "nodes": [null] } },
+            "errors": [{
+                "message": "Forbidden",
+                "extensions": { "code": "FORBIDDEN" }
+            }]
+        }))],
+    );
+    let (_d2, p2) = token_file();
+    let cfg2 = Config::fixture("northwind", fake_forb.origin.clone(), ORGANIZATION, p2);
+    let col2 = observe(&cfg2, &settings, super::deadline()).await;
+    assert_eq!(col2.health.state, HealthState::Degraded);
+    assert_eq!(col2.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        col2.receipt.inputs.listing_error,
+        Some(SourceError::ScopeDenied)
+    );
+    assert_eq!(col2.receipt.inputs.missing_scopes, vec!["read".to_owned()]);
+
+    // HTTP 400 with data.issues.nodes=[null] + RATELIMITED -> retries and classifies RateLimit.
+    let fake_rl = FakeLinear::start().await;
+    fake_rl.serve_default_teams();
+    fake_rl.set_issues(
+        "",
+        vec![Page {
+            status: StatusCode::BAD_REQUEST,
+            body: super::test_support::PageBody::Json(json!({
+                "data": { "issues": { "nodes": [null] } },
+                "errors": [{
+                    "message": "Rate limit exceeded",
+                    "extensions": { "code": "RATELIMITED" }
+                }]
+            })),
+            headers: Vec::new(),
+        }],
+    );
+    let (_d3, p3) = token_file();
+    let cfg3 = Config::fixture_with_backoff(
+        "northwind",
+        fake_rl.origin.clone(),
+        ORGANIZATION,
+        p3,
+        Duration::from_millis(1),
+    );
+    let col3 = observe(&cfg3, &settings, super::deadline()).await;
+    assert_eq!(col3.failure, Some(Failure::RateLimited));
+    assert_eq!(col3.health.reason, Some(CoverageReason::RateLimit));
+    assert!(fake_rl.hits("issues:") > 1);
+}
+
+#[test]
+fn out_of_scope_attachment_errors_do_not_poison_sampled_passing_run() {
+    let now = Utc::now();
+    let settings = default_settings();
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+
+    let approved_in_window = ObservedTicket {
+        issue_id: "iss-ok".to_owned(),
+        identifier: "ENG-101".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Approved change in window".to_owned(),
+        current_state: "Deployed".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(6)),
+        completed_at: Some(now - ChronoDuration::hours(2)),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![
+                StateTransition {
+                    created_at: now - ChronoDuration::hours(4),
+                    from_state: Some("In Review".to_owned()),
+                    to_state: Some("Approved".to_owned()),
+                    actor: Some(priya.clone()),
+                },
+                StateTransition {
+                    created_at: now - ChronoDuration::hours(2),
+                    from_state: Some("Approved".to_owned()),
+                    to_state: Some("Deployed".to_owned()),
+                    actor: Some(alice.clone()),
+                },
+            ],
+        },
+        attachments: AttachmentsFetch::Ok { links: Vec::new() },
+    };
+
+    // Unimplemented In Progress issue whose attachments failed pagination.
+    let unimplemented_att_err = ObservedTicket {
+        issue_id: "iss-wip".to_owned(),
+        identifier: "ENG-102".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "In Progress issue with attachment error".to_owned(),
+        current_state: "In Progress".to_owned(),
+        created_at: Some(now - ChronoDuration::hours(5)),
+        completed_at: None,
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Backlog".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            }],
+        },
+        attachments: AttachmentsFetch::Error {
+            error: SourceError::PaginationGap,
+        },
+    };
+
+    // Implemented 45 days ago (outside 30-day lookback) with attachment error.
+    let old_att_err = ObservedTicket {
+        issue_id: "iss-old".to_owned(),
+        identifier: "ENG-103".to_owned(),
+        team_key: "ENG".to_owned(),
+        labels: vec!["change".to_owned()],
+        title: "Old out-of-window issue with attachment error".to_owned(),
+        current_state: "Deployed".to_owned(),
+        created_at: Some(now - ChronoDuration::days(46)),
+        completed_at: Some(now - ChronoDuration::days(45)),
+        requester: Some(alice.clone()),
+        history: HistoryFetch::Ok {
+            transitions: vec![StateTransition {
+                created_at: now - ChronoDuration::days(45),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            }],
+        },
+        attachments: AttachmentsFetch::Error {
+            error: SourceError::Unavailable,
+        },
+    };
+
+    let clean_assessment = rules::assess(
+        &Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![
+                approved_in_window.clone(),
+                unimplemented_att_err,
+                old_att_err,
+            ],
+        },
+        &settings,
+    );
+    assert_eq!(clean_assessment.outcome, Outcome::Passed);
+    assert_eq!(clean_assessment.coverage, CoverageState::Complete);
+    assert!(clean_assessment.coverage_reasons.is_empty());
+    assert_eq!(clean_assessment.sampled_tickets, 1);
+    assert_eq!(clean_assessment.approved, 1);
+
+    // By contrast, an IN-WINDOW implemented issue with attachment error still records Partial.
+    let mut in_window_att_err = approved_in_window;
+    in_window_att_err.attachments = AttachmentsFetch::Error {
+        error: SourceError::PaginationGap,
+    };
+    let poisoned = rules::assess(
+        &Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![in_window_att_err],
+        },
+        &settings,
+    );
+    assert_eq!(poisoned.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(poisoned.coverage, CoverageState::Partial);
+    assert_eq!(
+        poisoned.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
+}
+
+#[tokio::test]
+async fn null_labels_connection_in_issues_response_fails_closed() {
+    let now = Utc::now();
+    let settings = default_settings();
+
+    // Page 1 returns one valid approved issue and one issue with "labels": null -> InvalidResponse.
+    let fake_p1 = FakeLinear::start().await;
+    fake_p1.serve_default_teams();
+    let null_labels_issue = json!({
+        "id": "iss-null-lbl",
+        "identifier": "ENG-404",
+        "title": "Unapproved issue with null labels",
+        "url": format!("https://linear.app/{ORGANIZATION}/issue/ENG-404"),
+        "createdAt": linear_ts(now - ChronoDuration::hours(6)),
+        "completedAt": linear_ts(now - ChronoDuration::hours(2)),
+        "team": { "id": "team-eng-1", "key": "ENG", "name": "Engineering" },
+        "state": { "id": "state-Done", "name": "Done", "type": "completed" },
+        "creator": user_json(CREATOR_ID, "Alice Chen"),
+        "labels": null,
+    });
+    fake_p1.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![
+                issue_json(
+                    "iss-101",
+                    "ENG-101",
+                    "team-eng-1",
+                    "ENG",
+                    "Approved change",
+                    "Deployed",
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                    now - ChronoDuration::hours(6),
+                    Some(now - ChronoDuration::hours(2)),
+                    vec!["change"],
+                ),
+                null_labels_issue.clone(),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake_p1.set_issue_details(
+        "iss-101",
+        vec![Page::data(issue_details_data(
+            "iss-101",
+            vec![
+                state_transition_json(
+                    "h1",
+                    now - ChronoDuration::hours(4),
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h2",
+                    now - ChronoDuration::hours(2),
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+
+    let (_d1, p1) = token_file();
+    let cfg1 = Config::fixture("northwind", fake_p1.origin.clone(), ORGANIZATION, p1);
+    let col1 = observe(&cfg1, &settings, super::deadline()).await;
+    assert_eq!(
+        col1.receipt.inputs.listing_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        col1.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Page 2 returning "labels": null -> PaginationGap.
+    let fake_p2 = FakeLinear::start().await;
+    fake_p2.serve_default_teams();
+    fake_p2.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![issue_json(
+                "iss-101",
+                "ENG-101",
+                "team-eng-1",
+                "ENG",
+                "Approved change",
+                "Deployed",
+                Some(user_json(CREATOR_ID, "Alice Chen")),
+                now - ChronoDuration::hours(6),
+                Some(now - ChronoDuration::hours(2)),
+                vec!["change"],
+            )],
+            true,
+            Some("c2"),
+        ))],
+    );
+    fake_p2.set_issues(
+        "c2",
+        vec![Page::data(issues_data(
+            vec![null_labels_issue],
+            false,
+            None,
+        ))],
+    );
+    fake_p2.set_issue_details(
+        "iss-101",
+        vec![Page::data(issue_details_data(
+            "iss-101",
+            vec![
+                state_transition_json(
+                    "h1",
+                    now - ChronoDuration::hours(4),
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h2",
+                    now - ChronoDuration::hours(2),
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+
+    let (_d2, p2) = token_file();
+    let cfg2 = Config::fixture("northwind", fake_p2.origin.clone(), ORGANIZATION, p2);
+    let col2 = observe(&cfg2, &settings, super::deadline()).await;
+    assert_eq!(
+        col2.receipt.inputs.listing_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        col2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn receipt_decides_under_rejects_widened_scope_and_allows_narrowed_scope() {
+    let now = Utc::now();
+    let stored_settings = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    let inputs = Inputs {
+        observed_at: now,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        missing_teams: Vec::new(),
+        organization_mismatch: false,
+        tickets: vec![ObservedTicket {
+            issue_id: "iss-1".to_owned(),
+            identifier: "ENG-1".to_owned(),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned()],
+            title: "Approved change".to_owned(),
+            current_state: "Deployed".to_owned(),
+            created_at: Some(now - ChronoDuration::hours(6)),
+            completed_at: Some(now - ChronoDuration::hours(2)),
+            requester: Some(Actor {
+                id: CREATOR_ID.to_owned(),
+                name: Some("Alice Chen".to_owned()),
+            }),
+            history: HistoryFetch::Ok {
+                transitions: vec![
+                    StateTransition {
+                        created_at: now - ChronoDuration::hours(4),
+                        from_state: Some("In Review".to_owned()),
+                        to_state: Some("Approved".to_owned()),
+                        actor: Some(Actor {
+                            id: APPROVER_ID.to_owned(),
+                            name: Some("Priya Shah".to_owned()),
+                        }),
+                    },
+                    StateTransition {
+                        created_at: now - ChronoDuration::hours(2),
+                        from_state: Some("Approved".to_owned()),
+                        to_state: Some("Deployed".to_owned()),
+                        actor: Some(Actor {
+                            id: CREATOR_ID.to_owned(),
+                            name: Some("Alice Chen".to_owned()),
+                        }),
+                    },
+                ],
+            },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        }],
+    };
+    let receipt = Receipt::new(inputs.clone(), &stored_settings);
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+
+    // Same settings -> covered.
+    assert!(receipt_decides_under(&receipt, &stored_settings));
+
+    // Widening team_keys -> NOT covered.
+    let wider_teams = settings_with(
+        Some(vec!["ENG", "SEC"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    assert!(!receipt_decides_under(&receipt, &wider_teams));
+
+    // Widening ticket_labels to empty (all issues) -> NOT covered.
+    let all_labels = settings_with(
+        Some(vec!["ENG"]),
+        Some(Vec::new()),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    assert!(!receipt_decides_under(&receipt, &all_labels));
+
+    // Adding a new label -> NOT covered.
+    let wider_labels = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change", "access-request"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    assert!(!receipt_decides_under(&receipt, &wider_labels));
+
+    // Widening implemented_states -> NOT covered.
+    let wider_states = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed", "Done"]),
+        Some(30),
+    );
+    assert!(!receipt_decides_under(&receipt, &wider_states));
+
+    // Widening lookback_days -> NOT covered.
+    let wider_window = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(90),
+    );
+    assert!(!receipt_decides_under(&receipt, &wider_window));
+
+    // Narrowing lookback_days while keeping sampled ticket in window -> covered.
+    let narrower_window = settings_with(
+        Some(vec!["ENG"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(14),
+    );
+    assert!(receipt_decides_under(&receipt, &narrower_window));
+
+    // Receipt collected with ticket_labels = [] covers narrowing to ["change"].
+    let all_labels_receipt = Receipt::new(inputs, &all_labels);
+    assert!(receipt_decides_under(&all_labels_receipt, &stored_settings));
+}
+
+#[test]
+fn receipt_replay_rejects_tampered_collector_version_and_unnormalized_parameters() {
+    let now = Utc::now();
+    let settings = default_settings();
+    let receipt = Receipt::new(
+        Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: Vec::new(),
+        },
+        &settings,
+    );
+    assert!(receipt.replay().is_ok());
+
+    // Tampered collector_version -> UnsupportedVersion on both replay and replay_with_settings.
+    let mut bad_collector = receipt.clone();
+    bad_collector.collector_version = "tampered@99".to_owned();
+    assert_eq!(bad_collector.replay(), Err(ReplayError::UnsupportedVersion));
+    assert_eq!(
+        bad_collector.replay_with_settings(&settings),
+        Err(ReplayError::UnsupportedVersion)
+    );
+
+    // Unnormalized / duplicate / uppercase team_keys -> Diverged.
+    let mut unnormalized_keys = receipt.clone();
+    unnormalized_keys.parameters.team_keys = Some(vec!["  ENG  ".to_owned(), "eng".to_owned()]);
+    assert_eq!(unnormalized_keys.replay(), Err(ReplayError::Diverged));
+
+    // Out-of-bounds lookback_days (> MAX_DAYS) -> Diverged.
+    let mut bad_days = receipt;
+    bad_days.parameters.lookback_days = Some(99_999);
+    assert_eq!(bad_days.replay(), Err(ReplayError::Diverged));
+}
+
+#[tokio::test]
+async fn case_colliding_team_keys_preserve_all_team_ids_and_hyphenated_team_fallback_works() {
+    let now = Utc::now();
+
+    // 1. Two teams colliding on case-insensitive key ("ENG" and "eng") both appear in $teamIds.
+    let fake_collide = FakeLinear::start().await;
+    fake_collide.set_teams(
+        "",
+        vec![Page::data(teams_data(
+            ORGANIZATION,
+            vec![
+                team_json("team-eng-upper", "ENG", "Engineering Upper"),
+                team_json("team-eng-lower", "eng", "Engineering Lower"),
+            ],
+            false,
+            None,
+        ))],
+    );
+    fake_collide.set_issues("", vec![Page::data(issues_data(Vec::new(), false, None))]);
+    let (_d1, p1) = token_file();
+    let cfg1 = Config::fixture("northwind", fake_collide.origin.clone(), ORGANIZATION, p1);
+    let _ = observe(&cfg1, &default_settings(), super::deadline()).await;
+    let issues_vars = fake_collide
+        .variables()
+        .into_iter()
+        .find(|vars| vars.get("teamIds").is_some())
+        .expect("TicketingIssues call recorded");
+    assert_eq!(
+        issues_vars["teamIds"],
+        json!(["team-eng-lower", "team-eng-upper"])
+    );
+
+    // 2. Null team object on hyphenated team key "SEC-OPS-101" falls back to "SEC-OPS".
+    let fake_hyphen = FakeLinear::start().await;
+    fake_hyphen.set_teams(
+        "",
+        vec![Page::data(teams_data(
+            ORGANIZATION,
+            vec![team_json("team-sec-ops", "SEC-OPS", "Security Operations")],
+            false,
+            None,
+        ))],
+    );
+    let issue_without_team = json!({
+        "id": "iss-sec-ops-101",
+        "identifier": "SEC-OPS-101",
+        "title": "Rotate HSM key",
+        "url": format!("https://linear.app/{ORGANIZATION}/issue/SEC-OPS-101"),
+        "createdAt": linear_ts(now - ChronoDuration::hours(6)),
+        "completedAt": linear_ts(now - ChronoDuration::hours(2)),
+        "team": null,
+        "state": { "id": "st-Deployed", "name": "Deployed", "type": "completed" },
+        "creator": user_json(CREATOR_ID, "Alice Chen"),
+        "labels": {
+            "nodes": [{ "name": "change" }],
+            "pageInfo": page_info_json(false, None),
+        }
+    });
+    fake_hyphen.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![issue_without_team],
+            false,
+            None,
+        ))],
+    );
+    fake_hyphen.set_issue_details(
+        "iss-sec-ops-101",
+        vec![Page::data(issue_details_data(
+            "iss-sec-ops-101",
+            vec![
+                state_transition_json(
+                    "h1",
+                    now - ChronoDuration::hours(4),
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h2",
+                    now - ChronoDuration::hours(2),
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+    let sec_ops_settings = settings_with(
+        Some(vec!["SEC-OPS"]),
+        Some(vec!["change"]),
+        Some(vec!["Approved"]),
+        Some(vec!["Deployed"]),
+        Some(30),
+    );
+    let (_d2, p2) = token_file();
+    let cfg2 = Config::fixture("northwind", fake_hyphen.origin.clone(), ORGANIZATION, p2);
+    let col2 = observe(&cfg2, &sec_ops_settings, super::deadline()).await;
+    assert_eq!(col2.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(col2.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(col2.receipt.assessment.tickets[0].team_key, "SEC-OPS");
+}
+
+#[tokio::test]
+async fn unexhausted_rate_limit_bucket_reset_does_not_suppress_retry() {
+    let now = Utc::now();
+    let far_future_ms = (now + ChronoDuration::hours(1))
+        .timestamp_millis()
+        .to_string();
+    let expired_ms = (now - ChronoDuration::seconds(1))
+        .timestamp_millis()
+        .to_string();
+
+    let fake = FakeLinear::start().await;
+    fake.serve_approved(now);
+    // Override TicketingTeams: first attempt returns 429 where Requests is exhausted (past reset ->
+    // short 1ms backoff) while Complexity still has remaining=5000 with a 1-hour reset.
+    fake.set_teams(
+        "",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS)
+                .header("x-ratelimit-requests-remaining", "0")
+                .header("x-ratelimit-requests-reset", &expired_ms)
+                .header("x-ratelimit-complexity-remaining", "5000")
+                .header("x-ratelimit-complexity-reset", &far_future_ms),
+            Page::data(teams_data(
+                ORGANIZATION,
+                vec![team_json("team-eng-1", "ENG", "Engineering")],
+                false,
+                None,
+            )),
+        ],
+    );
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture_with_backoff(
+        "northwind",
+        fake.origin.clone(),
+        ORGANIZATION,
+        token_path,
+        Duration::from_millis(1),
+    );
+    let collected = observe(&config, &default_settings(), super::deadline()).await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake.hits("teams:"), 2);
 }

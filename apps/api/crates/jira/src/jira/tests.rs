@@ -19,9 +19,9 @@ use super::{
     observe,
     rules::{
         self, ApprovalDecision, ApprovalFetch, ApprovalRecord, ApproverEntry, ChangelogFetch,
-        Inputs, JUDGE, JudgedInputs, ObservedTicket, Outcome, Parameters, RULE, Receipt,
-        RemoteLinksFetch, ReplayError, SCHEMA_VERSION, StatusTransition, TicketStanding,
-        valid_project_key,
+        ISSUE_TYPES, Inputs, JUDGE, JudgedInputs, ObservedTicket, Outcome, Parameters, RULE,
+        Receipt, RemoteLinksFetch, ReplayError, SCHEMA_VERSION, SourceError, StatusTransition,
+        TicketStanding, valid_jira_name, valid_project_key,
     },
     test_support::{
         ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, Page, REQUESTER_ID, SITE_URL,
@@ -33,8 +33,9 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, Outcome as ContractOutcome, health::HealthState, portable,
+        CoverageReason, CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
     },
+    test_settings::Value as SettingValue,
 };
 
 fn private_policy() -> AccessPolicy {
@@ -1446,4 +1447,852 @@ fn missing_requester_and_missing_approver_identity_stay_insufficient_evidence() 
     let mut raw: Value = serde_json::to_value(&receipt).unwrap();
     raw["extraField"] = json!("unexpected");
     assert!(serde_json::from_value::<Receipt>(raw).is_err());
+}
+
+#[tokio::test]
+async fn created_in_implemented_status_reopen_bypass_and_evasion_fail_closed() {
+    let fake = FakeJira::start().await;
+    let now = Utc::now();
+    let t0 = now - ChronoDuration::hours(6);
+    let t1 = now - ChronoDuration::hours(5);
+    let t2 = now - ChronoDuration::hours(4);
+    let t3 = now - ChronoDuration::hours(3);
+    let t4 = now - ChronoDuration::hours(2);
+
+    // CHG-901 (P1-1 bypass): created directly in Done (t0), moved Done -> Open (t1),
+    // peer approves (t2), moved Open -> Done (t3). Must fail as ApprovedAfterImplementation.
+    // CHG-902 (P1-1 evasion): created directly in Done (t0), moved Done -> Open (t1), left Open
+    // with empty approvals. Must be sampled and fail as Unapproved.
+    // CHG-904 (implemented -> reopened -> approved -> re-implemented): Open -> Done (t1),
+    // Done -> Open (t2), peer approves (t3), Open -> Done (t4). Must fail ApprovedAfterImpl.
+    fake.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![
+                issue_json(
+                    "901",
+                    "CHG-901",
+                    "CHG",
+                    "Change",
+                    "Created directly in Done then reopened for retroactive approval",
+                    "Done",
+                    Some(user_json(REQUESTER_ID, "Alice")),
+                    None,
+                    t0,
+                    t3,
+                ),
+                issue_json(
+                    "902",
+                    "CHG-902",
+                    "CHG",
+                    "Change",
+                    "Created directly in Done then moved back to Open to evade sampling",
+                    "Open",
+                    Some(user_json(REQUESTER_ID, "Alice")),
+                    None,
+                    t0,
+                    t1,
+                ),
+                issue_json(
+                    "904",
+                    "CHG-904",
+                    "CHG",
+                    "Change",
+                    "Implemented then reopened then approved then re-implemented",
+                    "Done",
+                    Some(user_json(REQUESTER_ID, "Alice")),
+                    None,
+                    t0,
+                    t4,
+                ),
+            ],
+            Some(true),
+            None,
+        ))],
+    );
+    fake.set_changelog(
+        "CHG-901",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![
+                status_change_entry(t1, "Done", "Open", None),
+                status_change_entry(t3, "Open", "Done", None),
+            ],
+            0,
+            2,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "CHG-901",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-901",
+                "CAB",
+                "approved",
+                Some(t1),
+                Some(t2),
+                vec![approver_entry(APPROVER_ID, "Priya", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_changelog(
+        "CHG-902",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(t1, "Done", "Open", None)],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "CHG-902",
+        0,
+        vec![Page::ok(approval_page(Vec::new(), 0, 0, Some(true)))],
+    );
+    fake.set_changelog(
+        "CHG-904",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![
+                status_change_entry(t1, "Open", "Done", None),
+                status_change_entry(t2, "Done", "Open", None),
+                status_change_entry(t4, "Open", "Done", None),
+            ],
+            0,
+            3,
+            Some(true),
+        ))],
+    );
+    fake.set_approvals(
+        "CHG-904",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-904",
+                "CAB",
+                "approved",
+                Some(t2),
+                Some(t3),
+                vec![approver_entry(APPROVER_ID, "Priya", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    for key in ["CHG-901", "CHG-902", "CHG-904"] {
+        fake.set_remote_links(key, vec![Page::ok(json!([]))]);
+    }
+
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+    let collected = observe(&config, &default_settings(), super::deadline()).await;
+    let a = &collected.receipt.assessment;
+
+    assert_eq!(a.outcome, Outcome::Failed);
+    assert_eq!(a.sampled_tickets, 3);
+    assert_eq!(a.approved, 0);
+    assert_eq!(a.approved_after_implementation, 2);
+    assert_eq!(a.unapproved, 1);
+    assert_eq!(
+        a.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(a.tickets[1].standing, TicketStanding::Unapproved);
+    assert_eq!(
+        a.tickets[2].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(collected.receipt.replay().unwrap(), *a);
+
+    // Created in Done + reopened with missing created_at -> fail closed as UnreadableHistory.
+    let missing_created = Inputs {
+        observed_at: now,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![ObservedTicket {
+            issue_id: "903".to_owned(),
+            key: "CHG-903".to_owned(),
+            project_key: "CHG".to_owned(),
+            issue_type: "Change".to_owned(),
+            title: "Created in Done without created_at".to_owned(),
+            current_status: "Open".to_owned(),
+            created_at: None,
+            updated_at: Some(t1),
+            requester: Some(rules::Actor {
+                account_id: REQUESTER_ID.to_owned(),
+                display_name: Some("Alice".to_owned()),
+            }),
+            changelog: ChangelogFetch::Ok {
+                transitions: vec![StatusTransition {
+                    created_at: t1,
+                    from_status: Some("Done".to_owned()),
+                    to_status: Some("Open".to_owned()),
+                    author: None,
+                }],
+            },
+            approvals: ApprovalFetch::NotRequested,
+            remote_links: RemoteLinksFetch::NotRequested,
+        }],
+    };
+    let receipt_missing = Receipt::new(missing_created, &default_settings());
+    assert_eq!(
+        receipt_missing.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        receipt_missing.assessment.tickets[0].standing,
+        TicketStanding::UnreadableHistory
+    );
+    assert!(receipt_missing.replay().is_ok());
+}
+
+#[test]
+fn out_of_scope_and_out_of_window_remote_links_errors_do_not_poison_coverage() {
+    let now = Utc::now();
+    let approved_at = now - ChronoDuration::hours(4);
+    let impl_at = now - ChronoDuration::hours(2);
+    let old_impl = now - ChronoDuration::days(45);
+    let settings = default_settings();
+
+    let inputs = Inputs {
+        observed_at: now,
+        queried: true,
+        listing_error: None,
+        missing_scopes: Vec::new(),
+        tickets: vec![
+            ObservedTicket {
+                issue_id: "701".to_owned(),
+                key: "CHG-701".to_owned(),
+                project_key: "CHG".to_owned(),
+                issue_type: "Change".to_owned(),
+                title: "In-window approved ticket".to_owned(),
+                current_status: "Done".to_owned(),
+                created_at: Some(now - ChronoDuration::hours(6)),
+                updated_at: Some(impl_at),
+                requester: Some(rules::Actor {
+                    account_id: REQUESTER_ID.to_owned(),
+                    display_name: Some("Alice".to_owned()),
+                }),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![StatusTransition {
+                        created_at: impl_at,
+                        from_status: Some("Open".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: None,
+                    }],
+                },
+                approvals: ApprovalFetch::Ok {
+                    records: vec![ApprovalRecord {
+                        id: Some("apr-701".to_owned()),
+                        name: Some("CAB".to_owned()),
+                        final_decision: ApprovalDecision::Approved,
+                        created_at: Some(now - ChronoDuration::hours(5)),
+                        completed_at: Some(approved_at),
+                        approvers: vec![ApproverEntry {
+                            actor: Some(rules::Actor {
+                                account_id: APPROVER_ID.to_owned(),
+                                display_name: Some("Priya".to_owned()),
+                            }),
+                            decision: Some(ApprovalDecision::Approved),
+                        }],
+                    }],
+                },
+                remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+            },
+            ObservedTicket {
+                issue_id: "702".to_owned(),
+                key: "CHG-702".to_owned(),
+                project_key: "CHG".to_owned(),
+                issue_type: "Change".to_owned(),
+                title: "Unimplemented ticket with remotelink error".to_owned(),
+                current_status: "In Progress".to_owned(),
+                created_at: Some(now - ChronoDuration::hours(6)),
+                updated_at: Some(impl_at),
+                requester: Some(rules::Actor {
+                    account_id: REQUESTER_ID.to_owned(),
+                    display_name: Some("Alice".to_owned()),
+                }),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![StatusTransition {
+                        created_at: impl_at,
+                        from_status: Some("Open".to_owned()),
+                        to_status: Some("In Progress".to_owned()),
+                        author: None,
+                    }],
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Error {
+                    error: SourceError::Unavailable,
+                },
+            },
+            ObservedTicket {
+                issue_id: "703".to_owned(),
+                key: "CHG-703".to_owned(),
+                project_key: "CHG".to_owned(),
+                issue_type: "Change".to_owned(),
+                title: "Out-of-window ticket with remotelink error".to_owned(),
+                current_status: "Done".to_owned(),
+                created_at: Some(old_impl - ChronoDuration::hours(2)),
+                updated_at: Some(old_impl),
+                requester: Some(rules::Actor {
+                    account_id: REQUESTER_ID.to_owned(),
+                    display_name: Some("Alice".to_owned()),
+                }),
+                changelog: ChangelogFetch::Ok {
+                    transitions: vec![StatusTransition {
+                        created_at: old_impl,
+                        from_status: Some("Open".to_owned()),
+                        to_status: Some("Done".to_owned()),
+                        author: None,
+                    }],
+                },
+                approvals: ApprovalFetch::NotRequested,
+                remote_links: RemoteLinksFetch::Error {
+                    error: SourceError::PaginationGap,
+                },
+            },
+        ],
+    };
+
+    let receipt = Receipt::new(inputs, &settings);
+    assert_eq!(receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
+    assert!(receipt.assessment.coverage_reasons.is_empty());
+    assert_eq!(receipt.assessment.sampled_tickets, 1);
+    assert_eq!(receipt.assessment.approved, 1);
+    assert_eq!(receipt.replay().unwrap(), receipt.assessment);
+
+    let result = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud (northwind.atlassian.net)",
+        &receipt.inputs,
+        &receipt.assessment,
+        &settings,
+        now - ChronoDuration::seconds(5),
+    );
+    assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn null_or_missing_issue_fields_in_search_jql_fail_closed() {
+    let (_dir, path) = token_file();
+    let settings = default_settings();
+    let now = Utc::now();
+    let created = now - ChronoDuration::hours(6);
+    let approved_at = now - ChronoDuration::hours(4);
+    let impl_at = now - ChronoDuration::hours(2);
+
+    // 1. Page 1 issue with `fields: null` -> InvalidResponse / SourceUnavailable.
+    let fake_p1 = FakeJira::start().await;
+    fake_p1.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![json!({ "id": "801", "key": "CHG-801", "fields": null })],
+            Some(true),
+            None,
+        ))],
+    );
+    let cfg_p1 = Config::fixture(
+        "northwind",
+        fake_p1.origin.clone(),
+        CLOUD_ID,
+        path.clone(),
+        None,
+        None,
+    );
+    let col_p1 = observe(&cfg_p1, &settings, super::deadline()).await;
+    assert_eq!(
+        col_p1.receipt.inputs.listing_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        col_p1.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        col_p1.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+
+    // 2. Page 2 issue with omitted `fields` -> PaginationGap, never passes on partial page 1.
+    let fake_p2 = FakeJira::start().await;
+    fake_p2.set_search(
+        "",
+        vec![Page::ok(search_page(
+            vec![issue_json(
+                "802",
+                "CHG-802",
+                "CHG",
+                "Change",
+                "Valid page 1 ticket",
+                "Done",
+                Some(user_json(REQUESTER_ID, "Alice")),
+                None,
+                created,
+                impl_at,
+            )],
+            Some(false),
+            Some("tok-p2"),
+        ))],
+    );
+    fake_p2.set_search(
+        "tok-p2",
+        vec![Page::ok(search_page(
+            vec![json!({ "id": "803", "key": "CHG-803" })],
+            Some(true),
+            None,
+        ))],
+    );
+    fake_p2.set_changelog(
+        "CHG-802",
+        0,
+        vec![Page::ok(changelog_page(
+            vec![status_change_entry(impl_at, "Open", "Done", None)],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake_p2.set_approvals(
+        "CHG-802",
+        0,
+        vec![Page::ok(approval_page(
+            vec![approval_entry(
+                "apr-802",
+                "CAB",
+                "approved",
+                Some(created),
+                Some(approved_at),
+                vec![approver_entry(APPROVER_ID, "Priya", "approved")],
+            )],
+            0,
+            1,
+            Some(true),
+        ))],
+    );
+    fake_p2.set_remote_links("CHG-802", vec![Page::ok(json!([]))]);
+    let cfg_p2 = Config::fixture(
+        "northwind",
+        fake_p2.origin.clone(),
+        CLOUD_ID,
+        path,
+        None,
+        None,
+    );
+    let col_p2 = observe(&cfg_p2, &settings, super::deadline()).await;
+    assert_eq!(
+        col_p2.receipt.inputs.listing_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        col_p2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        col_p2.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::PaginationGap]
+    );
+}
+
+#[tokio::test]
+async fn decided_under_rejects_widened_scope_settings_and_accepts_narrowed_scope() {
+    let fake = FakeJira::start().await;
+    fake.serve_approved(Utc::now());
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+
+    let collected_settings = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Implemented"]),
+        Some(30),
+    );
+    let collected = observe(&config, &collected_settings, super::deadline()).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert!(collected.receipt.decided_under(&collected_settings));
+
+    // Narrowing lookback_days while keeping sampled ticket inside window stays decided.
+    let narrower_window = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Implemented"]),
+        Some(7),
+    );
+    assert!(collected.receipt.decided_under(&narrower_window));
+
+    // Widening any upstream collection scope MUST invalidate coverage until a fresh run.
+    let widened_projects = settings_with(
+        Some(vec!["CHG", "PROD"]),
+        Some(vec!["Change"]),
+        Some(vec!["Implemented"]),
+        Some(30),
+    );
+    assert!(!collected.receipt.decided_under(&widened_projects));
+
+    let widened_types_extra = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change", "Access Request"]),
+        Some(vec!["Implemented"]),
+        Some(30),
+    );
+    assert!(!collected.receipt.decided_under(&widened_types_extra));
+
+    let widened_types_all = settings_with(
+        Some(vec!["CHG"]),
+        Some(Vec::new()),
+        Some(vec!["Implemented"]),
+        Some(30),
+    );
+    assert!(!collected.receipt.decided_under(&widened_types_all));
+
+    let widened_statuses = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Implemented", "Done"]),
+        Some(30),
+    );
+    assert!(!collected.receipt.decided_under(&widened_statuses));
+
+    let widened_window = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["Implemented"]),
+        Some(90),
+    );
+    assert!(!collected.receipt.decided_under(&widened_window));
+
+    assert!(!collected.receipt.decided_under(&unset_settings()));
+
+    // A run that queried all issue types (`[]`) covers narrowing to a specific issue type.
+    let collected_all_types = observe(&config, &widened_types_all, super::deadline()).await;
+    assert_eq!(
+        collected_all_types.receipt.assessment.outcome,
+        Outcome::Passed
+    );
+    assert!(
+        collected_all_types
+            .receipt
+            .decided_under(&collected_settings)
+    );
+}
+
+#[tokio::test]
+async fn receipt_replay_rejects_tampered_collector_version_and_unnormalized_parameters() {
+    let fake = FakeJira::start().await;
+    fake.serve_approved(Utc::now());
+    let (_dir, path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+    let settings = default_settings();
+    let collected = observe(&config, &settings, super::deadline()).await;
+    let receipt = collected.receipt;
+    assert!(receipt.replay().is_ok());
+
+    let mut bad_collector = receipt.clone();
+    bad_collector.collector_version = "tampered@99".to_owned();
+    assert_eq!(bad_collector.replay(), Err(ReplayError::UnsupportedVersion));
+    assert_eq!(
+        bad_collector.replay_with_settings(&settings),
+        Err(ReplayError::UnsupportedVersion)
+    );
+
+    let mut unnormalized_keys = receipt.clone();
+    unnormalized_keys.parameters.project_keys = Some(vec!["  CHG  ".to_owned(), "chg".to_owned()]);
+    assert_eq!(unnormalized_keys.replay(), Err(ReplayError::Diverged));
+
+    let mut tampered_reasons = receipt.clone();
+    tampered_reasons
+        .assessment
+        .coverage_reasons
+        .push(CoverageReason::RateLimit);
+    assert_eq!(tampered_reasons.replay(), Err(ReplayError::Diverged));
+
+    let mut tampered_list = receipt.clone();
+    tampered_list
+        .assessment
+        .tickets_without_approval
+        .push("CHG-101".to_owned());
+    assert_eq!(tampered_list.replay(), Err(ReplayError::Diverged));
+
+    // Unset receipt with out-of-range lookback_days (> MAX_DAYS) must fail replay.
+    let unset_receipt = Receipt::new(receipt.inputs, &unset_settings());
+    assert!(unset_receipt.replay().is_ok());
+    let mut overflow_days = unset_receipt;
+    overflow_days.parameters.lookback_days = Some(99_999);
+    assert_eq!(overflow_days.replay(), Err(ReplayError::Diverged));
+}
+
+#[test]
+fn jql_escaping_and_parameter_validation_reject_control_and_unicode_line_separators() {
+    assert!(valid_jira_name("Change"));
+    assert!(valid_jira_name("Access Request"));
+    assert!(!valid_jira_name(""));
+    assert!(!valid_jira_name("   "));
+    assert!(!valid_jira_name("Change\nOR project=SEC"));
+    assert!(!valid_jira_name("Change\r\nDone"));
+    assert!(!valid_jira_name("Change\tType"));
+    assert!(!valid_jira_name("Change\0Null"));
+    assert!(!valid_jira_name("Change\u{2028}LineSep"));
+    assert!(!valid_jira_name("Change\u{2029}ParaSep"));
+
+    assert!(!ISSUE_TYPES.accepts(&SettingValue::Names {
+        names: vec!["Change\u{2028}bad".to_owned()],
+    }));
+    assert!(!ISSUE_TYPES.accepts(&SettingValue::Names {
+        names: vec!["Change\u{2029}bad".to_owned()],
+    }));
+
+    let bad_params = Parameters {
+        project_keys: Some(vec!["chg".to_owned()]),
+        issue_types: Some(vec!["change\u{2028}inject".to_owned()]),
+        implemented_statuses: Some(vec!["done\nnext".to_owned()]),
+        lookback_days: Some(30),
+    };
+    let blocking = bad_params.blocking_keys();
+    assert!(blocking.contains(&"issue_types"));
+    assert!(blocking.contains(&"implemented_statuses"));
+
+    let jql = build_jql(
+        &["chg".to_owned()],
+        &["line1\nline2\r\t\0\u{2028}\u{2029}".to_owned()],
+        30,
+    );
+    assert!(
+        !jql.chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+    );
+    assert!(jql.contains(r#"line1\nline2\r\t\u0000\u2028\u2029"#));
+}
+
+#[tokio::test]
+async fn multi_approver_boundary_timestamps_whitespace_ids_and_mixed_partial_failure() {
+    let now = Utc::now();
+    let impl_at = now - ChronoDuration::hours(2);
+    let future_impl = now + ChronoDuration::hours(1);
+    let settings = default_settings();
+
+    fn make_ticket(
+        id: &str,
+        key: &str,
+        requester_id: &str,
+        now: chrono::DateTime<Utc>,
+        impl_at: chrono::DateTime<Utc>,
+        implemented: chrono::DateTime<Utc>,
+        approvals: ApprovalFetch,
+    ) -> ObservedTicket {
+        ObservedTicket {
+            issue_id: id.to_owned(),
+            key: key.to_owned(),
+            project_key: "CHG".to_owned(),
+            issue_type: "Change".to_owned(),
+            title: format!("Ticket {key}"),
+            current_status: "Done".to_owned(),
+            created_at: Some(now - ChronoDuration::hours(6)),
+            updated_at: Some(impl_at),
+            requester: Some(rules::Actor {
+                account_id: requester_id.to_owned(),
+                display_name: Some("Alice".to_owned()),
+            }),
+            changelog: ChangelogFetch::Ok {
+                transitions: vec![StatusTransition {
+                    created_at: implemented,
+                    from_status: Some("Open".to_owned()),
+                    to_status: Some("Done".to_owned()),
+                    author: None,
+                }],
+            },
+            approvals,
+            remote_links: RemoteLinksFetch::Ok { links: Vec::new() },
+        }
+    }
+
+    // Boundary: completed_at == implemented_at with [requester approved, peer approved] -> Approved.
+    let exact_boundary = make_ticket(
+        "601",
+        "CHG-601",
+        REQUESTER_ID,
+        now,
+        impl_at,
+        impl_at,
+        ApprovalFetch::Ok {
+            records: vec![ApprovalRecord {
+                id: Some("a1".to_owned()),
+                name: Some("CAB".to_owned()),
+                final_decision: ApprovalDecision::Approved,
+                created_at: Some(now - ChronoDuration::hours(5)),
+                completed_at: Some(impl_at),
+                approvers: vec![
+                    ApproverEntry {
+                        actor: Some(rules::Actor {
+                            account_id: REQUESTER_ID.to_owned(),
+                            display_name: Some("Alice".to_owned()),
+                        }),
+                        decision: Some(ApprovalDecision::Approved),
+                    },
+                    ApproverEntry {
+                        actor: Some(rules::Actor {
+                            account_id: APPROVER_ID.to_owned(),
+                            display_name: Some("Priya".to_owned()),
+                        }),
+                        decision: Some(ApprovalDecision::Approved),
+                    },
+                ],
+            }],
+        },
+    );
+    let pass_receipt = Receipt::new(
+        Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            tickets: vec![exact_boundary],
+        },
+        &settings,
+    );
+    assert_eq!(pass_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        pass_receipt.assessment.tickets[0].standing,
+        TicketStanding::Approved
+    );
+
+    // Mixed batch: whitespace requester ID self-approved + [requester approved, peer declined]
+    // + future implemented_at + 403 approval error -> Outcome::Failed with CoverageState::Partial.
+    let self_ws = make_ticket(
+        "602",
+        "CHG-602",
+        &format!("  {REQUESTER_ID}  "),
+        now,
+        impl_at,
+        impl_at,
+        ApprovalFetch::Ok {
+            records: vec![ApprovalRecord {
+                id: Some("a2".to_owned()),
+                name: Some("CAB".to_owned()),
+                final_decision: ApprovalDecision::Approved,
+                created_at: Some(now - ChronoDuration::hours(5)),
+                completed_at: Some(now - ChronoDuration::hours(3)),
+                approvers: vec![
+                    ApproverEntry {
+                        actor: Some(rules::Actor {
+                            account_id: REQUESTER_ID.to_owned(),
+                            display_name: Some("Alice".to_owned()),
+                        }),
+                        decision: Some(ApprovalDecision::Approved),
+                    },
+                    ApproverEntry {
+                        actor: Some(rules::Actor {
+                            account_id: APPROVER_ID.to_owned(),
+                            display_name: Some("Priya".to_owned()),
+                        }),
+                        decision: Some(ApprovalDecision::Declined),
+                    },
+                ],
+            }],
+        },
+    );
+    let future_ticket = make_ticket(
+        "603",
+        "CHG-603",
+        REQUESTER_ID,
+        now,
+        impl_at,
+        future_impl,
+        ApprovalFetch::Ok {
+            records: Vec::new(),
+        },
+    );
+    let denied_ticket = make_ticket(
+        "604",
+        "CHG-604",
+        REQUESTER_ID,
+        now,
+        impl_at,
+        impl_at,
+        ApprovalFetch::Error {
+            error: SourceError::ScopeDenied,
+        },
+    );
+    let mixed = Receipt::new(
+        Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: vec![rules::SERVICEDESK_SCOPE.to_owned()],
+            tickets: vec![self_ws, future_ticket, denied_ticket],
+        },
+        &settings,
+    );
+    assert_eq!(mixed.assessment.outcome, Outcome::Failed);
+    assert_eq!(mixed.assessment.coverage, CoverageState::Partial);
+    assert!(
+        mixed
+            .assessment
+            .coverage_reasons
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert_eq!(
+        mixed.assessment.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+    assert_eq!(
+        mixed.assessment.tickets[1].standing,
+        TicketStanding::UnreadableHistory
+    );
+    assert_eq!(
+        mixed.assessment.tickets[2].standing,
+        TicketStanding::UnreadableApproval
+    );
+    let mixed_result = rules::result(
+        "northwind",
+        CLOUD_ID,
+        "Jira Cloud (northwind.atlassian.net)",
+        &mixed.inputs,
+        &mixed.assessment,
+        &settings,
+        now - ChronoDuration::seconds(5),
+    );
+    assert_eq!(verify_portable("northwind", &mixed_result), Outcome::Failed);
+
+    // Upstream 500 response echoing the secret token must never leak into receipt or check record.
+    let secret = "atlassian-echoed-secret-token-77c3b2a1";
+    let fake = FakeJira::start().await;
+    fake.expect_bearer_auth(secret);
+    fake.set_search(
+        "",
+        vec![Page::raw(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("upstream error echoing Authorization: Bearer {secret}"),
+        )],
+    );
+    let (_dir, path) = token_file_with(&format!("{secret}\n"));
+    let cfg = Config::fixture("northwind", fake.origin.clone(), CLOUD_ID, path, None, None);
+    let col = observe(&cfg, &settings, super::deadline()).await;
+    let res = rules::result(
+        "northwind",
+        cfg.cloud_id(),
+        &cfg.target_name(),
+        &col.receipt.inputs,
+        &col.receipt.assessment,
+        &col.settings,
+        col.started_at,
+    );
+    assert!(
+        !serde_json::to_string(&col.receipt)
+            .unwrap()
+            .contains(secret)
+    );
+    assert!(
+        !serde_json::to_string(&portable::export("northwind", &res).unwrap())
+            .unwrap()
+            .contains(secret)
+    );
 }

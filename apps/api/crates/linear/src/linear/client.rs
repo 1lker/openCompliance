@@ -45,6 +45,12 @@ pub const PAGE_SIZE: usize = 50;
 /// Linear `sourceType` values representing pull/merge request integrations.
 const PR_SOURCE_TYPES: [&str; 4] = ["github", "gitlab", "bitbucket", "azure_devops"];
 
+/// Linear rate-limit bucket pairs: `(remaining_header, reset_header)`.
+const RATE_LIMIT_BUCKETS: [(&str, &str); 2] = [
+    ("x-ratelimit-requests-remaining", "x-ratelimit-requests-reset"),
+    ("x-ratelimit-complexity-remaining", "x-ratelimit-complexity-reset"),
+];
+
 const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
   organization { id urlKey name }
   teams(first: 50, after: $after) {
@@ -315,9 +321,8 @@ enum FetchError {
 }
 
 #[derive(Deserialize)]
-#[serde(bound(deserialize = "T: Deserialize<'de>"))]
-struct GraphQlEnvelope<T> {
-    data: Option<T>,
+struct GraphQlEnvelope {
+    data: Option<Value>,
     #[serde(default)]
     errors: Option<Vec<GraphQlError>>,
 }
@@ -721,6 +726,15 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     at.with_year(year).map(|at| at.and_utc())
 }
 
+/// Whether a Linear rate-limit bucket header indicates exhaustion (`<= 0`) or is absent.
+fn bucket_exhausted(headers: &header::HeaderMap, remaining_header: &str) -> bool {
+    headers
+        .get(remaining_header)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .is_none_or(|value| value.parse::<i64>().is_ok_and(|remaining| remaining <= 0))
+}
+
 /// Parses Linear's `X-RateLimit-Requests-Reset` or `X-RateLimit-Complexity-Reset` header (UTC
 /// epoch milliseconds, or epoch seconds).
 pub(crate) fn parse_reset_header(value: &str, now: DateTime<Utc>) -> Option<Duration> {
@@ -833,15 +847,13 @@ impl LinearClient {
         {
             return wait;
         }
-        let reset_wait = [
-            "x-ratelimit-requests-reset",
-            "x-ratelimit-complexity-reset",
-        ]
-        .iter()
-        .filter_map(|name| headers.get(*name))
-        .filter_map(|value| value.to_str().ok())
-        .filter_map(|value| parse_reset_header(value, now))
-        .max();
+        let reset_wait = RATE_LIMIT_BUCKETS
+            .iter()
+            .filter(|(remaining, _)| bucket_exhausted(headers, remaining))
+            .filter_map(|(_, reset)| headers.get(*reset))
+            .filter_map(|value| value.to_str().ok())
+            .filter_map(|value| parse_reset_header(value, now))
+            .max();
         reset_wait.unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
     }
 
@@ -906,7 +918,7 @@ impl LinearClient {
                         rate_limited,
                     )
                     .await?;
-                    let envelope: GraphQlEnvelope<T> =
+                    let envelope: GraphQlEnvelope =
                         serde_json::from_slice(&bytes).map_err(|_| FetchError::InvalidResponse)?;
                     if let Some(errors) = envelope.errors
                         && !errors.is_empty()
@@ -935,7 +947,8 @@ impl LinearClient {
                     if status == StatusCode::BAD_REQUEST {
                         return Err(FetchError::InvalidResponse);
                     }
-                    return envelope.data.ok_or(FetchError::InvalidResponse);
+                    let data = envelope.data.ok_or(FetchError::InvalidResponse)?;
+                    return serde_json::from_value(data).map_err(|_| FetchError::InvalidResponse);
                 }
                 _ => return Err(FetchError::Unavailable),
             }
@@ -956,7 +969,7 @@ impl LinearClient {
         let mut after: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
         let mut org_url_key: Option<String> = None;
-        let mut accessible: BTreeMap<String, String> = BTreeMap::new();
+        let mut accessible: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut page_number = 0usize;
 
         loop {
@@ -1010,7 +1023,10 @@ impl LinearClient {
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
                 if let (Some(id), Some(key)) = (id, key) {
-                    accessible.insert(key.to_ascii_lowercase(), id.to_owned());
+                    accessible
+                        .entry(key.to_ascii_lowercase())
+                        .or_default()
+                        .insert(id.to_owned());
                 }
             }
 
@@ -1026,8 +1042,8 @@ impl LinearClient {
         for key in configured_team_keys {
             let norm = key.trim().to_ascii_lowercase();
             match accessible.get(&norm) {
-                Some(team_id) => {
-                    resolved_ids.insert(team_id.clone());
+                Some(team_ids) => {
+                    resolved_ids.extend(team_ids.iter().cloned());
                 }
                 None => missing_keys.push(norm),
             }
@@ -1209,9 +1225,9 @@ impl LinearClient {
                     .filter(|key| !key.is_empty())
                     .unwrap_or_else(|| {
                         identifier
-                            .split('-')
-                            .next()
-                            .unwrap_or_default()
+                            .rsplit_once('-')
+                            .map(|(prefix, _)| prefix)
+                            .unwrap_or(identifier.as_str())
                             .to_owned()
                     });
                 let title = raw
@@ -1227,50 +1243,62 @@ impl LinearClient {
                 let completed_at = raw.completed_at.as_deref().and_then(parse_linear_timestamp);
                 let requester = raw.creator.and_then(RawUser::into_actor);
 
-                let mut label_set: BTreeSet<String> = BTreeSet::new();
-                if let Some(labels) = raw.labels {
-                    let Some(label_nodes) = labels.nodes else {
-                        return Listing {
-                            items: finish_items(by_id),
-                            error: Some(SourceError::PaginationGap),
-                        };
+                let Some(labels) = raw.labels else {
+                    return Listing {
+                        items: finish_items(by_id),
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
                     };
-                    for label in label_nodes {
-                        if let Some(name) = label
-                            .name
-                            .map(|value| value.trim().to_owned())
-                            .filter(|value| !value.is_empty())
-                        {
-                            label_set.insert(name);
-                        }
+                };
+                let Some(label_nodes) = labels.nodes else {
+                    return Listing {
+                        items: finish_items(by_id),
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
+                    };
+                };
+                let mut label_set: BTreeSet<String> = BTreeSet::new();
+                for label in label_nodes {
+                    if let Some(name) = label
+                        .name
+                        .map(|value| value.trim().to_owned())
+                        .filter(|value| !value.is_empty())
+                    {
+                        label_set.insert(name);
                     }
-                    let mut label_seen = HashSet::new();
-                    match next_cursor(labels.page_info.as_ref(), &mut label_seen) {
-                        Ok(Some(cursor)) => {
-                            match self
-                                .remaining_issue_labels(auth, &issue_id, cursor, deadline)
-                                .await
-                            {
-                                Ok(more) => {
-                                    for name in more {
-                                        label_set.insert(name);
-                                    }
-                                }
-                                Err(error) => {
-                                    return Listing {
-                                        items: finish_items(by_id),
-                                        error: Some(error),
-                                    };
+                }
+                let mut label_seen = HashSet::new();
+                match next_cursor(labels.page_info.as_ref(), &mut label_seen) {
+                    Ok(Some(cursor)) => {
+                        match self
+                            .remaining_issue_labels(auth, &issue_id, cursor, deadline)
+                            .await
+                        {
+                            Ok(more) => {
+                                for name in more {
+                                    label_set.insert(name);
                                 }
                             }
+                            Err(error) => {
+                                return Listing {
+                                    items: finish_items(by_id),
+                                    error: Some(error),
+                                };
+                            }
                         }
-                        Ok(None) => {}
-                        Err(error) => {
-                            return Listing {
-                                items: finish_items(by_id),
-                                error: Some(error),
-                            };
-                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        return Listing {
+                            items: finish_items(by_id),
+                            error: Some(error),
+                        };
                     }
                 }
 

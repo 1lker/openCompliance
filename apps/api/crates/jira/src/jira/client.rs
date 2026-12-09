@@ -9,7 +9,7 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fmt,
+    fmt::{self, Write as _},
     time::Duration,
 };
 
@@ -167,13 +167,20 @@ pub fn parse_atlassian_timestamp(raw: &str) -> Option<DateTime<Utc>> {
         .map(|dt| dt.with_timezone(&Utc))
 }
 
-/// Escapes a value for inclusion inside a JQL double-quoted string literal.
+/// Escapes a value for inclusion inside a JQL double-quoted string literal, neutralizing
+/// backslashes, double quotes, control characters, and Unicode line/paragraph separators.
 fn escape_jql_string(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {
             '\\' => escaped.push_str("\\\\"),
             '"' => escaped.push_str("\\\""),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            other if other.is_control() || matches!(other, '\u{2028}' | '\u{2029}') => {
+                let _ = write!(escaped, "\\u{:04x}", other as u32);
+            }
             other => escaped.push(other),
         }
     }
@@ -826,16 +833,16 @@ impl JiraClient {
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
                     .unwrap_or_else(|| key.clone());
-                let fields = raw.fields.unwrap_or(RawIssueFields {
-                    summary: None,
-                    status: None,
-                    issuetype: None,
-                    project: None,
-                    reporter: None,
-                    creator: None,
-                    created: None,
-                    updated: None,
-                });
+                let Some(fields) = raw.fields else {
+                    return Listing {
+                        items: finish_items(by_id),
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
+                    };
+                };
                 let project_key = fields
                     .project
                     .and_then(|project| project.key)

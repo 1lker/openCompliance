@@ -199,7 +199,9 @@ export default function JiraTicketsRegion({
   connection: JiraConnection;
 }) {
   const { parameters, latestRun: run } = connection;
-  const assessment = run && run.failure === null ? run.assessment : null;
+  const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
+    ? run.assessment
+    : null;
   const tickets = assessment ? assessment.tickets : [];
 
   return (

@@ -66,7 +66,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: LINEAR_RULE_ID,
-    title: "Linear change and access requests approved before implementation",
+    title: "Linear change and access request approvals",
   },
 ] as const;
 

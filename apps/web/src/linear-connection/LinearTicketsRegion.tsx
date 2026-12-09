@@ -199,7 +199,9 @@ export default function LinearTicketsRegion({
   connection: LinearConnection;
 }) {
   const { parameters, latestRun: run } = connection;
-  const assessment = run && run.failure === null ? run.assessment : null;
+  const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
+    ? run.assessment
+    : null;
   const tickets = assessment ? assessment.tickets : [];
   const meta = assessment && assessment.sampledTickets > 0
     ? `${assessment.approved} of ${assessment.sampledTickets} approved`

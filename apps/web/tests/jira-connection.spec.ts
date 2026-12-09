@@ -20,7 +20,7 @@ const catalogPath = /\/api\/test-catalog(?:\?|$)/;
 const CLOUD_ID = "11111111-2222-3333-4444-555555555555";
 const SITE_URL = "https://northwind.atlassian.net";
 const RULE_ID = "jira.change-and-access-approvals";
-const RULE_TITLE = "Jira Cloud change and access requests approved before implementation";
+const RULE_TITLE = "Jira Cloud change and access request approvals";
 const SETTINGS_HREF = `/tests?rule=${RULE_ID}&tab=settings`;
 
 const defaultScopes: JiraConnection["scopes"] = [
@@ -248,6 +248,9 @@ test("shows the not-configured state with every required scope and reason and ne
     await expect(item).toContainText(expected.purpose);
     await expect(item.locator('[data-status-form="plain"]')).toHaveCount(1);
   }
+  await expect(accessRegion).toContainText(/Browse projects/i);
+  await expect(accessRegion).toContainText(/issue security levels/i);
+  await expect(accessRegion).toContainText(/JSM Premium or Enterprise/i);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
@@ -434,7 +437,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(pageMainStatuses(page).first()).toContainText(/pagination|ended early/i);
   await expect(page.getByRole("region", { name: "Sampled tickets" }).locator("dl dt", { hasText: /^Approved$/ })).toHaveCount(0);
 
-  // Unavailable JSM approval record (HTTP 404 on /approval) -> insufficient evidence & ticket standing.
+  // Undecided ticket standings (unavailable JSM approval, unreadable history/approval, missing requester/approver) -> insufficient evidence.
   state = passedConnection({
     health: "verified",
     scopes: grantedScopes,
@@ -447,9 +450,9 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
         outcome: "insufficient_evidence",
         coverage: "partial",
         coverageReasons: ["source_unavailable"],
-        sampledTickets: 1,
+        sampledTickets: 5,
         approved: 0,
-        undecided: 1,
+        undecided: 5,
         tickets: [
           makeTicket({
             key: "ENG-55",
@@ -460,6 +463,44 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
             standing: "approval_record_unavailable",
             reason: "Jira Service Management approval record was not found.",
           }),
+          makeTicket({
+            key: "ENG-56",
+            issueId: "10556",
+            projectKey: "ENG",
+            approver: null,
+            approvalAt: null,
+            implementedAt: null,
+            standing: "unreadable_history",
+            reason: "Status transition changelog could not be read in full.",
+          }),
+          makeTicket({
+            key: "ENG-57",
+            issueId: "10557",
+            projectKey: "ENG",
+            approver: null,
+            approvalAt: null,
+            standing: "unreadable_approval",
+            reason: "Jira Service Management approval response could not be read.",
+          }),
+          makeTicket({
+            key: "ENG-58",
+            issueId: "10558",
+            projectKey: "ENG",
+            requester: null,
+            approver: null,
+            approvalAt: null,
+            standing: "missing_requester",
+            reason: "Ticket lacked a requester account identity.",
+          }),
+          makeTicket({
+            key: "ENG-59",
+            issueId: "10559",
+            projectKey: "ENG",
+            approver: null,
+            approvalAt: "2026-12-08T08:10:00Z",
+            standing: "approver_identity_missing",
+            reason: "Approved JSM record lacked an approving account identity.",
+          }),
         ],
       },
     },
@@ -467,10 +508,55 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/approval/i);
-  const unavailableRow = page.getByRole("table", { name: "Jira Cloud sampled tickets" })
-    .getByRole("row")
-    .filter({ hasText: "ENG-55" });
-  await expect(unavailableRow.locator('[data-status-form="attention"]')).toContainText("Approval record unavailable");
+  const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
+  const undecidedCases = [
+    ["ENG-55", "Approval record unavailable"],
+    ["ENG-56", "History unreadable"],
+    ["ENG-57", "Approval unreadable"],
+    ["ENG-58", "Requester missing"],
+    ["ENG-59", "Approver identity missing"],
+  ] as const;
+  for (const [key, label] of undecidedCases) {
+    const row = ticketsTable.getByRole("row").filter({ hasText: key });
+    await expect(row.locator('[data-status-form="attention"]')).toContainText(label);
+  }
+  await expect(ticketsTable.getByRole("row").filter({ hasText: "ENG-58" }).getByText("Missing", { exact: true })).toBeVisible();
+
+  // Mid-run token_refused after evaluating a failing ticket still displays that failing ticket row.
+  state = passedConnection({
+    health: "revoked",
+    scopes: grantedScopes,
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "failed",
+      failure: "token_refused",
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "failed",
+        coverage: "partial",
+        coverageReasons: ["source_unavailable"],
+        sampledTickets: 1,
+        approved: 0,
+        selfApproved: 1,
+        tickets: [
+          makeTicket({
+            key: "CHG-209",
+            issueId: "10209",
+            requester: { accountId: "acct-omar", displayName: "Omar Haddad" },
+            approver: { accountId: "acct-omar", displayName: "Omar Haddad" },
+            standing: "self_approved",
+            reason: "Ticket was approved by its requester before token revocation.",
+          }),
+        ],
+        ticketsWithoutApproval: ["CHG-209"],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("OPEN_COMPLIANCE_JIRA_TOKEN_FILE");
+  await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Failed");
+  const midRunRow = ticketsTable.getByRole("row").filter({ hasText: "CHG-209" });
+  await expect(midRunRow.locator('[data-status-form="failure"]')).toContainText("Self-approved");
 
   // Unset test settings -> insufficient evidence and notice linking to /tests?rule=jira.change-and-access-approvals&tab=settings.
   state = passedConnection({

@@ -66,7 +66,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: JIRA_RULE_ID,
-    title: "Jira Cloud change and access requests approved before implementation",
+    title: "Jira Cloud change and access request approvals",
   },
 ] as const;
 
