@@ -303,7 +303,7 @@ function WorkspaceApp({
           oktaHeaderAction
         ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
           ripplingHeaderAction
-        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
+        ) : view === "my-work" && access?.role === "operator" && !roleRestricted
           && !lacksViewCapability(access, "overview") ? (
           <Link href={views.overview.href} hasUnderline>Program overview</Link>
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
