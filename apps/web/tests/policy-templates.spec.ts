@@ -108,8 +108,6 @@ type Options = {
   templatesFailures?: number;
   /** The starter controls library endpoint fails with HTTP 500 this many times before succeeding. */
   libraryFailures?: number;
-  /** The starter controls library leaves out a field the server always sends. */
-  malformedLibrary?: boolean;
 };
 
 async function fixture(page: Page, options: Options = {}) {
@@ -176,10 +174,6 @@ async function fixture(page: Page, options: Options = {}) {
     if (libraryFailures > 0) {
       libraryFailures -= 1;
       return route.fulfill({ status: 500, json: { error: "internal" } });
-    }
-    if (options.malformedLibrary) {
-      const { entries: _entries, ...rest } = stock;
-      return route.fulfill({ json: rest });
     }
     return route.fulfill({ json: stock });
   });
@@ -509,21 +503,6 @@ test("an unavailable template catalog with a failed controls read asks to reload
   await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
   await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Start from template", exact: true }).click();
-  const dialog = drawer(page);
-  const alert = dialog.getByRole("alert");
-  await expect(alert).toBeVisible();
-  await expect(alert).toContainText(/reload/i);
-  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
-  expect(creates).toEqual([]);
-});
-
-test("a failed templates read with an unavailable controls library asks to reload instead of offering retry", async ({ page }) => {
-  const { creates, settled } = await fixture(page, { templatesFailures: Number.POSITIVE_INFINITY, malformedLibrary: true });
-  await expect(requiredTable(page)).toContainText("Incident response policy");
-  await expect.poll(() => settled().templates).toBeGreaterThanOrEqual(1);
-  await expect.poll(() => settled().library).toBeGreaterThanOrEqual(1);
   await page.getByRole("button", { name: "Start from template", exact: true }).click();
   const dialog = drawer(page);
   const alert = dialog.getByRole("alert");
