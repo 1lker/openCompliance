@@ -5194,7 +5194,11 @@ fn jsm_pre_window_retroactive_approval_reopen_exit_and_created_at_bounds() {
 
     // (i)-(iii) Pre-window retroactive approval and stale created_at / completed_at bounds fail.
     for (label, created_at, completed_at) in [
-        ("chg-711-retro-pre-prior", Some(pre_created), Some(retro_done)),
+        (
+            "chg-711-retro-pre-prior",
+            Some(pre_created),
+            Some(retro_done),
+        ),
         (
             "chg-711-retro-post-prior-pre-reopen",
             Some(post_prior_cr),
