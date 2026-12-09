@@ -1,14 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 
 type HandoffExport = components["schemas"]["HandoffExport"];
 type SigningKey = components["schemas"]["SigningKey"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
+const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } as const;
 const priya = person("priya-shah", "Priya Shah");
 const daniel = person("daniel-okafor", "Daniel Okafor");
 const engagement = {
@@ -51,21 +54,25 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-async function mockEngagement(page: Page, history: { signingConfigured: boolean; signingFingerprint: string | null; exports: HandoffExport[] }) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
-  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+async function mockEngagement(
+  page: Page,
+  history: { signingConfigured: boolean; signingFingerprint: string | null; exports: HandoffExport[] },
+  access: WorkspaceAccess = operator,
+) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
-    json: { access: operator, engagements: [engagement], nextAfter: null },
+    json: { access, engagements: [engagement], nextAfter: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
-    json: { access: operator, engagement, selections: [] },
+    json: { access, engagement, selections: [] },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) => route.fulfill({
-    json: { access: operator, entries: [], nextBefore: null },
+    json: { access, entries: [], nextBefore: null },
   }));
   await page.route(`**/api/audit-engagements/${engagement.id}/exports`, (route) => route.fulfill({
-    json: { access: operator, ...history, nextAfter: null },
+    json: { access, ...history, nextAfter: null },
   }));
 }
 
@@ -105,7 +112,7 @@ test("lists every exported package with who exported it, when and its digest, be
   await expect(page.getByLabel("Notifications").getByText("Package exported", { exact: true })).toBeVisible();
 });
 
-test("refuses to export until signing is set up, and says who sets it up", async ({ page }) => {
+test("shows NotSetUp without Export package, Signing key, or empty Past exports when signing is not set up", async ({ page }) => {
   await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: [] });
   let exports = 0;
   await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
@@ -114,10 +121,30 @@ test("refuses to export until signing is set up, and says who sets it up", async
   });
 
   const panel = await openPanel(page);
-  await expect(panel.getByText("Signing is not set up", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Export package", exact: true })).toBeDisabled();
-  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(notSetUp, { isOperator: true, inSetupCheck: false });
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
+  await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Past exports" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toHaveCount(0);
   expect(exports).toBe(0);
+  await expectAccessible(page);
+});
+
+test("tells a reviewer to ask an operator when signing is not set up while keeping past exports readable", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: pastExports }, reviewer);
+
+  const panel = await openPanel(page);
+  const notSetUp = panel.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(notSetUp, { isOperator: false, inSetupCheck: false });
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel).not.toContainText(/OPEN_COMPLIANCE_/);
+  await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
+  await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
+  const past = panel.getByRole("list", { name: "Past exports" });
+  await expect(past.getByRole("listitem")).toHaveCount(2);
   await expectAccessible(page);
 });
 
