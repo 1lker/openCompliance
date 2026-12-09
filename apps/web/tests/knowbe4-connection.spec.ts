@@ -690,7 +690,26 @@ test("surfaces load error, unreadable key, refused scopes, rate limit, paginatio
   await expect(incompleteRosterBanner).toContainText(/incomplete/i);
   await expect(incompleteRosterBanner.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
 
-  // 9. Anonymized / unidentifiable console response.
+  // 9a. Non-anonymized source_unavailable with verified health & complete roster does NOT blame anonymization.
+  state = completedConnection({
+    health: "verified",
+    latestRun: {
+      ...completedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: emptyIncompleteAssessment({
+        anonymizedConsole: false,
+        rosterSource: "Rippling",
+        rosterComplete: true,
+      }),
+    },
+  });
+  await page.reload();
+  const nonAnonymizedBanner = pageMainStatuses(page).first();
+  await expect(nonAnonymizedBanner).not.toContainText(/anonymized/i);
+  await expect(nonAnonymizedBanner).toContainText(/KnowBe4/i);
+
+  // 9b. Anonymized / unidentifiable console response.
   state = completedConnection({
     health: "verified",
     latestRun: {
@@ -861,4 +880,45 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     expect(fetched, roleAccess.role).toBe(0);
   }
+});
+
+test("rejects malformed connection payloads missing required assessment fields and recovers on Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  const valid = completedConnection();
+  const missingAnonymized: Record<string, unknown> = {
+    ...valid,
+    latestRun: {
+      ...valid.latestRun!,
+      assessment: Object.fromEntries(
+        Object.entries(valid.latestRun!.assessment).filter(([key]) => key !== "anonymizedConsole"),
+      ),
+    },
+  };
+  const missingCampaigns: Record<string, unknown> = {
+    ...valid,
+    latestRun: {
+      ...valid.latestRun!,
+      assessment: Object.fromEntries(
+        Object.entries(valid.latestRun!.assessment).filter(([key]) => key !== "campaignsObserved"),
+      ),
+    },
+  };
+
+  let payload: unknown = missingAnonymized;
+  await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
+
+  await page.goto("/knowbe4");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toHaveCount(0);
+
+  payload = missingCampaigns;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toHaveCount(0);
+
+  payload = valid;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("table", { name: "KnowBe4 tests" })).toBeVisible();
 });

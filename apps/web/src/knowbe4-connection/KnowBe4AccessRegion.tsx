@@ -65,24 +65,6 @@ export default function KnowBe4AccessRegion({
         </MetadataListItem>
       </Facts>
 
-      {!configured && (
-        <Region
-          level={3}
-          title="Server configuration"
-          description="Set these three server-side environment variables and keep the Reporting API Bearer token in a server-managed file. Open Compliance never accepts KnowBe4 tokens in the browser."
-        >
-          <Rows aria-label="KnowBe4 server environment variables">
-            {SERVER_SETTINGS.map((setting) => (
-              <ListItem
-                key={setting.name}
-                label={<SettingCode value={setting.name} />}
-                description={<Text color="secondary">{setting.purpose}</Text>}
-              />
-            ))}
-          </Rows>
-        </Region>
-      )}
-
       {scopes.length > 0 && (
         <Rows aria-label="KnowBe4 Reporting API endpoints">
           {scopes.map((item) => {
@@ -107,6 +89,24 @@ export default function KnowBe4AccessRegion({
             );
           })}
         </Rows>
+      )}
+
+      {!configured && (
+        <Region
+          level={3}
+          title="Server configuration"
+          description="Set these three server-side environment variables and keep the Reporting API Bearer token in a server-managed file. Open Compliance never accepts KnowBe4 tokens in the browser."
+        >
+          <Rows aria-label="KnowBe4 server environment variables">
+            {SERVER_SETTINGS.map((setting) => (
+              <ListItem
+                key={setting.name}
+                label={<SettingCode value={setting.name} />}
+                description={<Text color="secondary">{setting.purpose}</Text>}
+              />
+            ))}
+          </Rows>
+        </Region>
       )}
     </Region>
   );

@@ -111,20 +111,10 @@ export function isMissingOrIncompleteRoster(connection: Knowbe4Connection): bool
   );
 }
 
-/**
- * Whether KnowBe4 answered cleanly with a complete HR roster, yet collection stayed incomplete
- * with `source_unavailable` (e.g., KnowBe4 returned anonymized or unidentifiable user/enrolment records).
- */
+/** Whether KnowBe4 returned anonymized or unidentifiable user or enrolment records. */
 export function isAnonymizedOrUnidentifiableResponse(connection: Knowbe4Connection): boolean {
   const run = connection.latestRun;
-  if (!run || run.failure !== null) return false;
-  return (
-    connection.health === "verified"
-    && !hasCompleteCollection(run.assessment)
-    && Boolean(run.assessment.rosterSource)
-    && run.assessment.rosterComplete
-    && run.assessment.coverageReasons.includes("source_unavailable")
-  );
+  return Boolean(run && run.failure === null && run.assessment.anonymizedConsole);
 }
 
 export function notEvaluatedReason(connection: Knowbe4Connection, runLabel: string): string {

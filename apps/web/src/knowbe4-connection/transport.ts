@@ -29,6 +29,15 @@ export const TRAINING_COMPLETION_RULE_ID = "knowbe4-training-completion";
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
 const failures = new Set(["secret_unreadable"]);
+const sourceErrors = new Set([
+  "authentication",
+  "access_denied",
+  "out_of_licence",
+  "rate_limited",
+  "pagination_gap",
+  "unavailable",
+  "invalid_response",
+]);
 const coverages = new Set(["complete", "partial", "unknown"]);
 const hrStatuses = new Set(["active", "not_started", "leaver", "other"]);
 const standings = new Set([
@@ -91,6 +100,8 @@ function isPersonResult(value: unknown): value is Knowbe4PersonResult {
     && isNullableString(value.knowbe4Status)
     && isNullableString(value.campaignName)
     && isNullableString(value.moduleName)
+    && isNullableString(value.enrollmentStatus)
+    && isNonNegativeSafeInteger(value.enrollmentCount)
     && isNullableTimestamp(value.latestCompletionAt)
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
@@ -121,8 +132,14 @@ function isAssessment(value: unknown): value is Knowbe4Assessment {
     && typeof value.coverage === "string" && coverages.has(value.coverage)
     && isCoverageReasons(value.coverageReasons)
     && isStringArray(value.missingParameters)
+    && (value.sourceError === null || (typeof value.sourceError === "string" && sourceErrors.has(value.sourceError)))
+    && typeof value.anonymizedConsole === "boolean"
+    && isNullableString(value.accountName)
+    && isNullableString(value.subscriptionLevel)
     && isNullableString(value.rosterSource)
     && typeof value.rosterComplete === "boolean"
+    && isNonNegativeSafeInteger(value.campaignsObserved)
+    && isNonNegativeSafeInteger(value.cancelledCampaignsIgnored)
     && isNonNegativeSafeInteger(value.inScope)
     && isNonNegativeSafeInteger(value.completed)
     && isNonNegativeSafeInteger(value.withinOnboardingGrace)

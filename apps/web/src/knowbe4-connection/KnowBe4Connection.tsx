@@ -333,9 +333,6 @@ export default function KnowBe4Connection({ access }: {
         <MetadataListItem label="Region">
           <BreakAtSeparators value={knowBe4RegionLabel(connection.baseUrl, connection.regionLabel)} />
         </MetadataListItem>
-        <MetadataListItem label="HR roster">
-          {rosterFactText(connection.latestRun)}
-        </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
         </MetadataListItem>
@@ -350,6 +347,9 @@ export default function KnowBe4Connection({ access }: {
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
             : disconnected ? "Stopped" : "Not scheduled"}
+        </MetadataListItem>
+        <MetadataListItem label="HR roster">
+          {rosterFactText(connection.latestRun)}
         </MetadataListItem>
       </Facts>
     </ContentStack>
