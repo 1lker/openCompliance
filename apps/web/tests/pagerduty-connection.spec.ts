@@ -546,6 +546,7 @@ test("starts a manual run with workspaceId/memberId only and handles 202, 409 co
   nextStatus = 409;
   nextError = "pagerduty_run_in_progress";
   await page.getByRole("button", { name: "Run again" }).click();
+  await expect(notifications(page)).toContainText(/already in progress/i);
   await dismissToasts(page);
   const refreshBanner = page.getByRole("main").getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
   await expect(refreshBanner).toBeVisible();
