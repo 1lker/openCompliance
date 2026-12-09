@@ -3,7 +3,8 @@ use open_compliance_google_workspace::{Reading, SCOPES, SourceError, users::User
 use serde_json::json;
 
 use super::{
-    LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, leavers_result,
+    LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_JUDGE_V1, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED,
+    LEAVERS_SUSPENDED_V1, MAX_ROSTER_AGE_DAYS, leavers_result,
 };
 use crate::{
     connector_contract::{
@@ -11,7 +12,7 @@ use crate::{
         google_directory::Run,
         portable::{self, Bundle, FORMAT},
     },
-    hr_roster::{Person, Recorded, Roster, Status},
+    hr_roster::{self, Person, Recorded, Roster, Status},
     test_settings::{Settings, State, Value},
 };
 
@@ -74,6 +75,10 @@ fn leaver(id: &str, email: Option<&str>, end: Option<NaiveDate>) -> Person {
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -86,24 +91,38 @@ fn employee(id: &str, email: &str) -> Person {
     }
 }
 
-fn roster(people: Vec<Person>) -> Recorded {
+fn roster_at(people: Vec<Person>, as_of: DateTime<Utc>) -> Recorded {
     Recorded {
         provider: Provider::Rippling,
         roster: Roster {
-            as_of: finished() - Duration::hours(2),
+            as_of,
             complete: true,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
 
-/// The test's settings with the grace days set to `days`, or unset.
-fn grace(days: Option<u16>) -> Settings {
-    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters);
-    match days {
-        Some(days) => settings.with(LEAVER_GRACE_DAYS.key, Value::Days { days }),
-        None => settings,
+fn roster(people: Vec<Person>) -> Recorded {
+    roster_at(people, finished() - Duration::hours(2))
+}
+
+/// The test's settings with grace days and maximum roster age set or unset.
+fn settings_with(grace_days: Option<u16>, max_age_days: Option<u16>) -> Settings {
+    let mut settings = Settings::defaults(LEAVERS_PARAMETERS.parameters);
+    if let Some(days) = grace_days {
+        settings = settings.with(LEAVER_GRACE_DAYS.key, Value::Days { days });
     }
+    if let Some(days) = max_age_days {
+        settings = settings.with(MAX_ROSTER_AGE_DAYS.key, Value::Days { days });
+    }
+    settings
+}
+
+/// The test's settings with the grace days set to `days` (or unset) and a fresh roster age limit.
+fn grace(days: Option<u16>) -> Settings {
+    settings_with(days, Some(7))
 }
 
 fn check(users: Vec<User>, people: Vec<Person>, days: Option<u16>) -> CheckResult {
@@ -594,7 +613,12 @@ fn the_summary_comes_before_the_people_and_failures_before_passes() {
             .position(|key| key.ends_with(&format!("-{id}")))
             .unwrap()
     };
-    for key in ["roster", "setting-leaver_grace_days", "summary"] {
+    for key in [
+        "roster",
+        "setting-leaver_grace_days",
+        "setting-max_roster_age_days",
+        "summary",
+    ] {
         assert!(
             at(key) < of("z-zed").min(of("a-aaron")),
             "{key} in {keys:?}"
@@ -894,46 +918,89 @@ fn replay_refuses_inconsistent_judged_inputs() {
     assert_eq!(base.outcome(), Outcome::Passed);
     assert_eq!(replayed(&base), Outcome::Passed);
 
+    let roster_as_of = (finished() - Duration::hours(2)).to_rfc3339();
     let cases = [
         (
             "consistent stillActive",
-            json!({"passed": 1, "undecided": 0, "stillActive": {"2026-11-06": 1}}),
+            json!({
+                "passed": 1,
+                "undecided": 0,
+                "stillActive": {"2026-11-06": 1},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "failed",
             true,
         ),
         (
             "consistent passed and undecided",
-            json!({"passed": 1, "undecided": 1, "stillActive": {}}),
+            json!({
+                "passed": 1,
+                "undecided": 1,
+                "stillActive": {},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "insufficient_evidence",
             true,
         ),
         (
             "stillActive entry with count 0",
-            json!({"passed": 0, "undecided": 0, "stillActive": {"2026-11-06": 0}}),
+            json!({
+                "passed": 0,
+                "undecided": 0,
+                "stillActive": {"2026-11-06": 0},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "failed",
             false,
         ),
         (
             "stillActive count 0 alongside non-zero entry",
-            json!({"passed": 0, "undecided": 0, "stillActive": {"2026-11-05": 1, "2026-11-06": 0}}),
+            json!({
+                "passed": 0,
+                "undecided": 0,
+                "stillActive": {"2026-11-05": 1, "2026-11-06": 0},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "failed",
             false,
         ),
         (
             "passed plus stillActive overflows usize",
-            json!({"passed": usize::MAX, "undecided": 0, "stillActive": {"2026-11-06": 1}}),
+            json!({
+                "passed": usize::MAX,
+                "undecided": 0,
+                "stillActive": {"2026-11-06": 1},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "failed",
             false,
         ),
         (
             "passed plus undecided overflows usize",
-            json!({"passed": usize::MAX, "undecided": 1, "stillActive": {}}),
+            json!({
+                "passed": usize::MAX,
+                "undecided": 1,
+                "stillActive": {},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "insufficient_evidence",
             false,
         ),
         (
             "stillActive plus undecided overflows usize",
-            json!({"passed": 0, "undecided": usize::MAX, "stillActive": {"2026-11-06": 1}}),
+            json!({
+                "passed": 0,
+                "undecided": usize::MAX,
+                "stillActive": {"2026-11-06": 1},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
+            }),
             "failed",
             false,
         ),
@@ -942,9 +1009,44 @@ fn replay_refuses_inconsistent_judged_inputs() {
             json!({
                 "passed": 0,
                 "undecided": 0,
-                "stillActive": {"2026-11-05": usize::MAX, "2026-11-06": 1}
+                "stillActive": {"2026-11-05": usize::MAX, "2026-11-06": 1},
+                "rosterAsOf": roster_as_of,
+                "evaluated": true,
             }),
             "failed",
+            false,
+        ),
+        (
+            "forged complete coverage with missing rosterAsOf and insufficient_evidence",
+            json!({
+                "passed": 0,
+                "undecided": 0,
+                "stillActive": {},
+            }),
+            "insufficient_evidence",
+            false,
+        ),
+        (
+            "missing rosterAsOf with evaluated true",
+            json!({
+                "passed": 1,
+                "undecided": 0,
+                "stillActive": {},
+                "evaluated": true,
+            }),
+            "passed",
+            false,
+        ),
+        (
+            "fresh rosterAsOf with evaluated false",
+            json!({
+                "passed": 0,
+                "undecided": 0,
+                "stillActive": {},
+                "rosterAsOf": roster_as_of,
+                "evaluated": false,
+            }),
+            "insufficient_evidence",
             false,
         ),
     ];
@@ -1008,4 +1110,401 @@ fn earlier_record_with_unconfirmed_roster_still_replays_cleanly_offline() {
         .expect("earlier unconfirmed_roster record must replay cleanly offline");
     assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
     assert_eq!(verified.coverage, CoverageState::Partial);
+}
+
+#[test]
+fn stale_complete_roster_is_insufficient_evidence_and_rejects_forged_max_age_replay() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![account("1", "cleo@northwind.example", true, false)]),
+        policies: Ok(Vec::new()),
+    };
+    let people = vec![leaver(
+        "w-cleo",
+        Some("cleo@northwind.example"),
+        Some(ago(30)),
+    )];
+
+    // Exact boundary (7 days old with limit 7) is fresh and passes.
+    let at_boundary = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster_at(people.clone(), finished() - Duration::days(7))),
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(at_boundary.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&at_boundary), Outcome::Passed);
+
+    // 7 days + 1 second old with limit 7 is stale -> insufficient_evidence naming source, as_of,
+    // and age limit, without judging leavers.
+    let stale_as_of = finished() - Duration::days(7) - Duration::seconds(1);
+    let stale = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster_at(people, stale_as_of)),
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(stale.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(stale.collection().coverage.state(), CoverageState::Unknown);
+    assert_eq!(
+        stale.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    let (gap_label, gap_detail) = fact(&stale, "evidence-gap-roster-age").unwrap();
+    assert_eq!(gap_label, "Evidence gap");
+    assert!(gap_detail.contains("Rippling"), "{gap_detail}");
+    assert!(gap_detail.contains("29 Nov 2026"), "{gap_detail}");
+    assert!(gap_detail.contains("7 days"), "{gap_detail}");
+    assert!(person(&stale, "w-cleo").is_none());
+    assert!(fact(&stale, "roster").is_some());
+    assert_eq!(replayed(&stale), Outcome::InsufficientEvidence);
+
+    // Tampering max_roster_age_days higher on a stale unevaluated bundle is rejected.
+    let raised_limit = edited(&stale, |document| {
+        set_recorded(
+            document,
+            MAX_ROSTER_AGE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        );
+    });
+    assert!(
+        raised_limit
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+
+    // Tampering max_roster_age_days to 0 is rejected (positive days only).
+    let zero_limit = edited(&at_boundary, |document| {
+        set_recorded(
+            document,
+            MAX_ROSTER_AGE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        );
+    });
+    assert!(
+        zero_limit
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+
+    // Tampering max_roster_age_days lower on a passing bundle so the roster becomes stale is rejected.
+    let lowered_limit = edited(&at_boundary, |document| {
+        set_recorded(
+            document,
+            MAX_ROSTER_AGE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 3}}),
+        );
+    });
+    assert!(
+        lowered_limit
+            .replay_judged([LEAVERS_SUSPENDED], &[LEAVERS_JUDGE])
+            .is_err()
+    );
+}
+
+#[test]
+fn unset_max_roster_age_days_blocks_verdict_even_when_leavers_pass_or_fail() {
+    let granted = granted();
+    let users = vec![
+        account("1", "cleo@northwind.example", true, false),
+        account("3", "ana@northwind.example", false, false),
+    ];
+    let reading = Reading {
+        users: Ok(users),
+        policies: Ok(Vec::new()),
+    };
+
+    // Passing leaver with grace set, max_roster_age_days unset -> InsufficientEvidence + SettingNotSet.
+    let unset_max_only = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster(vec![leaver(
+            "w-cleo",
+            Some("cleo@northwind.example"),
+            Some(ago(30)),
+        )])),
+        &settings_with(Some(14), None),
+    );
+    assert_eq!(unset_max_only.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        unset_max_only.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        unset_max_only.collection().coverage.reasons(),
+        [CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_max_only.blocking_settings(),
+        [MAX_ROSTER_AGE_DAYS.key]
+    );
+    assert!(fact(&unset_max_only, "evidence-gap-max-roster-age").is_some());
+    assert_eq!(
+        person(&unset_max_only, "w-cleo").unwrap().0,
+        "Account suspended"
+    );
+    assert_eq!(replayed(&unset_max_only), Outcome::InsufficientEvidence);
+
+    // Active leaver past grace with max_roster_age_days unset -> still InsufficientEvidence + SettingNotSet.
+    let active_unset_max = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster(vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )])),
+        &settings_with(Some(14), None),
+    );
+    assert_eq!(active_unset_max.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        active_unset_max.blocking_settings(),
+        [MAX_ROSTER_AGE_DAYS.key]
+    );
+    assert_eq!(replayed(&active_unset_max), Outcome::InsufficientEvidence);
+
+    // Both grace and max_roster_age_days unset when active leaver waits -> both blocking in order.
+    let both_unset = leavers_result(
+        &run(&granted),
+        &reading,
+        Some(&roster(vec![leaver(
+            "w-ana",
+            Some("ana@northwind.example"),
+            Some(ago(30)),
+        )])),
+        &settings_with(None, None),
+    );
+    assert_eq!(both_unset.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        both_unset.blocking_settings(),
+        [LEAVER_GRACE_DAYS.key, MAX_ROSTER_AGE_DAYS.key]
+    );
+    assert!(fact(&both_unset, "evidence-gap-grace-days").is_some());
+    assert!(fact(&both_unset, "evidence-gap-max-roster-age").is_some());
+    assert_eq!(replayed(&both_unset), Outcome::InsufficientEvidence);
+}
+
+#[test]
+fn historical_v1_records_replay_offline_and_reject_v2_fields() {
+    let at_time = finished();
+    let v1_doc = json!({
+        "rule": {
+            "id": LEAVERS_SUSPENDED_V1.id,
+            "version": LEAVERS_SUSPENDED_V1.version,
+            "provider": "google_workspace",
+            "permissions": LEAVERS_SUSPENDED_V1.permissions,
+        },
+        "target": {
+            "id": "Cfixture",
+            "name": "Google Workspace Cfixture",
+        },
+        "run": {
+            "requestedScope": ["Cfixture"],
+            "windowFrom": null,
+            "asOf": at_time.to_rfc3339(),
+            "collectorVersion": "google-directory@1",
+            "startedAt": at("2026-12-06T10:00:00Z").to_rfc3339(),
+            "finishedAt": at_time.to_rfc3339(),
+        },
+        "coverage": {
+            "state": "complete",
+            "reasons": [],
+        },
+        "outcome": "passed",
+        "observations": [],
+        "settings": [
+            {
+                "key": LEAVER_GRACE_DAYS.key,
+                "label": LEAVER_GRACE_DAYS.label,
+                "state": "operator",
+                "value": {"kind": "days", "days": 14},
+            }
+        ],
+        "judged": {
+            "passed": 1,
+            "undecided": 0,
+            "stillActive": {},
+        },
+    });
+    let verified = exported(v1_doc.clone())
+        .replay_judged(
+            [LEAVERS_SUSPENDED, LEAVERS_SUSPENDED_V1],
+            &[LEAVERS_JUDGE, LEAVERS_JUDGE_V1],
+        )
+        .expect("historical @1 record must replay cleanly offline");
+    assert_eq!(verified.outcome, Outcome::Passed);
+
+    // @1 judge rejects @2-only fields (`rosterAsOf`, `evaluated`).
+    let mut with_v2_field = v1_doc;
+    with_v2_field["judged"]["evaluated"] = json!(true);
+    assert!(
+        exported(with_v2_field)
+            .replay_judged(
+                [LEAVERS_SUSPENDED, LEAVERS_SUSPENDED_V1],
+                &[LEAVERS_JUDGE, LEAVERS_JUDGE_V1],
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conflicts() {
+    let granted = granted();
+    let users = vec![
+        account("1", "bhr-left@northwind.example", true, false),
+        account("2", "deel-left@northwind.example", true, false),
+        account("3", "converted@northwind.example", false, false),
+        account("4", "conflict@northwind.example", false, false),
+    ];
+    let reading = Reading {
+        users: Ok(users),
+        policies: Ok(Vec::new()),
+    };
+
+    // BambooHR + Deel: disjoint leavers (both suspended), converted contractor (active in BambooHR,
+    // leaver in Deel -> active overrides leaver), no conflicts -> Passed!
+    let composed_clean = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(1),
+                complete: true,
+                people: vec![
+                    leaver("b-1", Some("bhr-left@northwind.example"), Some(ago(30))),
+                    employee("b-conv", "converted@northwind.example"),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(3),
+                complete: true,
+                people: vec![
+                    leaver("d-1", Some("deel-left@northwind.example"), Some(ago(20))),
+                    leaver("d-conv", Some("converted@northwind.example"), Some(ago(40))),
+                ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let passed = leavers_result(
+        &run(&granted),
+        &reading,
+        &composed_clean,
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&passed), Outcome::Passed);
+    let roster_obs = passed
+        .observations()
+        .iter()
+        .find(|f| f.key == "roster")
+        .unwrap();
+    assert!(roster_obs.detail.contains("BambooHR and Deel"));
+    let bhr_obs = passed
+        .observations()
+        .iter()
+        .find(|f| f.key.ends_with("-bamboohr:b-1"))
+        .unwrap();
+    assert!(bhr_obs.source.contains("BambooHR"));
+    assert!(!bhr_obs.source.contains("Deel"));
+    let deel_obs = passed
+        .observations()
+        .iter()
+        .find(|f| f.key.ends_with("-deel:d-1"))
+        .unwrap();
+    assert!(deel_obs.source.contains("Deel"));
+    assert!(!deel_obs.source.contains("BambooHR"));
+    assert!(
+        !passed
+            .observations()
+            .iter()
+            .any(|f| f.detail.contains("converted@northwind.example")),
+        "active-overrides-leaver person must not be flagged as a leaver"
+    );
+
+    // All-conflicting composed roster (0 leavers in `people`, 1 conflict) -> InsufficientEvidence,
+    // NOT NotApplicable, with conflict observation and offline replay parity.
+    let composed_conflict = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(1),
+                complete: true,
+                people: vec![employee("b-c", "conflict@northwind.example")],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(2),
+                complete: true,
+                people: vec![Person {
+                    status: Status::NotStarted,
+                    source_status: "PENDING".to_owned(),
+                    end_date: None,
+                    ..leaver("d-c", Some("conflict@northwind.example"), None)
+                }],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let conflicted = leavers_result(
+        &run(&granted),
+        &reading,
+        &composed_conflict,
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(conflicted.outcome(), Outcome::InsufficientEvidence);
+    assert!(fact(&conflicted, "summary-nobody-left").is_none());
+    let (c_label, c_detail) = fact(&conflicted, "hr-roster-conflict-0").unwrap();
+    assert_eq!(c_label, "Conflicting HR record");
+    assert!(c_detail.contains("conflict@northwind.example"));
+    assert_eq!(replayed(&conflicted), Outcome::InsufficientEvidence);
+
+    // Oldest as_of across two HR sources governs staleness (fresh BambooHR + stale Deel -> stale).
+    let stale_two_hr = hr_roster::compose(vec![
+        (
+            Provider::Bamboohr,
+            true,
+            Roster {
+                as_of: finished() - Duration::hours(1),
+                complete: true,
+                people: vec![leaver("b-1", Some("bhr-left@northwind.example"), Some(ago(30)))],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+        (
+            Provider::Deel,
+            true,
+            Roster {
+                as_of: finished() - Duration::days(10),
+                complete: true,
+                people: vec![leaver("d-1", Some("deel-left@northwind.example"), Some(ago(20)))],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
+            },
+        ),
+    ]);
+    let stale_multi = leavers_result(
+        &run(&granted),
+        &reading,
+        &stale_two_hr,
+        &settings_with(Some(14), Some(7)),
+    );
+    assert_eq!(stale_multi.outcome(), Outcome::InsufficientEvidence);
+    assert!(fact(&stale_multi, "evidence-gap-roster-age").is_some());
+    assert_eq!(replayed(&stale_multi), Outcome::InsufficientEvidence);
 }

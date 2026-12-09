@@ -152,6 +152,10 @@ pub fn hr_person(
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -163,6 +167,8 @@ pub fn complete_roster(provider: Provider, as_of: DateTime<Utc>, people: Vec<Per
             as_of,
             complete: true,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -175,6 +181,8 @@ pub fn incomplete_roster(provider: Provider, as_of: DateTime<Utc>) -> Recorded {
             as_of,
             complete: false,
             people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

@@ -14,9 +14,9 @@ use axum::{
 use chrono::{Duration, NaiveDate, Utc};
 use open_compliance_connectors::{
     connector_contract::{
-        CoverageReason, Outcome as ContractOutcome, Provider, Target, google_directory, portable,
+        Outcome as ContractOutcome, Provider, Target, google_directory, portable,
     },
-    hr_roster::{self, Latest, Person, Roster, Status},
+    hr_roster::{self, Person, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
 use open_compliance_google_workspace::{READ_SCOPE, Reading, users::User};
@@ -576,7 +576,7 @@ async fn non_operators_are_refused_and_cross_workspace_404_bodies_are_byte_ident
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_leaver_check() {
+async fn three_provider_hr_roster_composes_disconnects_and_feeds_downstream_leaver_check() {
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();
@@ -597,7 +597,13 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
             manager_id: None,
             department: Some("Ops".to_owned()),
             title: Some("Analyst".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     let bamboohr_roster = Roster {
         as_of: now - Duration::hours(1),
@@ -612,7 +618,13 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
             manager_id: None,
             department: Some("Finance".to_owned()),
             title: Some("Controller".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     {
         let mut conn = pool.acquire().await.unwrap();
@@ -634,17 +646,24 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
         .unwrap();
     recorded_run(&pool, &workspace, 1).await;
 
-    // 3. Three non-disconnected HR providers -> hr_roster::latest fails closed with Latest::Multiple.
-    let conflict_three = {
+    // 3. Three non-disconnected HR providers -> hr_roster::latest composes all three into one roster.
+    let composed_three = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
+    let rec_three = composed_three
+        .single()
+        .expect("three active HR providers compose into one roster");
     assert_eq!(
-        conflict_three,
-        Latest::Multiple(vec![Provider::Bamboohr, Provider::Deel, Provider::Rippling])
+        rec_three.providers(),
+        vec![Provider::Bamboohr, Provider::Deel, Provider::Rippling]
     );
+    assert_eq!(rec_three.source_label(), "BambooHR, Deel, and Rippling");
+    assert_eq!(rec_three.roster.as_of, rippling_roster.as_of);
+    assert!(rec_three.roster.complete);
 
-    // 4. Both leaver checks (Google Workspace) and people-linking checks (GitHub) fail closed.
+    // 4. Both leaver checks (Google Workspace) and people-linking checks (GitHub) evaluate the
+    //    3-source composed roster cleanly.
     let check_now = Utc::now();
     let run = google_directory::Run {
         workspace: &workspace,
@@ -653,10 +672,15 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
         started_at: check_now - Duration::seconds(5),
         finished_at: check_now,
     };
-    let settings = Settings::defaults(google_directory::LEAVERS_PARAMETERS.parameters).with(
-        google_directory::LEAVER_GRACE_DAYS.key,
-        SettingValue::Days { days: 1 },
-    );
+    let settings = Settings::defaults(google_directory::LEAVERS_PARAMETERS.parameters)
+        .with(
+            google_directory::LEAVER_GRACE_DAYS.key,
+            SettingValue::Days { days: 1 },
+        )
+        .with(
+            google_directory::MAX_ROSTER_AGE_DAYS.key,
+            SettingValue::Days { days: 7 },
+        );
     let active_cleo_user = User {
         user_id: "google-u-cleo".to_owned(),
         customer_id: "C01northwind".to_owned(),
@@ -677,18 +701,13 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
         policies: Ok(Vec::new()),
     };
     let google_three =
-        google_directory::leavers_result(&run, &failing_reading, &conflict_three, &settings);
-    assert_eq!(
-        google_three.outcome(),
-        ContractOutcome::InsufficientEvidence
-    );
-    assert_eq!(
-        google_three.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
-    );
+        google_directory::leavers_result(&run, &failing_reading, &composed_three, &settings);
+    assert_eq!(google_three.outcome(), ContractOutcome::Failed);
     let google_three_json = serde_json::to_string(&google_three).unwrap();
-    assert!(google_three_json.contains("3 HR sources"));
     assert!(google_three_json.contains("BambooHR, Deel, and Rippling"));
+    assert!(google_three_json.contains("cleo@northwind.example"));
+    assert!(google_three_json.contains("bamboohr-leaver@northwind.example"));
+    assert!(google_three_json.contains("rippling-leaver@northwind.example"));
 
     let gh_accounts = GitHubOrgAccounts {
         members: Ok(vec![GitHubAccount {
@@ -720,36 +739,30 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
             name: "northwind".to_owned(),
         },
         &gh_accounts,
-        &conflict_three,
+        &composed_three,
         &gh_settings,
         check_now - Duration::seconds(5),
         check_now,
     );
-    assert_eq!(gh_three.outcome(), ContractOutcome::InsufficientEvidence);
-    assert!(
-        serde_json::to_string(&gh_three)
-            .unwrap()
-            .contains("BambooHR, Deel, and Rippling")
-    );
+    assert_eq!(gh_three.outcome(), ContractOutcome::Passed);
 
-    // 5. Disconnect Rippling -> 2 active providers remain (BambooHR and Deel) -> still fails closed.
+    // 5. Disconnect Rippling -> 2 active providers remain (BambooHR and Deel) -> composed cleanly.
     disconnect_in_inventory(&pool, &workspace, Provider::Rippling, "company").await;
-    let conflict_two = {
+    let composed_two = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
-    assert_eq!(
-        conflict_two,
-        Latest::Multiple(vec![Provider::Bamboohr, Provider::Deel])
-    );
+    let rec_two = composed_two
+        .single()
+        .expect("two active HR providers compose into one roster");
+    assert_eq!(rec_two.providers(), vec![Provider::Bamboohr, Provider::Deel]);
+    assert_eq!(rec_two.roster.as_of, bamboohr_roster.as_of);
     let google_two =
-        google_directory::leavers_result(&run, &failing_reading, &conflict_two, &settings);
-    assert_eq!(google_two.outcome(), ContractOutcome::InsufficientEvidence);
-    assert!(
-        serde_json::to_string(&google_two)
-            .unwrap()
-            .contains("BambooHR and Deel")
-    );
+        google_directory::leavers_result(&run, &failing_reading, &composed_two, &settings);
+    assert_eq!(google_two.outcome(), ContractOutcome::Failed);
+    let google_two_json = serde_json::to_string(&google_two).unwrap();
+    assert!(google_two_json.contains("BambooHR and Deel"));
+    assert!(!google_two_json.contains("rippling-leaver@northwind.example"));
 
     // 6. Disconnect unconfigured ghost BambooHR via real HTTP connector inventory routes.
     let router = app(&pool, None).layer(Extension(deel_cfg));
@@ -843,25 +856,24 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
     assert_eq!(gh_passed.outcome(), ContractOutcome::Passed);
     assert!(serde_json::to_string(&gh_passed).unwrap().contains("Deel"));
 
-    // 8. Reconnecting BambooHR in DB immediately restores fail-closed conflict (never shadows Deel).
+    // 8. Reconnecting BambooHR in DB immediately restores multi-HR composition (BambooHR + Deel).
     reconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
-    let conflict_again = {
+    let composed_again = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
     assert_eq!(
-        conflict_again,
-        Latest::Multiple(vec![Provider::Bamboohr, Provider::Deel])
+        composed_again.single().map(|recorded| recorded.providers()),
+        Some(vec![Provider::Bamboohr, Provider::Deel])
     );
 
-    // 9. Disconnecting Deel leaves only BambooHR active -> Latest::One(BambooHR).
+    // 9. Disconnecting Deel leaves only BambooHR active -> single-source Latest::One(BambooHR).
     disconnect_in_inventory(&pool, &workspace, Provider::Deel, TARGET_ID).await;
     let only_bamboohr = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
-    assert_eq!(
-        only_bamboohr.single().map(|recorded| recorded.provider),
-        Some(Provider::Bamboohr)
-    );
+    let only_bhr = only_bamboohr.single().expect("single active BambooHR roster");
+    assert_eq!(only_bhr.provider, Provider::Bamboohr);
+    assert!(only_bhr.roster.sources.is_empty());
 }

@@ -22,6 +22,9 @@ use crate::{
 /// Setting key shared by every connector leaver rule.
 pub const LEAVER_GRACE_DAYS_KEY: &str = "leaver_grace_days";
 
+/// Setting key for the maximum age in days of a complete HR people roster.
+pub const MAX_ROSTER_AGE_DAYS_KEY: &str = "max_roster_age_days";
+
 /// Builds the `leaver_grace_days` test parameter with connector-specific wording. The research
 /// states no value for this exact parameter, so it has no default.
 pub const fn grace_days_parameter(description: &'static str) -> Parameter {
@@ -32,6 +35,21 @@ pub const fn grace_days_parameter(description: &'static str) -> Parameter {
         kind: Kind::Days,
         default: None,
         valid_name: crate::test_settings::any_name,
+        name_hint: "",
+        ignore_case: false,
+    }
+}
+
+/// Builds the `max_roster_age_days` test parameter with connector-specific wording. No product
+/// default is confirmed, so `default` is `None`.
+pub const fn max_roster_age_days_parameter(description: &'static str) -> Parameter {
+    Parameter {
+        key: MAX_ROSTER_AGE_DAYS_KEY,
+        label: "Maximum people roster age",
+        description,
+        kind: Kind::Days,
+        default: None,
+        valid_name: crate::test_settings::valid_positive_days,
         name_hint: "",
         ignore_case: false,
     }
@@ -266,39 +284,88 @@ pub fn evaluate<'p, 'a, A: Account>(
     Evaluation { outcome, leavers }
 }
 
-/// What a leaver rule judged, in the shape replay judges again with the recorded grace days: the
-/// people whom no grace days decide, counted, and the end dates of those whose account is still
-/// active.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// What a leaver rule judged, in the shape replay judges again with the recorded settings: the
+/// people whom no grace days decide, counted, the end dates of those whose account is still
+/// active, and for `@2` rules the complete roster's `as_of` timestamp and whether leaver
+/// evaluation ran.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LeaverInputs {
     /// People who left with no account, or an inactive one.
     passed: usize,
-    /// People who left that no grace days decide: no work email, no end date, or an account that
-    /// is not theirs alone.
+    /// People who left that no grace days decide: no work email, no end date, an account that
+    /// is not theirs alone, or conflicting records across connected HR sources.
     undecided: usize,
     /// The people who left whose account is still active, counted by their end date.
     still_active: BTreeMap<NaiveDate, usize>,
+    /// Oldest `as_of` of the complete HR people roster judged by `@2` rules. Omitted on `@1`
+    /// records and whenever no complete roster was available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    roster_as_of: Option<DateTime<Utc>>,
+    /// Whether `@2` evaluated the complete roster against connector accounts (`false` when skipped
+    /// because the roster was missing, incomplete, or stale). Omitted on `@1` records.
+    #[serde(default, skip_serializing_if = "is_false")]
+    evaluated: bool,
 }
 
 impl LeaverInputs {
     pub fn of<A, I>(evaluation: &Evaluation<'_, '_, A, I>) -> Self {
-        let mut inputs = Self::default();
+        Self::of_with_conflicts(evaluation, 0)
+    }
+
+    pub fn of_with_conflicts<A, I>(
+        evaluation: &Evaluation<'_, '_, A, I>,
+        conflicts: usize,
+    ) -> Self {
+        let mut inputs = Self {
+            undecided: conflicts,
+            ..Self::default()
+        };
         for leaver in &evaluation.leavers {
             match leaver.standing {
                 Standing::NoAccount | Standing::Inactive(_) => {
-                    inputs.passed += 1;
+                    inputs.passed = inputs.passed.saturating_add(1);
                 }
                 Standing::NoWorkEmail | Standing::Ambiguous | Standing::NoEndDate => {
-                    inputs.undecided += 1;
+                    inputs.undecided = inputs.undecided.saturating_add(1);
                 }
                 Standing::ActiveAfterGrace | Standing::NotDue | Standing::GraceNotSet => {
                     if let Some(end) = leaver.person.end_date {
-                        *inputs.still_active.entry(end).or_default() += 1;
+                        let entry = inputs.still_active.entry(end).or_default();
+                        *entry = entry.saturating_add(1);
                     }
                 }
             }
         }
+        inputs
+    }
+
+    /// `@2` judged inputs when leaver evaluation did not run (missing/incomplete directory or HR
+    /// roster, or complete HR roster rejected as stale).
+    pub fn unevaluated(roster_as_of: Option<DateTime<Utc>>) -> Self {
+        Self {
+            passed: 0,
+            undecided: 0,
+            still_active: BTreeMap::new(),
+            roster_as_of,
+            evaluated: false,
+        }
+    }
+
+    /// `@2` judged inputs when leaver evaluation ran against a complete HR roster as of
+    /// `roster_as_of`.
+    pub fn evaluated_v2<A, I>(
+        evaluation: &Evaluation<'_, '_, A, I>,
+        roster_as_of: DateTime<Utc>,
+        conflicts: usize,
+    ) -> Self {
+        let mut inputs = Self::of_with_conflicts(evaluation, conflicts);
+        inputs.roster_as_of = Some(roster_as_of);
+        inputs.evaluated = true;
         inputs
     }
 
@@ -332,18 +399,88 @@ pub fn grace_days(settings: &Settings) -> Option<u32> {
     settings.days(LEAVER_GRACE_DAYS_KEY).map(u32::from)
 }
 
-/// Replays a recorded leaver check against its recorded `parameters`, settings, and judged inputs.
+/// The maximum HR roster age in days a record was judged with, `None` while unset.
+pub fn max_roster_age_days(settings: &Settings) -> Option<u32> {
+    settings.days(MAX_ROSTER_AGE_DAYS_KEY).map(u32::from)
+}
+
+/// Whether a complete HR roster read at `as_of` is older than `max_days` when judged at
+/// `finished_at`.
+pub fn roster_is_stale(as_of: DateTime<Utc>, finished_at: DateTime<Utc>, max_days: u32) -> bool {
+    finished_at.signed_duration_since(as_of) > chrono::TimeDelta::days(i64::from(max_days))
+}
+
+/// Replays a `@1` recorded leaver check against its recorded `parameters`, settings, and judged
+/// inputs. Rejects `@2`-only fields (`rosterAsOf`, `evaluated`).
 pub fn judge_leavers(judged: &Judged<'_>, parameters: &[Parameter]) -> Option<Outcome> {
+    if !judged.settings.conforms(parameters) {
+        return None;
+    }
+    if judged
+        .judged
+        .as_object()
+        .is_none_or(|obj| obj.contains_key("rosterAsOf") || obj.contains_key("evaluated"))
+    {
+        return None;
+    }
+    let inputs = serde_json::from_value::<LeaverInputs>(judged.judged.clone())
+        .ok()
+        .filter(LeaverInputs::consistent)
+        .filter(|inputs| inputs.roster_as_of.is_none() && !inputs.evaluated)?;
+    Some(inputs.outcome(
+        grace_days(&judged.settings),
+        judged.finished_at.date_naive(),
+    ))
+}
+
+/// Replays a `@2` recorded leaver check (including `max_roster_age_days` freshness) against its
+/// recorded `parameters`, settings, and judged inputs.
+pub fn judge_leavers_v2(judged: &Judged<'_>, parameters: &[Parameter]) -> Option<Outcome> {
     if !judged.settings.conforms(parameters) {
         return None;
     }
     let inputs = serde_json::from_value::<LeaverInputs>(judged.judged.clone())
         .ok()
         .filter(LeaverInputs::consistent)?;
-    Some(inputs.outcome(
-        grace_days(&judged.settings),
-        judged.finished_at.date_naive(),
-    ))
+    match inputs.roster_as_of {
+        None => {
+            if inputs.evaluated
+                || inputs.passed != 0
+                || inputs.undecided != 0
+                || !inputs.still_active.is_empty()
+            {
+                return None;
+            }
+            Some(Outcome::NotApplicable)
+        }
+        Some(as_of) => match max_roster_age_days(&judged.settings) {
+            None => {
+                if !inputs.evaluated {
+                    return None;
+                }
+                Some(Outcome::InsufficientEvidence)
+            }
+            Some(max_days) if roster_is_stale(as_of, judged.finished_at, max_days) => {
+                if inputs.evaluated
+                    || inputs.passed != 0
+                    || inputs.undecided != 0
+                    || !inputs.still_active.is_empty()
+                {
+                    return None;
+                }
+                Some(Outcome::InsufficientEvidence)
+            }
+            Some(_) => {
+                if !inputs.evaluated {
+                    return None;
+                }
+                Some(inputs.outcome(
+                    grace_days(&judged.settings),
+                    judged.finished_at.date_naive(),
+                ))
+            }
+        },
+    }
 }
 
 /// The HR system a roster came from, as operators name it.
@@ -364,47 +501,61 @@ pub fn leaver_key(order: u8, person: &str) -> String {
 
 /// The roster a result was judged against: where it came from and when it was read.
 pub fn roster_fact(recorded: &Recorded, observed_at: DateTime<Utc>) -> Observation {
-    let source = source_name(recorded.provider);
+    let source = recorded.source_label();
     let leavers = recorded
         .roster
         .people
         .iter()
         .filter(|person| person.status == Status::Leaver)
         .count();
-    Observation {
-        key: "roster".to_owned(),
-        label: "People roster".to_owned(),
-        detail: if recorded.roster.complete {
+    let detail = if recorded.roster.complete {
+        if recorded.roster.conflicts.is_empty() {
             format!(
                 "Read from {source} on {}: {} people, {leavers} of them recorded as having left.",
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
                 recorded.roster.people.len(),
             )
         } else {
+            let conflicts = recorded.roster.conflicts.len();
             format!(
-                "Read from {source} on {}, not in full.",
+                "Read from {source} on {}: {} people, {leavers} of them recorded as having left, and {conflicts} conflicting HR {}.",
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                recorded.roster.people.len(),
+                if conflicts == 1 { "record" } else { "records" },
             )
-        },
+        }
+    } else if recorded.roster.sources.len() >= 2 {
+        let incomplete = crate::hr_roster::format_provider_names(&recorded.incomplete_providers());
+        format!(
+            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
+            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+        )
+    } else {
+        format!(
+            "Read from {source} on {}, not in full.",
+            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+        )
+    };
+    Observation {
+        key: "roster".to_owned(),
+        label: "People roster".to_owned(),
+        detail,
         source: format!("{source} people roster"),
         observed_at,
     }
 }
 
 /// The evidence-gap observation when no HR connector has recorded a complete people roster, or
-/// when multiple active HR sources have people rosters for the workspace.
+/// when a legacy pre-IAN-593 multi-source conflict was passed.
 pub fn missing_roster_gap<'a>(
     roster: impl Into<crate::hr_roster::LatestRef<'a>>,
     observed_at: DateTime<Utc>,
 ) -> Observation {
     let detail = match roster.into() {
         crate::hr_roster::LatestRef::None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-        crate::hr_roster::LatestRef::One(recorded) => format!(
-            "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
-            source_name(recorded.provider),
-            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            source_name(recorded.provider),
-        ),
+        crate::hr_roster::LatestRef::One(recorded) => {
+            crate::hr_roster::incomplete_roster_detail(recorded)
+        }
         crate::hr_roster::LatestRef::Multiple(providers) => {
             crate::hr_roster::multiple_sources_detail(providers)
         }
@@ -425,6 +576,25 @@ pub fn nobody_left_fact(source: &str, observed_at: DateTime<Utc>) -> Observation
         label: "Nothing to check".to_owned(),
         detail: format!("The {source} roster records nobody who has left."),
         source: format!("{source} people roster"),
+        observed_at,
+    }
+}
+
+/// Observation counting conflicting HR records omitted from individual observations so the record
+/// fits one export.
+pub fn unlisted_conflicts_fact(unlisted: usize, observed_at: DateTime<Utc>) -> Observation {
+    Observation {
+        key: "unlisted-conflicts".to_owned(),
+        label: "Not listed".to_owned(),
+        detail: format!(
+            "{unlisted} more conflicting HR {} counted in the summary and not listed here, so that the record fits in one export.",
+            if unlisted == 1 {
+                "record is"
+            } else {
+                "records are"
+            },
+        ),
+        source: "Open Compliance people roster".to_owned(),
         observed_at,
     }
 }

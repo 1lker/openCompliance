@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 52,
+  "version": 53,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1401,7 +1401,7 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
       "connectorTests": [
-        "google-workspace.leavers-suspended@1",
+        "google-workspace.leavers-suspended@2",
         "rippling.leavers-have-end-date@1",
         "slack.leavers-deactivated@1",
         "azure-rbac-no-disabled-accounts@1",

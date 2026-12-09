@@ -764,7 +764,13 @@ async fn rule_03_leavers_removed_pass_fail_and_insufficient() {
             manager_id: None,
             department: None,
             title: None,
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     });
     assert_eq!(
         eval_single(&no_leavers, rules::LEAVERS_REMOVED.id).outcome(),
@@ -1893,6 +1899,10 @@ async fn large_population_leavers_and_projects_trim_to_fit_portable_export() {
             manager_id: None,
             department: None,
             title: None,
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         });
     }
     for idx in 0..5 {
@@ -1907,6 +1917,10 @@ async fn large_population_leavers_and_projects_trim_to_fit_portable_export() {
             manager_id: None,
             department: None,
             title: None,
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         });
         big.org_users.push(rules::OrgUser {
             id: format!("usr-fail-{idx}"),
@@ -1920,6 +1934,8 @@ async fn large_population_leavers_and_projects_trim_to_fit_portable_export() {
         as_of: now,
         complete: true,
         people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     });
 
     // Add 2,500 projects so requestedScope alone exceeds portable::MAX_BYTES.

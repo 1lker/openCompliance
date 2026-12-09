@@ -3058,6 +3058,10 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     };
 
     let record_roster = |workspace: String, as_of: chrono::DateTime<Utc>, people: Vec<Person>| {
@@ -3072,6 +3076,8 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
                     as_of,
                     complete: true,
                     people,
+                    sources: Vec::new(),
+                    conflicts: Vec::new(),
                 },
             )
             .await
@@ -3564,6 +3570,10 @@ async fn configure_organization_tests(test: &Harness, source: &Synthetic) {
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     };
     let mut conn = test.pool.acquire().await.unwrap();
     open_compliance_connectors::hr_roster::record(
@@ -3580,6 +3590,8 @@ async fn configure_organization_tests(test: &Harness, source: &Synthetic) {
                 person("w-4", "lena@northwind.example"),
                 person("w-5", "jonas@northwind.example"),
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     )
     .await

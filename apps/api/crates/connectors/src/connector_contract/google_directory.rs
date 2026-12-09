@@ -33,8 +33,9 @@ use crate::test_settings::{Fixed, Kind, Parameter, RuleParameters, Settings, Sou
 pub mod leavers;
 
 pub use leavers::{
-    LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED,
-    LEAVERS_SUSPENDED_CATALOG, leavers_result,
+    LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_JUDGE_V1, LEAVERS_PARAMETER_INPUTS,
+    LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, LEAVERS_SUSPENDED_CATALOG, LEAVERS_SUSPENDED_V1,
+    MAX_ROSTER_AGE_DAYS, leavers_result,
 };
 
 /// The current version of the enrollment rule: the excluded accounts are a test setting the

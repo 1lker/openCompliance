@@ -93,6 +93,10 @@ fn leaver(id: &str, email: Option<&str>, end: Option<NaiveDate>) -> Person {
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -112,6 +116,8 @@ fn roster(people: Vec<Person>) -> Recorded {
             as_of: finished() - Duration::hours(2),
             complete: true,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

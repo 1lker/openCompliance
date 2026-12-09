@@ -1517,6 +1517,10 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
                     manager_id: None,
                     department: None,
                     title: None,
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
                 Person {
                     id: "p-bob".to_owned(),
@@ -1528,8 +1532,14 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
                     manager_id: None,
                     department: None,
                     title: None,
+                    sources: Vec::new(),
+                    country: None,
+                    candidate_id: None,
+                    screening: None,
                 },
             ],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let mk_user =
@@ -2279,7 +2289,13 @@ fn large_population_checks_fit_64_kib_portable_export_and_verify_judged() {
                 manager_id: None,
                 department: None,
                 title: None,
+                sources: Vec::new(),
+                country: None,
+                candidate_id: None,
+                screening: None,
             }],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     };
     let big_users: Vec<UserEntitlement> = (0..600)

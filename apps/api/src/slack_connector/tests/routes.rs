@@ -1115,6 +1115,10 @@ fn roster_person(id: &str, email: Option<&str>, end_date: Option<NaiveDate>) -> 
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -1134,6 +1138,8 @@ async fn record_hr_roster(
             as_of,
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     )
     .await

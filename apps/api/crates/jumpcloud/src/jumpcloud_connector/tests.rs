@@ -138,6 +138,10 @@ fn person(id: &str, status: Status, email: Option<&str>, end_date: Option<NaiveD
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -148,6 +152,8 @@ fn roster(complete: bool, people: Vec<Person>) -> RecordedRoster {
             as_of: fixed_time("2026-12-07T08:00:00Z"),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }

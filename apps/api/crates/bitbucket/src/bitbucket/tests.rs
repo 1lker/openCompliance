@@ -1072,6 +1072,10 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
             manager_id: None,
             department: Some("Engineering".to_owned()),
             title: Some("Engineer".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         });
     }
     people[0].work_email = Some("ana@northwind.example".to_owned());
@@ -1083,6 +1087,8 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
             as_of: now,
             complete: true,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     });
     let batch_run = observe(

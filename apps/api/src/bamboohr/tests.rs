@@ -587,8 +587,7 @@ async fn non_operators_are_refused_and_cross_workspace_404_bodies_are_byte_ident
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnected_and_feeds_downstream_checks()
- {
+async fn multi_provider_hr_roster_composes_active_sources_and_feeds_downstream_checks() {
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();
@@ -611,7 +610,13 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
             manager_id: None,
             department: Some("Ops".to_owned()),
             title: Some("Analyst".to_owned()),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     {
         let mut conn = pool.acquire().await.unwrap();
@@ -620,7 +625,7 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
             .unwrap();
     }
 
-    // 2. Run BambooHR connector -> records a complete BambooHR roster alongside the ghost Rippling row.
+    // 2. Run BambooHR connector -> records a complete BambooHR roster alongside the Rippling row.
     let fake = FakeBambooHr::start().await;
     let (_dir, file) = api_key_file();
     let bamboohr_cfg = Config::fixture(
@@ -635,19 +640,41 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         .unwrap();
     recorded_run(&pool, &workspace, 1).await;
 
-    // 3. Two non-disconnected HR providers -> hr_roster::latest fails closed with Latest::Multiple
-    //    (never picks one).
-    let conflict = {
+    // 3. Two non-disconnected HR providers -> hr_roster::latest composes both into Latest::One
+    //    using the oldest as_of and namespaced IDs with per-person source provenance.
+    let composed = {
         let mut conn = pool.acquire().await.unwrap();
         hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
+    let recorded_multi = composed
+        .single()
+        .expect("two active HR providers compose into one roster");
     assert_eq!(
-        conflict,
-        Latest::Multiple(vec![Provider::Bamboohr, Provider::Rippling])
+        recorded_multi.providers(),
+        vec![Provider::Bamboohr, Provider::Rippling]
+    );
+    assert_eq!(recorded_multi.source_label(), "BambooHR and Rippling");
+    assert_eq!(recorded_multi.source_slugs(), "bamboohr,rippling");
+    assert!(recorded_multi.roster.complete);
+    assert_eq!(recorded_multi.roster.as_of, older_time);
+    assert!(recorded_multi.roster.conflicts.is_empty());
+    assert!(
+        recorded_multi
+            .roster
+            .people
+            .iter()
+            .any(|p| p.id == format!("bamboohr:{CLEO}") && p.status == Status::Leaver)
+    );
+    assert!(
+        recorded_multi
+            .roster
+            .people
+            .iter()
+            .any(|p| p.id == "rippling:wkr-rippling-1" && p.status == Status::Leaver)
     );
 
-    // 4. Both leaver checks (Google Workspace) AND people-linking checks (GitHub and Render) fail
-    //    closed with InsufficientEvidence naming the two competing HR sources.
+    // 4. Both leaver checks (Google Workspace) AND people-linking checks (GitHub and Render)
+    //    evaluate the composed multi-HR roster cleanly.
     let now = Utc::now();
     let run = google_directory::Run {
         workspace: &workspace,
@@ -656,10 +683,15 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         started_at: now - Duration::seconds(5),
         finished_at: now,
     };
-    let settings = Settings::defaults(google_directory::LEAVERS_PARAMETERS.parameters).with(
-        google_directory::LEAVER_GRACE_DAYS.key,
-        SettingValue::Days { days: 1 },
-    );
+    let settings = Settings::defaults(google_directory::LEAVERS_PARAMETERS.parameters)
+        .with(
+            google_directory::LEAVER_GRACE_DAYS.key,
+            SettingValue::Days { days: 1 },
+        )
+        .with(
+            google_directory::MAX_ROSTER_AGE_DAYS.key,
+            SettingValue::Days { days: 7 },
+        );
     let active_cleo_user = User {
         user_id: "google-u-cleo".to_owned(),
         customer_id: "C01northwind".to_owned(),
@@ -679,21 +711,58 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         users: Ok(vec![active_cleo_user.clone()]),
         policies: Ok(Vec::new()),
     };
-    let google_conflict =
-        google_directory::leavers_result(&run, &failing_reading, &conflict, &settings);
+    let google_multi =
+        google_directory::leavers_result(&run, &failing_reading, &composed, &settings);
+    assert_eq!(google_multi.outcome(), ContractOutcome::Failed);
+    let google_multi_json = serde_json::to_string(&google_multi).unwrap();
+    assert!(google_multi_json.contains("BambooHR and Rippling"));
+    assert!(google_multi_json.contains("cleo@northwind.example"));
+    assert!(google_multi_json.contains("rippling-leaver@northwind.example"));
+
+    // Connected-but-uncollected 3rd HR connector in connector_inventory fails closed naming Deel.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, 'deel', ARRAY['workers'], 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let with_uncollected_deel = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let inc = with_uncollected_deel
+        .single()
+        .expect("connected uncollected HR provider produces incomplete composed roster");
+    assert!(!inc.roster.complete);
+    assert!(inc.roster.people.is_empty());
+    assert_eq!(inc.incomplete_providers(), vec![Provider::Deel]);
+    let google_uncollected =
+        google_directory::leavers_result(&run, &failing_reading, &with_uncollected_deel, &settings);
     assert_eq!(
-        google_conflict.outcome(),
+        google_uncollected.outcome(),
         ContractOutcome::InsufficientEvidence
     );
     assert_eq!(
-        google_conflict.collection().coverage.reasons(),
+        google_uncollected.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]
     );
-    let google_conflict_json = serde_json::to_string(&google_conflict).unwrap();
-    assert!(google_conflict_json.contains("BambooHR and Rippling"));
-    assert!(google_conflict_json.contains("Disconnect"));
+    assert!(
+        serde_json::to_string(&google_uncollected)
+            .unwrap()
+            .contains("Deel")
+    );
+    sqlx::query(
+        "DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'deel'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
-    // GitHub accounts-linked-to-people fails closed on Latest::Multiple.
+    // GitHub accounts-linked-to-people evaluates the composed multi-HR roster cleanly.
     let gh_accounts = GitHubOrgAccounts {
         members: Ok(vec![GitHubAccount {
             id: 10,
@@ -717,24 +786,21 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
             github_linked_people::LEAVER_GRACE_DAYS.key,
             SettingValue::Days { days: 1 },
         );
-    let gh_conflict = github_linked_people::result(
+    let gh_multi = github_linked_people::result(
         &workspace,
         Target {
             id: "1".to_owned(),
             name: "northwind".to_owned(),
         },
         &gh_accounts,
-        &conflict,
+        &composed,
         &gh_settings,
         now - Duration::seconds(5),
         now,
     );
-    assert_eq!(gh_conflict.outcome(), ContractOutcome::InsufficientEvidence);
-    let gh_conflict_json = serde_json::to_string(&gh_conflict).unwrap();
-    assert!(gh_conflict_json.contains("BambooHR and Rippling"));
-    assert!(gh_conflict_json.contains("Disconnect"));
+    assert_eq!(gh_multi.outcome(), ContractOutcome::Passed);
 
-    // Render render-members-linked-to-people fails closed on conflict inputs.
+    // Render render-members-linked-to-people evaluates the composed multi-HR roster cleanly.
     let mut render_inputs = render_rules::Inputs::empty_for_test(
         now,
         render_rules::Plan::Scale,
@@ -760,23 +826,15 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         status: Some("active".to_owned()),
         mfa_enabled: Some(true),
     }];
-    render_inputs.hr_roster_conflicts = conflict.conflicting_providers().to_vec();
+    render_inputs.hr_roster = Some(recorded_multi.roster.clone());
+    render_inputs.hr_roster_provider = Some(recorded_multi.provider);
     let render_results =
         render_rules::evaluate_all_for_test(&render_inputs, now - Duration::seconds(5), now);
     let render_linked = render_results
         .iter()
         .find(|result| result.collection().rule.id == "render-members-linked-to-people")
         .unwrap();
-    assert_eq!(
-        render_linked.outcome(),
-        ContractOutcome::InsufficientEvidence
-    );
-    assert!(
-        render_linked
-            .description()
-            .contains("BambooHR and Rippling")
-    );
-    assert!(render_linked.description().contains("Disconnect"));
+    assert_eq!(render_linked.outcome(), ContractOutcome::Passed);
 
     // 5. Clear the ghost Rippling row from the screen through the real HTTP connector inventory
     //    router (with ONLY BambooHR configured — no Rippling Extension mounted).

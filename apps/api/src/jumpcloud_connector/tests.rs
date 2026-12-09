@@ -133,6 +133,8 @@ async fn seed_hr_roster(pool: &PgPool, workspace: &str, people: Vec<Person>) {
         as_of: Utc::now(),
         complete: true,
         people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     };
     hr_roster::record(&mut tx, workspace, Provider::Rippling, &roster)
         .await
@@ -159,6 +161,10 @@ fn leaver(id: &str, email: &str, end_date: NaiveDate) -> Person {
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 

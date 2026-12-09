@@ -1481,17 +1481,16 @@ pub async fn sync_people(
         leavers_closed_count += 1;
     }
 
-    // Sync latest complete HR roster if a single active HR source is present in `hr_rosters`.
-    // When two or more non-disconnected HR sources have rosters (`Latest::Multiple`), fail closed
-    // just like an incomplete roster: never pick one source and leave `hr_provider` unset until
-    // the unused HR source is disconnected.
+    // Sync the latest complete HR roster (single-source or multi-HR composed). Conflicting people
+    // across connected HR systems are omitted from `recorded.roster.people` so HR sync never
+    // guesses on them, and an incomplete source fails closed (`!recorded.roster.complete`).
     let mut hr_provider = None;
     match hr_roster::latest(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
     {
         hr_roster::Latest::One(recorded) if recorded.roster.complete => {
-            hr_provider = Some(recorded.provider.as_str().to_owned());
+            hr_provider = Some(recorded.source_slugs());
             for hr_person in &recorded.roster.people {
                 let clean_id: String = hr_person
                     .id
@@ -1502,10 +1501,16 @@ pub async fn sync_people(
                 if clean_id.is_empty() {
                     continue;
                 }
-                let ext_ref: String = format!("{}:{clean_id}", recorded.provider.as_str())
+                let ext_ref: String = hr_person
+                    .source_external_ref(recorded.provider)
+                    .trim()
                     .chars()
+                    .filter(|ch| !ch.is_control())
                     .take(EXTERNAL_REF_MAX)
                     .collect();
+                if ext_ref.is_empty() {
+                    continue;
+                }
                 let email = hr_person
                     .work_email
                     .as_deref()

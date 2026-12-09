@@ -55,6 +55,10 @@ fn active_person(id: &str, email: &str) -> Person {
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Engineer".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -78,6 +82,10 @@ fn leaver_person(id: &str, email: Option<&str>, end: Option<NaiveDate>) -> Perso
         manager_id: None,
         department: None,
         title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     }
 }
 
@@ -96,6 +104,8 @@ fn roster(complete: bool, people: Vec<Person>) -> Recorded {
             as_of: finished() - ChronoDuration::hours(2),
             complete,
             people,
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         },
     }
 }
@@ -1822,6 +1832,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                 as_of: now - ChronoDuration::minutes(10),
                 complete: false,
                 people: Vec::new(),
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
@@ -1845,6 +1857,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                     active_person("w-3", "lena@northwind.example"),
                     active_person("w-4", "amara@northwind.example"),
                 ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await
@@ -1870,6 +1884,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
                     active_person("w-3", "lena@northwind.example"),
                     active_person("w-4", "amara@northwind.example"),
                 ],
+                sources: Vec::new(),
+                conflicts: Vec::new(),
             },
         )
         .await

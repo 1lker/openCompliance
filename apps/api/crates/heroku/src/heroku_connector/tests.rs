@@ -558,7 +558,13 @@ fn rule_03_leavers_removed_fail_and_insufficient_cases() {
             manager_id: None,
             department: None,
             title: None,
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         }],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     });
     assert_eq!(
         eval_one(&partial_roster, LEAVERS_REMOVED.id).outcome(),

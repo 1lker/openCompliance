@@ -611,6 +611,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY,
         google_directory::ENFORCEMENT_POLICY_V1,
         google_directory::LEAVERS_SUSPENDED,
+        google_directory::LEAVERS_SUSPENDED_V1,
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
@@ -726,6 +727,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
         .chain(entra::M365_PARAMETER_INPUTS)
+        .chain(google_directory::LEAVERS_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
@@ -751,6 +753,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .into_iter()
         .chain([
             google_directory::LEAVERS_JUDGE,
+            google_directory::LEAVERS_JUDGE_V1,
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,

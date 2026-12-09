@@ -1731,6 +1731,10 @@ async fn leavers_removed_fails_on_multiple_vercel_records_and_reserves_ambiguous
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Contractor".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     });
     let collected = observe(&config, &settings, Some(&hr_collision), super::deadline()).await;
     let results = rules::evaluate_all(

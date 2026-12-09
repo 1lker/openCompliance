@@ -5,78 +5,24 @@ pub mod bamboohr;
 pub mod deel;
 pub mod rippling;
 
-use std::{collections::BTreeMap, io, sync::Arc};
+use std::{io, sync::Arc};
 
 pub use open_compliance_connectors::hr_roster;
-use open_compliance_connectors::{
-    connector_contract::{self, Provider},
-    connector_inventory, test_settings,
-};
+use open_compliance_connectors::{connector_contract, connector_inventory, test_settings};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
 };
 
-/// Loaded HR connector configurations for a deployment (at most one per workspace).
+/// Loaded HR connector configurations for a deployment. Two or more HR connectors may target the
+/// same workspace; [`hr_roster::latest`] composes their rosters into one people list.
 pub type LoadedHrConnectors = (
     Option<Arc<rippling::Config>>,
     Option<Arc<bamboohr::Config>>,
     Option<Arc<deel::Config>>,
 );
 
-/// Returns every workspace that has two or more HR connectors configured at once, in deterministic
-/// workspace and provider order (`Rippling`, `BambooHR`, `Deel`).
-pub fn hr_workspace_conflicts<'a>(
-    rippling_ws: Option<&'a str>,
-    bamboohr_ws: Option<&'a str>,
-    deel_ws: Option<&'a str>,
-) -> Vec<(&'a str, Vec<Provider>)> {
-    let mut by_workspace: BTreeMap<&'a str, Vec<Provider>> = BTreeMap::new();
-    for (provider, workspace) in [
-        (Provider::Rippling, rippling_ws),
-        (Provider::Bamboohr, bamboohr_ws),
-        (Provider::Deel, deel_ws),
-    ] {
-        if let Some(workspace) = workspace {
-            by_workspace.entry(workspace).or_default().push(provider);
-        }
-    }
-    by_workspace
-        .into_iter()
-        .filter(|(_, providers)| providers.len() >= 2)
-        .collect()
-}
-
-/// Refuses configuring two or more HR connectors for the same workspace. Different workspaces in
-/// the same deployment may each configure one HR connector.
-fn validate_single_hr_source(
-    rippling_ws: Option<&str>,
-    bamboohr_ws: Option<&str>,
-    deel_ws: Option<&str>,
-) -> io::Result<()> {
-    let conflicts = hr_workspace_conflicts(rippling_ws, bamboohr_ws, deel_ws);
-    if conflicts.is_empty() {
-        return Ok(());
-    }
-    let details: Vec<String> = conflicts
-        .into_iter()
-        .map(|(workspace, providers)| {
-            format!(
-                "workspace '{workspace}' configures {} at the same time",
-                hr_roster::format_provider_names(&providers),
-            )
-        })
-        .collect();
-    Err(io::Error::new(
-        io::ErrorKind::InvalidInput,
-        format!(
-            "only one HR connector may be configured per workspace ({}). Remove the unused HR connector settings before starting Open Compliance.",
-            details.join("; "),
-        ),
-    ))
-}
-
-/// Loads Rippling, BambooHR, and Deel configurations using `read` and refuses startup whenever
-/// two or more HR connectors target the same workspace.
+/// Loads Rippling, BambooHR, and Deel configurations using `read`. Two or more HR connectors may
+/// target the same workspace.
 fn load_hr_connectors_with(
     policy: &access::AccessPolicy,
     oidc_configured: bool,
@@ -85,16 +31,10 @@ fn load_hr_connectors_with(
     let rippling = rippling::Config::from_settings(policy, oidc_configured, &read)?;
     let bamboohr = bamboohr::Config::from_settings(policy, oidc_configured, &read)?;
     let deel = deel::Config::from_settings(policy, oidc_configured, &read)?;
-    validate_single_hr_source(
-        rippling.as_deref().map(rippling::Config::workspace),
-        bamboohr.as_deref().map(bamboohr::Config::workspace),
-        deel.as_deref().map(deel::Config::workspace),
-    )?;
     Ok((rippling, bamboohr, deel))
 }
 
-/// Loads Rippling, BambooHR, and Deel configurations from deployment settings and refuses startup
-/// whenever two or more HR connectors target the same workspace.
+/// Loads Rippling, BambooHR, and Deel configurations from deployment settings.
 pub fn load_hr_connectors(
     policy: &access::AccessPolicy,
     oidc_configured: bool,
@@ -116,7 +56,7 @@ mod tests {
     }
 
     #[test]
-    fn single_hr_source_allows_zero_one_or_distinct_workspaces_and_refuses_same_workspace_pairs() {
+    fn load_hr_connectors_allows_single_distinct_and_multiple_same_workspace_hr_sources() {
         let policy = access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
 
         // Zero configured -> Ok.
@@ -167,10 +107,9 @@ mod tests {
         assert_eq!(distinct.1.unwrap().workspace(), "ws-b");
         assert_eq!(distinct.2.unwrap().workspace(), "ws-c");
 
-        // All same-workspace pairs and the 3-way combination are refused with InvalidInput naming
-        // the exact conflicting HR providers.
-        type ConflictCase<'a> = (&'a [(&'a str, &'a str)], &'a [&'a str]);
-        let cases: &[ConflictCase<'_>] = &[
+        // All same-workspace pairs and the 3-way combination load cleanly.
+        type MultiHrCase<'a> = (&'a [(&'a str, &'a str)], (bool, bool, bool));
+        let cases: &[MultiHrCase<'_>] = &[
             (
                 &[
                     ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
@@ -182,7 +121,7 @@ mod tests {
                     ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE", "/run/secrets/bhr"),
                 ],
-                &["Rippling", "BambooHR"],
+                (true, true, false),
             ),
             (
                 &[
@@ -194,7 +133,7 @@ mod tests {
                     ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", "/run/secrets/deel"),
                 ],
-                &["Rippling", "Deel"],
+                (true, false, true),
             ),
             (
                 &[
@@ -204,7 +143,7 @@ mod tests {
                     ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", "/run/secrets/deel"),
                 ],
-                &["BambooHR", "Deel"],
+                (false, true, true),
             ),
             (
                 &[
@@ -219,24 +158,15 @@ mod tests {
                     ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", "/run/secrets/deel"),
                 ],
-                &["Rippling", "BambooHR", "Deel"],
+                (true, true, true),
             ),
         ];
 
-        for (settings, expected_names) in cases {
-            let err = load_hr_connectors_with(&policy, true, lookup(settings)).unwrap_err();
-            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-            let message = err.to_string();
-            for name in *expected_names {
-                assert!(
-                    message.contains(name),
-                    "expected error message to name {name}: {message}"
-                );
-            }
-            assert!(
-                message.contains("only one HR connector"),
-                "unexpected error message: {message}"
-            );
+        for (settings, (expect_r, expect_b, expect_d)) in cases {
+            let (r, b, d) = load_hr_connectors_with(&policy, true, lookup(settings)).unwrap();
+            assert_eq!(r.as_deref().map(rippling::Config::workspace), expect_r.then_some("northwind"));
+            assert_eq!(b.as_deref().map(bamboohr::Config::workspace), expect_b.then_some("northwind"));
+            assert_eq!(d.as_deref().map(deel::Config::workspace), expect_d.then_some("northwind"));
         }
     }
 }

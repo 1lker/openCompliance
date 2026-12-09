@@ -612,6 +612,8 @@ pub fn roster(inputs: &Inputs) -> Roster {
             as_of: inputs.observed_at,
             complete,
             people: Vec::new(),
+            sources: Vec::new(),
+            conflicts: Vec::new(),
         };
     }
     let departments: BTreeMap<&str, &str> =
@@ -636,6 +638,10 @@ pub fn roster(inputs: &Inputs) -> Roster {
             manager_id: worker.manager_id.clone(),
             department: department(&worker.department_id),
             title: worker.title.clone(),
+            sources: Vec::new(),
+            country: None,
+            candidate_id: None,
+            screening: None,
         })
         .collect();
     people.sort_by(|a, b| (&a.work_email, &a.id).cmp(&(&b.work_email, &b.id)));
@@ -643,6 +649,8 @@ pub fn roster(inputs: &Inputs) -> Roster {
         as_of: inputs.observed_at,
         complete,
         people,
+        sources: Vec::new(),
+        conflicts: Vec::new(),
     }
 }
 

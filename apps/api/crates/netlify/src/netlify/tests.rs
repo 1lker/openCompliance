@@ -1411,6 +1411,10 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
         manager_id: None,
         department: Some("Engineering".to_owned()),
         title: Some("Contractor".to_owned()),
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
     });
     let collected = run_fixture(&fake, &settings, Some(collided_roster)).await;
     let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
