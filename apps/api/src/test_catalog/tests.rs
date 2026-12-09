@@ -1616,6 +1616,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             knowbe4_interval_hours: None,
             onepassword_interval_hours: None,
             pagerduty_interval_hours: None,
+            bamboohr_interval_hours: None,
+            deel_interval_hours: None,
         },
         &rules,
         shipped_library(),

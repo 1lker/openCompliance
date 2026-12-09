@@ -782,6 +782,8 @@ pub struct Inputs {
     pub projects_error: Option<SourceError>,
     pub project_snapshots: BTreeMap<String, ProjectSnapshot>,
     pub hr_roster: Option<HrRosterSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     pub leaver_settings: Vec<Setting>,
     pub storage_settings: Vec<Setting>,
 }
@@ -1570,13 +1572,6 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
     Some(inputs.outcome(grace, judged.finished_at.date_naive()))
 }
 
-fn hr_source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn leaver_not_judged(
     inputs: &Inputs,
     coverage: Coverage,
@@ -1598,7 +1593,7 @@ fn leaver_not_judged(
 }
 
 fn roster_observation(inputs: &Inputs, recorded: &HrRosterSnapshot) -> Observation {
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let leavers = recorded
         .roster
         .people
@@ -1652,13 +1647,33 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             not_judged_desc,
         );
     }
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        return leaver_not_judged(
+            inputs,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            observation(
+                inputs,
+                "gap-roster",
+                "Evidence gap",
+                detail.clone(),
+                "Open Compliance people roster",
+            ),
+            None,
+            settings,
+            format!(
+                "Removed membership of departed personnel could not be judged for Supabase organization {}: {detail}",
+                inputs.target
+            ),
+        );
+    }
     let Some(recorded) = inputs.hr_roster.as_ref().filter(|r| r.roster.complete) else {
         let detail = match &inputs.hr_roster {
             None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again."
                 .to_owned(),
             Some(recorded) => format!(
                 "The latest people roster from {} was not read in full, so no leavers can be judged.",
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
             ),
         };
         return leaver_not_judged(
@@ -1841,7 +1856,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
             CoverageReason::SourceUnavailable,
         );
     }
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let mut base_facts = vec![
         roster_observation(inputs, recorded),
         observation(

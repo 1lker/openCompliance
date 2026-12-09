@@ -8813,6 +8813,342 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/bamboohr": {
+      "get": {
+        "tags": [
+          "bamboohr::routes"
+        ],
+        "operationId": "readBamboohrConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's BambooHR connection, scopes, latest run, and people roster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BamboohrConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bamboohr/joiners-and-leavers": {
+      "get": {
+        "tags": [
+          "bamboohr::routes"
+        ],
+        "operationId": "listBamboohrJoinersAndLeavers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day of the period.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day of the period, on or after the first.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people whose start or end date falls in the period, from the roster of the latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BamboohrJoinersAndLeavers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No BambooHR company is connected to this workspace, or no run has read a roster yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest run did not read a complete non-empty roster, so it lists nobody (roster_incomplete)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bamboohr/runs": {
+      "post": {
+        "tags": [
+          "bamboohr::routes"
+        ],
+        "operationId": "runBamboohrCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BamboohrOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BamboohrConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No BambooHR company is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (bamboohr_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/bamboohr/schedule": {
+      "post": {
+        "tags": [
+          "bamboohr::routes"
+        ],
+        "operationId": "scheduleBamboohrCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BamboohrScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BamboohrConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No BambooHR company is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/bitbucket": {
       "get": {
         "tags": [
@@ -10029,6 +10365,342 @@
           },
           "404": {
             "description": "No Datadog site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/deel": {
+      "get": {
+        "tags": [
+          "deel::routes"
+        ],
+        "operationId": "readDeelConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Deel connection, scopes, latest run, and people roster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeelConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/deel/joiners-and-leavers": {
+      "get": {
+        "tags": [
+          "deel::routes"
+        ],
+        "operationId": "listDeelJoinersAndLeavers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day of the period.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day of the period, on or after the first.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people whose start or end date falls in the period, from the roster of the latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeelJoinersAndLeavers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Deel organization is connected to this workspace, or no run has read a roster yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest run did not read a complete non-empty roster, so it lists nobody (roster_incomplete)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/deel/runs": {
+      "post": {
+        "tags": [
+          "deel::routes"
+        ],
+        "operationId": "runDeelCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeelOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeelConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Deel organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (deel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/deel/schedule": {
+      "post": {
+        "tags": [
+          "deel::routes"
+        ],
+        "operationId": "scheduleDeelCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeelScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeelConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Deel organization is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -13920,7 +14592,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -13992,7 +14664,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14064,7 +14736,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14156,7 +14828,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14258,7 +14930,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword or pagerduty",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -57491,6 +58163,431 @@
           }
         }
       },
+      "BamboohrAssessment": {
+        "type": "object",
+        "description": "Assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "rosterComplete",
+          "totalPeople",
+          "active",
+          "leavers",
+          "notStarted",
+          "other",
+          "peopleWithMissingFields",
+          "leaversWithoutEndDate",
+          "people"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "leavers": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "leaversWithoutEndDate": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notStarted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BamboohrOutcome"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BamboohrPersonResult"
+            }
+          },
+          "peopleWithMissingFields": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rosterComplete": {
+            "type": "boolean"
+          },
+          "totalPeople": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "BamboohrConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "subdomain",
+          "credentialSource",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "latestRun",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a BambooHR company configured in the deployment settings."
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BamboohrCredentialSource",
+                "description": "Authentication mode configured on the server; null when unconfigured."
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BamboohrRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "roster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrRoster",
+                "description": "The people roster the latest run read; null before the first run or when credentials failed."
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BamboohrSchedule",
+                "description": "Null until an operator saves a schedule."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BamboohrScope"
+            }
+          },
+          "subdomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Configured BambooHR company subdomain; null when unconfigured."
+          }
+        }
+      },
+      "BamboohrCredentialSource": {
+        "type": "string",
+        "description": "Which BambooHR authentication mode is configured on the server.",
+        "enum": [
+          "api_key",
+          "access_token"
+        ]
+      },
+      "BamboohrJoinersAndLeavers": {
+        "type": "object",
+        "description": "The joiners and leavers of a period, for the member who asked.",
+        "required": [
+          "access",
+          "joiners",
+          "leavers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "joiners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose start date falls in the period, earliest first."
+          },
+          "leavers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose end date falls in the period, earliest first."
+          }
+        }
+      },
+      "BamboohrMissingField": {
+        "type": "string",
+        "description": "A required roster field missing or unrecognized on a BambooHR person record.",
+        "enum": [
+          "status",
+          "start_date",
+          "work_email"
+        ]
+      },
+      "BamboohrOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BamboohrOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "BamboohrPersonResult": {
+        "type": "object",
+        "description": "Evaluation of one deduplicated BambooHR employee.",
+        "required": [
+          "id",
+          "status",
+          "sourceStatus",
+          "startDate",
+          "endDate",
+          "workEmail",
+          "missingFields"
+        ],
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BamboohrMissingField"
+            }
+          },
+          "sourceStatus": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "BamboohrRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/BamboohrAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BamboohrRunFailure",
+                "description": "Why the run read nothing; null when the credential was accepted on page 1."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BamboohrOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/BamboohrRunTrigger"
+          }
+        }
+      },
+      "BamboohrRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing before reaching BambooHR or on page 1.",
+        "enum": [
+          "credential_unreadable",
+          "credential_refused"
+        ]
+      },
+      "BamboohrRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "BamboohrSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "BamboohrScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BamboohrScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's listing was allowed under the scope; null before the first run,\nfor optional scopes not requested today, or when the credential was unreadable or refused."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
       "Binding": {
         "type": "object",
         "required": [
@@ -62169,7 +63266,9 @@
           "datadog",
           "knowbe4",
           "onepassword",
-          "pagerduty"
+          "pagerduty",
+          "bamboohr",
+          "deel"
         ]
       },
       "ConnectorResourceCheck": {
@@ -68199,6 +69298,403 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "DeelAssessment": {
+        "type": "object",
+        "description": "Assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "rosterComplete",
+          "totalPeople",
+          "active",
+          "leavers",
+          "notStarted",
+          "other",
+          "peopleWithMissingFields",
+          "leaversWithoutEndDate",
+          "people"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "leavers": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "leaversWithoutEndDate": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notStarted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DeelOutcome"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeelPersonResult"
+            }
+          },
+          "peopleWithMissingFields": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rosterComplete": {
+            "type": "boolean"
+          },
+          "totalPeople": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeelConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "latestRun",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Deel organization configured in the deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeelRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "roster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrRoster",
+                "description": "The people roster the latest run read; null before the first run or when the token failed."
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeelSchedule",
+                "description": "Null until an operator saves a schedule."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeelScope"
+            }
+          }
+        }
+      },
+      "DeelJoinersAndLeavers": {
+        "type": "object",
+        "description": "The joiners and leavers of a period, for the member who asked.",
+        "required": [
+          "access",
+          "joiners",
+          "leavers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "joiners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose start date falls in the period, earliest first."
+          },
+          "leavers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose end date falls in the period, earliest first."
+          }
+        }
+      },
+      "DeelMissingField": {
+        "type": "string",
+        "description": "A required roster field missing or unrecognized on a Deel person record.",
+        "enum": [
+          "status",
+          "start_date",
+          "work_email"
+        ]
+      },
+      "DeelOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeelOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "DeelPersonResult": {
+        "type": "object",
+        "description": "Evaluation of one deduplicated Deel person.",
+        "required": [
+          "id",
+          "status",
+          "sourceStatus",
+          "startDate",
+          "endDate",
+          "workEmail",
+          "missingFields"
+        ],
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeelMissingField"
+            }
+          },
+          "sourceStatus": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeelRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/DeelAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeelRunFailure",
+                "description": "Why the run read nothing; null when the token was accepted on page 1."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DeelOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DeelRunTrigger"
+          }
+        }
+      },
+      "DeelRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing before reaching Deel or on page 1.",
+        "enum": [
+          "token_unreadable",
+          "token_refused"
+        ]
+      },
+      "DeelRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "DeelSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "DeelScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeelScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's listing was allowed under the scope; null before the first run,\nfor preset scopes not requested today, or when the token was unreadable or refused."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
           }
         }
       },
@@ -74244,6 +75740,7 @@
           "azure_devops_unavailable",
           "azure_run_in_progress",
           "backfill_scope_changed",
+          "bamboohr_run_in_progress",
           "bitbucket_not_configured",
           "bitbucket_rate_limited",
           "bitbucket_run_in_progress",
@@ -74287,6 +75784,7 @@
           "custom_endpoint_not_allowed",
           "datadog_run_in_progress",
           "decision_reasoning_required",
+          "deel_run_in_progress",
           "delay_reason_required",
           "different_organization_connected",
           "digitalocean_connection_changed",
@@ -86107,6 +87605,13 @@
               }
             ]
           },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Conflicting active HR providers when two or more non-disconnected HR sources had rosters."
+          },
           "insightsError": {
             "oneOf": [
               {
@@ -91713,6 +93218,12 @@
                 "$ref": "#/components/schemas/HrRoster"
               }
             ]
+          },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            }
           },
           "hrRosterProvider": {
             "oneOf": [
@@ -100788,6 +102299,10 @@
           "onepassword_workspace",
           "pagerduty_connection",
           "pagerduty_workspace",
+          "bamboohr_connection",
+          "bamboohr_workspace",
+          "deel_connection",
+          "deel_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -106048,6 +107563,12 @@
                 "$ref": "#/components/schemas/HrRoster"
               }
             ]
+          },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            }
           },
           "hrRosterProvider": {
             "oneOf": [

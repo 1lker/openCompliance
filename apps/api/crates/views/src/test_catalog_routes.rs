@@ -13,14 +13,14 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bitbucket, cloudflare,
+    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, datadog, digitalocean_connector, errors, github_inventory as github,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
     gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
@@ -67,6 +67,8 @@ pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
+pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
+pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -91,6 +93,8 @@ pub struct PlatformConfigs {
     pub knowbe4: Knowbe4Config,
     pub onepassword: OnepasswordConfig,
     pub pagerduty: PagerdutyConfig,
+    pub bamboohr: BamboohrConfig,
+    pub deel: DeelConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -191,6 +195,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             pagerduty: parts
                 .extensions
                 .get::<Arc<pagerduty_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            bamboohr: parts
+                .extensions
+                .get::<Arc<bamboohr::Config>>()
+                .cloned()
+                .map(Extension),
+            deel: parts
+                .extensions
+                .get::<Arc<deel::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -980,6 +994,22 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Bamboohr,
+        bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some(),
+        "bamboohr_check_schedules",
+    )
+    .await?;
+    let (deel, deel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Deel,
+        deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        "deel_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1015,6 +1045,8 @@ pub(crate) async fn sources(
             (Provider::Knowbe4, knowbe4),
             (Provider::Onepassword, onepassword),
             (Provider::Pagerduty, pagerduty),
+            (Provider::Bamboohr, bamboohr),
+            (Provider::Deel, deel),
         ],
         github_installation,
         github_interval_hours,
@@ -1045,6 +1077,8 @@ pub(crate) async fn sources(
         knowbe4_interval_hours,
         onepassword_interval_hours,
         pagerduty_interval_hours,
+        bamboohr_interval_hours,
+        deel_interval_hours,
     })
 }
 

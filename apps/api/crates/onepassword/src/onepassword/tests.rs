@@ -66,6 +66,7 @@ fn base_inputs(
         observed_at,
         window_from: observed_at - chrono::Duration::days(120),
         roster,
+        hr_roster_conflicts: Vec::new(),
         token_scopes: Some(vec![USERS_SCOPE.to_owned(), AUDIT_EVENTS_SCOPE.to_owned()]),
         users,
         users_error: None,

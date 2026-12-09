@@ -62,6 +62,8 @@ export type WorkspaceView =
   | "knowbe4"
   | "onepassword"
   | "pagerduty"
+  | "bamboohr"
+  | "deel"
   | "setup-check"
   | "migrations"
   | "connectors"

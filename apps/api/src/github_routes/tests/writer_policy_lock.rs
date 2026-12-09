@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 112] {
+fn writers() -> [Writer; 116] {
     [
         Writer {
             name: "record a remediation fix",
@@ -500,6 +500,34 @@ fn writers() -> [Writer; 112] {
             path: "/api/connectors/pagerduty/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("pagerduty_schedule_configured"),
+        },
+        Writer {
+            name: "run the BambooHR check",
+            method: Method::POST,
+            path: "/api/connectors/bamboohr/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("bamboohr_collected"),
+        },
+        Writer {
+            name: "configure the BambooHR schedule",
+            method: Method::POST,
+            path: "/api/connectors/bamboohr/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the Deel check",
+            method: Method::POST,
+            path: "/api/connectors/deel/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("deel_collected"),
+        },
+        Writer {
+            name: "configure the Deel schedule",
+            method: Method::POST,
+            path: "/api/connectors/deel/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("deel_schedule_configured"),
         },
         Writer {
             name: "record a control review",

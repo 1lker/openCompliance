@@ -568,6 +568,8 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
             pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2078,6 +2080,8 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
             pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,
@@ -2209,6 +2213,8 @@ async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_resto
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
             pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds {
                 tls_warning_days: Threshold::Unset,

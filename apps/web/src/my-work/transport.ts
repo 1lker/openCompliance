@@ -132,6 +132,8 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   knowbe4: "knowbe4",
   onepassword: "onepassword",
   pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
 };
 
 /** The response does not describe the signed-in member's own queue. */

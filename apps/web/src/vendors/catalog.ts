@@ -66,6 +66,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   knowbe4: "knowbe4",
   "1password": "onepassword",
   pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
 };
 
 /**

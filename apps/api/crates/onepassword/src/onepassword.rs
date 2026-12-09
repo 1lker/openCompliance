@@ -328,12 +328,30 @@ pub async fn observe(
     settings: &Settings,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    observe_latest(
+        config,
+        roster.map_or(hr_roster::Latest::None, hr_roster::Latest::One),
+        settings,
+        deadline,
+    )
+    .await
+}
+
+/// Same as [`observe`], accepting [`hr_roster::Latest`] so multi-HR conflicts fail closed.
+pub async fn observe_latest(
+    config: &Config,
+    roster: hr_roster::Latest,
+    settings: &Settings,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
     let window_from = started_at - ChronoDuration::days(LOOKBACK_DAYS);
+    let (roster, hr_roster_conflicts) = roster.into_parts();
     let mut inputs = Inputs {
         observed_at: started_at,
         window_from,
         roster: roster.map(RosterSnapshot::from_recorded),
+        hr_roster_conflicts,
         token_scopes: None,
         users: Vec::new(),
         users_error: None,
@@ -442,7 +460,7 @@ pub async fn collect(
         let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
         (settings, roster)
     };
-    Ok(observe(config, roster, &settings, deadline).await)
+    Ok(observe_latest(config, roster, &settings, deadline).await)
 }
 
 #[derive(Debug)]

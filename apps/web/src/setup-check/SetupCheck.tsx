@@ -76,6 +76,10 @@ const probeLabels: Record<ProbeId, string> = {
   onepassword_workspace: "1Password connector workspace",
   pagerduty_connection: "PagerDuty connection",
   pagerduty_workspace: "PagerDuty connector workspace",
+  bamboohr_connection: "BambooHR connection",
+  bamboohr_workspace: "BambooHR connector workspace",
+  deel_connection: "Deel connection",
+  deel_workspace: "Deel connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -94,6 +98,7 @@ const connectorIds: readonly ProbeId[] = [
   "knowbe4_connection", "knowbe4_workspace",
   "onepassword_connection", "onepassword_workspace",
   "pagerduty_connection", "pagerduty_workspace",
+  "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
   "prowler_workspace",
 ];
 
@@ -153,6 +158,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   onepassword_workspace: "onepassword",
   pagerduty_connection: "pagerduty",
   pagerduty_workspace: "pagerduty",
+  bamboohr_connection: "bamboohr",
+  bamboohr_workspace: "bamboohr",
+  deel_connection: "deel",
+  deel_workspace: "deel",
   prowler_workspace: "prowler",
 };
 

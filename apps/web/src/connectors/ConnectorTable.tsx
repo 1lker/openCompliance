@@ -112,6 +112,9 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
     resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "project", "projects")}`
       : resources[0] ?? providerDisplay.gitlab.resources
   ),
+  bamboohr: ({ resources }) => (resources.length > 0 ? count(resources.length, "company", "companies") : providerDisplay.bamboohr.resources),
+  // Deel's settings name no organization, so the inventory lists its fixed target.
+  deel: () => providerDisplay.deel.resources,
 };
 
 /** The one line under a connector's name: what it reads. */

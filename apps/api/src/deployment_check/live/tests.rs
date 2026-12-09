@@ -882,6 +882,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -953,6 +955,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::Knowbe4Connection,
             ProbeId::OnepasswordConnection,
             ProbeId::PagerdutyConnection,
+            ProbeId::BamboohrConnection,
+            ProbeId::DeelConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2627,6 +2631,8 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3985,6 +3991,8 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4382,6 +4390,8 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         ),
         onepassword: ConnectorSetup::Disabled,
         pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4791,6 +4801,8 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
                 ),
             ]),
         ),
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4841,5 +4853,471 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         ProbeId::PagerdutyWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("bamboohr-key");
+    let token_file = dir.path().join("bamboohr-token");
+    let key_secret = "bamboohr-live-probe-key-sentinel-9a8b7c";
+    let token_secret = "bamboohr-live-probe-token-sentinel-1d2e3f";
+
+    let disabled = bamboohr::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &bamboohr::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &bamboohr::probes(
+            &bamboohr::load_with(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "bad.host"),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                        key_file.to_str().unwrap(),
+                    ),
+                ]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "subdomain_invalid",
+    );
+    // Dedicated Issue when both credential files are set.
+    let dual = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "multiple_credential_files",
+    );
+    assert_probe(
+        &bamboohr::probes(&dual, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // API key mode: missing -> invalid (colon) -> valid -> workspace isolation.
+    let key_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, "bad:key\n").unwrap();
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{key_secret}\n")).unwrap();
+    let ok_key = bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ok_key[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    assert!(!serde_json::to_string(&ok_key).unwrap().contains(key_secret));
+    assert_probe(
+        &bamboohr::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth access token mode: missing -> valid.
+    let token_setup = bamboohr::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::BamboohrConnection,
+        Status::Failed,
+        "access_token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok_token = bamboohr::probes(&token_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ok_token[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "access_token_configured",
+    );
+    assert!(
+        !serde_json::to_string(&ok_token)
+            .unwrap()
+            .contains(token_secret)
+    );
+}
+
+#[tokio::test]
+async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = dir.path().join("deel-token");
+    let token_secret = "deel-live-probe-token-sentinel-4f5e6d";
+
+    let disabled = deel::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &deel::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Workspace("northwind"),
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+
+    let setup = deel::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok = deel::probes(&setup, Scope::Workspace("northwind")).await;
+    assert_probe(&ok[0], ProbeId::DeelConnection, Status::Ok, "configured");
+    assert!(!serde_json::to_string(&ok).unwrap().contains(token_secret));
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn hr_probes_fail_when_multiple_hr_connectors_target_same_workspace_and_respect_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let rip_file = dir.path().join("rippling-token");
+    let bhr_file = dir.path().join("bamboohr-key");
+    let deel_file = dir.path().join("deel-token");
+    std::fs::write(&rip_file, "rippling-token-value\n").unwrap();
+    std::fs::write(&bhr_file, "bamboohr-key-value\n").unwrap();
+    std::fs::write(&deel_file, "deel-token-value\n").unwrap();
+
+    let load_rip = |ws: &str| {
+        rippling::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", ws),
+                (
+                    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                    rip_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+    let load_bhr = |ws: &str| {
+        bamboohr::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", ws),
+                ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                    bhr_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+    let load_deel = |ws: &str| {
+        deel::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_DEEL_WORKSPACE", ws),
+                (
+                    "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                    deel_file.to_str().unwrap(),
+                ),
+            ]),
+        )
+    };
+
+    // 1. All 4 same-workspace conflict combinations fail with code "multiple_hr_sources" and name
+    //    the exact conflicting connectors and setting prefixes.
+    let rip_nw = load_rip("northwind");
+    let bhr_nw = load_bhr("northwind");
+    let deel_nw = load_deel("northwind");
+    let off_rip = ConnectorSetup::Disabled;
+    let off_bhr = ConnectorSetup::Disabled;
+    let off_deel = ConnectorSetup::Disabled;
+
+    for (name, r, b, d, expected_names) in [
+        (
+            "rippling+bamboohr",
+            &rip_nw,
+            &bhr_nw,
+            &off_deel,
+            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_BAMBOOHR_*"][..],
+        ),
+        (
+            "rippling+deel",
+            &rip_nw,
+            &off_bhr,
+            &deel_nw,
+            &["OPEN_COMPLIANCE_RIPPLING_*", "OPEN_COMPLIANCE_DEEL_*"],
+        ),
+        (
+            "bamboohr+deel",
+            &off_rip,
+            &bhr_nw,
+            &deel_nw,
+            &["OPEN_COMPLIANCE_BAMBOOHR_*", "OPEN_COMPLIANCE_DEEL_*"],
+        ),
+        (
+            "all-three",
+            &rip_nw,
+            &bhr_nw,
+            &deel_nw,
+            &[
+                "OPEN_COMPLIANCE_RIPPLING_*",
+                "OPEN_COMPLIANCE_BAMBOOHR_*",
+                "OPEN_COMPLIANCE_DEEL_*",
+            ],
+        ),
+    ] {
+        let mut rp = rippling::probes(r, Scope::Workspace("northwind")).await;
+        let mut bp = bamboohr::probes(b, Scope::Workspace("northwind")).await;
+        let mut dp = deel::probes(d, Scope::Workspace("northwind")).await;
+        apply_hr_workspace_conflicts(
+            r,
+            b,
+            d,
+            Scope::Workspace("northwind"),
+            &mut rp,
+            &mut bp,
+            &mut dp,
+        );
+        for (setup_ready, probe, id) in [
+            (
+                matches!(r, ConnectorSetup::Ready(_)),
+                &rp[0],
+                ProbeId::RipplingConnection,
+            ),
+            (
+                matches!(b, ConnectorSetup::Ready(_)),
+                &bp[0],
+                ProbeId::BamboohrConnection,
+            ),
+            (
+                matches!(d, ConnectorSetup::Ready(_)),
+                &dp[0],
+                ProbeId::DeelConnection,
+            ),
+        ] {
+            if setup_ready {
+                assert_probe(probe, id, Status::Failed, "multiple_hr_sources");
+                let hint = probe.hint.expect("conflict hint");
+                for expected in expected_names {
+                    assert!(
+                        hint.contains(expected),
+                        "{name}: hint missing {expected}: {hint}"
+                    );
+                }
+            } else {
+                assert_probe(probe, id, Status::Skipped, "not_enabled");
+            }
+        }
+    }
+
+    // 2. Scope isolation: another workspace ("other") never sees "northwind"'s HR conflict.
+    let mut rp_other = rippling::probes(&rip_nw, Scope::Workspace("other")).await;
+    let mut bp_other = bamboohr::probes(&bhr_nw, Scope::Workspace("other")).await;
+    let mut dp_other = deel::probes(&off_deel, Scope::Workspace("other")).await;
+    apply_hr_workspace_conflicts(
+        &rip_nw,
+        &bhr_nw,
+        &off_deel,
+        Scope::Workspace("other"),
+        &mut rp_other,
+        &mut bp_other,
+        &mut dp_other,
+    );
+    assert_probe(
+        &rp_other[0],
+        ProbeId::RipplingConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &bp_other[0],
+        ProbeId::BamboohrConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &dp_other[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // 3. Different workspaces in the same deployment remain Ok.
+    let rip_a = load_rip("ws-a");
+    let bhr_b = load_bhr("ws-b");
+    let deel_c = load_deel("ws-c");
+    let mut rp_all = rippling::probes(&rip_a, Scope::Installation).await;
+    let mut bp_all = bamboohr::probes(&bhr_b, Scope::Installation).await;
+    let mut dp_all = deel::probes(&deel_c, Scope::Installation).await;
+    apply_hr_workspace_conflicts(
+        &rip_a,
+        &bhr_b,
+        &deel_c,
+        Scope::Installation,
+        &mut rp_all,
+        &mut bp_all,
+        &mut dp_all,
+    );
+    assert_probe(
+        &rp_all[0],
+        ProbeId::RipplingConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert_probe(
+        &bp_all[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    assert_probe(
+        &dp_all[0],
+        ProbeId::DeelConnection,
+        Status::Ok,
+        "configured",
     );
 }

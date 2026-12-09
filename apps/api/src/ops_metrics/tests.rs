@@ -1425,3 +1425,104 @@ async fn github_scheduler_lag_scopes_failed_runs_to_active_installation_and_repo
 
     scratch.cleanup().await;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bamboohr_and_deel_metrics_report_schedule_lag_complete_runs_failures_and_due_counts() {
+    let scratch = ScratchSchema::open().await;
+    let workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&workspace)
+        .execute(&scratch.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO bamboohr_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, 24, true, statement_timestamp() - interval '10 minutes', 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bamboohr_runs
+             (workspace_id, subdomain, trigger, started_at, finished_at, outcome, complete, roster_complete, check_id, receipt)
+         VALUES
+             ($1, 'northwind', 'scheduled', statement_timestamp() - interval '2 hours', statement_timestamp() - interval '119 minutes', 'passed', true, true, 'bhr-ok', '{}'::jsonb),
+             ($1, 'northwind', 'scheduled', statement_timestamp() - interval '20 minutes', statement_timestamp() - interval '19 minutes', 'insufficient_evidence', false, false, 'bhr-fail', '{}'::jsonb)",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO deel_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, 24, true, statement_timestamp() - interval '5 minutes', 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO deel_runs
+             (workspace_id, trigger, started_at, finished_at, outcome, complete, roster_complete, check_id, receipt)
+         VALUES
+             ($1, 'scheduled', statement_timestamp() - interval '1 hour', statement_timestamp() - interval '59 minutes', 'passed', true, true, 'deel-ok', '{}'::jsonb),
+             ($1, 'scheduled', statement_timestamp() - interval '15 minutes', statement_timestamp() - interval '14 minutes', 'insufficient_evidence', false, false, 'deel-fail', '{}'::jsonb)",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+
+    let state = AppState {
+        pool: scratch.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let snapshot = collect(&state).await.unwrap();
+    let parsed = parse_metrics(&render(&snapshot));
+
+    for connector in ["bamboohr", "deel"] {
+        assert!(
+            metric(
+                &parsed,
+                &format!("open_compliance_scheduler_lag_seconds{{connector=\"{connector}\"}}")
+            ) >= 600.0,
+            "{connector} lag"
+        );
+        assert!(
+            metric(
+                &parsed,
+                &format!(
+                    "open_compliance_connector_last_complete_collection_timestamp_seconds{{connector=\"{connector}\"}}"
+                )
+            ) > 0.0,
+            "{connector} last complete"
+        );
+        assert_eq!(
+            metric(
+                &parsed,
+                &format!(
+                    "open_compliance_connector_failed_runs_total{{connector=\"{connector}\"}}"
+                )
+            ),
+            1.0,
+            "{connector} failed runs"
+        );
+    }
+    assert_eq!(
+        metric(
+            &parsed,
+            "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
+        ),
+        2.0,
+        "bamboohr + deel due schedules"
+    );
+
+    scratch.cleanup().await;
+}

@@ -55,6 +55,8 @@ export const viewPaths = {
   knowbe4: "/knowbe4",
   onepassword: "/onepassword",
   pagerduty: "/pagerduty",
+  bamboohr: "/bamboohr",
+  deel: "/deel",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

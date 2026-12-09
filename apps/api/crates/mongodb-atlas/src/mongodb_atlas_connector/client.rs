@@ -606,16 +606,18 @@ impl MongodbAtlas {
         org_id: &str,
         org_name: &str,
         parameters: Parameters,
-        roster: Option<hr_roster::Recorded>,
+        roster: hr_roster::Latest,
         deadline: Instant,
     ) -> Inputs {
         let observed_at = Utc::now();
         let mut inputs = Inputs::empty(org_id, org_name, observed_at);
         inputs.parameters = parameters.normalized();
-        if let Some(recorded) = roster {
+        let (single_roster, conflicts) = roster.into_parts();
+        if let Some(recorded) = single_roster {
             inputs.hr_roster = Some(recorded.roster);
             inputs.hr_roster_provider = Some(recorded.provider);
         }
+        inputs.hr_roster_conflicts = conflicts;
 
         // 1. Organization settings — cached ONCE per run (tight rate-limit bucket: 10 cap, 5/60s).
         match self

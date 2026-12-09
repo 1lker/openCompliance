@@ -956,6 +956,8 @@ pub struct Inputs {
     pub settings: RuleSettings,
     #[schema(required = true)]
     pub roster: Option<StoredRoster>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     #[schema(required = true)]
     pub account: Option<Account>,
     #[schema(required = true)]
@@ -2290,15 +2292,8 @@ fn judge_leavers_removed(judged: &Judged<'_>) -> Option<ContractOutcome> {
     Some(inputs.outcome(grace, judged.finished_at.date_naive()))
 }
 
-fn hr_source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn roster_observation(recorded: &StoredRoster, observed_at: DateTime<Utc>) -> Observation {
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let leavers = recorded
         .roster
         .people
@@ -2364,6 +2359,24 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        return not_judged(
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Observation {
+                key: "evidence-gap-roster".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: detail.clone(),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at,
+            },
+            format!(
+                "Could not judge Cloudflare memberships of departed personnel for account {}: {detail}",
+                inputs.account_id
+            ),
+        );
+    }
+
     let Some(recorded) = inputs
         .roster
         .as_ref()
@@ -2373,9 +2386,9 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
             Some(recorded) => format!(
                 "The latest people roster, read from {} on {}, was not read in full. Run {} again once it can read the whole roster, and run this check again.",
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
                 format_timestamp(recorded.roster.as_of),
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
             ),
         };
         return not_judged(
@@ -2417,7 +2430,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
 
     let grace = settings.days(LEAVER_GRACE_DAYS.key).map(u32::from);
     let today = observed_at.date_naive();
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
 
     // https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/
     // Both `email` and `user.email` are optional; active or pending Cloudflare members lacking a

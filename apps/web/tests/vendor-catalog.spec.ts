@@ -1557,6 +1557,8 @@ test("catalogMark maps every connector-backed shipped vendor and every vendor ma
     knowbe4: "knowbe4",
     "1password": "onepassword",
     pagerduty: "pagerduty",
+    bamboohr: "bamboohr",
+    deel: "deel",
   };
   const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
 

@@ -63,6 +63,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   knowbe4: "Sign in to view KnowBe4",
   onepassword: "Sign in to view 1Password",
   pagerduty: "Sign in to view PagerDuty",
+  bamboohr: "Sign in to view the BambooHR connection",
+  deel: "Sign in to view the Deel connection",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

@@ -932,6 +932,8 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/datadog", "Datadog"],
     ["/knowbe4", "KnowBe4"],
     ["/pagerduty", "PagerDuty"],
+    ["/bamboohr", "BambooHR"],
+    ["/deel", "Deel"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -1343,7 +1345,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password and PagerDuty are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, and Deel are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
   let datadogOwnReads = 0;
   await page.route(/\/api\/connectors\/datadog$/, (route) => {
     datadogOwnReads += 1;
@@ -1379,7 +1381,19 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     resources: ["WX52YXL2MVEPBK43P3R4XMWKXI"],
     secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
   };
-  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty]);
+  const bamboohr: Connector = {
+    ...intune,
+    provider: "bamboohr",
+    resources: ["northwind"],
+    secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
+  };
+  const deel: Connector = {
+    ...intune,
+    provider: "deel",
+    resources: ["deel"],
+    secretReference: { source: "file", reference: "/run/secrets/deel_token" },
+  };
+  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
@@ -1388,6 +1402,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     { label: "KnowBe4", href: "/knowbe4", resourceText: "1 account", secretFile: "…/knowbe4_reporting_api_key" },
     { label: "1Password", href: "/onepassword", resourceText: "1 account", secretFile: "…/onepassword_client_secret" },
     { label: "PagerDuty", href: "/pagerduty", resourceText: "1 account", secretFile: "…/pagerduty_oauth_client_secret" },
+    { label: "BambooHR", href: "/bamboohr", resourceText: "1 company", secretFile: "…/bamboohr_api_key" },
+    { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
   ] as const;
 
   for (const item of cases) {

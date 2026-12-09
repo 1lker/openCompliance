@@ -16,10 +16,10 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    azure, azure_devops, bitbucket, cloudflare,
+    azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, datadog, digitalocean_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
@@ -175,6 +175,8 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Knowbe4 => ScopeKind::Account,
         Provider::Onepassword => ScopeKind::Account,
         Provider::Pagerduty => ScopeKind::Account,
+        Provider::Bamboohr => ScopeKind::Company,
+        Provider::Deel => ScopeKind::Organization,
     }
 }
 
@@ -519,6 +521,34 @@ impl Configured {
             pagerduty_scopes.insert(target_id);
         }
         listed.push((Provider::Pagerduty, Listed::Only(pagerduty_scopes)));
+        listed.push((
+            Provider::Bamboohr,
+            Listed::Only(
+                match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
+                    Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Deel,
+            Listed::Only(
+                match deel::routes::configured_for(&platforms.deel, workspace) {
+                    Some(_) => {
+                        names.insert(
+                            (
+                                Provider::Deel.as_str(),
+                                ScopeKind::Organization,
+                                deel::rules::TARGET_ID.to_owned(),
+                            ),
+                            deel::rules::TARGET_NAME.to_owned(),
+                        );
+                        BTreeSet::from([deel::rules::TARGET_ID.to_owned()])
+                    }
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

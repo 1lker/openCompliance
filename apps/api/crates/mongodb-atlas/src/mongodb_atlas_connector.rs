@@ -639,7 +639,7 @@ fn first_unexpected_read_only_error(inputs: &Inputs) -> Option<SourceError> {
 pub(crate) async fn observe(
     config: &Config,
     stored: &Stored,
-    roster: Option<hr_roster::Recorded>,
+    roster: hr_roster::Latest,
     deadline: Instant,
 ) -> Collected {
     let secret = config.seal.open(
@@ -647,7 +647,7 @@ pub(crate) async fn observe(
         &stored.target_id,
         &stored.sealed_client_secret,
     );
-    observe_with_secret(
+    observe_with_secret_latest(
         config,
         &stored.target_id,
         &stored.target_name,
@@ -661,6 +661,7 @@ pub(crate) async fn observe(
 }
 
 /// Runs one collection directly with a decrypted secret (also usable in unit tests without DB).
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn observe_with_secret(
     config: &Config,
@@ -672,6 +673,27 @@ pub(crate) async fn observe_with_secret(
     roster: Option<hr_roster::Recorded>,
     deadline: Instant,
 ) -> Collected {
+    let latest = match roster {
+        Some(recorded) => hr_roster::Latest::One(recorded),
+        None => hr_roster::Latest::None,
+    };
+    observe_with_secret_latest(
+        config, org_id, org_name, client_id, secret, parameters, latest, deadline,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn observe_with_secret_latest(
+    config: &Config,
+    org_id: &str,
+    org_name: &str,
+    client_id: &str,
+    secret: Option<ClientSecret>,
+    parameters: Parameters,
+    roster: hr_roster::Latest,
+    deadline: Instant,
+) -> Collected {
     let started_at = Utc::now();
     let mut resolved_org_name = org_name.to_owned();
     let (mut inputs, failure) = match secret {
@@ -679,6 +701,7 @@ pub(crate) async fn observe_with_secret(
             let mut inputs = Inputs::empty(org_id, org_name, Utc::now())
                 .with_fatal_error(SourceError::Authentication);
             inputs.parameters = parameters.normalized();
+            inputs.hr_roster_conflicts = roster.conflicting_providers().to_vec();
             (inputs, Some(Failure::TokenUnreadable))
         }
         Some(secret) => match config
@@ -712,6 +735,7 @@ pub(crate) async fn observe_with_secret(
                 let mut inputs =
                     Inputs::empty(org_id, org_name, Utc::now()).with_fatal_error(error);
                 inputs.parameters = parameters.normalized();
+                inputs.hr_roster_conflicts = roster.conflicting_providers().to_vec();
                 (inputs, Some(failure))
             }
         },

@@ -249,7 +249,7 @@ pub(crate) async fn record_tests(
     .await?;
     let [enrollment, super_admins, enforcement] =
         google_directory::user_list_results(&run, reading, &settings);
-    let leavers = google_directory::leavers_result(&run, reading, roster.as_ref(), &leavers);
+    let leavers = google_directory::leavers_result(&run, reading, &roster, &leavers);
     for result in [&enrollment, &super_admins, &enforcement, &leavers] {
         store::record(connection, workspace, result)
             .await

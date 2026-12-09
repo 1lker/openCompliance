@@ -595,6 +595,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "PagerDuty's official square icon from docs.pagerduty.com/icon.svg (#04ac38 green mark with white P), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-09",
   },
+  bamboohr: {
+    decision: "file",
+    tile: "directory",
+    researchId: "bamboohr",
+    researchDecision: "use-official-mark",
+    owner: "Bamboo HR LLC",
+    sourceUrl: "https://documentation.bamboohr.com/",
+    guidelinesUrl: "not_found",
+    rule: "BambooHR's own green leaf-and-b icon from documentation.bamboohr.com, one colour file with transparent corners that reads on both light and dark.",
+    checkedOn: "2026-12-08",
+  },
+  deel: {
+    decision: "file",
+    tile: "directory",
+    researchId: "deel",
+    researchDecision: "use-official-mark",
+    owner: "Deel Inc.",
+    sourceUrl: "https://www.deel.com/",
+    guidelinesUrl: "not_found",
+    rule: "Deel's own d. symbol cut from its official light and dark SVG logos on deel.com: dark ink (#1B1B1B) on light, white (#FFFFFF) on dark.",
+    checkedOn: "2026-12-08",
+  },
 };
 
 /**
@@ -702,6 +724,9 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-light.svg", "light", 32, 32, "https://1password.com/favicon/icon-v2.svg"),
   assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-dark.svg", "dark", 32, 32, "https://1password.com/favicon/icon-v2-light.svg"),
   assetOf("connector", "pagerduty", connectorMarks.pagerduty, "pagerduty.svg", "any", 450, 450),
+  assetOf("connector", "bamboohr", connectorMarks.bamboohr, "bamboohr.png", "any", 252, 252, "https://files.readme.io/35262e9-bamboohricon.png"),
+  assetOf("connector", "deel", connectorMarks.deel, "deel-light.svg", "light", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_164ddaed0c.svg"),
+  assetOf("connector", "deel", connectorMarks.deel, "deel-dark.svg", "dark", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_white_3237bd2303.svg"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

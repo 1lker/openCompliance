@@ -57,6 +57,8 @@ pub enum Provider {
     Knowbe4,
     Onepassword,
     Pagerduty,
+    Bamboohr,
+    Deel,
 }
 
 impl Provider {
@@ -92,6 +94,8 @@ impl Provider {
             Self::Knowbe4 => "knowbe4",
             Self::Onepassword => "onepassword",
             Self::Pagerduty => "pagerduty",
+            Self::Bamboohr => "bamboohr",
+            Self::Deel => "deel",
         }
     }
 

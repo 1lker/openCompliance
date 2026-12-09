@@ -46,6 +46,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("knowbe4", "KnowBe4"),
     ("onepassword", "1Password"),
     ("pagerduty", "PagerDuty"),
+    ("bamboohr", "BambooHR"),
+    ("deel", "Deel"),
 ];
 
 fn items() -> String {

@@ -150,11 +150,148 @@ impl Roster {
     }
 }
 
+/// Human-readable display name for an HR roster provider.
+pub fn source_name(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Rippling => "Rippling",
+        Provider::Bamboohr => "BambooHR",
+        Provider::Deel => "Deel",
+        other => other.as_str(),
+    }
+}
+
+/// Formats one or more HR provider display names in plain English (for example,
+/// `"BambooHR and Deel"` or `"BambooHR, Deel, and Rippling"`).
+pub fn format_provider_names(providers: &[Provider]) -> String {
+    match providers {
+        [] => String::new(),
+        [only] => source_name(*only).to_owned(),
+        [first, second] => format!("{} and {}", source_name(*first), source_name(*second)),
+        [head @ .., last] => format!(
+            "{}, and {}",
+            head.iter()
+                .map(|provider| source_name(*provider))
+                .collect::<Vec<_>>()
+                .join(", "),
+            source_name(*last),
+        ),
+    }
+}
+
+/// Shared fail-closed explanation emitted by downstream checks whenever more than one active
+/// (non-disconnected) HR source has a roster recorded for the workspace.
+pub fn multiple_sources_detail(providers: &[Provider]) -> String {
+    let names = format_provider_names(providers);
+    if providers.len() <= 2 {
+        format!(
+            "Two HR sources have people rosters for this workspace ({names}). Disconnect the HR source that is no longer used and run this check again."
+        )
+    } else {
+        format!(
+            "{} HR sources have people rosters for this workspace ({names}). Disconnect the HR sources that are no longer used and run this check again.",
+            providers.len(),
+        )
+    }
+}
+
 /// A roster an HR connector recorded, and the connector that read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recorded {
     pub provider: Provider,
     pub roster: Roster,
+}
+
+/// Result of reading the workspace's active (non-disconnected) HR people rosters.
+///
+/// Only one active HR source is supported per workspace: when two or more non-disconnected HR
+/// providers have rows in `hr_rosters`, [`latest`] returns [`Latest::Multiple`] so every
+/// downstream check fails closed instead of silently picking one source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Latest {
+    /// No active HR provider has recorded a roster for the workspace.
+    None,
+    /// Exactly one active HR provider has recorded a roster for the workspace.
+    One(Recorded),
+    /// Two or more active HR providers have recorded rosters for the workspace (sorted by
+    /// provider slug).
+    Multiple(Vec<Provider>),
+}
+
+impl Latest {
+    /// Returns the single recorded roster when exactly one active HR source exists.
+    pub fn single(&self) -> Option<&Recorded> {
+        match self {
+            Self::One(recorded) => Some(recorded),
+            Self::None | Self::Multiple(_) => None,
+        }
+    }
+
+    /// Returns the conflicting active HR providers when [`Latest::Multiple`] occurred.
+    pub fn conflicting_providers(&self) -> &[Provider] {
+        match self {
+            Self::Multiple(providers) => providers.as_slice(),
+            Self::None | Self::One(_) => &[],
+        }
+    }
+
+    /// Splits into `(single_recorded_roster, conflicting_providers)`.
+    pub fn into_parts(self) -> (Option<Recorded>, Vec<Provider>) {
+        match self {
+            Self::None => (None, Vec::new()),
+            Self::One(recorded) => (Some(recorded), Vec::new()),
+            Self::Multiple(providers) => (None, providers),
+        }
+    }
+}
+
+/// Borrowed view of [`Latest`] for pure check evaluators that also accept `Option<&Recorded>` in
+/// unit tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LatestRef<'a> {
+    None,
+    One(&'a Recorded),
+    Multiple(&'a [Provider]),
+}
+
+impl<'a> LatestRef<'a> {
+    pub fn single(self) -> Option<&'a Recorded> {
+        match self {
+            Self::One(recorded) => Some(recorded),
+            Self::None | Self::Multiple(_) => None,
+        }
+    }
+
+    pub fn conflicting_providers(self) -> &'a [Provider] {
+        match self {
+            Self::Multiple(providers) => providers,
+            Self::None | Self::One(_) => &[],
+        }
+    }
+}
+
+impl<'a> From<&'a Latest> for LatestRef<'a> {
+    fn from(latest: &'a Latest) -> Self {
+        match latest {
+            Latest::None => Self::None,
+            Latest::One(recorded) => Self::One(recorded),
+            Latest::Multiple(providers) => Self::Multiple(providers.as_slice()),
+        }
+    }
+}
+
+impl<'a> From<Option<&'a Recorded>> for LatestRef<'a> {
+    fn from(recorded: Option<&'a Recorded>) -> Self {
+        match recorded {
+            Some(recorded) => Self::One(recorded),
+            None => Self::None,
+        }
+    }
+}
+
+impl<'a> From<&'a Recorded> for LatestRef<'a> {
+    fn from(recorded: &'a Recorded) -> Self {
+        Self::One(recorded)
+    }
 }
 
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
@@ -183,25 +320,40 @@ pub async fn record(
     Ok(())
 }
 
-/// The roster the people tests of `workspace` read: the one an HR connector read last. `None`
-/// before any HR connector recorded one.
-pub async fn latest(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Recorded>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, Json<Roster>)>(
-        "SELECT provider, roster FROM hr_rosters WHERE workspace_id = $1
-         ORDER BY as_of DESC, provider LIMIT 1",
+/// The active HR people roster state for `workspace`, skipping any HR provider disconnected in
+/// `connector_inventory`. Returns [`Latest::None`] before any active HR connector recorded one,
+/// [`Latest::One`] when exactly one active HR provider has a roster, and [`Latest::Multiple`]
+/// (fail-closed) whenever two or more active HR providers have rows in `hr_rosters`.
+pub async fn latest(connection: &mut PgConnection, workspace: &str) -> Result<Latest, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (String, Json<Roster>)>(
+        "SELECT provider, roster
+         FROM hr_rosters
+         WHERE workspace_id = $1
+           AND NOT EXISTS (
+               SELECT 1
+               FROM connector_inventory ci
+               WHERE ci.workspace_id = hr_rosters.workspace_id
+                 AND ci.provider = hr_rosters.provider
+                 AND ci.disconnected_at IS NOT NULL
+           )
+         ORDER BY provider",
     )
     .bind(workspace)
-    .fetch_optional(connection)
+    .fetch_all(connection)
     .await?;
-    row.map(|(provider, Json(roster))| {
-        Provider::parse(&provider)
-            .map(|provider| Recorded { provider, roster })
-            .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))
-    })
-    .transpose()
+    let mut parsed = Vec::with_capacity(rows.len());
+    for (provider, Json(roster)) in rows {
+        let provider = Provider::parse(&provider)
+            .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))?;
+        parsed.push(Recorded { provider, roster });
+    }
+    match parsed.len() {
+        0 => Ok(Latest::None),
+        1 => Ok(Latest::One(parsed.into_iter().next().unwrap())),
+        _ => Ok(Latest::Multiple(
+            parsed.into_iter().map(|entry| entry.provider).collect(),
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -326,5 +478,38 @@ mod tests {
             .joiners_and_leavers(day("2026-03-02"), day("2026-03-02"))
             .unwrap();
         assert_eq!(ids(&one_day.joiners), ["w2"]);
+    }
+
+    #[test]
+    fn source_names_and_multiple_sources_detail_format_cleanly() {
+        assert_eq!(source_name(Provider::Rippling), "Rippling");
+        assert_eq!(source_name(Provider::Bamboohr), "BambooHR");
+        assert_eq!(source_name(Provider::Deel), "Deel");
+        assert_eq!(
+            format_provider_names(&[Provider::Bamboohr, Provider::Deel]),
+            "BambooHR and Deel"
+        );
+        assert_eq!(
+            format_provider_names(&[Provider::Bamboohr, Provider::Deel, Provider::Rippling]),
+            "BambooHR, Deel, and Rippling"
+        );
+        assert_eq!(
+            multiple_sources_detail(&[Provider::Bamboohr, Provider::Deel]),
+            "Two HR sources have people rosters for this workspace (BambooHR and Deel). Disconnect the HR source that is no longer used and run this check again."
+        );
+        assert_eq!(
+            multiple_sources_detail(&[Provider::Bamboohr, Provider::Deel, Provider::Rippling]),
+            "3 HR sources have people rosters for this workspace (BambooHR, Deel, and Rippling). Disconnect the HR sources that are no longer used and run this check again."
+        );
+        let conflict = Latest::Multiple(vec![Provider::Bamboohr, Provider::Deel]);
+        assert!(conflict.single().is_none());
+        assert_eq!(
+            conflict.conflicting_providers(),
+            &[Provider::Bamboohr, Provider::Deel]
+        );
+        assert_eq!(
+            conflict.into_parts(),
+            (None, vec![Provider::Bamboohr, Provider::Deel])
+        );
     }
 }

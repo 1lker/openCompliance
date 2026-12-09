@@ -18,11 +18,12 @@ use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
     azure_devops::rules as ado,
+    bamboohr,
     bitbucket::rules as bitbucket,
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    crowdstrike_falcon, datadog, digitalocean_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
@@ -589,6 +590,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     pagerduty_connector::CATALOG[1],
     pagerduty_connector::CATALOG[2],
     pagerduty_connector::CATALOG[3],
+    bamboohr::CATALOG,
+    deel::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -633,6 +636,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::datadog::RULE,
         crate::knowbe4::RULE,
         crate::onepassword::RULE,
+        crate::bamboohr::RULE,
+        crate::deel::RULE,
     ])
     .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])

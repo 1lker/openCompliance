@@ -290,6 +290,28 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "BambooHR",
+    path: viewPaths.bamboohr,
+    apiPath: "**/api/connectors/bamboohr",
+    payload: {
+      access: operator, configured: false, subdomain: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: null }],
+      latestRun: null, roster: null,
+    },
+  },
+  {
+    name: "Deel",
+    path: viewPaths.deel,
+    apiPath: "**/api/connectors/deel",
+    payload: {
+      access: operator, configured: false,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: null }],
+      latestRun: null, roster: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

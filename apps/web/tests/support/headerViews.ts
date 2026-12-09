@@ -620,6 +620,78 @@ export const connections = {
       },
     },
   },
+  bamboohr: {
+    path: "**/api/connectors/bamboohr",
+    notSetUp: {
+      access: operator, configured: false, subdomain: null, credentialSource: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true, subdomain: "northwind", credentialSource: "api_key",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "employee", purpose: "Required today: read employee roster fields.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-bamboohr-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "emp-1", status: "active", sourceStatus: "Active",
+            startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "emp-1", status: "active", sourceStatus: "Active",
+          startDate: "2026-01-12", endDate: null, workEmail: "ana@northwind.example",
+          managerId: null, department: "Engineering", title: "Engineer",
+        }],
+      },
+    },
+  },
+  deel: {
+    path: "**/api/connectors/deel",
+    notSetUp: {
+      access: operator, configured: false,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: null }],
+      latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [{ scope: "people:read", purpose: "Required today: lists people in the organization.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-deel-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], rosterComplete: true,
+          totalPeople: 1, active: 1, leavers: 0, notStarted: 0, other: 0,
+          peopleWithMissingFields: 0, leaversWithoutEndDate: 0,
+          people: [{
+            id: "deel-1", status: "active", sourceStatus: "active",
+            startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example", missingFields: [],
+          }],
+        },
+      },
+      roster: {
+        asOf: "2026-12-08T09:00:00Z", complete: true,
+        people: [{
+          id: "deel-1", status: "active", sourceStatus: "active",
+          startDate: "2026-01-15", endDate: null, workEmail: "nina@northwind.example",
+          managerId: null, department: "Platform", title: "Engineer",
+        }],
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1330,6 +1402,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
   ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
   ok(connPath(connections.pagerduty.path), connections.pagerduty.notSetUp);
+  ok(connPath(connections.bamboohr.path), connections.bamboohr.notSetUp);
+  ok(connPath(connections.deel.path), connections.deel.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);
