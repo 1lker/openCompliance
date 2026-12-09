@@ -1005,8 +1005,12 @@ mod tests {
     #[test]
     fn primary_record_and_summary_cover_scope_entry_first_day_corrected() {
         let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
-        let mut corrected =
-            sample_event("21", "scope_entry_first_day_corrected", "owner", "Priya Shah");
+        let mut corrected = sample_event(
+            "21",
+            "scope_entry_first_day_corrected",
+            "owner",
+            "Priya Shah",
+        );
         corrected.scope_entry_id = Some("42".to_owned());
         corrected.scope_entry_name = Some("Payments API".to_owned());
         corrected.previous_in_scope_from = chrono::NaiveDate::from_ymd_opt(2026, 6, 1);
@@ -1034,8 +1038,14 @@ mod tests {
         let csv = String::from_utf8(rendered.bytes).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(lines.len(), 2, "{csv}");
-        assert!(lines[1].contains("Scope entry first day corrected"), "{csv}");
-        assert!(lines[1].contains(",scope_entry,42,Payments API,,,"), "{csv}");
+        assert!(
+            lines[1].contains("Scope entry first day corrected"),
+            "{csv}"
+        );
+        assert!(
+            lines[1].contains(",scope_entry,42,Payments API,,,"),
+            "{csv}"
+        );
         assert!(
             lines[1].contains(
                 "\"In scope from 2026-06-01, now 2025-01-01; Reason: Recorded after FY25 audit period started.\""

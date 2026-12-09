@@ -1084,10 +1084,12 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(dialog.getByRole("textbox", { name: /^Reason/ })).toHaveAttribute("aria-invalid", "true");
 
   // Fill earlier day + trimmed reason; retry after 503 preserves exact requestId.
+  const dialogAlert = (target: Locator) =>
+    target.locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
   await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill("  Recorded after FY25 audit period started.  ");
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
-  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dialogAlert(dialog)).toBeVisible();
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(notifications(page).filter({ hasText: /1 Jan 2025/ })).toBeVisible();
@@ -1144,7 +1146,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
     inScopeFrom: "2026-01-01",
     reason: "Operating since January.",
   }]);
-  await expect(multiDialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dialogAlert(multiDialog)).toBeVisible();
   // Closing after a 409 period_changed conflict refreshes the entry detail so reopening uses fresh period data.
   const readsBeforeClose = multiDetailReads;
   await multiDialog.getByRole("button", { name: "Cancel", exact: true }).click();

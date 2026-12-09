@@ -449,7 +449,10 @@ pub async fn detail(
         "SELECT correction.id::text AS id, correction.period_id::text AS period_id,
                 correction.previous_in_scope_from, correction.in_scope_from,
                 correction.reason, correction.corrected_at, correction.corrected_by_member_id, ",
-        person_sql!("correction.workspace_id", "correction.corrected_by_member_id"),
+        person_sql!(
+            "correction.workspace_id",
+            "correction.corrected_by_member_id"
+        ),
         " AS corrected_by
          FROM program_scope_first_day_corrections correction
          WHERE correction.workspace_id=$1 AND correction.scope_entry_id=$2

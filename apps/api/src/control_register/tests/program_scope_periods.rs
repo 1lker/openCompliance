@@ -877,7 +877,8 @@ async fn the_same_day_retirement_migration_fixes_a_stored_entry_and_runs_twice()
 /// reader (engagements, control assignments, scoped readiness, needs-attention, and coverage).
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_updates_every_reader() {
+async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_updates_every_reader()
+{
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -918,8 +919,13 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
         "name": "Payments API",
         "description": "Core payment service."
     });
-    let (status, created) = call(&app, PROGRAM_SCOPE, Some(&operator), Some(create_payload.clone()))
-        .await;
+    let (status, created) = call(
+        &app,
+        PROGRAM_SCOPE,
+        Some(&operator),
+        Some(create_payload.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let entry = created["entry"]["id"].as_str().unwrap().to_owned();
     let first_period_id = created["entry"]["latestPeriodId"]
@@ -1038,7 +1044,13 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
     let mut foreign_ws_body = base_correction.clone();
     foreign_ws_body["workspaceId"] = json!(foreign_workspace);
     assert_eq!(
-        call(&app, &first_day_path, Some(&operator), Some(foreign_ws_body)).await,
+        call(
+            &app,
+            &first_day_path,
+            Some(&operator),
+            Some(foreign_ws_body)
+        )
+        .await,
         hidden
     );
     let mut wrong_member = base_correction.clone();
@@ -1123,10 +1135,7 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
     reused["reason"] = json!("Different reason.");
     assert_eq!(
         call(&app, &first_day_path, Some(&operator), Some(reused)).await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"request_id_reused"})
-        )
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
     let mut stale = base_correction.clone();
     stale["requestId"] = json!("fix-stale");
@@ -1185,7 +1194,7 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
     .await;
     assert_eq!(status, StatusCode::OK, "{open_eng}");
     assert_eq!(
-        open_eng["scopeEntries"][0]["inScope"],
+        open_eng["engagement"]["scopeEntries"][0]["inScope"],
         json!([{"inScopeFrom": "2025-03-01", "retiredOn": null}])
     );
 
@@ -1224,7 +1233,7 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
     .await;
     assert_eq!(status, StatusCode::OK, "{closed_eng}");
     assert_eq!(
-        closed_eng["scopeEntries"][0]["inScope"],
+        closed_eng["engagement"]["scopeEntries"][0]["inScope"],
         json!([{"inScopeFrom": "2025-03-01", "retiredOn": null}])
     );
 
@@ -1614,7 +1623,10 @@ async fn correcting_scope_entry_first_day_keeps_history_records_activity_and_upd
         .unwrap();
     let csv = String::from_utf8(csv_bytes.to_vec()).unwrap();
     assert!(csv.contains("Scope entry first day corrected"), "{csv}");
-    assert!(csv.contains(&format!(",scope_entry,{entry},Payments API,")), "{csv}");
+    assert!(
+        csv.contains(&format!(",scope_entry,{entry},Payments API,")),
+        "{csv}"
+    );
     assert!(
         csv.contains("In scope from 2025-03-01, now 2025-02-01; Reason: Staging cutover completed 1 February 2025."),
         "{csv}"
