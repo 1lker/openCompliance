@@ -1,8 +1,9 @@
-//! End-to-end tests for the three Google Workspace Essential Eight checks through the real router
+//! End-to-end tests for the four Google Workspace Essential Eight checks through the real router
 //! and PostgreSQL against synthetic Google:
 //! 1. `google-workspace.chrome-browser-policies` (E8-UH: ISM-1412, ISM-1485, ISM-1486, ISM-1585)
-//! 2. `google-workspace.chromeos-mobile-os-eol` (E8-PO: ISM-1407, ISM-1501)
+//! 2. `google-workspace.chromeos-mobile-os-eol` (E8-PO: ISM-1501)
 //! 3. `google-workspace.chrome-browser-version-extensions` (E8-PA: ISM-1704)
+//! 4. `google-workspace.chromeos-mobile-os-release-currency` (E8-PO: ISM-1407)
 
 use std::{
     io::Write,
@@ -44,6 +45,7 @@ use crate::{
 
 const CHROME_POLICIES_RULE: &str = "google-workspace.chrome-browser-policies";
 const DEVICE_EOL_RULE: &str = "google-workspace.chromeos-mobile-os-eol";
+const DEVICE_CURRENCY_RULE: &str = "google-workspace.chromeos-mobile-os-release-currency";
 const CHROME_VERSIONS_RULE: &str = "google-workspace.chrome-browser-version-extensions";
 const ALL_USERS_RULE: &str = "google-workspace.all-users-2sv";
 const AD_BLOCKER_ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -141,7 +143,7 @@ async fn setup() -> Setup {
             "deviceId": "cb-1",
             "status": "ACTIVE",
             "lastSync": recent_sync,
-            "osVersion": "132.0.6834.154",
+            "osVersion": "158.0.8127.123",
             "autoUpdateExpiration": future_aue
         })];
         google.mobile_devices = vec![json!({
@@ -149,12 +151,12 @@ async fn setup() -> Setup {
             "deviceId": "mob-1",
             "status": "APPROVED",
             "lastSync": recent_sync,
-            "os": "Android 15",
-            "releaseVersion": "15",
+            "os": "Android 16",
+            "releaseVersion": "16",
             "type": "ANDROID"
         })];
         google.chrome_versions = vec![json!({
-            "version": "132.0.6834.154",
+            "version": "159.0.7890.10",
             "channel": "STABLE",
             "count": "25",
             "system": "SYSTEM_MAC"
@@ -331,6 +333,7 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     for (rule, expected_scope) in [
         (CHROME_POLICIES_RULE, CHROME_POLICY_SCOPE),
         (DEVICE_EOL_RULE, CHROMEOS_DEVICES_SCOPE),
+        (DEVICE_CURRENCY_RULE, CHROMEOS_DEVICES_SCOPE),
         (CHROME_VERSIONS_RULE, CHROME_REPORTS_SCOPE),
     ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
@@ -346,11 +349,16 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         );
     }
 
-    // 2. Grant all 9 read-only scopes with settings still unset: all 3 wait for operator settings.
+    // 2. Grant all 9 read-only scopes with settings still unset: all 4 wait for operator settings.
     setup.directory.lock().unwrap().consent_scopes = fake_google::all_scopes();
     let (status, _) = setup.client.consent(&setup.operator).await;
     assert_eq!(status, StatusCode::OK);
-    for rule in [CHROME_POLICIES_RULE, DEVICE_EOL_RULE, CHROME_VERSIONS_RULE] {
+    for rule in [
+        CHROME_POLICIES_RULE,
+        DEVICE_EOL_RULE,
+        DEVICE_CURRENCY_RULE,
+        CHROME_VERSIONS_RULE,
+    ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "insufficient_evidence", "{rule}");
         assert_eq!(record["coverage"]["state"], "partial", "{rule}");
@@ -366,7 +374,7 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     }
 
     // 3. Configure all operator test settings via the real test-catalog settings route and run
-    // scheduled collection: all 3 checks pass and replay offline.
+    // scheduled collection: all 4 checks pass and replay offline.
     setup
         .set_setting(
             CHROME_POLICIES_RULE,
@@ -384,8 +392,8 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     setup
         .set_setting(
             DEVICE_EOL_RULE,
-            "supported_os_releases",
-            json!({ "state": "operator", "value": { "kind": "names", "names": ["chromeos:132", "android:15"] } }),
+            "support_date_overrides",
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["android:16=2028-06-01"] } }),
         )
         .await;
     setup
@@ -397,9 +405,9 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         .await;
     setup
         .set_setting(
-            CHROME_VERSIONS_RULE,
-            "supported_chrome_major_versions",
-            json!({ "state": "operator", "value": { "kind": "names", "names": ["131", "132"] } }),
+            DEVICE_CURRENCY_RULE,
+            "max_sync_age_days",
+            json!({ "state": "operator", "value": { "kind": "days", "days": 14 } }),
         )
         .await;
     setup
@@ -422,14 +430,19 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     assert_eq!(code, StatusCode::OK);
     setup.run_scheduled().await;
 
-    for rule in [CHROME_POLICIES_RULE, DEVICE_EOL_RULE, CHROME_VERSIONS_RULE] {
+    for rule in [
+        CHROME_POLICIES_RULE,
+        DEVICE_EOL_RULE,
+        DEVICE_CURRENCY_RULE,
+        CHROME_VERSIONS_RULE,
+    ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "passed", "{rule}: {record}");
         assert_eq!(record["coverage"]["state"], "complete", "{rule}");
         assert_eq!(setup.replay(&check_id).await.outcome.as_str(), "passed");
     }
 
-    // 4. Introduce failures across all 3 checks and verify failed verdicts + offline replay.
+    // 4. Introduce failures across all 4 checks and verify failed verdicts + offline replay.
     {
         let mut google = setup.directory.lock().unwrap();
         google.chrome_policies.get_mut("03phroot").unwrap()[2]["value"]["value"]["adsSettingForIntrusiveAdsSites"] =
@@ -438,6 +451,8 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
             .timestamp_millis()
             .to_string();
         google.chromeos_devices[0]["autoUpdateExpiration"] = json!(past_aue);
+        google.mobile_devices[0]["os"] = json!("Android 15");
+        google.mobile_devices[0]["releaseVersion"] = json!("15");
         google.installed_apps.push(json!({
             "appId": BAD_EXT_ID,
             "appType": "EXTENSION",
@@ -447,7 +462,12 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         }));
     }
     setup.run_scheduled().await;
-    for rule in [CHROME_POLICIES_RULE, DEVICE_EOL_RULE, CHROME_VERSIONS_RULE] {
+    for rule in [
+        CHROME_POLICIES_RULE,
+        DEVICE_EOL_RULE,
+        DEVICE_CURRENCY_RULE,
+        CHROME_VERSIONS_RULE,
+    ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "failed", "{rule}: {record}");
         assert_eq!(setup.replay(&check_id).await.outcome.as_str(), "failed");
@@ -460,6 +480,7 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     for (rule, scope) in [
         (CHROME_POLICIES_RULE, ORGUNIT_SCOPE),
         (DEVICE_EOL_RULE, MOBILE_DEVICES_SCOPE),
+        (DEVICE_CURRENCY_RULE, MOBILE_DEVICES_SCOPE),
         (CHROME_VERSIONS_RULE, CHROME_REPORTS_SCOPE),
     ] {
         let (check_id, outcome, record) = setup.latest(rule).await;
@@ -513,8 +534,8 @@ async fn essential_eight_multi_row_collisions_and_large_exports_persist_in_postg
     setup
         .set_setting(
             DEVICE_EOL_RULE,
-            "supported_os_releases",
-            json!({ "state": "operator", "value": { "kind": "names", "names": ["chromeos:132", "android:15"] } }),
+            "support_date_overrides",
+            json!({ "state": "operator", "value": { "kind": "names", "names": ["android:12=2025-03-31", "android:13=2026-03-31"] } }),
         )
         .await;
     setup
@@ -526,9 +547,9 @@ async fn essential_eight_multi_row_collisions_and_large_exports_persist_in_postg
         .await;
     setup
         .set_setting(
-            CHROME_VERSIONS_RULE,
-            "supported_chrome_major_versions",
-            json!({ "state": "operator", "value": { "kind": "names", "names": ["131", "132"] } }),
+            DEVICE_CURRENCY_RULE,
+            "max_sync_age_days",
+            json!({ "state": "operator", "value": { "kind": "days", "days": 14 } }),
         )
         .await;
     setup
@@ -651,6 +672,10 @@ async fn essential_eight_multi_row_collisions_and_large_exports_persist_in_postg
     let (devices_id, devices_outcome, _) = setup.latest(DEVICE_EOL_RULE).await;
     assert_eq!(devices_outcome, "failed");
     assert_eq!(setup.replay(&devices_id).await.outcome.as_str(), "failed");
+
+    let (currency_id, currency_outcome, _) = setup.latest(DEVICE_CURRENCY_RULE).await;
+    assert_eq!(currency_outcome, "failed");
+    assert_eq!(setup.replay(&currency_id).await.outcome.as_str(), "failed");
 
     let (reports_id, reports_outcome, reports_record) = setup.latest(CHROME_VERSIONS_RULE).await;
     assert_eq!(reports_outcome, "failed");

@@ -17,7 +17,8 @@ use super::{
     OSCONFIG_WINDOWS_INVENTORY, PARAMETERS, PLAN_MIN_BACKUP_RETENTION_DAYS,
     REQUIRE_BACKUP_VAULT_CMEK, RESTORE_TEST_INTERVAL_DAYS, RUNTIME_SUPPORT_DATE_OVERRIDES,
     SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-    V1_RULES, VAULT_MIN_BACKUP_RETENTION_DAYS, VM_OS_SUPPORT_DATE_OVERRIDES, VM_OS_VERSION_AND_EOL,
+    V1_RULES, VAULT_MIN_BACKUP_RETENTION_DAYS, VM_OS_RELEASE_CURRENCY,
+    VM_OS_RELEASE_CURRENCY_OVERRIDES, VM_OS_SUPPORT_DATE_OVERRIDES, VM_OS_VERSION_AND_EOL,
     VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
 };
 use crate::{
@@ -865,15 +866,15 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
-    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 14);
-    assert_eq!(RULES.len(), 31);
-    assert_eq!(PARAMETERS.len(), 10);
-    assert_eq!(JUDGES.len(), 10);
+    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 15);
+    assert_eq!(RULES.len(), 32);
+    assert_eq!(PARAMETERS.len(), 11);
+    assert_eq!(JUDGES.len(), 11);
     assert_eq!(V1_RULES.len(), 10);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
-        let is_parameterized = PARAMETERS.iter().any(|p| p.rule_id == entry.rule.id);
-        let expected_version = if is_parameterized {
+        let has_v1 = V1_RULES.iter().any(|v1| v1.id == entry.rule.id);
+        let expected_version = if has_v1 {
             format!("{}@2", entry.rule.id)
         } else {
             format!("{}@1", entry.rule.id)
@@ -895,7 +896,7 @@ fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
             entry.versions.first().map(|v| v.version),
             Some(entry.rule.version)
         );
-        if is_parameterized {
+        if has_v1 {
             assert_eq!(
                 entry.versions.len(),
                 2,
@@ -2107,6 +2108,7 @@ fn whitespace_only_parameter_lists_are_rejected_by_accepts() {
         &APPROVED_BACKUP_ADMIN_PRINCIPALS,
         &APP_CONTROL_POLICY_ASSIGNMENT_IDS,
         &VM_OS_SUPPORT_DATE_OVERRIDES,
+        &VM_OS_RELEASE_CURRENCY_OVERRIDES,
         &ALLOWED_BACKUP_VAULT_LOCATIONS,
         &BACKUP_BUCKETS,
         &RUNTIME_SUPPORT_DATE_OVERRIDES,
@@ -4664,8 +4666,8 @@ fn readdress_and_verify(
 
 #[test]
 fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
-    assert_eq!(PARAMETERS.len(), 10);
-    assert_eq!(JUDGES.len(), 10);
+    assert_eq!(PARAMETERS.len(), 11);
+    assert_eq!(JUDGES.len(), 11);
     assert_eq!(V1_RULES.len(), 10);
 
     for rp in &PARAMETERS {
@@ -4681,9 +4683,14 @@ fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
 
     for (rp, judge) in PARAMETERS.iter().zip(JUDGES.iter()) {
         assert_eq!(rp.rule_id, judge.rule_id);
+        let expected_suffix = if V1_RULES.iter().any(|v1| v1.id == rp.rule_id) {
+            "@2"
+        } else {
+            "@1"
+        };
         assert!(
-            judge.rule_version.ends_with("@2"),
-            "{} must be @2",
+            judge.rule_version.ends_with(expected_suffix),
+            "{} must end with {expected_suffix}",
             judge.rule_version
         );
     }
@@ -4707,7 +4714,7 @@ fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
                 entry.rule.id
             );
         }
-        if PARAMETERS.iter().any(|rp| rp.rule_id == entry.rule.id) {
+        if V1_RULES.iter().any(|v1| v1.id == entry.rule.id) {
             assert_eq!(
                 entry.versions.len(),
                 2,
@@ -4932,6 +4939,42 @@ fn ian_441_parameter_validators_enforce_provider_documented_bounds() {
             "DEBIAN:10=2027-01-01".to_owned()
         ]
     }));
+
+    for ok in [
+        "cos:125=previous",
+        "ubuntu:22.04=Previous",
+        "ubuntu-pro-2204-lts=older",
+        "windows:2012 r2=older",
+    ] {
+        assert!(
+            VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![ok.to_owned()]
+            }),
+            "VM currency override {ok:?} must be accepted"
+        );
+    }
+    for bad in [
+        "debian:10=current",
+        "debian:10 = previous",
+        "ubuntu:22.04:extra=older",
+        "ubuntu pro=previous",
+        "ubuntu linux:22.04=older",
+    ] {
+        assert!(
+            !VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+                names: vec![bad.to_owned()]
+            }),
+            "VM currency override {bad:?} must be rejected"
+        );
+    }
+    assert!(
+        !VM_OS_RELEASE_CURRENCY_OVERRIDES.accepts(&SettingValue::Names {
+            names: vec![
+                "debian:10=previous".to_owned(),
+                "DEBIAN:10=older".to_owned()
+            ]
+        })
+    );
 
     for ok in [
         "cloud-functions:python310=2028-01-01",
@@ -5169,14 +5212,17 @@ async fn ian_441_state_none_semantics_across_all_names_parameters() {
     let verified = verify_exported_bundle(bucket_res);
     assert_eq!(verified.outcome, Outcome::NotApplicable);
 
-    // 5 & 6. support_date_overrides == State::None on both EOL rules -> 0 overrides, uses catalog
+    // 5, 6 & 7. support_date_overrides / release_currency_overrides == State::None -> 0 overrides, uses catalog
     let none_overrides = EssentialEightSettings::defaults()
         .with_no_vm_os_support_date_overrides()
+        .with_no_vm_os_release_currency_overrides()
         .with_no_runtime_support_date_overrides();
     let eol_results = run_with(&source, project(), &none_overrides).await;
     assert!(passed(&eol_results, VM_OS_VERSION_AND_EOL));
+    assert!(passed(&eol_results, VM_OS_RELEASE_CURRENCY));
     assert!(passed(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
     verify_exported_bundle(result_of(&eol_results, VM_OS_VERSION_AND_EOL));
+    verify_exported_bundle(result_of(&eol_results, VM_OS_RELEASE_CURRENCY));
     verify_exported_bundle(result_of(&eol_results, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES));
 }
 
@@ -5571,14 +5617,15 @@ async fn ian_442_online_runtimes_catalog_disambiguation_gke_and_no_published_end
 }
 
 #[tokio::test]
-async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
+async fn ian_441_all_eleven_judges_verify_unread_and_refuse_tampering() {
     let settings = full_parameters();
     let results = run_with(&e8_compliant(), project(), &settings).await;
 
-    let judged_rules: [RuleIdentity; 10] = [
+    let judged_rules: [RuleIdentity; 11] = [
         BACKUPDR_VAULT_IAM_CONTROLS,
         OSCONFIG_APP_CONTROL_POLICIES,
         VM_OS_VERSION_AND_EOL,
+        VM_OS_RELEASE_CURRENCY,
         BACKUPDR_PLAN_COVERAGE_AND_JOBS,
         BACKUPDR_RESTORE_OPERATIONS,
         BACKUPDR_VAULT_IMMUTABILITY_LOCK,
@@ -5588,7 +5635,7 @@ async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ];
 
-    // 1. All 10 passing @2 rules replay cleanly, and tampering `outcome` is rejected by every Judge
+    // 1. All 11 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
     for rule in judged_rules {
         let result = result_of(&results, rule);
         assert_eq!(result.outcome(), Outcome::Passed, "{}", rule.id);
@@ -5604,7 +5651,7 @@ async fn ian_441_all_ten_judges_verify_unread_and_refuse_tampering() {
         );
     }
 
-    // 2. All unread_with_settings records for the 10 @2 rules replay cleanly via verify_judged
+    // 2. All unread_with_settings records for the 11 judged rules replay cleanly via verify_judged
     let unread = rules::unread_with_settings(
         &project(),
         SourceError::Unauthenticated,
@@ -6250,4 +6297,249 @@ async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_
     assert_eq!(fcos_res.outcome(), Outcome::InsufficientEvidence);
     let verified_fcos = verify_exported_bundle(fcos_res);
     assert_eq!(verified_fcos.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn ian_546_vm_os_release_currency_judges_ism_1407_apart_from_ism_1501() {
+    let pro_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
+    let make_vm_source = |short: &str, version: &str, license: Option<&str>| {
+        let mut source = e8_compliant();
+        let disks = match license {
+            Some(lic) => json!([{ "boot": true, "licenses": [lic] }]),
+            None => json!([]),
+        };
+        source.set(
+            format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+            Ok(json!({ "items": {
+                format!("zones/{ZONE}"): { "instances": [{
+                    "id": "1001",
+                    "name": "app-1",
+                    "status": "RUNNING",
+                    "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
+                    "disks": disks
+                }] }
+            } })),
+        );
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+            ),
+            Ok(json!({ "inventories": [{
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": short, "version": version },
+                "items": {}
+            }] })),
+        );
+        source
+    };
+
+    let defaults = EssentialEightSettings::defaults();
+    let run_time = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+
+    // 1. Ubuntu Pro 22.04 is vendor-supported through 2032-05-31 (ISM-1501 PASS)
+    //    yet older than N / N-1 (Ubuntu 26.04 / 24.04) -> ISM-1407 FAIL.
+    let pro22 = make_vm_source("ubuntu", "22.04", Some(pro_license));
+    let pro_results = run_with_times(&pro22, project(), &defaults, run_time, run_time).await;
+    assert!(passed(&pro_results, VM_OS_VERSION_AND_EOL));
+    let currency_res = result_of(&pro_results, VM_OS_RELEASE_CURRENCY);
+    assert!(failed(&pro_results, VM_OS_RELEASE_CURRENCY));
+    assert!(
+        currency_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("gcp-vm-ubuntu-pro-22-04")
+                && obs.detail.contains("ISM-1407")),
+        "expected ISM-1407 provenance: {:?}",
+        currency_res.observations()
+    );
+    assert_eq!(
+        verify_exported_bundle(currency_res).outcome,
+        Outcome::Failed
+    );
+
+    // 2. COS 125 (supported through 2028-02-29) passes ISM-1501 but fails ISM-1407,
+    //    whereas COS 129 (Previous) passes both.
+    let cos125 = make_vm_source("cos", "125", None);
+    let cos125_results = run_with_times(&cos125, project(), &defaults, run_time, run_time).await;
+    assert!(passed(&cos125_results, VM_OS_VERSION_AND_EOL));
+    assert!(failed(&cos125_results, VM_OS_RELEASE_CURRENCY));
+    assert_eq!(
+        verify_exported_bundle(result_of(&cos125_results, VM_OS_RELEASE_CURRENCY)).outcome,
+        Outcome::Failed
+    );
+
+    let cos129 = make_vm_source("cos", "129", None);
+    let cos129_results = run_with_times(&cos129, project(), &defaults, run_time, run_time).await;
+    assert!(passed(&cos129_results, VM_OS_VERSION_AND_EOL));
+    assert!(passed(&cos129_results, VM_OS_RELEASE_CURRENCY));
+    assert_eq!(
+        verify_exported_bundle(result_of(&cos129_results, VM_OS_RELEASE_CURRENCY)).outcome,
+        Outcome::Passed
+    );
+
+    // 3. License and platform release_currency_overrides override the catalog, replay cleanly,
+    //    and reject override tampering.
+    let lic_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2204-lts=previous"]);
+    let ovr_results = run_with_times(&pro22, project(), &lic_ovr, run_time, run_time).await;
+    let ovr_res = result_of(&ovr_results, VM_OS_RELEASE_CURRENCY);
+    assert!(passed(&ovr_results, VM_OS_RELEASE_CURRENCY));
+    assert!(
+        ovr_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("release_currency_overrides")),
+        "expected override provenance"
+    );
+    assert_eq!(verify_exported_bundle(ovr_res).outcome, Outcome::Passed);
+    let mut tampered_lic = portable::export("northwind", ovr_res).unwrap();
+    tampered_lic.record["settings"][0]["value"]["names"] = json!(["ubuntu-pro-2204-lts=older"]);
+    assert!(
+        readdress_and_verify(tampered_lic, VM_OS_RELEASE_CURRENCY).is_err(),
+        "tampering license release_currency_overrides must fail replay"
+    );
+
+    let plat_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["cos:125=previous"]);
+    let plat_results = run_with_times(&cos125, project(), &plat_ovr, run_time, run_time).await;
+    let plat_res = result_of(&plat_results, VM_OS_RELEASE_CURRENCY);
+    assert!(passed(&plat_results, VM_OS_RELEASE_CURRENCY));
+    assert!(
+        plat_res
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("release_currency_overrides")),
+        "expected platform override provenance"
+    );
+    assert_eq!(verify_exported_bundle(plat_res).outcome, Outcome::Passed);
+    let mut tampered_plat = portable::export("northwind", plat_res).unwrap();
+    tampered_plat.record["settings"][0]["value"]["names"] = json!(["cos:125=older"]);
+    assert!(
+        readdress_and_verify(tampered_plat, VM_OS_RELEASE_CURRENCY).is_err(),
+        "tampering platform release_currency_overrides must fail replay"
+    );
+
+    // 4. Rolling Fedora CoreOS stream stays InsufficientEvidence under ISM-1407.
+    let fcos = make_vm_source(
+        "fedora",
+        "43.20261115.3.0",
+        Some(
+            "https://www.googleapis.com/compute/v1/projects/fedora-coreos-cloud/global/licenses/fedora-coreos-stable",
+        ),
+    );
+    let fcos_results = run_with_times(&fcos, project(), &defaults, run_time, run_time).await;
+    let fcos_res = result_of(&fcos_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(fcos_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(fcos_res).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 5. Blank osInfo.version with Ubuntu Pro license stays InsufficientEvidence (never passes).
+    let blank_ver = make_vm_source("ubuntu", "", Some(pro_license));
+    let blank_results = run_with_times(&blank_ver, project(), &lic_ovr, run_time, run_time).await;
+    let blank_res = result_of(&blank_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(blank_res.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(blank_res).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 6. 349-4: Versioned boot-disk license overrides do not apply after an in-place upgrade or
+    //    on an unrelated/unmapped OS, in both live evaluation and offline replay.
+    let pro_2004_license = "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2004-lts";
+    let upgraded_vm = make_vm_source("ubuntu", "24.04", Some(pro_2004_license));
+    let stale_older_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=older"]);
+    let upg_results = run_with_times(
+        &upgraded_vm,
+        project(),
+        &stale_older_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let upg_curr = result_of(&upg_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(upg_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(upg_curr).outcome, Outcome::Passed);
+
+    let unmapped_with_stale_lic = make_vm_source("custom-os", "1.0", Some(pro_2004_license));
+    let stale_pass_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["ubuntu-pro-2004-lts=2035-01-01"])
+        .with_vm_os_release_currency_overrides(&["ubuntu-pro-2004-lts=latest"]);
+    let unmapped_results = run_with_times(
+        &unmapped_with_stale_lic,
+        project(),
+        &stale_pass_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let unmapped_eol = result_of(&unmapped_results, VM_OS_VERSION_AND_EOL);
+    let unmapped_curr = result_of(&unmapped_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(unmapped_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(unmapped_curr.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(unmapped_eol).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        verify_exported_bundle(unmapped_curr).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 7. 349-21: Live evaluation and offline replay enforce the same gate for oracle-linux-*,
+    //    cos, major-only opensuse-leap-*, platform aliases ("redhat"), and unrecognised licenses.
+    let ol8_license = "https://www.googleapis.com/compute/v1/projects/oracle-linux-cloud/global/licenses/oracle-linux-8";
+    let ol9_upgraded_vm = make_vm_source("ol", "9.4", Some(ol8_license));
+    let ol8_stale_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["oracle-linux-8=older"]);
+    let ol9_results = run_with_times(
+        &ol9_upgraded_vm,
+        project(),
+        &ol8_stale_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let ol9_curr = result_of(&ol9_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(ol9_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(ol9_curr).outcome, Outcome::Passed);
+
+    let rhel_lic =
+        "https://www.googleapis.com/compute/v1/projects/rhel-cloud/global/licenses/rhel-8-byos";
+    let rhel_alias_vm = make_vm_source("redhat", "8.9", Some(rhel_lic));
+    let rhel_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_release_currency_overrides(&["rhel-8-byos=previous"]);
+    let rhel_results =
+        run_with_times(&rhel_alias_vm, project(), &rhel_ovr, run_time, run_time).await;
+    let rhel_curr = result_of(&rhel_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(rhel_curr.outcome(), Outcome::Passed);
+    assert_eq!(verify_exported_bundle(rhel_curr).outcome, Outcome::Passed);
+
+    let unknown_lic = "https://www.googleapis.com/compute/v1/projects/vendor-cloud/global/licenses/custom-vendor-lic";
+    let unknown_lic_vm = make_vm_source("custom-os", "1.0", Some(unknown_lic));
+    let unknown_lic_ovr = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["custom-vendor-lic=2035-01-01"])
+        .with_vm_os_release_currency_overrides(&["custom-vendor-lic=latest"]);
+    let unknown_lic_results = run_with_times(
+        &unknown_lic_vm,
+        project(),
+        &unknown_lic_ovr,
+        run_time,
+        run_time,
+    )
+    .await;
+    let unknown_eol = result_of(&unknown_lic_results, VM_OS_VERSION_AND_EOL);
+    let unknown_curr = result_of(&unknown_lic_results, VM_OS_RELEASE_CURRENCY);
+    assert_eq!(unknown_eol.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(unknown_curr.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        verify_exported_bundle(unknown_eol).outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        verify_exported_bundle(unknown_curr).outcome,
+        Outcome::InsufficientEvidence
+    );
 }

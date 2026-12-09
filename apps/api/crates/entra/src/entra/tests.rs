@@ -1132,7 +1132,7 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
             essential_eight::{
                 ACTIVE_DEVICE_WINDOW_DAYS, APPROVED_BACKUP_ADMIN_PRINCIPALS,
                 MINIMUM_RETENTION_DAYS, POLICY_REQUIRED_WORKLOADS, RESTORE_REQUIRED_WORKLOADS,
-                RESTORE_TEST_INTERVAL_DAYS, SUPPORTED_OS_RELEASES,
+                RESTORE_TEST_INTERVAL_DAYS,
             },
             rules::EssentialEightSettings,
         },
@@ -1140,12 +1140,9 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
 
     let fetch = essential_eight::base_tenant_for_e8();
     let unset = essential_eight::run_e8(&fetch, &EssentialEightSettings::defaults()).await;
-    let expected: [(usize, &[&str]); 4] = [
+    let expected: [(usize, &[&str]); 5] = [
         (0, &[APPROVED_BACKUP_ADMIN_PRINCIPALS.key]),
-        (
-            1,
-            &[ACTIVE_DEVICE_WINDOW_DAYS.key, SUPPORTED_OS_RELEASES.key],
-        ),
+        (1, &[ACTIVE_DEVICE_WINDOW_DAYS.key]),
         (
             2,
             &[POLICY_REQUIRED_WORKLOADS.key, MINIMUM_RETENTION_DAYS.key],
@@ -1157,6 +1154,7 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
                 RESTORE_TEST_INTERVAL_DAYS.key,
             ],
         ),
+        (4, &[ACTIVE_DEVICE_WINDOW_DAYS.key]),
     ];
 
     for (index, blocking) in expected {
@@ -1202,51 +1200,28 @@ async fn essential_eight_unset_setting_records_setting_not_set_not_unconfirmed_r
         );
     }
 
-    // Partially configured supported_os_releases (Windows configured, active macOS device
-    // unconfigured) must attach SettingNotSet and blame only supported_os_releases.
-    let partial_os =
-        EssentialEightSettings::defaults().with_device_os_settings(30, &["windows:10.0.26300"]);
-    let partial_res = essential_eight::run_e8(&fetch, &partial_os).await;
-    let device_os = &partial_res[1];
-    assert_eq!(device_os.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(
-        device_os.collection().coverage.state(),
-        CoverageState::Partial
-    );
-    assert_eq!(
-        device_os.collection().coverage.reasons(),
-        [CoverageReason::SettingNotSet]
-    );
-    assert!(
-        !device_os
-            .collection()
-            .coverage
-            .reasons()
-            .contains(&CoverageReason::UnconfirmedRoster)
-    );
-    assert_eq!(device_os.blocking_settings(), [SUPPORTED_OS_RELEASES.key]);
-    assert_eq!(
-        essential_eight::replay_e8(device_os).unwrap().outcome,
-        Outcome::InsufficientEvidence
-    );
-
-    // Setting only supported_os_releases leaves only active_device_window_days blocking.
-    let catalog_only = EssentialEightSettings::defaults()
-        .with_supported_os_releases(&["windows:10.0.26300", "macos:26"]);
-    let window_missing = essential_eight::run_e8(&fetch, &catalog_only).await;
-    assert_eq!(window_missing[1].outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(
-        window_missing[1].collection().coverage.reasons(),
-        [CoverageReason::SettingNotSet]
-    );
-    assert_eq!(
-        window_missing[1].blocking_settings(),
-        [ACTIVE_DEVICE_WINDOW_DAYS.key]
-    );
-    assert_eq!(
-        essential_eight::replay_e8(&window_missing[1])
-            .unwrap()
-            .outcome,
-        Outcome::InsufficientEvidence
-    );
+    // Setting only optional OS support-date overrides leaves only active_device_window_days blocking.
+    let overrides_only =
+        EssentialEightSettings::defaults().with_os_support_date_overrides(&["macos:26=2028-09-30"]);
+    let window_missing = essential_eight::run_e8(&fetch, &overrides_only).await;
+    for index in [1, 4] {
+        assert_eq!(
+            window_missing[index].outcome(),
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            window_missing[index].collection().coverage.reasons(),
+            [CoverageReason::SettingNotSet]
+        );
+        assert_eq!(
+            window_missing[index].blocking_settings(),
+            [ACTIVE_DEVICE_WINDOW_DAYS.key]
+        );
+        assert_eq!(
+            essential_eight::replay_e8(&window_missing[index])
+                .unwrap()
+                .outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
 }

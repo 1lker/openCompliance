@@ -35,7 +35,6 @@ function DocumentIdentity({
   onOpen: (id: string) => void;
 }) {
   const href = trustCenterHref({ documentId: document.id, status: filter });
-  const published = document.status === "published";
   return (
     <ItemLines
       lead={(
@@ -61,7 +60,7 @@ function DocumentIdentity({
         </InlineFacts>
       )}
       body={stacked ? (
-        <LifecycleText kind="record" state={published ? "active" : "withdrawn"} />
+        <LifecycleText kind="trust_center_document" state={document.status} />
       ) : undefined}
     />
   );
@@ -155,7 +154,7 @@ export default function PublishedDocumentsSection({
     header: "Status",
     width: pixel(130),
     renderCell: (item) => (
-      <LifecycleText kind="record" state={item.status === "published" ? "active" : "withdrawn"} />
+      <LifecycleText kind="trust_center_document" state={item.status} />
     ),
   };
 

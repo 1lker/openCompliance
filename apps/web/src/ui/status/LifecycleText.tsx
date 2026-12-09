@@ -131,6 +131,7 @@ export const LIFECYCLES = {
   },
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
+  trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
   delivery: {
     sent: done("Sent"),
     queued: progress("Queued"),

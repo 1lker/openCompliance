@@ -396,6 +396,23 @@ pub(crate) fn valid_gcp_vm_override_entry(value: &str) -> bool {
     }
 }
 
+/// Validates a Google Cloud VM OS `release_currency_overrides` entry
+/// (`<shortName>:<version>=<latest|previous|older>` or `<licenseToken>=<latest|previous|older>`).
+pub(crate) fn valid_gcp_vm_currency_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_currency_override_entry(value) else {
+        return false;
+    };
+    match key.split_once(':') {
+        Some((short_name, version)) => {
+            !short_name.is_empty()
+                && !short_name.contains(' ')
+                && !version.is_empty()
+                && !version.contains(':')
+        }
+        None => !key.contains(' '),
+    }
+}
+
 /// Validates a Google Cloud online-service runtime `support_date_overrides` entry
 /// (`<service>:<runtime>=<YYYY-MM-DD>` where `<service>` is `cloud-functions`, `app-engine`, or
 /// `gke`, or unqualified `<runtime>=<YYYY-MM-DD>`): no spaces, at most one `:`, and a strict
