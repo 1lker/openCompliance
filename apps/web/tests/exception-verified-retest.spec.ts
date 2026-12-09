@@ -322,13 +322,14 @@ test("rechecks the historical receipt once when its exception is unavailable", a
   await page.goto(evidenceUrl);
   await page.getByRole("button", { name: "Inspect prior snapshot" }).click();
   const history = page.getByRole("region", { name: "Historical evidence snapshot" });
-  await expect(history.getByText("Historical exception unavailable", { exact: true })).toBeVisible();
-  await expect(history.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
+  const review = page.getByRole("region", { name: "Independent review", exact: true });
+  await expect(review.getByText("Historical exception unavailable", { exact: true })).toBeVisible();
+  await expect(review.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
   expect(receiptReads).toBe(2);
   expect(exceptionReads).toBe(1);
-  await history.getByRole("button", { name: "Retry" }).click();
-  await expect(history.getByRole("button", { name: "Choose verified retest" })).toBeVisible();
+  await review.getByRole("button", { name: "Retry" }).click();
+  await expect(review.getByRole("button", { name: "Choose verified retest" })).toBeVisible();
   expect(exceptionReads).toBe(2);
 });
 

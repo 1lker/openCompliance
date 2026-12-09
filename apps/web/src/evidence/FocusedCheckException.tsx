@@ -1,11 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { HistoricalSnapshotPanel } from "../auditor-review/RevisionHistorySection";
+import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection";
 import { loadReviewedEvidenceRevision } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
@@ -77,12 +78,6 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
   useRecordTitle(state.kind === "ready" ? state.receipt.evidence.title : undefined);
 
   const retry = () => setAttempt((current) => current + 1);
-  const breadcrumbs = (
-    <Breadcrumbs label="Exception evidence navigation">
-      <BreadcrumbItem href={views.evidence.href}>Evidence</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>Exception evidence</BreadcrumbItem>
-    </Breadcrumbs>
-  );
 
   if (!allowed || state.kind === "unavailable") {
     const unavailableDescription = !target
@@ -91,7 +86,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
         ? "Exception evidence is not available in the public demo."
         : "This exception could not be found in the current workspace.";
     return (
-      <Page type="register" breadcrumbs={breadcrumbs} tabs={tabs}>
+      <Page type="register" tabs={tabs}>
         <EmptyState
           title="Exception evidence unavailable"
           description={unavailableDescription}
@@ -105,7 +100,12 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
   return (
     <Page
       type="record"
-      breadcrumbs={breadcrumbs}
+      breadcrumbs={(
+        <Breadcrumbs label="Exception evidence navigation">
+          <BreadcrumbItem href={views.evidence.href}>Evidence</BreadcrumbItem>
+          <BreadcrumbItem isCurrent>Exception evidence</BreadcrumbItem>
+        </Breadcrumbs>
+      )}
       title="Exception evidence"
       headingId="focused-exception-heading"
       headingRef={headingRef}
@@ -120,22 +120,18 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
         />
       ) : state.kind === "ready" && target ? (
         <Region title={state.receipt.evidence.title}>
-          <HistoricalSnapshotPanel
-            snapshot={{ kind: "ready", receipt: state.receipt }}
-            onRetry={retry}
-            supplement={(
-              <ExceptionGovernance
-                access={access}
-                checkId={target.checkId}
-                digest={target.digest}
-                expectedExceptionId={target.exceptionId}
-                initial={state.exception}
-                historical
-                revalidateSession={revalidateSession}
-                onCheckUnavailable={unavailable}
-                reloadEvidence={retry}
-              />
-            )}
+          <HistoricalSnapshotBody receipt={state.receipt} />
+          <Divider />
+          <ExceptionGovernance
+            access={access}
+            checkId={target.checkId}
+            digest={target.digest}
+            expectedExceptionId={target.exceptionId}
+            initial={state.exception}
+            historical
+            revalidateSession={revalidateSession}
+            onCheckUnavailable={unavailable}
+            reloadEvidence={retry}
           />
         </Region>
       ) : (

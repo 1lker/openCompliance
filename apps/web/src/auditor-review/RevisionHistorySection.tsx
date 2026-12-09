@@ -2,6 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,7 +19,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import type { DispositionRevision, SnapshotState } from "./types";
+import type { DispositionRevision, ReviewedEvidenceReceipt, SnapshotState } from "./types";
 
 function SnapshotSource({ evidence }: { evidence: Check }) {
   if (evidence.selfReported) {
@@ -34,6 +35,76 @@ function SnapshotSource({ evidence }: { evidence: Check }) {
   );
 }
 
+/** The retained check as it was reviewed: its outcome, rule, observations and fingerprints. */
+export function HistoricalSnapshotBody({ receipt }: { receipt: ReviewedEvidenceReceipt }) {
+  const { evidence } = receipt;
+  return (
+    <ContentStack>
+      <Facts placement="page">
+        <MetadataListItem label="Recorded outcome">
+          <CheckResultBadge result={evidence.status} />
+        </MetadataListItem>
+        <SnapshotSource evidence={evidence} />
+        <MetadataListItem label="Checked">
+          <CheckTimestamp value={evidence.checkedAt} />
+        </MetadataListItem>
+      </Facts>
+
+      <TightStack>
+        <Text as="span" type="label">Rule at review time</Text>
+        <Text as="p">{evidence.rule}</Text>
+      </TightStack>
+
+      <TightStack>
+        <Text as="span" type="label">
+          Observations in snapshot ({evidence.observations.length})
+        </Text>
+        {evidence.observations.length > 0 ? (
+          <Rows listStyle="decimal">
+            {evidence.observations.map((observation) => (
+              <ListItem
+                key={observation.id}
+                align="start"
+                label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
+                description={
+                  <TightStack as="span">
+                    <InlineFacts
+                      items={[
+                        <bdi key="source">{observation.source}</bdi>,
+                        <CheckTimestamp key="recorded" value={observation.recordedAt} />,
+                      ]}
+                    />
+                    <WrittenText as="span">
+                      {observationDetail(observation.detail)}
+                    </WrittenText>
+                  </TightStack>
+                }
+              />
+            ))}
+          </Rows>
+        ) : (
+          <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
+        )}
+      </TightStack>
+      <TightStack>
+        <Text as="span" type="label">Details</Text>
+        <Facts placement="peek">
+          <MetadataListItem label="Revision fingerprint">
+            <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
+          </MetadataListItem>
+          {receipt.captureDigest && (
+            <MetadataListItem label="Capture fingerprint">
+              <Identifier value={receipt.captureDigest} label="capture fingerprint" />
+            </MetadataListItem>
+          )}
+          {observationIdentifierItems(evidence.observations)}
+        </Facts>
+      </TightStack>
+    </ContentStack>
+  );
+}
+
+/** `supplement` is a section of its own: it follows the snapshot after a `Divider`, never inside it. */
 export function HistoricalSnapshotPanel({
   snapshot,
   supplement,
@@ -46,99 +117,43 @@ export function HistoricalSnapshotPanel({
   onRetry: (digest: string) => void;
 }) {
   return (
-    <Region
-      title="Historical evidence snapshot"
-      level={3}
-      headingId="historical-snapshot-heading"
-      aria-busy={snapshot.kind === "loading"}
-      actions={onClose ? <Button label="Close snapshot" variant="secondary" onClick={onClose} /> : undefined}
-    >
-      {snapshot.kind === "loading" && (
-        <RegionSkeleton label="Loading historical evidence snapshot" rows={3} />
-      )}
+    <>
+      <Region
+        title="Historical evidence snapshot"
+        level={3}
+        headingId="historical-snapshot-heading"
+        aria-busy={snapshot.kind === "loading"}
+        actions={onClose ? <Button label="Close snapshot" variant="secondary" onClick={onClose} /> : undefined}
+      >
+        {snapshot.kind === "loading" && (
+          <RegionSkeleton label="Loading historical evidence snapshot" rows={3} />
+        )}
 
-      {snapshot.kind === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not load historical evidence snapshot"
-          description={snapshot.message}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => onRetry(snapshot.digest)}
-            />
-          }
-        />
-      )}
+        {snapshot.kind === "error" && (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load historical evidence snapshot"
+            description={snapshot.message}
+            endContent={
+              <Button
+                label="Retry"
+                variant="secondary"
+                onClick={() => onRetry(snapshot.digest)}
+              />
+            }
+          />
+        )}
 
-      {snapshot.kind === "ready" && (
-        <ContentStack>
-          <Facts placement="page">
-            <MetadataListItem label="Recorded outcome">
-              <CheckResultBadge result={snapshot.receipt.evidence.status} />
-            </MetadataListItem>
-            <SnapshotSource evidence={snapshot.receipt.evidence} />
-            <MetadataListItem label="Checked">
-              <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
-            </MetadataListItem>
-          </Facts>
-
-          <TightStack>
-            <Text as="span" type="label">Rule at review time</Text>
-            <Text as="p">{snapshot.receipt.evidence.rule}</Text>
-          </TightStack>
-
-          <TightStack>
-            <Text as="span" type="label">
-              Observations in snapshot ({snapshot.receipt.evidence.observations.length})
-            </Text>
-            {snapshot.receipt.evidence.observations.length > 0 ? (
-              <Rows listStyle="decimal">
-                {snapshot.receipt.evidence.observations.map((observation) => (
-                  <ListItem
-                    key={observation.id}
-                    align="start"
-                    label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
-                    description={
-                      <TightStack as="span">
-                        <InlineFacts
-                          items={[
-                            <bdi key="source">{observation.source}</bdi>,
-                            <CheckTimestamp key="recorded" value={observation.recordedAt} />,
-                          ]}
-                        />
-                        <WrittenText as="span">
-                          {observationDetail(observation.detail)}
-                        </WrittenText>
-                      </TightStack>
-                    }
-                  />
-                ))}
-              </Rows>
-            ) : (
-              <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
-            )}
-          </TightStack>
-          <TightStack>
-            <Text as="span" type="label">Details</Text>
-            <Facts placement="peek">
-              <MetadataListItem label="Revision fingerprint">
-                <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
-              </MetadataListItem>
-              {snapshot.receipt.captureDigest && (
-                <MetadataListItem label="Capture fingerprint">
-                  <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
-                </MetadataListItem>
-              )}
-              {observationIdentifierItems(snapshot.receipt.evidence.observations)}
-            </Facts>
-          </TightStack>
+        {snapshot.kind === "ready" && <HistoricalSnapshotBody receipt={snapshot.receipt} />}
+      </Region>
+      {snapshot.kind === "ready" && supplement && (
+        <>
+          <Divider />
           {supplement}
-        </ContentStack>
+        </>
       )}
-    </Region>
+    </>
   );
 }
 

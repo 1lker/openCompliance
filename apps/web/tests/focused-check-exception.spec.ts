@@ -67,7 +67,6 @@ function breadcrumbs(page: Page) {
 
 async function expectUnavailableException(page: Page, reasonPattern: RegExp) {
   await expect(page.getByRole("heading", { name: "Evidence", level: 1, exact: true })).toBeVisible();
-  await expect(breadcrumbs(page).getByRole("link", { name: "Evidence", exact: true })).toHaveAttribute("href", "/evidence");
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Exception evidence unavailable", level: 2, exact: true })).toBeVisible();
@@ -110,11 +109,11 @@ test("opens a workspace-bound retained Failed receipt from its address without t
   await expect(nav.getByText("Exception evidence", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
-  const snapshot = entry.getByRole("region", { name: "Historical evidence snapshot", exact: true });
-  await expect(snapshot.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(snapshot).toContainText(evidence.rule);
-  await expect(snapshot).toContainText(evidence.observations[0]!.detail);
-  const governance = snapshot.getByRole("region", { name: "Historical exception governance", exact: true });
+  const retained = entry.getByRole("region", { name: evidence.title, exact: true });
+  await expect(retained.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(retained).toContainText(evidence.rule);
+  await expect(retained).toContainText(evidence.observations[0]!.detail);
+  const governance = retained.getByRole("region", { name: "Historical exception governance", exact: true });
   await expect(governance).toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
   await expect(governance).toContainText(proposal.reason);
   await expect(governance).toContainText("Temporary deployment safeguard");
@@ -167,7 +166,7 @@ test("suppresses a tampered retained receipt and also rejects a genuinely hashed
     await expectUnavailableException(page, /not be found/i);
     await expect(page.getByText("Tampered historical rule", { exact: true })).toHaveCount(0);
     await expect(page.getByText(proposal.reason, { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Historical evidence snapshot" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: evidence.title, exact: true })).toHaveCount(0);
   }
 });
 
