@@ -495,7 +495,7 @@ test("changing a control's review interval records a revision whose history entr
   const facts = page.getByLabel("Control facts");
   await expect(facts).toContainText("Revision 3");
 
-  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await page.getByRole("region", { name: rev2.title, exact: true }).getByRole("button", { name: "History", exact: true }).click();
   const history = page.getByRole("region", { name: "Revision history", exact: true });
   const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
   await expect(entries).toHaveCount(3);
