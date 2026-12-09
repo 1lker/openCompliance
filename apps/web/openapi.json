@@ -1526,7 +1526,7 @@
         },
         "responses": {
           "200": {
-            "description": "Auditor access to the selected check revision withdrawn, or already withdrawn; earlier handoffs stay immutable",
+            "description": "Auditor access to the selected check revision withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable",
             "content": {
               "application/json": {
                 "schema": {
@@ -1536,7 +1536,7 @@
             }
           },
           "400": {
-            "description": "Invalid input or missing reason",
+            "description": "Invalid input, requestId, or missing reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -1576,7 +1576,7 @@
             }
           },
           "409": {
-            "description": "Engagement is completed",
+            "description": "Engagement is completed or requestId was already used for a different withdrawal",
             "content": {
               "application/json": {
                 "schema": {
@@ -3133,7 +3133,7 @@
         },
         "responses": {
           "200": {
-            "description": "Auditor access to the selected external report withdrawn, or already withdrawn; earlier handoffs stay immutable",
+            "description": "Auditor access to the selected external report withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable",
             "content": {
               "application/json": {
                 "schema": {
@@ -3143,7 +3143,7 @@
             }
           },
           "400": {
-            "description": "Invalid input or missing reason",
+            "description": "Invalid input, requestId, or missing reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -3183,7 +3183,7 @@
             }
           },
           "409": {
-            "description": "Engagement is completed",
+            "description": "Engagement is completed or requestId was already used for a different withdrawal",
             "content": {
               "application/json": {
                 "schema": {
@@ -5776,7 +5776,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7080,7 +7080,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -7774,11 +7774,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Active immutable redacted derivatives for this check revision, newest first",
+            "description": "Up to 30 active immutable redacted derivatives for this check revision, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -7788,7 +7797,7 @@
             }
           },
           "400": {
-            "description": "Invalid digest",
+            "description": "Invalid digest or page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -25280,11 +25289,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Active immutable redacted derivatives for this document version, newest first",
+            "description": "Up to 30 active immutable redacted derivatives for this document version, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -25294,7 +25312,7 @@
             }
           },
           "400": {
-            "description": "Invalid document ID or version",
+            "description": "Invalid document ID, version, or page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -25418,7 +25436,7 @@
           {
             "name": "redactedFields",
             "in": "query",
-            "description": "Comma-separated list of 1..=50 named fields removed",
+            "description": "Comma-separated list of non-empty field names removed",
             "required": true,
             "schema": {
               "type": "string"
@@ -41067,7 +41085,7 @@
             }
           },
           "409": {
-            "description": "No AWS account configured for workspace Prowler imports",
+            "description": "No AWS account configured for workspace Prowler imports, or scan source digest was previously tombstoned (evidence_tombstoned)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41955,6 +41973,16 @@
           },
           "404": {
             "description": "Scan import not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Raw Prowler scan report was tombstoned under retention or DSR erasure",
             "content": {
               "application/json": {
                 "schema": {
@@ -43849,7 +43877,7 @@
         },
         "responses": {
           "200": {
-            "description": "Legal hold released with recorded reason",
+            "description": "Legal hold released with recorded reason, or idempotent replay for the same requestId",
             "content": {
               "application/json": {
                 "schema": {
@@ -43859,7 +43887,7 @@
             }
           },
           "400": {
-            "description": "Invalid legal hold ID or release reason",
+            "description": "Invalid legal hold ID, requestId, or release reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -43899,7 +43927,7 @@
             }
           },
           "409": {
-            "description": "Legal hold was already released",
+            "description": "Legal hold was already released or requestId was already used for a different release",
             "content": {
               "application/json": {
                 "schema": {
@@ -44257,7 +44285,7 @@
         },
         "responses": {
           "200": {
-            "description": "Retention run completed, deleting eligible expired records to digest tombstones and skipping held records",
+            "description": "Retention run completed, or idempotent replay for the same requestId",
             "content": {
               "application/json": {
                 "schema": {
@@ -44307,7 +44335,7 @@
             }
           },
           "409": {
-            "description": "Another retention run is already in progress for this workspace",
+            "description": "Another retention run is already in progress for this workspace, or requestId was already used for a different retention run",
             "content": {
               "application/json": {
                 "schema": {
@@ -59009,11 +59037,18 @@
         "required": [
           "access",
           "originalDigest",
-          "redactions"
+          "redactions",
+          "nextBefore"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "originalDigest": {
             "type": "string"
@@ -62619,7 +62654,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Non-empty field names or dot-separated paths masked in the receipt clone (bounded by the\nrequest body limit). Protected fields (`id`, `status`, `rule`, `checkedAt`) are always preserved."
           },
           "requestId": {
             "type": "string",
@@ -63829,13 +63865,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Non-empty literal terms masked case-insensitively with `\"[REDACTED]\"` (bounded by the request body limit)."
           },
           "redactedFields": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Non-empty field labels removed in this derivative (bounded by the request body limit)."
           },
           "requestId": {
             "type": "string",
@@ -69223,11 +69261,18 @@
         "required": [
           "access",
           "originalDigest",
-          "redactions"
+          "redactions",
+          "nextBefore"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "originalDigest": {
             "type": "string"
@@ -74413,6 +74458,65 @@
           "people_records",
           "activity_log"
         ]
+      },
+      "EvidenceRetentionLimits": {
+        "type": "object",
+        "description": "Kept evidence retention and redaction bounds published in the OpenAPI contract.",
+        "required": [
+          "minRetentionDays",
+          "pageSize",
+          "defaultPreviewLimit",
+          "maxPreviewLimit",
+          "maxRecordIdLen",
+          "maxErasureSelections",
+          "pollIntervalSeconds",
+          "protectedCheckFields"
+        ],
+        "properties": {
+          "defaultPreviewLimit": {
+            "type": "integer",
+            "description": "Default item limit per bucket on `GET /api/retention/preview` (`30`).",
+            "minimum": 0
+          },
+          "maxErasureSelections": {
+            "type": "integer",
+            "description": "Maximum target or retained-legal-basis selections per DSR erasure request (`50`).",
+            "minimum": 0
+          },
+          "maxPreviewLimit": {
+            "type": "integer",
+            "description": "Maximum item limit per bucket on `GET /api/retention/preview` (`100`).",
+            "minimum": 0
+          },
+          "maxRecordIdLen": {
+            "type": "integer",
+            "description": "Maximum character length of a retention or legal-hold `recordId` (`256`).",
+            "minimum": 0
+          },
+          "minRetentionDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minimum configurable retention period in days (`1`). The column type (`integer`) and\ntimestamp representability bound the upper range."
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Cursor page size for legal holds, tombstones, and redaction lists (`30`).",
+            "minimum": 0
+          },
+          "pollIntervalSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shared scheduler polling interval in seconds (`30`).",
+            "minimum": 0
+          },
+          "protectedCheckFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Root check fields that redaction always preserves (`[\"id\", \"status\", \"rule\", \"checkedAt\"]`)."
+          }
+        }
       },
       "EvidenceSchedule": {
         "type": "object",
@@ -93443,6 +93547,16 @@
                 ],
                 "format": "date-time"
               },
+              "withdrawnBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
               "withdrawnByMemberId": {
                 "type": [
                   "string",
@@ -93499,6 +93613,16 @@
                   "null"
                 ],
                 "format": "date-time"
+              },
+              "withdrawnBy": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
               },
               "withdrawnByMemberId": {
                 "type": [
@@ -99015,6 +99139,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "requestId",
           "reason"
         ],
         "properties": {
@@ -99025,6 +99150,12 @@
             "type": "string",
             "maxLength": 2000,
             "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -105064,7 +105195,8 @@
         "description": "Request body for `POST /api/retention/run`.",
         "required": [
           "workspaceId",
-          "memberId"
+          "memberId",
+          "requestId"
         ],
         "properties": {
           "evidenceClass": {
@@ -105086,6 +105218,12 @@
               "null"
             ],
             "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -106151,8 +106289,11 @@
             "type": "string"
           },
           "digest": {
-            "type": "string",
-            "description": "SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted)."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted),\nor `null` for reviewers when the selection is withdrawn or awaiting redaction under\nrestricted export."
           },
           "documentId": {
             "type": "string"
@@ -106229,6 +106370,17 @@
             ],
             "format": "date-time",
             "description": "Set once an operator withdraws the reviewer's access to this version."
+          },
+          "withdrawnBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Person who withdrew access, carrying real membership status for operators; omitted from handoff JSON."
+              }
+            ]
           },
           "withdrawnByMemberId": {
             "type": [
@@ -111039,8 +111191,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Retention period in days (`1..=65535`), or `null` to clear the rule and keep indefinitely.",
-            "maximum": 65535,
+            "description": "Positive whole-number retention period in days (`>= 1`, bounded by column type and timestamp\nrepresentability), or `null` to clear the rule and keep indefinitely.",
             "minimum": 1
           },
           "workspaceId": {
@@ -113945,6 +114096,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "requestId",
           "reason"
         ],
         "properties": {
@@ -113955,6 +114107,12 @@
             "type": "string",
             "maxLength": 2000,
             "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -114004,6 +114162,16 @@
           "withdrawnAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "withdrawnBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "withdrawnByMemberId": {
             "type": "string"
@@ -114106,6 +114274,16 @@
           "withdrawnAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "withdrawnBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "withdrawnByMemberId": {
             "type": "string"
@@ -114421,6 +114599,21 @@
         "description": "An API token a workspace administrator created: `oct_`, its public part, `_` and its secret part"
       }
     }
+  },
+  "x-evidence-retention-limits": {
+    "defaultPreviewLimit": 30,
+    "maxErasureSelections": 50,
+    "maxPreviewLimit": 100,
+    "maxRecordIdLen": 256,
+    "minRetentionDays": 1,
+    "pageSize": 30,
+    "pollIntervalSeconds": 30,
+    "protectedCheckFields": [
+      "id",
+      "status",
+      "rule",
+      "checkedAt"
+    ]
   },
   "x-api-limits": {
     "bodyLimit": 32768,

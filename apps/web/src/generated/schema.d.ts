@@ -9822,6 +9822,7 @@ export interface components {
         /** @description Response for `GET /api/checks/{id}/revisions/{digest}/redactions`. */
         CheckRedactionListResponse: {
             access: components["schemas"]["Member"];
+            nextBefore: string | null;
             originalDigest: string;
             redactions: components["schemas"]["RedactionRecord"][];
         };
@@ -10915,6 +10916,10 @@ export interface components {
         CreateCheckRedactionRequest: {
             memberId: string;
             reason: string;
+            /**
+             * @description Non-empty field names or dot-separated paths masked in the receipt clone (bounded by the
+             *     request body limit). Protected fields (`id`, `status`, `rule`, `checkedAt`) are always preserved.
+             */
             redactedFields: string[];
             requestId: string;
             workspaceId: string;
@@ -11193,7 +11198,9 @@ export interface components {
         CreateTextDocumentRedactionRequest: {
             memberId: string;
             reason: string;
+            /** @description Non-empty literal terms masked case-insensitively with `"[REDACTED]"` (bounded by the request body limit). */
             redactTerms: string[];
+            /** @description Non-empty field labels removed in this derivative (bounded by the request body limit). */
             redactedFields: string[];
             requestId: string;
             workspaceId: string;
@@ -12553,6 +12560,7 @@ export interface components {
         /** @description Response for `GET /api/documents/{id}/versions/{version}/redactions`. */
         DocumentRedactionListResponse: {
             access: components["schemas"]["Member"];
+            nextBefore: string | null;
             originalDigest: string;
             redactions: components["schemas"]["RedactionRecord"][];
         };
@@ -13912,6 +13920,32 @@ export interface components {
          * @enum {string}
          */
         EvidenceRetentionClass: "connector_receipts" | "uploaded_documents" | "people_records" | "activity_log";
+        /** @description Kept evidence retention and redaction bounds published in the OpenAPI contract. */
+        EvidenceRetentionLimits: {
+            /** @description Default item limit per bucket on `GET /api/retention/preview` (`30`). */
+            defaultPreviewLimit: number;
+            /** @description Maximum target or retained-legal-basis selections per DSR erasure request (`50`). */
+            maxErasureSelections: number;
+            /** @description Maximum item limit per bucket on `GET /api/retention/preview` (`100`). */
+            maxPreviewLimit: number;
+            /** @description Maximum character length of a retention or legal-hold `recordId` (`256`). */
+            maxRecordIdLen: number;
+            /**
+             * Format: int32
+             * @description Minimum configurable retention period in days (`1`). The column type (`integer`) and
+             *     timestamp representability bound the upper range.
+             */
+            minRetentionDays: number;
+            /** @description Cursor page size for legal holds, tombstones, and redaction lists (`30`). */
+            pageSize: number;
+            /**
+             * Format: int64
+             * @description Shared scheduler polling interval in seconds (`30`).
+             */
+            pollIntervalSeconds: number;
+            /** @description Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`). */
+            protectedCheckFields: string[];
+        };
         /**
          * @description The evidence fields of a control definition. All are absent on controls that declare no
          *     evidence type; such controls keep counting any evidence on their current revision.
@@ -19045,6 +19079,7 @@ export interface components {
             tombstonedAt?: string | null;
             /** Format: date-time */
             withdrawnAt?: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -19059,6 +19094,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             withdrawnAt?: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId?: string | null;
             withdrawnByName?: string | null;
             withdrawnReason?: string | null;
@@ -20590,6 +20626,7 @@ export interface components {
         ReleaseLegalHoldRequest: {
             memberId: string;
             reason: string;
+            requestId: string;
             workspaceId: string;
         };
         /**
@@ -22265,6 +22302,7 @@ export interface components {
             evidenceClass?: null | components["schemas"]["EvidenceRetentionClass"];
             memberId: string;
             reason?: string | null;
+            requestId: string;
             workspaceId: string;
         };
         ScheduleCadence: {
@@ -22600,8 +22638,12 @@ export interface components {
         SelectedDocumentVersion: {
             contentType: string;
             controlId: string;
-            /** @description SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted). */
-            digest: string;
+            /**
+             * @description SHA-256 of the served bytes (frozen original, or redacted derivative digest when redacted),
+             *     or `null` for reviewers when the selection is withdrawn or awaiting redaction under
+             *     restricted export.
+             */
+            digest: string | null;
             documentId: string;
             documentTitle: string;
             /**
@@ -22642,6 +22684,7 @@ export interface components {
              * @description Set once an operator withdraws the reviewer's access to this version.
              */
             withdrawnAt: string | null;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId: string | null;
             withdrawnByName: string | null;
             /** @description Operator-supplied reason for withdrawing access to this version, if provided. */
@@ -24004,7 +24047,8 @@ export interface components {
             reason?: string | null;
             /**
              * Format: int32
-             * @description Retention period in days (`1..=65535`), or `null` to clear the rule and keep indefinitely.
+             * @description Positive whole-number retention period in days (`>= 1`, bounded by column type and timestamp
+             *     representability), or `null` to clear the rule and keep indefinitely.
              */
             retentionDays?: number | null;
             workspaceId: string;
@@ -24782,6 +24826,7 @@ export interface components {
         WithdrawSharedRecordRequest: {
             memberId: string;
             reason: string;
+            requestId: string;
             workspaceId: string;
         };
         /** @description Request body to withdraw a published Trust Center document immediately. */
@@ -24796,6 +24841,7 @@ export interface components {
             digest: string;
             /** Format: date-time */
             withdrawnAt: string;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -24821,6 +24867,7 @@ export interface components {
             reportId: string;
             /** Format: date-time */
             withdrawnAt: string;
+            withdrawnBy?: null | components["schemas"]["PersonRef"];
             withdrawnByMemberId: string;
             withdrawnByName: string | null;
             withdrawnReason: string | null;
@@ -26127,7 +26174,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Auditor access to the selected check revision withdrawn, or already withdrawn; earlier handoffs stay immutable */
+            /** @description Auditor access to the selected check revision withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26136,7 +26183,7 @@ export interface operations {
                     "application/json": components["schemas"]["WithdrawnCheckResponse"];
                 };
             };
-            /** @description Invalid input or missing reason */
+            /** @description Invalid input, requestId, or missing reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26172,7 +26219,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Engagement is completed */
+            /** @description Engagement is completed or requestId was already used for a different withdrawal */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27323,7 +27370,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Auditor access to the selected external report withdrawn, or already withdrawn; earlier handoffs stay immutable */
+            /** @description Auditor access to the selected external report withdrawn, or idempotent replay for the same requestId; earlier handoffs stay immutable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27332,7 +27379,7 @@ export interface operations {
                     "application/json": components["schemas"]["WithdrawnReportResponse"];
                 };
             };
-            /** @description Invalid input or missing reason */
+            /** @description Invalid input, requestId, or missing reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27368,7 +27415,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Engagement is completed */
+            /** @description Engagement is completed or requestId was already used for a different withdrawal */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29381,7 +29428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30397,7 +30444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30917,7 +30964,10 @@ export interface operations {
     };
     listCheckRevisionRedactions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
             header?: never;
             path: {
                 /** @description Check ID */
@@ -30929,7 +30979,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active immutable redacted derivatives for this check revision, newest first */
+            /** @description Up to 30 active immutable redacted derivatives for this check revision, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30938,7 +30988,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckRedactionListResponse"];
                 };
             };
-            /** @description Invalid digest */
+            /** @description Invalid digest or page cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -45595,7 +45645,10 @@ export interface operations {
     };
     listDocumentVersionRedactions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
             header?: never;
             path: {
                 /** @description Document ID */
@@ -45607,7 +45660,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active immutable redacted derivatives for this document version, newest first */
+            /** @description Up to 30 active immutable redacted derivatives for this document version, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -45616,7 +45669,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentRedactionListResponse"];
                 };
             };
-            /** @description Invalid document ID or version */
+            /** @description Invalid document ID, version, or page cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -45676,7 +45729,7 @@ export interface operations {
                 fileName: string;
                 /** @description SHA-256 of the redacted bytes prefixed with sha256: */
                 sha256: string;
-                /** @description Comma-separated list of 1..=50 named fields removed */
+                /** @description Comma-separated list of non-empty field names removed */
                 redactedFields: string;
                 /** @description Reason for creating this redacted derivative */
                 reason: string;
@@ -57925,7 +57978,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No AWS account configured for workspace Prowler imports */
+            /** @description No AWS account configured for workspace Prowler imports, or scan source digest was previously tombstoned (evidence_tombstoned) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58598,6 +58651,15 @@ export interface operations {
             };
             /** @description Scan import not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Raw Prowler scan report was tombstoned under retention or DSR erasure */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -60072,7 +60134,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Legal hold released with recorded reason */
+            /** @description Legal hold released with recorded reason, or idempotent replay for the same requestId */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -60081,7 +60143,7 @@ export interface operations {
                     "application/json": components["schemas"]["LegalHoldResponse"];
                 };
             };
-            /** @description Invalid legal hold ID or release reason */
+            /** @description Invalid legal hold ID, requestId, or release reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -60117,7 +60179,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Legal hold was already released */
+            /** @description Legal hold was already released or requestId was already used for a different release */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -60400,7 +60462,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Retention run completed, deleting eligible expired records to digest tombstones and skipping held records */
+            /** @description Retention run completed, or idempotent replay for the same requestId */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -60445,7 +60507,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another retention run is already in progress for this workspace */
+            /** @description Another retention run is already in progress for this workspace, or requestId was already used for a different retention run */
             409: {
                 headers: {
                     [name: string]: unknown;
