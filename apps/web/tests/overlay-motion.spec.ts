@@ -637,7 +637,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     const scopeRowLink = page.getByRole("link", { name: scopeEntry1.name, exact: true });
     await scopeRowLink.click();
     const scopePeek = page.getByRole("dialog", { name: scopeEntry1.name });
-    await expect(scopePeek.getByText(scopeEntry1.description)).toBeVisible();
+    await expect(scopePeek.getByText(scopeEntry1.description).first()).toBeVisible();
     const scopePeekExit = await observeOverlayExit(
       page,
       scopePeek,

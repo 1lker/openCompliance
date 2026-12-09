@@ -252,32 +252,59 @@ export function PeekPanel({
 
   // When a modal overlay (e.g. FormDrawer opened from this peek) finishes its closing transition
   // while this peek is reopening, the peek was inert during the modal's exit so native autofocus
-  // could not land on `<h2>`. Watch any open modal `<dialog>` (whether it closes via `close` or
-  // unmounts directly) and focus the heading once no open modal remains.
+  // could not land on `<h2>` (and Astryx's closing drawer may restore focus outside this peek).
+  // Watch any open modal `<dialog>` (whether it closes via `close` or unmounts directly) and focus
+  // this peek's heading once no open modal remains.
   useEffect(() => {
     if (!effectiveOpen) return;
     let cancelled = false;
     const cleanups: Array<() => void> = [];
+    const frames = new Set<number>();
 
     const hasOtherOpenModal = () =>
       Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]'))
         .some((candidate) => candidate !== dialogElRef.current);
 
-    const focusHeadingIfReady = () => {
+    const focusHeadingIfReady = (fromClosingModal: boolean) => {
       if (cancelled || !mountedRef.current || !wasOpenRef.current) return;
       if (hasOtherOpenModal()) return;
       const dialog = dialogElRef.current;
       const active = document.activeElement;
       if (dialog?.contains(active)) return;
-      if (!active || active === document.body || active === document.documentElement || !active.isConnected) {
-        headingElRef.current?.focus({ preventScroll: true });
+      const activeDialog = active instanceof Element ? active.closest<HTMLDialogElement>("dialog") : null;
+      const focusIsOrphaned =
+        !active
+        || active === document.body
+        || active === document.documentElement
+        || !active.isConnected
+        || (activeDialog !== null && activeDialog !== dialog && !isDialogElementOpen(activeDialog));
+      if (!fromClosingModal && !focusIsOrphaned) return;
+      const target =
+        headingElRef.current
+        ?? dialog?.querySelector<HTMLElement>("h1, h2, h3, [role='heading']")
+        ?? dialog;
+      if (!target || !target.isConnected) return;
+      if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
+        target.tabIndex = -1;
       }
+      target.focus({ preventScroll: true });
     };
 
-    const scheduleFocusCheck = () => {
+    const scheduleFocusCheck = (fromClosingModal: boolean) => {
       queueMicrotask(() => {
-        focusHeadingIfReady();
-        window.requestAnimationFrame(focusHeadingIfReady);
+        focusHeadingIfReady(fromClosingModal);
+        if (cancelled) return;
+        const frame1 = window.requestAnimationFrame(() => {
+          frames.delete(frame1);
+          focusHeadingIfReady(fromClosingModal);
+          if (cancelled) return;
+          const frame2 = window.requestAnimationFrame(() => {
+            frames.delete(frame2);
+            focusHeadingIfReady(fromClosingModal);
+          });
+          frames.add(frame2);
+        });
+        frames.add(frame1);
       });
     };
 
@@ -285,21 +312,23 @@ export function PeekPanel({
     for (const modal of document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]')) {
       if (modal !== dialogElRef.current) {
         watchedAnyModal = true;
-        cleanups.push(watchDialogClose(modal, scheduleFocusCheck));
+        cleanups.push(watchDialogClose(modal, () => scheduleFocusCheck(true)));
       }
     }
     if (!watchedAnyModal) {
-      scheduleFocusCheck();
+      scheduleFocusCheck(false);
     }
 
     const onModalClose = (event: Event) => {
       if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
-      scheduleFocusCheck();
+      scheduleFocusCheck(true);
     };
     document.addEventListener("close", onModalClose, true);
 
     return () => {
       cancelled = true;
+      for (const frame of frames) window.cancelAnimationFrame(frame);
+      frames.clear();
       document.removeEventListener("close", onModalClose, true);
       for (const cleanup of cleanups) cleanup();
     };

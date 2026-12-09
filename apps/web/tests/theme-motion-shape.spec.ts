@@ -252,7 +252,7 @@ test("applies Astryx Extra rounded radius scale and crisp motion tokens across a
 
   const main = page.getByRole("main");
   const addButton = page.getByRole("button", { name: "Add scope entry", exact: true });
-  const filterSelect = page.getByRole("combobox", { name: "Show", exact: true });
+  const filterSelectBox = page.getByRole("combobox", { name: "Show", exact: true }).locator("..");
   const activeNavLink = page.getByRole("navigation", { name: "Workspace navigation" })
     .getByRole("link", { name: "Program scope", exact: true });
 
@@ -276,7 +276,7 @@ test("applies Astryx Extra rounded radius scale and crisp motion tokens across a
 
     expect(normalizedTokens, `${mode}/${accent} theme tokens`).toEqual(EXPECTED_TOKENS);
     await expect(addButton, `${mode}/${accent} primary button radius`).toHaveCSS("border-top-left-radius", "12px");
-    await expect(filterSelect, `${mode}/${accent} selector radius`).toHaveCSS("border-top-left-radius", "12px");
+    await expect(filterSelectBox, `${mode}/${accent} selector field box radius`).toHaveCSS("border-top-left-radius", "12px");
     await expect(activeNavLink, `${mode}/${accent} sidebar nav link radius`).toHaveCSS("border-top-left-radius", "6px");
   }
 });
