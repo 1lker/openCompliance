@@ -9,7 +9,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::Utc;
-use open_compliance_connectors::{checks, hr_roster};
+use open_compliance_connectors::hr_roster;
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -28,7 +28,7 @@ use crate::{
     access::{self, Role},
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason,
-        Outcome as ContractOutcome, Provider, Target, portable,
+        Outcome as ContractOutcome, Provider, Target, portable, store as checks,
     },
     control_register::starter_controls::library,
     installation_identity,
