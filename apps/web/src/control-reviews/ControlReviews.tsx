@@ -97,7 +97,7 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   });
   const failure = tasks.error;
   useEffect(() => {
-    if (failure && isAccessFailure(failure)) onAccessError(failure);
+    if (failure instanceof ControlScopeError) onAccessError(failure);
   }, [failure, onAccessError]);
   const item = tasks.data?.[0];
   // A failed load has nothing to show; a failed refresh keeps the row it had.
@@ -153,7 +153,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   });
   const loadFailure = reviews.error;
   useEffect(() => {
-    if (loadFailure && isScopeFailure(loadFailure)) onAccessError(loadFailure);
+    if (loadFailure && isScopeFailure(loadFailure) && !isAuthError(loadFailure)) onAccessError(loadFailure);
   }, [loadFailure, onAccessError]);
   const [task, setTask] = useState<"review" | "change" | "interval" | null>(null);
   const [choice, setChoice] = useState<ReviewChoice | null>(null);
@@ -211,6 +211,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
 
   async function save(review: Omit<ReviewRequest, "requestId" | "expectedRevision">, message: string) {
     setError("");
+    let reloading = false;
     try {
       const signal = withRequestTimeout();
       const saved = await record.mutateAsync({
@@ -218,14 +219,16 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
       });
       if (review.outcome === "not_applicable") {
         // The review saved the control's next revision, which the page shows as it does a changed review's.
+        reloading = true;
         const latest = await onReloadControl(signal);
         if (latest) onControlChange(latest);
       } else scheduleChanged(saved.schedule);
       close();
       toast.done(message);
     } catch (failure) {
-      if (isAccessFailure(failure)) onAccessError(failure);
-      else setError(failureMessage(failure));
+      if (isAccessFailure(failure)) {
+        if (reloading || !isAuthError(failure)) onAccessError(failure);
+      } else setError(failureMessage(failure));
     }
   }
 
@@ -245,6 +248,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
 
   async function saveChanged(definition: ControlDefinition, id: string, signal: AbortSignal) {
     if (!choice) return undefined;
+    let reloading = false;
     try {
       const saved = await record.mutateAsync({
         review: {
@@ -253,13 +257,14 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
         },
         signal: withRequestTimeout(signal),
       });
+      reloading = true;
       const { revisions } = await listControlRevisions(access, control.id, null, withRequestTimeout(signal));
       const latest = revisions[0];
       if (!latest || latest.revision < control.revision + 1) throw new Error("Latest revision unavailable");
       return { status: saved.status === 200 ? 200 as const : 201 as const, control: latest };
     } catch (failure) {
       if (!isAccessFailure(failure)) throw failure;
-      onAccessError(failure);
+      if (reloading || !isAuthError(failure)) onAccessError(failure);
       return undefined;
     }
   }
@@ -267,12 +272,20 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   async function saveInterval(months: number | null) {
     setError("");
     try {
-      scheduleChanged(await interval.mutateAsync({ months, signal: withRequestTimeout() }));
+      const signal = withRequestTimeout();
+      const next = await interval.mutateAsync({ months, signal });
+      if (next.revision > control.revision) {
+        const latest = await onReloadControl(signal);
+        if (latest) onControlChange(latest);
+      } else {
+        scheduleChanged(next);
+      }
       close();
       toast.done("Review interval saved.");
     } catch (failure) {
-      if (isAccessFailure(failure)) onAccessError(failure);
-      else setError(failureMessage(failure, INTERVAL_FAILURES));
+      if (isAccessFailure(failure)) {
+        if (!isAuthError(failure)) onAccessError(failure);
+      } else setError(failureMessage(failure, INTERVAL_FAILURES));
     }
   }
 

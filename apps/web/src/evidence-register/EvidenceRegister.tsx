@@ -201,10 +201,6 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     queryFn: ({ signal }) => listEvidenceRegister(access, route, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
   });
-  const failure = register.error;
-  useEffect(() => {
-    if (isAuthError(failure)) onAccessChange(failure);
-  }, [failure, onAccessChange]);
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<BulkDialog>(null);
@@ -262,10 +258,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
     },
     onError: (err) => {
-      if (isAuthError(err)) {
-        onAccessChange(err);
-        return;
-      }
+      if (isAuthError(err)) return;
       setError(failureMessage(err));
     },
   });

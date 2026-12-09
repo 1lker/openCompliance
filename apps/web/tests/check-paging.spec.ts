@@ -47,7 +47,7 @@ async function openWorkspace(page: Page) {
   return requests;
 }
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("button");
+const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
 
 test("pages Evidence a page at a time and keeps the page and the open check in the URL", async ({ page }) => {
   const requests = await openWorkspace(page);

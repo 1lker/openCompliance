@@ -75,6 +75,12 @@ export type ActivityEvent = Omit<
   | "previousMember"
   | "reviewer"
   | "exceptionDecision"
+  | "exceptionReasonCode"
+  | "exceptionReason"
+  | "oktaAdministrator"
+  | "oktaRosterDecision"
+  | "oktaRosterReason"
+  | "oktaRosterExpiresOn"
   | "riskId"
   | "riskTitle"
   | "riskAcceptance"
@@ -117,6 +123,13 @@ export type ActivityEvent = Omit<
   googleRosterDecision: GoogleRosterDecisionRecord | null;
   /** The reason the operator gave for a Google Workspace roster decision. */
   googleRosterReason: string | null;
+  /** The Okta administrator a roster decision is about: the login, else the user ID. */
+  oktaAdministrator: string | null;
+  oktaRosterDecision: OktaRosterDecisionRecord | null;
+  /** The reason the operator gave for an Okta roster decision. */
+  oktaRosterReason: string | null;
+  /** The last UTC date (YYYY-MM-DD) an Okta roster exclusion covers. */
+  oktaRosterExpiresOn: string | null;
   /** The titles of the records the event is about, where the server found them. */
   checkTitle: string | null;
   externalFindingTitle: string | null;
@@ -151,6 +164,10 @@ export type ActivityEvent = Omit<
   dueChangeReason: string | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
+  /** Structured reason code of a check exception proposal or decision, when recorded. */
+  exceptionReasonCode: RiskAcceptanceReason | null;
+  /** Free-text rationale recorded on a check exception proposal or decision. */
+  exceptionReason: string | null;
   /** The risk a risk acceptance event is about, by title, and what the acceptance says. */
   riskId: string | null;
   riskTitle: string | null;
@@ -196,6 +213,14 @@ const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "ou
 /** What an operator decided about a Google Workspace administrator. */
 export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
 const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
+/** What an operator decided about an Okta administrator. */
+export type OktaRosterDecisionRecord = "expected" | "excluded" | "removed";
+const oktaRosterDecisions: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
+export const oktaRosterDecisionLabels: Record<OktaRosterDecisionRecord, string> = {
+  expected: "Added to the roster",
+  excluded: "Excluded from the check",
+  removed: "Removed from the roster",
+};
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -520,6 +545,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity exception target");
   }
   const exceptionDecision = decodeExceptionDecision(kind, value);
+  const exceptionReason = decodeExceptionReason(kind, value);
   const risk = decodeRiskAcceptanceEvent(kind, memberId, value);
   // A risk acceptance event is about its risk alone.
   if (risk.riskId !== null && (checkId !== null || externalFindingId !== null || auditEngagementId !== null
@@ -554,11 +580,13 @@ function decodeEvent(value: unknown): ActivityEvent {
     reportFileId,
     ...decodeAuditDetails(value),
     ...decodeGoogleRosterDecision(value),
+    ...decodeOktaRosterDecision(kind, value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
     ...decodeTestSetting(value),
     ...decodeDueDateChange(value),
     exceptionDecision,
+    ...exceptionReason,
     ...risk,
     retentionDueAt: decodeRetentionDueAt(value.retentionDueAt),
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
@@ -633,6 +661,35 @@ function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleId, customRul
 
 /** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */
 const exceptionDecisionKinds: ReadonlySet<string> = new Set(["check_exception_approved", "check_exception_rejected"]);
+/** Exception events that may carry a structured reason code and free-text rationale. */
+const exceptionReasonKinds: ReadonlySet<string> = new Set([
+  "check_exception_proposed",
+  "check_exception_approved",
+  "check_exception_rejected",
+]);
+
+function decodeExceptionReason(
+  kind: string,
+  { exceptionReasonCode, exceptionReason }: Record<string, unknown>,
+): Pick<ActivityEvent, "exceptionReasonCode" | "exceptionReason"> {
+  const hasCode = exceptionReasonCode !== undefined && exceptionReasonCode !== null;
+  const hasReason = exceptionReason !== undefined && exceptionReason !== null;
+  if (!exceptionReasonKinds.has(kind)) {
+    if (!hasCode && !hasReason) return { exceptionReasonCode: null, exceptionReason: null };
+    throw new Error("Invalid activity exception reason");
+  }
+  let code: RiskAcceptanceReason | null = null;
+  if (hasCode) {
+    if (typeof exceptionReasonCode !== "string" || !Object.hasOwn(riskAcceptanceReasons, exceptionReasonCode)) {
+      throw new Error("Invalid activity exception reason");
+    }
+    code = exceptionReasonCode as RiskAcceptanceReason;
+  }
+  return {
+    exceptionReasonCode: code,
+    exceptionReason: optionalText(exceptionReason),
+  };
+}
 
 function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId }: Record<string, unknown>): ExceptionDecisionDetail | null {
   if (exceptionDecision === undefined || exceptionDecision === null) return null;
@@ -680,6 +737,47 @@ function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision,
     googleAdministrator: optionalText(googleAdministrator),
     googleRosterDecision: decision as GoogleRosterDecisionRecord | null,
     googleRosterReason: optionalText(googleRosterReason),
+  };
+}
+
+/** The administrator, decision, reason and expiry the server adds to an Okta roster decision. */
+function decodeOktaRosterDecision(
+  kind: string,
+  { oktaAdministrator, oktaRosterDecision, oktaRosterReason, oktaRosterExpiresOn }: Record<string, unknown>,
+): Pick<ActivityEvent, "oktaAdministrator" | "oktaRosterDecision" | "oktaRosterReason" | "oktaRosterExpiresOn"> {
+  const hasAny = (oktaAdministrator ?? null) !== null
+    || (oktaRosterDecision ?? null) !== null
+    || (oktaRosterReason ?? null) !== null
+    || (oktaRosterExpiresOn ?? null) !== null;
+  if (kind !== "okta_roster_changed") {
+    if (!hasAny) {
+      return {
+        oktaAdministrator: null,
+        oktaRosterDecision: null,
+        oktaRosterReason: null,
+        oktaRosterExpiresOn: null,
+      };
+    }
+    throw new Error("Invalid activity detail");
+  }
+  const administrator = optionalText(oktaAdministrator);
+  const decision = optionalText(oktaRosterDecision);
+  const reason = optionalText(oktaRosterReason);
+  const expiresOn = optionalText(oktaRosterExpiresOn);
+  if (decision !== null && !oktaRosterDecisions.has(decision)) {
+    throw new Error("Invalid activity detail");
+  }
+  if (expiresOn !== null && !isControlDate(expiresOn)) {
+    throw new Error("Invalid activity detail");
+  }
+  if (expiresOn !== null && decision !== "excluded") {
+    throw new Error("Invalid activity detail");
+  }
+  return {
+    oktaAdministrator: administrator,
+    oktaRosterDecision: decision as OktaRosterDecisionRecord | null,
+    oktaRosterReason: reason,
+    oktaRosterExpiresOn: expiresOn,
   };
 }
 
