@@ -143,7 +143,6 @@ export function OverviewRemediationSection({
             isCompact
             headingLevel={3}
             title="No GitHub remediation tasks yet"
-            description="Choose Assign failed run to give a failed scheduled run an owner."
           />
         ) : (
           <ContentStack>
