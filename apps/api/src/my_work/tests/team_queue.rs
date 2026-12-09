@@ -1,11 +1,30 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::route_guard_app::tests::sign_in_as;
 
 const BULK_ASSIGN: &str = "/api/my-work/bulk/assign-owner";
 const BULK_DUE_DATE: &str = "/api/my-work/bulk/due-date";
 const OVERDUE_EVIDENCE: &str = "/api/workspace/readiness/evidence-requests";
+
+async fn sign_in_with_presets(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    presets: &[Preset],
+) -> String {
+    let cookie = sign_in(pool, app, workspace, member, Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
 
 fn items_in(body: &Value, group: &str) -> Vec<Value> {
     body["groups"][group]["items"]
@@ -142,39 +161,35 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     let today = today(&pool).await;
 
     let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
-    let cm = sign_in_as(
+    let cm = sign_in_with_presets(
         &pool,
         &app,
         &workspace,
         "claire-mgr",
-        Role::Operator,
         &[Preset::ComplianceManager],
     )
     .await;
-    let marcus = sign_in_as(
+    let marcus = sign_in_with_presets(
         &pool,
         &app,
         &workspace,
         "marcus-owner",
-        Role::Operator,
         &[Preset::ControlOwner],
     )
     .await;
-    let contrib = sign_in_as(
+    let contrib = sign_in_with_presets(
         &pool,
         &app,
         &workspace,
         "dan-contrib",
-        Role::Operator,
         &[Preset::Contributor],
     )
     .await;
-    let admin_only = sign_in_as(
+    let admin_only = sign_in_with_presets(
         &pool,
         &app,
         &workspace,
         "alex-admin",
-        Role::Operator,
         &[Preset::Administrator],
     )
     .await;
@@ -676,12 +691,11 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     let today = today(&pool).await;
 
     let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
-    let marcus = sign_in_as(
+    let marcus = sign_in_with_presets(
         &pool,
         &app,
         &workspace,
         "marcus-owner",
-        Role::Operator,
         &[Preset::ControlOwner],
     )
     .await;
