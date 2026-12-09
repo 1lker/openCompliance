@@ -443,6 +443,12 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         ),
         (Method::POST, "/api/connectors/deel/runs"),
         (Method::POST, "/api/connectors/deel/schedule"),
+        (Method::GET, "/api/connectors/jira"),
+        (Method::POST, "/api/connectors/jira/runs"),
+        (Method::POST, "/api/connectors/jira/schedule"),
+        (Method::GET, "/api/connectors/linear"),
+        (Method::POST, "/api/connectors/linear/runs"),
+        (Method::POST, "/api/connectors/linear/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -917,6 +923,8 @@ const ONEPASSWORD: &str = "/api/connectors/onepassword";
 const PAGERDUTY: &str = "/api/connectors/pagerduty";
 const BAMBOOHR: &str = "/api/connectors/bamboohr";
 const DEEL: &str = "/api/connectors/deel";
+const JIRA: &str = "/api/connectors/jira";
+const LINEAR: &str = "/api/connectors/linear";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
@@ -933,7 +941,7 @@ const CHECK_REVIEW: &str = "/api/checks/absent/review";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 113] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 119] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1154,6 +1162,14 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 113] = [
     (Preset::Administrator, "GET", DEEL, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", DEEL, Pinned::Refused),
     (Preset::Contributor, "GET", DEEL, Pinned::Refused),
+    // And Jira Cloud.
+    (Preset::Administrator, "GET", JIRA, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", JIRA, Pinned::Refused),
+    (Preset::Contributor, "GET", JIRA, Pinned::Refused),
+    // And Linear.
+    (Preset::Administrator, "GET", LINEAR, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", LINEAR, Pinned::Refused),
+    (Preset::Contributor, "GET", LINEAR, Pinned::Refused),
     // A control's reviews are read with the control: by whoever reads controls.
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),

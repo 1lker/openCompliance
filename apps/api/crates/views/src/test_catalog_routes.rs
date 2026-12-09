@@ -21,8 +21,9 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -69,6 +70,8 @@ pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
 pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
 pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
+pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
+pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -95,6 +98,8 @@ pub struct PlatformConfigs {
     pub pagerduty: PagerdutyConfig,
     pub bamboohr: BamboohrConfig,
     pub deel: DeelConfig,
+    pub jira: JiraConfig,
+    pub linear: LinearConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -205,6 +210,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             deel: parts
                 .extensions
                 .get::<Arc<deel::Config>>()
+                .cloned()
+                .map(Extension),
+            jira: parts
+                .extensions
+                .get::<Arc<jira::Config>>()
+                .cloned()
+                .map(Extension),
+            linear: parts
+                .extensions
+                .get::<Arc<linear::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -1010,6 +1025,64 @@ pub(crate) async fn sources(
         "deel_check_schedules",
     )
     .await?;
+    // Jira Cloud is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let jira_configured = jira::routes::configured_for(&platforms.jira, workspace).is_some();
+    let jira = if jira_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Jira, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Jira)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jira_interval_hours = if jira != HealthState::NotConfigured {
+        jira::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // Linear is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let linear_configured = linear::routes::configured_for(&platforms.linear, workspace).is_some();
+    let linear = if linear_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Linear, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Linear)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let linear_interval_hours = if linear != HealthState::NotConfigured {
+        linear::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -1047,6 +1120,8 @@ pub(crate) async fn sources(
             (Provider::Pagerduty, pagerduty),
             (Provider::Bamboohr, bamboohr),
             (Provider::Deel, deel),
+            (Provider::Jira, jira),
+            (Provider::Linear, linear),
         ],
         github_installation,
         github_interval_hours,
@@ -1079,6 +1154,8 @@ pub(crate) async fn sources(
         pagerduty_interval_hours,
         bamboohr_interval_hours,
         deel_interval_hours,
+        jira_interval_hours,
+        linear_interval_hours,
     })
 }
 

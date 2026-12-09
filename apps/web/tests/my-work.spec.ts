@@ -543,7 +543,7 @@ test("Microsoft Intune and Jamf Pro connections needing attention open their own
   await expect(rowLink(page, jamfRow, "Jamf Pro", "Open connection")).toHaveAttribute("href", "/jamf-pro");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, and Deel connections needing attention open their own screens", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear connections needing attention open their own screens", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {
@@ -556,6 +556,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
         item({ kind: "connector_attention", id: "pagerduty", title: "PagerDuty", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "bamboohr", title: "BambooHR", waitingSince: "2026-12-08" }),
         item({ kind: "connector_attention", id: "deel", title: "Deel", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "jira", title: "Jira Cloud", waitingSince: "2026-12-08" }),
+        item({ kind: "connector_attention", id: "linear", title: "Linear", waitingSince: "2026-12-08" }),
       ]),
     }),
   }));
@@ -577,6 +579,10 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   await expect(rowLink(page, bamboohrRow, "BambooHR", "Open connection")).toHaveAttribute("href", "/bamboohr");
   const deelRow = waiting.getByRole("row").filter({ hasText: "Deel" });
   await expect(rowLink(page, deelRow, "Deel", "Open connection")).toHaveAttribute("href", "/deel");
+  const jiraRow = waiting.getByRole("row").filter({ hasText: "Jira Cloud" });
+  await expect(rowLink(page, jiraRow, "Jira Cloud", "Open connection")).toHaveAttribute("href", "/jira");
+  const linearRow = waiting.getByRole("row").filter({ hasText: "Linear" });
+  await expect(rowLink(page, linearRow, "Linear", "Open connection")).toHaveAttribute("href", "/linear");
 });
 
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {

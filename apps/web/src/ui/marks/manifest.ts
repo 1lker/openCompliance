@@ -617,6 +617,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Deel's own d. symbol cut from its official light and dark SVG logos on deel.com: dark ink (#1B1B1B) on light, white (#FFFFFF) on dark.",
     checkedOn: "2026-12-08",
   },
+  jira: {
+    decision: "file",
+    tile: "code",
+    researchId: "jira",
+    researchDecision: "use-official-mark",
+    owner: "Atlassian Pty Ltd",
+    sourceUrl: "https://atlassian.design/foundations/logos",
+    guidelinesUrl: "https://atlassian.design/foundations/logos",
+    rule: "Atlassian's official standalone Jira_icon.svg from Atlassian Design System (jira_app.zip on atlassian.design/foundations/logos), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
+  linear: {
+    decision: "file",
+    tile: "code",
+    researchId: "linear",
+    researchDecision: "use-official-mark",
+    owner: "Linear Orbit, Inc.",
+    sourceUrl: "https://linear.app/brand",
+    guidelinesUrl: "https://linear.app/brand",
+    rule: "Linear's official standalone logomark from linear.app/brand (Linear-Brand-Assets.zip): dark ink (#222326) on light, white (#FFFFFF) on dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -727,6 +749,9 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "bamboohr", connectorMarks.bamboohr, "bamboohr.png", "any", 252, 252, "https://files.readme.io/35262e9-bamboohricon.png"),
   assetOf("connector", "deel", connectorMarks.deel, "deel-light.svg", "light", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_164ddaed0c.svg"),
   assetOf("connector", "deel", connectorMarks.deel, "deel-dark.svg", "dark", 28.92, 26.42, "https://website-media.deel.com/logo_revamp_white_3237bd2303.svg"),
+  assetOf("connector", "jira", connectorMarks.jira, "jira.svg", "any", 48, 48),
+  assetOf("connector", "linear", connectorMarks.linear, "linear-light.svg", "light", 100, 100),
+  assetOf("connector", "linear", connectorMarks.linear, "linear-dark.svg", "dark", 100, 100),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

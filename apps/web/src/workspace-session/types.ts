@@ -65,6 +65,8 @@ export type WorkspaceView =
   | "pagerduty"
   | "bamboohr"
   | "deel"
+  | "jira"
+  | "linear"
   | "setup-check"
   | "migrations"
   | "connectors"

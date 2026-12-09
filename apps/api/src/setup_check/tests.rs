@@ -211,6 +211,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "deel_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "jira_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "linear_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -346,6 +354,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -587,6 +597,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -626,6 +638,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -871,6 +885,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -910,6 +926,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1085,6 +1103,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1124,6 +1144,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1272,6 +1294,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1311,6 +1335,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1457,6 +1483,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1496,6 +1524,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1638,6 +1668,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             pagerduty: ConnectorSetup::Disabled,
             bamboohr: ConnectorSetup::Disabled,
             deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1677,6 +1709,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         pagerduty: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
         deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1727,4 +1761,242 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         ("ok", "workspace_exists")
     );
     assert!(!own_json.to_string().contains(op_secret));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let directory = tempfile::tempdir().unwrap();
+    let jira_file = directory.path().join("jira-token");
+    let linear_file = directory.path().join("linear-token");
+    let jira_secret = "jira-setup-check-sentinel-secret";
+    let linear_secret = "linear-setup-check-sentinel-secret";
+    let personal_key_secret = "lin_api_setup_check_sentinel_key";
+    std::fs::write(&jira_file, format!("{jira_secret}\n")).unwrap();
+    std::fs::write(&linear_file, format!("{linear_secret}\n")).unwrap();
+
+    let configured_target = |owner_workspace: &str| {
+        let jira_entries = [
+            ("OPEN_COMPLIANCE_JIRA_WORKSPACE", owner_workspace),
+            (
+                "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
+                crate::jira::test_support::CLOUD_ID,
+            ),
+            (
+                "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+                jira_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
+                crate::jira::test_support::ACCOUNT_EMAIL,
+            ),
+        ];
+        let linear_entries = [
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", owner_workspace),
+            (
+                "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+                crate::linear::test_support::ORGANIZATION,
+            ),
+            (
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                linear_file.to_str().unwrap(),
+            ),
+        ];
+        let find = |entries: &[(&str, &str)]| {
+            let owned: Vec<(String, String)> = entries
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+            move |key: &str| {
+                owned
+                    .iter()
+                    .find_map(|(name, value)| (name == key).then(|| value.clone()))
+            }
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: Setup::Disabled,
+            google: Setup::Disabled,
+            google_cloud: Setup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: Setup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: live::jira::load_with(&policy, true, find(&jira_entries)),
+            linear: live::linear::load_with(&policy, true, find(&linear_entries)),
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let disabled_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+
+    // 1. Cross-workspace isolation: another workspace's Jira/Linear config reads identically to
+    // disabled, emits no workspace probe, and leaks neither workspace ID nor secrets.
+    let Ok(without) = serve(&disabled_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let other_target = configured_target(&other_workspace);
+    let Ok(with_other) = serve(&other_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    for id in [ProbeId::JiraConnection, ProbeId::LinearConnection] {
+        let find = |report: &SetupCheck| {
+            serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
+                .unwrap()
+        };
+        assert_eq!(find(&with_other), find(&without));
+    }
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| matches!(probe.id, ProbeId::JiraWorkspace | ProbeId::LinearWorkspace))
+    );
+    let other_serialized = serde_json::to_value(&with_other).unwrap().to_string();
+    assert!(!other_serialized.contains(&other_workspace));
+    assert!(!other_serialized.contains(jira_secret));
+    assert!(!other_serialized.contains(linear_secret));
+
+    // 2. Own-workspace configured: connection & workspace probes succeed with zero secret leak.
+    let own_target = configured_target(&workspace);
+    let Ok(with_own) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "jira_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "jira_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "linear_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "linear_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let serialized = own_json.to_string();
+    assert!(!serialized.contains(jira_secret));
+    assert!(!serialized.contains(linear_secret));
+
+    // 3. Linear lin_api_ Personal API Key is rejected with personal_api_key_rejected without
+    // claiming read/write access and without leaking the key.
+    std::fs::write(&linear_file, format!("{personal_key_secret}\n")).unwrap();
+    let Ok(with_pak) = serve(&own_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let pak_json = serde_json::to_value(&with_pak).unwrap();
+    assert_eq!(
+        status_of(&pak_json, "linear_connection"),
+        ("failed", "personal_api_key_rejected")
+    );
+    let linear_probe = pak_json["probes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|probe| probe["id"] == "linear_connection")
+        .unwrap();
+    let hint = linear_probe["hint"].as_str().unwrap().to_ascii_lowercase();
+    assert!(
+        !hint.contains("read/write") && !hint.contains("read-write"),
+        "personal_api_key_rejected hint must not claim read/write access: {hint}"
+    );
+    assert!(!pak_json.to_string().contains(personal_key_secret));
 }

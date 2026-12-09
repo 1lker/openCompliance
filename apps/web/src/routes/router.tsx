@@ -447,6 +447,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("deel", () => import("./screens/DeelScreen")),
   });
+  const jiraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jira,
+    validateSearch: searchParams(),
+    ...screenOptions("jira", () => import("./screens/JiraScreen")),
+  });
+  const linearRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.linear,
+    validateSearch: searchParams(),
+    ...screenOptions("linear", () => import("./screens/LinearScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -655,6 +667,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       pagerDutyRoute,
       bamboohrRoute,
       deelRoute,
+      jiraRoute,
+      linearRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

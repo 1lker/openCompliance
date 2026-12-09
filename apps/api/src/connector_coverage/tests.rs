@@ -386,6 +386,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Pagerduty,
             Provider::Bamboohr,
             Provider::Deel,
+            Provider::Jira,
+            Provider::Linear,
         ]
     );
     let google_only = assembled(
@@ -803,6 +805,8 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "pagerduty",
             "bamboohr",
             "deel",
+            "jira",
+            "linear",
         ]
     );
     for provider in providers {
@@ -4649,5 +4653,482 @@ async fn decided_gated_providers_report_unread_scopes_and_stay_uncovered_while_u
         assert_eq!(last, "2026-11-12T09:00:00Z", "{provider}/{rule_id}");
         assert_eq!(entry["unreadScopes"], json!([]), "{provider}/{rule_id}");
         assert_eq!(entry["partialReasons"], json!([]), "{provider}/{rule_id}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jira_and_linear_preserve_partial_reasons_unread_scopes_and_last_complete_run_at() {
+    use open_compliance_connectors::test_settings::{
+        self, Change as SettingChange, Value as SettingValue,
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+
+    let jira_cloud_id = crate::jira::test_support::CLOUD_ID;
+    let jira_site_url = crate::jira::test_support::SITE_URL;
+    let jira_config = crate::jira::Config::fixture(
+        &workspace,
+        url::Url::parse("http://127.0.0.1:1").unwrap(),
+        jira_cloud_id,
+        std::path::PathBuf::from("/run/secrets/jira_token"),
+        Some(crate::jira::test_support::ACCOUNT_EMAIL),
+        Some(jira_site_url),
+    );
+    let jira_name = jira_config.target_name();
+
+    let linear_org = crate::linear::test_support::ORGANIZATION;
+    let linear_config = crate::linear::Config::fixture(
+        &workspace,
+        url::Url::parse("http://127.0.0.1:1").unwrap(),
+        linear_org,
+        std::path::PathBuf::from("/run/secrets/linear_token"),
+    );
+    let linear_name = linear_config.target_name();
+
+    let deployment = app(&pool, None)
+        .layer(axum::Extension(jira_config))
+        .layer(axum::Extension(linear_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    let jira_rule = crate::jira::RULE;
+    let linear_rule = crate::linear::RULE;
+
+    let (jira_settings, linear_settings) = {
+        let mut conn = pool.acquire().await.unwrap();
+        let j = test_settings::resolve(&mut conn, &workspace, &crate::jira::PARAMETERS)
+            .await
+            .unwrap();
+        let l = test_settings::resolve(&mut conn, &workspace, &crate::linear::PARAMETERS)
+            .await
+            .unwrap();
+        (j, l)
+    };
+
+    // 1. First-ever run with SettingNotSet (no prior complete run, health Configured):
+    // lastCompleteRunAt is null and connector state is never_run, while partialReasons and
+    // unreadScopes (with unsetSettings) stay populated rather than [].
+    record_health(&pool, &workspace, Provider::Jira, HealthState::Configured).await;
+    record_health(&pool, &workspace, Provider::Linear, HealthState::Configured).await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        jira_rule,
+        jira_cloud_id,
+        &jira_name,
+        Coverage::interrupted(false, CoverageReason::SettingNotSet),
+        at(9),
+        Some(jira_settings.clone()),
+        &[
+            crate::jira::rules::PROJECT_KEYS.key,
+            crate::jira::rules::IMPLEMENTED_STATUSES.key,
+        ],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        linear_rule,
+        linear_org,
+        &linear_name,
+        Coverage::interrupted(false, CoverageReason::SettingNotSet),
+        at(9),
+        Some(linear_settings.clone()),
+        &[
+            crate::linear::rules::TEAM_KEYS.key,
+            crate::linear::rules::APPROVED_STATES.key,
+        ],
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    assert_eq!(connector(&view, "jira")["state"], "never_run");
+    assert_eq!(connector(&view, "jira")["lastCompleteRunAt"], Value::Null);
+    let jira_test = test_of(&view, "jira", jira_rule.id);
+    assert_eq!(jira_test["covers"], false);
+    assert_eq!(jira_test["lastCompleteRunAt"], Value::Null);
+    assert_eq!(jira_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        jira_test["unreadScopes"],
+        json!([{
+            "targetId": jira_cloud_id,
+            "targetName": jira_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Jira project keys", "Implemented statuses"],
+            "runReason": null,
+        }]),
+        "{jira_test}"
+    );
+
+    assert_eq!(connector(&view, "linear")["state"], "never_run");
+    assert_eq!(connector(&view, "linear")["lastCompleteRunAt"], Value::Null);
+    let linear_test = test_of(&view, "linear", linear_rule.id);
+    assert_eq!(linear_test["covers"], false);
+    assert_eq!(linear_test["lastCompleteRunAt"], Value::Null);
+    assert_eq!(linear_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        linear_test["unreadScopes"],
+        json!([{
+            "targetId": linear_org,
+            "targetName": linear_name,
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Linear team keys", "Approved workflow states"],
+            "runReason": null,
+        }]),
+        "{linear_test}"
+    );
+
+    // 2. Prior complete run at T1 (at(10)) + newer partial run (MissingPermission / RateLimit) at
+    // at(11) preserves lastCompleteRunAt == T1, partialReasons, and unreadScopes while staying
+    // uncovered.
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        jira_rule,
+        jira_cloud_id,
+        &jira_name,
+        Coverage::complete(),
+        at(10),
+        None,
+        &[],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        linear_rule,
+        linear_org,
+        &linear_name,
+        Coverage::complete(),
+        at(10),
+        None,
+        &[],
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Jira, HealthState::Degraded).await;
+    record_health(&pool, &workspace, Provider::Linear, HealthState::Degraded).await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        jira_rule,
+        jira_cloud_id,
+        &jira_name,
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        linear_rule,
+        linear_org,
+        &linear_name,
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let jira_test = test_of(&view, "jira", jira_rule.id);
+    assert_eq!(connector(&view, "jira")["state"], "degraded");
+    assert_eq!(jira_test["covers"], false);
+    assert_eq!(jira_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(jira_test["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        jira_test["unreadScopes"],
+        json!([{
+            "targetId": jira_cloud_id,
+            "targetName": jira_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{jira_test}"
+    );
+
+    let linear_test = test_of(&view, "linear", linear_rule.id);
+    assert_eq!(connector(&view, "linear")["state"], "degraded");
+    assert_eq!(linear_test["covers"], false);
+    assert_eq!(linear_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(linear_test["partialReasons"], json!(["rate_limit"]));
+    assert_eq!(
+        linear_test["unreadScopes"],
+        json!([{
+            "targetId": linear_org,
+            "targetName": linear_name,
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["rate_limit"],
+            "runReason": null,
+        }]),
+        "{linear_test}"
+    );
+
+    // 3. Prior complete run at T1 + newer SettingNotSet run (health Configured) keeps state ==
+    // "healthy" (not "never_run"), preserves lastCompleteRunAt == T1, and reports setting_not_set
+    // with unsetSettings.
+    record_health(&pool, &workspace, Provider::Jira, HealthState::Configured).await;
+    record_health(&pool, &workspace, Provider::Linear, HealthState::Configured).await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        jira_rule,
+        jira_cloud_id,
+        &jira_name,
+        Coverage::interrupted(true, CoverageReason::SettingNotSet),
+        at(12),
+        Some(jira_settings),
+        &[crate::jira::rules::APPROVED_STATUSES.key],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        linear_rule,
+        linear_org,
+        &linear_name,
+        Coverage::interrupted(true, CoverageReason::SettingNotSet),
+        at(12),
+        Some(linear_settings),
+        &[crate::linear::rules::LOOKBACK_DAYS.key],
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    assert_eq!(connector(&view, "jira")["state"], "healthy");
+    let jira_test = test_of(&view, "jira", jira_rule.id);
+    assert_eq!(jira_test["covers"], false);
+    assert_eq!(jira_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(jira_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        jira_test["unreadScopes"],
+        json!([{
+            "targetId": jira_cloud_id,
+            "targetName": jira_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Approved statuses"],
+            "runReason": null,
+        }]),
+        "{jira_test}"
+    );
+
+    assert_eq!(connector(&view, "linear")["state"], "healthy");
+    let linear_test = test_of(&view, "linear", linear_rule.id);
+    assert_eq!(linear_test["covers"], false);
+    assert_eq!(linear_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(linear_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        linear_test["unreadScopes"],
+        json!([{
+            "targetId": linear_org,
+            "targetName": linear_name,
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Audit period in days"],
+            "runReason": null,
+        }]),
+        "{linear_test}"
+    );
+
+    // 4. Complete decided runs (via real observe + store_run on a fresh workspace) report
+    // covers: true, partialReasons: [], unreadScopes: [], and state: "healthy".
+    let decided_workspace = access::random_token().unwrap();
+    let fake_jira = crate::jira::test_support::FakeJira::start().await;
+    fake_jira.expect_basic_auth(
+        crate::jira::test_support::ACCOUNT_EMAIL,
+        crate::jira::test_support::API_TOKEN,
+    );
+    fake_jira.serve_approved(Utc::now());
+    let (_jira_dir, jira_token_path) = crate::jira::test_support::token_file();
+    let live_jira_config = crate::jira::Config::fixture(
+        &decided_workspace,
+        fake_jira.origin.clone(),
+        jira_cloud_id,
+        jira_token_path,
+        Some(crate::jira::test_support::ACCOUNT_EMAIL),
+        Some(jira_site_url),
+    );
+
+    let fake_linear = crate::linear::test_support::FakeLinear::start().await;
+    fake_linear.serve_approved(Utc::now());
+    let (_linear_dir, linear_token_path) = crate::linear::test_support::token_file();
+    let live_linear_config = crate::linear::Config::fixture(
+        &decided_workspace,
+        fake_linear.origin.clone(),
+        linear_org,
+        linear_token_path,
+    );
+
+    let decided_deployment = app(&pool, None)
+        .layer(axum::Extension(live_jira_config.clone()))
+        .layer(axum::Extension(live_linear_config.clone()));
+    let decided_operator = sign_in(
+        &pool,
+        &decided_deployment,
+        &decided_workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+
+    {
+        let mut tx = pool.begin().await.unwrap();
+        for (param, change) in [
+            (
+                &crate::jira::rules::PROJECT_KEYS,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["CHG".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::jira::rules::ISSUE_TYPES,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["Change".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::jira::rules::IMPLEMENTED_STATUSES,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["Done".to_owned(), "Implemented".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::jira::rules::LOOKBACK_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 30 },
+                },
+            ),
+        ] {
+            test_settings::change(
+                &mut tx,
+                &decided_workspace,
+                jira_rule.id,
+                param,
+                change,
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        for (param, change) in [
+            (
+                &crate::linear::rules::TEAM_KEYS,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["ENG".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::linear::rules::TICKET_LABELS,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["change".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::linear::rules::APPROVED_STATES,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["Approved".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::linear::rules::IMPLEMENTED_STATES,
+                SettingChange::Operator {
+                    value: SettingValue::Names {
+                        names: vec!["Done".to_owned(), "Deployed".to_owned()],
+                    },
+                },
+            ),
+            (
+                &crate::linear::rules::LOOKBACK_DAYS,
+                SettingChange::Operator {
+                    value: SettingValue::Days { days: 30 },
+                },
+            ),
+        ] {
+            test_settings::change(
+                &mut tx,
+                &decided_workspace,
+                linear_rule.id,
+                param,
+                change,
+                "operator",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
+    let jira_collected = crate::jira::collect(&pool, &live_jira_config, crate::jira::deadline())
+        .await
+        .unwrap();
+    let linear_collected =
+        crate::linear::collect(&pool, &live_linear_config, crate::linear::deadline())
+            .await
+            .unwrap();
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::jira::store_run(
+            &mut tx,
+            &live_jira_config,
+            crate::jira::RunTrigger::Manual,
+            Some("operator"),
+            jira_collected,
+        )
+        .await
+        .unwrap();
+        crate::linear::store_run(
+            &mut tx,
+            &live_linear_config,
+            crate::linear::RunTrigger::Manual,
+            Some("operator"),
+            linear_collected,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (status, view) = get(&decided_deployment, ENDPOINT, &decided_operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    for (provider, rule_id) in [("jira", jira_rule.id), ("linear", linear_rule.id)] {
+        assert_eq!(connector(&view, provider)["state"], "healthy", "{provider}");
+        let entry = test_of(&view, provider, rule_id);
+        assert_eq!(entry["covers"], true, "{provider}");
+        assert!(entry["lastCompleteRunAt"].is_string(), "{provider}");
+        assert_eq!(entry["partialReasons"], json!([]), "{provider}");
+        assert_eq!(entry["unreadScopes"], json!([]), "{provider}");
     }
 }

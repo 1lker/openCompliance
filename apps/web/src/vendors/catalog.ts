@@ -68,6 +68,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   pagerduty: "pagerduty",
   bamboohr: "bamboohr",
   deel: "deel",
+  atlassian: "jira",
+  linear: "linear",
 };
 
 /**

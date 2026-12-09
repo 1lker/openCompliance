@@ -2761,3 +2761,115 @@ Configure PagerDuty rule parameters on each test's **Settings** page under **Tes
 - **Scheduling and on-demand runs:** Nothing runs on a schedule until an operator enables it on the **PagerDuty** screen (`POST /api/connectors/pagerduty/schedule`, 1 to 168 hours). Choose **Run now** (`POST /api/connectors/pagerduty/runs`) for an on-demand run.
 - **Pagination and rate limits:** Classic offset endpoints send `limit=100`, `offset`, and `total=true`; exceeding PagerDuty's 10,000-record classic ceiling, truncating below `total`, or returning an empty page with `more: true` fails closed as `insufficient_evidence` (`pagination_gap`). Cursor endpoints (`/incidents/reviews`, `/incidents/reviews/action_items`, `/audit/records`) guard against repeated/blank cursors and `more: true` with no cursor. On HTTP `429` (PagerDuty documents 960 requests/min per token/key), the connector waits using `ratelimit-reset` or `Retry-After` (or exponential backoff) within the run deadline and fails closed as `rate_limit` if throttling persists.
 - **Offline replay and secret hygiene:** Every run saves a complete receipt in PostgreSQL with all normalized inputs (no keys, client secrets, or bearer tokens) and records four portable checks with compact judged inputs that stay within the 64 KiB export limit and verify offline (see [Replay a connector check](#replay-a-connector-check)). Open **Setup check** as a workspace operator to verify **PagerDuty connection** and **PagerDuty workspace** without exposing secret contents.
+
+## Jira Cloud setup
+
+The Jira Cloud and Jira Service Management connector reads one Atlassian Cloud site over HTTPS through the official Atlassian API gateway (`https://api.atlassian.com/ex/jira/{cloudId}`) and evaluates `jira.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must receive independent approval by someone other than the requester before reaching an implemented status. The project's Jira Cloud `projectTypeKey` decides which approval rule applies per ticket: Jira Service Management (`service_desk`) projects use JSM approval records exclusively and never fall back to workflow transitions, while other Jira project types (such as Jira Software `software`, `business`, or `product_discovery`) use native workflow status transitions into operator-configured `approved_statuses`. It issues strictly read-only HTTP `GET` requests, reads metadata fields only (never issue descriptions or comments), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+Two read-only Atlassian token modes work against the same `https://api.atlassian.com/ex/jira/{cloudId}` gateway and classic scopes:
+
+- **Atlassian Scoped API Token (recommended for unattended/scheduled runs):** Create a scoped API token for a dedicated read-only Atlassian user with only the required scopes below (valid up to 1 year), put the token in the file named by `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`, and set `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` to that Atlassian account's email address. Open Compliance sends `Authorization: Basic base64(email:token)`.
+- **Atlassian OAuth 2.0 (3LO) Bearer token:** Leave `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` unset and store a read-only OAuth 2.0 access token in `OPEN_COMPLIANCE_JIRA_TOKEN_FILE`. Open Compliance sends `Authorization: Bearer <token>`. Note that Atlassian OAuth 2.0 3LO access tokens expire after 1 hour, so unattended schedules require external token refresh or a Scoped API Token.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
+| `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token |
+| `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
+| `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
+
+### Required scopes, Jira permissions, and JSM plan notes
+
+Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `manage:jira-configuration`, or `write:servicedesk-request`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read:jira-work` | Read-only (`GET`) | Search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
+| `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
+
+In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
+
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
+- **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
+- **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
+- **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
+  - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. Atlassian's published pricing places JSM Change Management on **JSM Premium** or **Enterprise** (behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`).
+  - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
+  - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
+
+### Test settings
+
+Configure parameters for `jira.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Jira project keys | `project_keys` | Project keys (for example `CHG`, `IT`) to sample (`[A-Za-z][A-Za-z0-9_]*`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue types | `issue_types` | Issue type names (for example `Change`, `Access Request`); confirming **None** includes all issue types in the configured projects | `insufficient_evidence` (`setting_not_set`) |
+| Approved statuses | `approved_statuses` | Workflow statuses marking approval for non-`service_desk` projects (for example `Approved`); must be disjoint from `implemented_statuses` | Allowed for `service_desk`-only sites; `insufficient_evidence` (`setting_not_set`) if any non-`service_desk` ticket is sampled or if overlapping `implemented_statuses` |
+| Implemented statuses | `implemented_statuses` | Workflow statuses marking implementation (for example `Done`, `Implemented`); must be disjoint from `approved_statuses` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** On `service_desk` projects, every JSM approval gate must end independently approved (`finalDecision == "approved"`, `completedDate <= implemented_at`, approving `accountId != requester.accountId`); a `declined` record is superseded only by a strictly later independent `approved` record on the same gate, while `pending`, `self_approved`, post-implementation, undated `declined`, or missing-identity records are never superseded. On non-`service_desk` projects, the latest pre-implementation native status transition into `approved_statuses` (`fromString != toString`) must be authored by an account with `accountId != requester.accountId`. Reopened tickets re-implemented inside the audit window require a fresh approval strictly after the prior implementation. Self-approvals, unapproved tickets, and post-implementation approvals all **fail**. Zero sampled tickets in the audit period stay `insufficient_evidence` because missing **Browse projects** or issue security levels silently hide tickets.
+- **Error classification:** HTTP `401` marks connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403` marks health `degraded` with `missing_permission` naming the refused scope (`read:jira-work` or `read:servicedesk-request`), except when another call in the same run already proved that scope granted (per-issue `403`s fail closed as `source_unavailable` without reporting an already-proven scope missing). HTTP `404` on `/approval` records `approval_record_unavailable` (`source_unavailable`), and HTTP `404` on `/remotelink` fails closed (`source_unavailable`, `degraded`). HTTP `429` retries honoring `Retry-After` or exponential backoff within the run deadline before recording `rate_limit`. Contradictory pagination flags, repeated `nextPageToken` cycles, `size != values.len()`, missing `isLast`/`isLastPage`, unknown `finalDecision` values, or deadline expiry all fail closed (`pagination_gap` / `insufficient_evidence`).
+- **Linked pull requests and disabled Issue Linking:** Remote links matching pull/merge request paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage. When global Jira **Issue Linking** is disabled on the site and `/remotelink` returns Jira's HTTP `403` issue-linking-disabled response, Open Compliance records an informational `issue-linking-disabled` observation, keeps connection health `verified`, does not report `read:jira-work` missing, and completes approval verification normally.
+- **Offline replay:** Every run stores a normalized receipt in `jira_runs.receipt` (no tokens, descriptions, or comments) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline, including which approval rule decided each ticket.
+
+## Linear setup
+
+The Linear connector reads one Linear workspace over HTTPS through Linear's official GraphQL endpoint (`https://api.linear.app/graphql`) and evaluates `linear.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must have an independent workflow state transition (`IssueHistory`) into an operator-configured approved state by someone other than the issue creator before entering an implemented state. It issues strictly read-only GraphQL queries (zero mutations), reads metadata fields only (never issue descriptions, comments, or user emails), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+- **OAuth 2.0 (`read` scope) bearer token only — recommended `client_credentials` (`actor=app`) with external rotation:** Open Compliance sends `Authorization: Bearer <token>` using the token read fresh from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` on every run (no server restart needed after rotation). Under Linear's OAuth 2.0 token lifetimes (migrated April 1, 2026):
+  - **`client_credentials` (`actor=app`) app tokens (recommended for unattended/scheduled runs):** Valid for **30 days**; mint a `read`-scope app token and rotate it externally into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` before expiry. Private-team access for `actor=app` tokens is granted on the OAuth app's details page in Linear rather than via individual user team membership.
+  - **Authorization-code user tokens:** Access tokens expire after **24 hours** (with **30-day** rotating refresh tokens), so unattended schedules require external refresh into `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` at least daily.
+- **Personal API Keys (`lin_api_...`) are explicitly refused:** Open Compliance requires OAuth 2.0 `Authorization: Bearer <token>` tokens. Linear Personal API Keys use a different header format (`Authorization: <key>` without `Bearer`) and their scopes cannot be checked from the key string, so `lin_api_` keys are rejected during token validation and setup checks before any network request is made.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Linear connector |
+| `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Yes (when enabled) | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused) |
+
+### Required scope, workflow model, and plan notes
+
+Never grant write or admin scopes (`write`, `issues:create`, `comments:create`, or `admin`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list active and archived issues and labels in configured teams (`issues` with `includeArchived: true`), read per-issue workflow state transitions (`IssueHistory`), and read linked pull request attachments (`attachments`) |
+
+Plan and coverage notes:
+
+- **Plan support:** GraphQL read access (`read` scope) works on **every Linear plan including Free**. Linear's workspace Audit Log (`auditEntries`, 90-day retention) requires **Linear Enterprise** and is not queried by this check.
+- **State-transition approval model:** Linear has no native approval object, so approvals are verified from `IssueHistory` transitions where `fromState != toState`, `toState` matches `approved_states`, `createdAt <= implemented_at`, and `actor.id != creator.id`.
+- **Private teams:** Private teams are invisible to Linear's API unless the OAuth app has been granted access to those private teams on its app details page (for `client_credentials` / `actor=app` tokens) or the authorizing user belongs to those teams (for authorization-code tokens). Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
+
+### Test settings
+
+Configure parameters for `linear.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Linear team keys | `team_keys` | Team keys (for example `ENG`, `SEC`) to sample (`[A-Za-z0-9_-]+`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue labels | `ticket_labels` | Issue label names (for example `change`, `access-request`); confirming **None** includes all issues in the configured teams | `insufficient_evidence` (`setting_not_set`) |
+| Approved workflow states | `approved_states` | Workflow state names marking approval (for example `Approved`); must be disjoint from `implemented_states` | `insufficient_evidence` (`setting_not_set`) |
+| Implemented workflow states | `implemented_states` | Workflow state names marking implementation (for example `Done`, `Deployed`); must be disjoint from `approved_states` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** All issue, label, history, and attachment queries pass `includeArchived: true` so archived implemented issues within the audit window are evaluated. A sampled implemented issue passes only when `approved_states` and `implemented_states` are disjoint and the latest pre-implementation `IssueHistory` transition into `approved_states` (`fromState != toState`, `createdAt <= implemented_at`) was authored by a non-empty `actor.id != creator.id`. Reopened issues re-implemented inside the audit window require a fresh approval transition strictly after the prior implementation. Self-approvals (including after rework), missing approval transitions, and post-implementation approvals all **fail**. Missing `creator.id`, missing `actor.id` on the latest pre-implementation approval transition, overlapping `approved_states`/`implemented_states`, hidden/missing teams, organization mismatch, or zero sampled issues stay `insufficient_evidence`.
+- **Error classification:** HTTP `401`, GraphQL `AUTHENTICATION_ERROR`, rejected `lin_api_` keys, or `organization.urlKey` mismatch mark connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403`, GraphQL `FORBIDDEN`, or inaccessible private teams mark health `degraded` with `missing_permission`. HTTP `429` or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
+- **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
+- **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `non-code-change-management`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.

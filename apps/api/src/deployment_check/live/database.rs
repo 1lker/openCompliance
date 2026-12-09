@@ -244,6 +244,14 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let jira = match &target.jira {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let linear = match &target.linear {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -278,6 +286,8 @@ pub(super) async fn connector_workspaces(
         (ProbeId::PagerdutyWorkspace, pagerduty),
         (ProbeId::BamboohrWorkspace, bamboohr),
         (ProbeId::DeelWorkspace, deel),
+        (ProbeId::JiraWorkspace, jira),
+        (ProbeId::LinearWorkspace, linear),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

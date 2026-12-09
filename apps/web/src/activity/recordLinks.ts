@@ -46,6 +46,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "knowbe4_",
   "onepassword_",
   "pagerduty_",
+  "jira_",
+  "linear_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

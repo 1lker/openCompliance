@@ -934,6 +934,8 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/pagerduty", "PagerDuty"],
     ["/bamboohr", "BambooHR"],
     ["/deel", "Deel"],
+    ["/jira", "Jira Cloud"],
+    ["/linear", "Linear"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -1345,7 +1347,7 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   await expectAccessible(page);
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, and Deel are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
   let datadogOwnReads = 0;
   await page.route(/\/api\/connectors\/datadog$/, (route) => {
     datadogOwnReads += 1;
@@ -1393,7 +1395,19 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     resources: ["deel"],
     secretReference: { source: "file", reference: "/run/secrets/deel_token" },
   };
-  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel]);
+  const jira: Connector = {
+    ...intune,
+    provider: "jira",
+    resources: ["https://northwind.atlassian.net"],
+    secretReference: { source: "file", reference: "/run/secrets/jira_token" },
+  };
+  const linear: Connector = {
+    ...intune,
+    provider: "linear",
+    resources: ["northwind-eng"],
+    secretReference: { source: "file", reference: "/run/secrets/linear_token" },
+  };
+  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
@@ -1404,6 +1418,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
     { label: "PagerDuty", href: "/pagerduty", resourceText: "1 account", secretFile: "…/pagerduty_oauth_client_secret" },
     { label: "BambooHR", href: "/bamboohr", resourceText: "1 company", secretFile: "…/bamboohr_api_key" },
     { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
+    { label: "Jira Cloud", href: "/jira", resourceText: "1 site", secretFile: "…/jira_token" },
+    { label: "Linear", href: "/linear", resourceText: "1 workspace", secretFile: "…/linear_token" },
   ] as const;
 
   for (const item of cases) {

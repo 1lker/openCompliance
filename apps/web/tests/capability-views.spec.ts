@@ -140,6 +140,12 @@ test("every view hides by the capability its route requires in the contract", ()
   ]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.deel?.requires);
   }
+  for (const route of ["POST /api/connectors/jira/schedule", "POST /api/connectors/jira/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.jira?.requires);
+  }
+  for (const route of ["POST /api/connectors/linear/schedule", "POST /api/connectors/linear/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.linear?.requires);
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -191,6 +197,8 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "pagerduty")).toBe(true);
   expect(lacksViewCapability(controlOwner, "bamboohr")).toBe(true);
   expect(lacksViewCapability(controlOwner, "deel")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

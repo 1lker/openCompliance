@@ -30,6 +30,7 @@ const probeIds = new Set<string>([
   "pagerduty_connection", "pagerduty_workspace",
   "bamboohr_connection", "bamboohr_workspace",
   "deel_connection", "deel_workspace",
+  "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

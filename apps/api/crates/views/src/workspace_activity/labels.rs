@@ -614,6 +614,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "audit_risk_snapshot_read",
         "Selected risk assessment snapshot viewed",
     ),
+    ("jira_collected", "Jira Cloud check run"),
+    ("jira_schedule_configured", "Jira Cloud schedule updated"),
+    ("linear_collected", "Linear check run"),
+    ("linear_schedule_configured", "Linear schedule updated"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -658,7 +662,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0175_iso27001_isms_readiness.sql");
+        let migration = include_str!("../../../../migrations/0176_ticketing_connectors.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

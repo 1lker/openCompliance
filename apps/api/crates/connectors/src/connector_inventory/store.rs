@@ -641,6 +641,32 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM deel_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Jira => {
+            "SELECT
+                (SELECT max(finished_at) FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM jira_runs
+                 WHERE workspace_id = $1 AND cloud_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM jira_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Linear => {
+            "SELECT
+                (SELECT max(finished_at) FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM linear_runs
+                 WHERE workspace_id = $1 AND organization = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM linear_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
@@ -658,7 +684,9 @@ pub(crate) async fn run_times(
         | Provider::Knowbe4
         | Provider::Onepassword
         | Provider::Pagerduty
-        | Provider::Bamboohr => query.bind(resources),
+        | Provider::Bamboohr
+        | Provider::Jira
+        | Provider::Linear => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

@@ -62,6 +62,8 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "pagerduty"
     || requestedView === "bamboohr"
     || requestedView === "deel"
+    || requestedView === "jira"
+    || requestedView === "linear"
     || requestedView === "setup-check"
     || requestedView === "migrations"
     || requestedView === "connectors"
@@ -88,7 +90,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
-    || view === "bamboohr" || view === "deel"
+    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans";
 }
@@ -147,7 +149,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "processing-activities" || view === "prowler-scans")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "processing-activities" || view === "prowler-scans")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))

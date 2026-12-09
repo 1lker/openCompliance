@@ -15142,7 +15142,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15214,7 +15214,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15286,7 +15286,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15378,7 +15378,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15480,7 +15480,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15753,6 +15753,239 @@
           },
           "404": {
             "description": "No Jamf Pro server is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira": {
+      "get": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "readJiraConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Jira Cloud connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira/runs": {
+      "post": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "runJiraNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JiraOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jira Cloud site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (jira_run_in_progress), collection is paused on a restored installation (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jira/schedule": {
+      "post": {
+        "tags": [
+          "jira::routes"
+        ],
+        "operationId": "configureJiraSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JiraScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Jira Cloud site is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -16462,6 +16695,239 @@
           },
           "404": {
             "description": "No KnowBe4 console is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/linear": {
+      "get": {
+        "tags": [
+          "linear::routes"
+        ],
+        "operationId": "readLinearConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Linear connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/linear/runs": {
+      "post": {
+        "tags": [
+          "linear::routes"
+        ],
+        "operationId": "runLinearNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinearOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Linear organization is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (linear_run_in_progress), collection is paused on a restored installation (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/linear/schedule": {
+      "post": {
+        "tags": [
+          "linear::routes"
+        ],
+        "operationId": "configureLinearSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinearScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinearConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Linear organization is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -65817,7 +66283,9 @@
           "onepassword",
           "pagerduty",
           "bamboohr",
-          "deel"
+          "deel",
+          "jira",
+          "linear"
         ]
       },
       "ConnectorResourceCheck": {
@@ -78857,6 +79325,7 @@
           "iso27001_soa_not_approved",
           "iso27001_soa_not_draft",
           "jamf_pro_run_in_progress",
+          "jira_run_in_progress",
           "jumpcloud_api_key_refused",
           "jumpcloud_api_key_unreadable",
           "jumpcloud_missing_scope",
@@ -78870,6 +79339,7 @@
           "last_operator",
           "lead_reviewer_required",
           "library_changed",
+          "linear_run_in_progress",
           "link_already_ended",
           "malformed_csv",
           "managed_identity_config_is_operator_only",
@@ -91253,6 +91723,627 @@
         },
         "additionalProperties": false
       },
+      "JiraActor": {
+        "type": "object",
+        "description": "An Atlassian user account identity (immutable `accountId` plus display name).",
+        "required": [
+          "accountId",
+          "displayName"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraApprovalRule": {
+        "type": "string",
+        "description": "Which approval rule evaluated a sampled Jira ticket, determined by its project's\n`projectTypeKey` (`service_desk` vs other Jira project types).",
+        "enum": [
+          "jsm_approval_record",
+          "workflow_status_transition"
+        ]
+      },
+      "JiraAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the Jira connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "sampledTickets",
+          "approved",
+          "selfApproved",
+          "unapproved",
+          "approvedAfterImplementation",
+          "undecided",
+          "tickets",
+          "ticketsWithoutApproval"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "approvedAfterImplementation": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "issueLinkingDisabled": {
+            "type": "boolean",
+            "description": "True when Jira Cloud returned HTTP 403 on `/remotelink` because global Issue Linking is\ndisabled on the site."
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Parameter keys of unset or invalid settings blocking deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "sampledTickets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "selfApproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraTicketResult"
+            }
+          },
+          "ticketsWithoutApproval": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted keys of sampled tickets that failed approval checks."
+          },
+          "unapproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraAuthMode": {
+        "type": "string",
+        "description": "Which Atlassian authentication mode is configured for this deployment.",
+        "enum": [
+          "scoped_api_token",
+          "oauth_bearer"
+        ]
+      },
+      "JiraConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "cloudId",
+          "siteUrl",
+          "authMode",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "authMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraAuthMode",
+                "description": "Configured authentication mode (`scoped_api_token` or `oauth_bearer`); null while\nunconfigured."
+              }
+            ]
+          },
+          "cloudId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical lowercase Atlassian Cloud ID UUID."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Jira Cloud site connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JiraParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraScope"
+            }
+          },
+          "siteUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional display-only Jira Cloud site URL (`https://<subdomain>.atlassian.net`)."
+          }
+        }
+      },
+      "JiraLinkedPullRequest": {
+        "type": "object",
+        "description": "Sanitized HTTPS link to a pull or merge request read from `/remotelink`.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraOutcome": {
+        "type": "string",
+        "description": "Outcome of a Jira approval check run.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "JiraParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "projectKeys",
+          "issueTypes",
+          "approvedStatuses",
+          "implementedStatuses",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase approved workflow statuses for non-Service Management projects\n(`None` while unset; must be disjoint from `implemented_statuses`)."
+          },
+          "implementedStatuses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase implemented workflow statuses (`None` while unset)."
+          },
+          "issueTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase issue type names (`None` while unset; `Some([])` includes all types)."
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Audit period in positive whole days (`1..=65535`); null while unset.",
+            "minimum": 0
+          },
+          "projectKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase Jira project keys (`None` while unset)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JiraAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraRunFailure",
+                "description": "Why collection failed at token load, authentication, rate-limiting, or transport; null\notherwise."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JiraOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/JiraRunTrigger"
+          }
+        }
+      },
+      "JiraRunFailure": {
+        "type": "string",
+        "description": "Why a run failed at token load or authentication/transport before completing collection.",
+        "enum": [
+          "token_unreadable",
+          "token_refused",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "JiraRunTrigger": {
+        "type": "string",
+        "description": "Who started a Jira Cloud run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "JiraSchedule": {
+        "type": "object",
+        "description": "The workspace's Jira Cloud schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "JiraScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run observed this scope succeed (`true`), refused (`false`), or did not\nexercise it (`null`)."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "JiraStatusTransition": {
+        "type": "object",
+        "description": "One status transition read from `GET /rest/api/3/issue/{key}/changelog`.",
+        "required": [
+          "createdAt",
+          "fromStatus",
+          "toStatus",
+          "author"
+        ],
+        "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fromStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraTicketResult": {
+        "type": "object",
+        "description": "Per-ticket evaluation result stored in the receipt and returned by `GET /api/connectors/jira`.",
+        "required": [
+          "key",
+          "issueId",
+          "projectKey",
+          "issueType",
+          "title",
+          "currentStatus",
+          "approvalRule",
+          "requester",
+          "approver",
+          "approvalAt",
+          "implementedAt",
+          "transitions",
+          "linkedPullRequests",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "approvalAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvalRule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraApprovalRule"
+              }
+            ]
+          },
+          "approver": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "currentStatus": {
+            "type": "string"
+          },
+          "implementedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "issueId": {
+            "type": "string"
+          },
+          "issueType": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraLinkedPullRequest"
+            }
+          },
+          "projectKey": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requester": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JiraActor"
+              }
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/JiraTicketStanding"
+          },
+          "title": {
+            "type": "string"
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JiraStatusTransition"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "JiraTicketStanding": {
+        "type": "string",
+        "description": "What the rule established for one sampled ticket.",
+        "enum": [
+          "approved",
+          "self_approved",
+          "unapproved",
+          "approved_after_implementation",
+          "approval_record_unavailable",
+          "unreadable_history",
+          "unreadable_approval",
+          "missing_requester",
+          "approver_identity_missing",
+          "setting_not_set"
+        ]
+      },
       "JumpcloudAdministrator": {
         "type": "object",
         "description": "One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`.",
@@ -92927,6 +94018,576 @@
           "planned",
           "fieldwork",
           "closed"
+        ]
+      },
+      "LinearActor": {
+        "type": "object",
+        "description": "A Linear user account identity (immutable `id` plus display `name`; email is never stored).",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the Linear connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "sampledTickets",
+          "approved",
+          "selfApproved",
+          "unapproved",
+          "approvedAfterImplementation",
+          "undecided",
+          "tickets",
+          "ticketsWithoutApproval"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "approvedAfterImplementation": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Parameter keys of unset or invalid settings blocking deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LinearOutcome"
+          },
+          "sampledTickets": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "selfApproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinearTicketResult"
+            }
+          },
+          "ticketsWithoutApproval": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted identifiers of sampled issues that failed approval checks."
+          },
+          "unapproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "organization",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Linear organization connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "organization": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical lowercase Linear organization `urlKey` slug; null while unconfigured."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/LinearParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinearScope"
+            }
+          }
+        }
+      },
+      "LinearLinkedPullRequest": {
+        "type": "object",
+        "description": "Sanitized HTTPS link to a pull or merge request read from Linear `attachments`.",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearOutcome": {
+        "type": "string",
+        "description": "Outcome of a Linear approval check run.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "LinearParameters": {
+        "type": "object",
+        "description": "Normalized operator parameters for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "teamKeys",
+          "ticketLabels",
+          "approvedStates",
+          "implementedStates",
+          "lookbackDays"
+        ],
+        "properties": {
+          "approvedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase approved workflow states (`None` while unset)."
+          },
+          "implementedStates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase implemented workflow states (`None` while unset)."
+          },
+          "lookbackDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Audit period in positive whole days (`1..=65535`); null while unset.",
+            "minimum": 0
+          },
+          "teamKeys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase Linear team keys (`None` while unset)."
+          },
+          "ticketLabels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized lowercase issue label names (`None` while unset; `Some([])` includes all issues)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/LinearAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearRunFailure",
+                "description": "Why collection failed at token load, authentication, rate-limiting, or transport; null\notherwise."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LinearOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/LinearRunTrigger"
+          }
+        }
+      },
+      "LinearRunFailure": {
+        "type": "string",
+        "description": "Why a run failed at token load or authentication/transport before completing collection.",
+        "enum": [
+          "token_unreadable",
+          "token_refused",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "LinearRunTrigger": {
+        "type": "string",
+        "description": "Who started a Linear run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "LinearSchedule": {
+        "type": "object",
+        "description": "The workspace's Linear schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "LinearScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run observed this scope succeed (`true`), refused (`false`), or did not\nexercise it (`null`)."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "LinearStateTransition": {
+        "type": "object",
+        "description": "One workflow state transition read from Linear `IssueHistory`.",
+        "required": [
+          "createdAt",
+          "fromState",
+          "toState",
+          "actor"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearActor"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fromState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearTicketResult": {
+        "type": "object",
+        "description": "Per-issue evaluation result stored in the receipt and returned by `GET /api/connectors/linear`.",
+        "required": [
+          "identifier",
+          "issueId",
+          "teamKey",
+          "labels",
+          "title",
+          "currentState",
+          "requester",
+          "approver",
+          "approvalAt",
+          "implementedAt",
+          "transitions",
+          "linkedPullRequests",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "approvalAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approver": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearActor"
+              }
+            ]
+          },
+          "currentState": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "implementedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "issueId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linkedPullRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinearLinkedPullRequest"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requester": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinearActor"
+              }
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/LinearTicketStanding"
+          },
+          "teamKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinearStateTransition"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinearTicketStanding": {
+        "type": "string",
+        "description": "What the rule established for one sampled Linear issue.",
+        "enum": [
+          "approved",
+          "self_approved",
+          "unapproved",
+          "approved_after_implementation",
+          "unreadable_history",
+          "missing_requester",
+          "approver_identity_missing"
         ]
       },
       "LinkItemDocument": {
@@ -106315,6 +107976,10 @@
           "bamboohr_workspace",
           "deel_connection",
           "deel_workspace",
+          "jira_connection",
+          "jira_workspace",
+          "linear_connection",
+          "linear_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",

@@ -29,8 +29,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4, microsoft_defender_endpoint,
-    mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
@@ -592,6 +592,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     pagerduty_connector::CATALOG[3],
     bamboohr::CATALOG,
     deel::CATALOG,
+    jira::CATALOG,
+    linear::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -638,6 +640,8 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::onepassword::RULE,
         crate::bamboohr::RULE,
         crate::deel::RULE,
+        crate::jira::RULE,
+        crate::linear::RULE,
     ])
     .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
@@ -680,6 +684,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::datadog::PARAMETERS,
             crate::knowbe4::PARAMETERS,
             crate::onepassword::PARAMETERS,
+            crate::jira::PARAMETERS,
+            crate::linear::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -720,6 +726,8 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
         .chain(pagerduty_connector::PARAMETER_INPUTS)
+        .chain(crate::jira::PARAMETER_INPUTS)
+        .chain(crate::linear::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -745,6 +753,8 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::datadog::JUDGE,
             crate::knowbe4::JUDGE,
             crate::onepassword::JUDGE,
+            crate::jira::JUDGE,
+            crate::linear::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

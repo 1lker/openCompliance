@@ -80,6 +80,10 @@ const probeLabels: Record<ProbeId, string> = {
   bamboohr_workspace: "BambooHR connector workspace",
   deel_connection: "Deel connection",
   deel_workspace: "Deel connector workspace",
+  jira_connection: "Jira Cloud connection",
+  jira_workspace: "Jira Cloud connector workspace",
+  linear_connection: "Linear connection",
+  linear_workspace: "Linear connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -99,6 +103,7 @@ const connectorIds: readonly ProbeId[] = [
   "onepassword_connection", "onepassword_workspace",
   "pagerduty_connection", "pagerduty_workspace",
   "bamboohr_connection", "bamboohr_workspace", "deel_connection", "deel_workspace",
+  "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "prowler_workspace",
 ];
 
@@ -162,6 +167,10 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   bamboohr_workspace: "bamboohr",
   deel_connection: "deel",
   deel_workspace: "deel",
+  jira_connection: "jira",
+  jira_workspace: "jira",
+  linear_connection: "linear",
+  linear_workspace: "linear",
   prowler_workspace: "prowler",
 };
 

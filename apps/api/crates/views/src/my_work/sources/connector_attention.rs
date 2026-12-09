@@ -48,6 +48,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("pagerduty", "PagerDuty"),
     ("bamboohr", "BambooHR"),
     ("deel", "Deel"),
+    ("jira", "Jira Cloud"),
+    ("linear", "Linear"),
 ];
 
 fn items() -> String {

@@ -134,6 +134,8 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   pagerduty: "pagerduty",
   bamboohr: "bamboohr",
   deel: "deel",
+  jira: "jira",
+  linear: "linear",
 };
 
 /** The response does not describe the signed-in member's own queue. */

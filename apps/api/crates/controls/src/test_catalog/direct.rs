@@ -1059,6 +1059,8 @@ mod tests {
                 "gitlab-merged-mr-approved",
                 "gitlab-approval-rule-on-production-branch",
                 "gitlab-author-and-committers-cannot-approve",
+                "jira.change-and-access-approvals",
+                "linear.change-and-access-approvals",
             ])
         );
         assert_eq!(

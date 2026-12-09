@@ -284,6 +284,16 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Deel connection actions"],
     mock: (page) => page.route(connections.deel.path, (route) => route.fulfill({ json: connections.deel.connected })),
   },
+  {
+    name: "Jira Cloud, connected", path: viewPaths.jira, title: "Jira Cloud",
+    actions: ["Run again", "Jira Cloud connection actions"],
+    mock: (page) => page.route(connections.jira.path, (route) => route.fulfill({ json: connections.jira.connected })),
+  },
+  {
+    name: "Linear, connected", path: viewPaths.linear, title: "Linear",
+    actions: ["Run again", "Linear connection actions"],
+    mock: (page) => page.route(connections.linear.path, (route) => route.fulfill({ json: connections.linear.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

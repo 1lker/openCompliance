@@ -58,6 +58,8 @@ export const viewPaths = {
   pagerduty: "/pagerduty",
   bamboohr: "/bamboohr",
   deel: "/deel",
+  jira: "/jira",
+  linear: "/linear",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

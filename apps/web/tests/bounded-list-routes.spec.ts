@@ -62,6 +62,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/bamboohr/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest BambooHR roster, which every run reads in full",
   "/api/connectors/deel": "the scopes are the fixed documented Deel Read-only preset set; the roster and latest assessment hold the organization's people, which every run reads in full",
   "/api/connectors/deel/joiners-and-leavers": "the joiners and leavers of a period are drawn from the latest Deel roster, which every run reads in full",
+  "/api/connectors/jira": "the scopes are the fixed shipped Jira Cloud set; the latest run lists the sampled change and access tickets evaluated within the configured audit period, which every run reads in full",
+  "/api/connectors/linear": "the scopes are the fixed shipped Linear set; the latest run lists the sampled change and access issues evaluated within the configured audit period, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",

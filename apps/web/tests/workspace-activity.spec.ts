@@ -1012,7 +1012,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, PagerDuty, BambooHR, and Deel runs and schedule changes read as their own events with connector links", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear runs and schedule changes read as their own events with connector links", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
@@ -1033,6 +1033,10 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
     event("9007199254741007", "bamboohr_schedule_configured"),
     event("9007199254741006", "deel_collected"),
     event("9007199254741005", "deel_schedule_configured"),
+    event("9007199254741004", "jira_collected"),
+    event("9007199254741003", "jira_schedule_configured"),
+    event("9007199254741002", "linear_collected"),
+    event("9007199254741001", "linear_schedule_configured"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1044,7 +1048,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(14);
+  await expect(rows).toHaveCount(18);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1058,6 +1062,10 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.nth(11)).toContainText("BambooHR schedule updated");
   await expect(rows.nth(12)).toContainText("Deel check run");
   await expect(rows.nth(13)).toContainText("Deel schedule updated");
+  await expect(rows.nth(14)).toContainText("Jira Cloud check run");
+  await expect(rows.nth(15)).toContainText("Jira Cloud schedule updated");
+  await expect(rows.nth(16)).toContainText("Linear check run");
+  await expect(rows.nth(17)).toContainText("Linear schedule updated");
 
   // Datadog, PagerDuty, BambooHR, and Deel activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();

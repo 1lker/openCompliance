@@ -59,6 +59,8 @@ pub enum Provider {
     Pagerduty,
     Bamboohr,
     Deel,
+    Jira,
+    Linear,
 }
 
 impl Provider {
@@ -96,6 +98,8 @@ impl Provider {
             Self::Pagerduty => "pagerduty",
             Self::Bamboohr => "bamboohr",
             Self::Deel => "deel",
+            Self::Jira => "jira",
+            Self::Linear => "linear",
         }
     }
 

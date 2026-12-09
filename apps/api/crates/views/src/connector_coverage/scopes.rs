@@ -23,7 +23,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
+    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -177,16 +177,17 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Pagerduty => ScopeKind::Account,
         Provider::Bamboohr => ScopeKind::Company,
         Provider::Deel => ScopeKind::Organization,
+        Provider::Jira => ScopeKind::Tenant,
+        Provider::Linear => ScopeKind::Organization,
     }
 }
 
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, Datadog, KnowBe4, and 1Password track decidedness separately so
-/// partial or
-/// unset-setting runs still report unread scopes, partial reasons, unset settings, and earlier
-/// complete run times.
+/// Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear track
+/// decidedness separately so partial or unset-setting runs still report unread scopes, partial
+/// reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
@@ -198,6 +199,8 @@ pub(super) struct Configured {
     datadog_decided: bool,
     knowbe4_decided: bool,
     onepassword_decided: bool,
+    jira_decided: bool,
+    linear_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
@@ -549,6 +552,53 @@ impl Configured {
                 },
             ),
         ));
+        // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
+        // preserves unread scopes, partial reasons, unset settings, and earlier complete run times
+        // while `jira_decided` keeps the test uncovered unless the latest run replays to a
+        // decided outcome under current settings.
+        let mut jira_scopes = BTreeSet::new();
+        let mut jira_decided = false;
+        if let Some(config) = jira::routes::configured_for(&platforms.jira, workspace) {
+            let target_id = config.cloud_id().to_owned();
+            names.insert(
+                (
+                    Provider::Jira.as_str(),
+                    ScopeKind::Tenant,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            jira_scopes.insert(target_id);
+            let settings = test_settings::resolve(connection, workspace, &jira::PARAMETERS).await?;
+            jira_decided =
+                jira::latest_run_decided(connection, workspace, config.cloud_id(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Jira, Listed::Only(jira_scopes)));
+        // Linear reads the deployment's organization slug. Keeping that target in scope preserves
+        // unread scopes, partial reasons, unset settings, and earlier complete run times while
+        // `linear_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut linear_scopes = BTreeSet::new();
+        let mut linear_decided = false;
+        if let Some(config) = linear::routes::configured_for(&platforms.linear, workspace) {
+            let target_id = config.organization().to_owned();
+            names.insert(
+                (
+                    Provider::Linear.as_str(),
+                    ScopeKind::Organization,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            linear_scopes.insert(target_id);
+            let settings =
+                test_settings::resolve(connection, workspace, &linear::PARAMETERS).await?;
+            linear_decided =
+                linear::latest_run_decided(connection, workspace, config.organization(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Linear, Listed::Only(linear_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }
@@ -726,6 +776,8 @@ impl Configured {
             datadog_decided,
             knowbe4_decided,
             onepassword_decided,
+            jira_decided,
+            linear_decided,
             sending_domains,
             parked_domains,
             ado_organization: ado.organization,
@@ -767,6 +819,8 @@ impl Configured {
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided,
+            Provider::Jira => self.jira_decided,
+            Provider::Linear => self.linear_decided,
             _ => true,
         }
     }

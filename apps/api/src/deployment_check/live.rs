@@ -40,8 +40,10 @@ mod google_cloud;
 pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
+pub(crate) mod jira;
 pub(crate) mod jumpcloud;
 pub(crate) mod knowbe4;
+pub(crate) mod linear;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
@@ -135,6 +137,10 @@ pub(crate) enum ProbeId {
     BamboohrWorkspace,
     DeelConnection,
     DeelWorkspace,
+    JiraConnection,
+    JiraWorkspace,
+    LinearConnection,
+    LinearWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -349,6 +355,8 @@ pub(crate) struct Target {
     pub(crate) pagerduty: ConnectorSetup<Arc<crate::pagerduty_connector::Config>, pagerduty::Issue>,
     pub(crate) bamboohr: ConnectorSetup<Arc<crate::bamboohr::Config>, bamboohr::Issue>,
     pub(crate) deel: ConnectorSetup<Arc<crate::deel::Config>, deel::Issue>,
+    pub(crate) jira: ConnectorSetup<Arc<crate::jira::Config>, jira::Issue>,
+    pub(crate) linear: ConnectorSetup<Arc<crate::linear::Config>, linear::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -395,6 +403,8 @@ impl Target {
             pagerduty: pagerduty::load(policy, shared_oidc),
             bamboohr: bamboohr::load(policy, shared_oidc),
             deel: deel::load(policy, shared_oidc),
+            jira: jira::load(policy, shared_oidc),
+            linear: linear::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -458,6 +468,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         pagerduty,
         mut bamboohr,
         mut deel,
+        jira,
+        linear,
         tls,
         evidence,
         clock,
@@ -505,6 +517,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         pagerduty::probes(&target.pagerduty, scope),
         bamboohr::probes(&target.bamboohr, scope),
         deel::probes(&target.deel, scope),
+        jira::probes(&target.jira, scope),
+        linear::probes(&target.linear, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -556,6 +570,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(pagerduty);
     probes.extend(bamboohr);
     probes.extend(deel);
+    probes.extend(jira);
+    probes.extend(linear);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);
