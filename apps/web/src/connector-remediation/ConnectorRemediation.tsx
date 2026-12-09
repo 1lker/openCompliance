@@ -18,7 +18,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
@@ -178,10 +177,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              <TightStack>
-                <Person person={task.owner} operator={!task.unowned} />
-                {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
-              </TightStack>
+              <Person person={open && task.unowned ? null : task.owner} />
             </MetadataListItem>
           )}
           {task.severity && (
@@ -214,7 +210,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
 
       {history.length > 0 && (
         <ContentStack as="section" aria-labelledby="connector-remediation-history-heading">
-          <Heading level={4} id="connector-remediation-history-heading">Task history</Heading>
+          <Text type="label" id="connector-remediation-history-heading">Task history</Text>
           <RemediationHistoryList
             history={history}
             access={access}

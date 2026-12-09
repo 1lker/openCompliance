@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -78,13 +77,12 @@ export function RemediationOwnerPanel({
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Heading level={4} id={headingId}>Ownership</Heading>
+        <Text type="label" id={headingId}>Ownership</Text>
         {canChangeOwner && (ownerRemoved ? (
           <Actions stretchBelow="narrow">
             <Button
               label="Assign new owner"
               variant="secondary"
-              size="sm"
               isDisabled={busy}
               onClick={onStartEdit}
             />

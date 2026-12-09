@@ -95,15 +95,11 @@ function SelectRiskSnapshotDrawer({
     controllerRef.current = null;
   }, [scopeKey]);
 
-  const onAccessError = useCallback((failure: unknown) => {
-    if (isAuthError(failure)) onAuthFailure(failure);
-  }, [onAuthFailure]);
-
   const readSnapshots = useCallback(
     (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
     [access],
   );
-  const snapshots = usePagedRecordsQuery(assuranceChoiceKeys.riskSnapshots(access), readSnapshots, onAccessError);
+  const snapshots = usePagedRecordsQuery(assuranceChoiceKeys.riskSnapshots(access), readSnapshots);
   const cursor = snapshots.page?.nextBefore ?? null;
   const load = useRef(snapshots.load);
   load.current = snapshots.load;
@@ -136,8 +132,9 @@ function SelectRiskSnapshotDrawer({
       onSelected();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure) || failure instanceof ControlScopeError) {
-        onAuthFailure(isAuthError(failure) ? failure : undefined);
+      if (isAuthError(failure)) return;
+      if (failure instanceof ControlScopeError) {
+        onAuthFailure();
         return;
       }
       if (isNotFoundError(failure)) {
@@ -305,7 +302,6 @@ function RiskSnapshotInspectorDrawer({
   useEffect(() => {
     if (!queryError) return;
     if (queryError instanceof ControlScopeError) onAuthFailure();
-    else if (isAuthError(queryError)) onAuthFailure(queryError);
     else if (isNotFoundError(queryError)) onEngagementMissing();
   }, [queryError, onAuthFailure, onEngagementMissing]);
 
@@ -498,8 +494,9 @@ export default function SelectedRiskSnapshotsSection({
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure) || failure instanceof ControlScopeError) {
-        onAuthFailure(isAuthError(failure) ? failure : undefined);
+      if (isAuthError(failure)) return;
+      if (failure instanceof ControlScopeError) {
+        onAuthFailure();
         return;
       }
       if (isNotFoundError(failure)) {

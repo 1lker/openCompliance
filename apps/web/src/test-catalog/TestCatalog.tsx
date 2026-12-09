@@ -50,7 +50,6 @@ import {
   CATALOG_PAGE_SIZE,
   catalogHref,
   EMPTY_FILTERS,
-  hasActiveFilters,
   parseTestsRoute,
   testRecordHref,
   type CatalogFilters,
@@ -253,7 +252,11 @@ function CatalogList({
   if (catalog.status === "unavailable") {
     return (
       <Page type="register">
-        <EmptyState title="Tests unavailable" headingLevel={2} />
+        <EmptyState
+          title="Tests unavailable"
+          description="Tests are not available for your current workspace access. Ask a workspace administrator if you need access."
+          headingLevel={2}
+        />
       </Page>
     );
   }
@@ -359,7 +362,6 @@ function CatalogList({
   const customTotal = custom.searchable && custom.data && (custom.current || custom.failure) ? custom.data.total : undefined;
   const noTests = entries.length === 0 && !custom.searching && customTotal === 0;
   const searchable = entries.length > 0 || custom.searching || (custom.data?.total ?? 0) > 0;
-  const filteredActive = hasActiveFilters(filters);
   const countText = showPagination && pageRows.length > 0
     ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
     : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
@@ -378,7 +380,7 @@ function CatalogList({
   const emptyTable = filtered.length === 0 ? (
     <EmptyState
       title="No tests match"
-      description={filteredActive ? "Try another search or clear the active filters." : undefined}
+      description="Try another search or clear the active filters."
       isCompact
       actions={(
         <Button
@@ -391,6 +393,7 @@ function CatalogList({
   ) : (
     <EmptyState
       title="No tests on this page"
+      description="The test list changed since this page was read; go to the first page to see the current tests."
       isCompact
       actions={(
         <Link

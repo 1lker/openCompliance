@@ -14,7 +14,7 @@ import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
@@ -130,7 +130,9 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
   useEffect(() => {
-    if (scopeFailure) onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+    if (scopeFailure && !isAuthError(scopeFailure)) {
+      onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+    }
   }, [scopeFailure, onAccessChange]);
 
   /** One pack's new activation goes into the list it belongs to; the starter library derives its `active` flags from it. */
@@ -151,7 +153,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       if (!isScopeFailure(failure)) return;
       setActivating(undefined);
       setDeactivating(undefined);
-      onAccessChange(failure instanceof ApiError ? failure : undefined);
+      if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
     },
   });
   const busyKey = setActive.isPending && setActive.variables ? packKey(setActive.variables.pack) : undefined;
@@ -191,6 +193,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
     return (
       <Page type="register">
         <EmptyState title="Frameworks unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );
@@ -375,6 +378,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
           columns={columns}
           narrowColumns={narrowColumns}
           emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
+            description="Change or clear the search and filters to see more frameworks."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
         />
       </Region>

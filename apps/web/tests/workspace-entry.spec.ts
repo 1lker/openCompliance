@@ -106,8 +106,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     .toHaveAttribute("aria-current", "page");
   await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(heading("Evidence")).toBeVisible();
-  await expect(checks.getByRole("button")).toHaveCount(3);
-  await checks.getByRole("button", { name: `${checkTitle} ${repository}`, exact: true }).click();
+  await expect(checks.getByRole("link")).toHaveCount(3);
+  await checks.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
   const detail = page.getByRole("article", { name: checkTitle, exact: true });
   await expect(detail.getByText("Passed", { exact: true })).toBeVisible();
   await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();

@@ -9,8 +9,8 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { useCallback, useMemo } from "react";
+import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -71,7 +71,6 @@ function NonconformityPeek({
   onClose,
   onOpenFull,
   onReviewEffectiveness,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   nonconformityId: string;
@@ -82,13 +81,8 @@ function NonconformityPeek({
   onClose: () => void;
   onOpenFull: (id: string) => void;
   onReviewEffectiveness: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery(nonconformityDetailQuery(access, nonconformityId));
-  useEffect(() => {
-    const err = detailQuery.error;
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
@@ -204,7 +198,6 @@ export default function NonconformitiesSection({
   onNavigate,
   onRecordNonconformity,
   onReviewEffectiveness,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   route: GovernanceRoute;
@@ -214,7 +207,6 @@ export default function NonconformitiesSection({
   onNavigate: (next: Partial<GovernanceRoute>, options?: boolean | NavigateSearchOptions) => void;
   onRecordNonconformity: () => void;
   onReviewEffectiveness: (id: string) => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
   const queryKey = useMemo(
@@ -236,7 +228,6 @@ export default function NonconformitiesSection({
     pageNumber: route.page,
     searchTerm: route.q,
     matches: matchesNonconformity,
-    onAccessChange,
   });
 
   const peekId = route.peek?.kind === "nonconformity" ? route.peek.id : null;
@@ -501,7 +492,6 @@ export default function NonconformitiesSection({
                 onNavigate({ peek: null }, { unwindPeek: true, settled: true });
                 onReviewEffectiveness(id);
               }}
-              onAccessChange={onAccessChange}
             />
           );
         }}

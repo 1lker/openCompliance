@@ -208,6 +208,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     return (
       <Page type="register">
         <EmptyState title="Program scope unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );

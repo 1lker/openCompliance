@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,6 +12,7 @@ import { findRemediationForCheck } from "../remediation/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { RetestCandidate } from "./transport";
 
@@ -94,7 +94,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       onSubmit={() => { if (!busy && state.kind === "ready") onLink(state.candidate); }}
       onClose={onCancel}
     >
-      {state.kind === "loading" && <Spinner label="Finding verified retest" />}
+      {state.kind === "loading" && <RegionSkeleton label="Finding verified retest" rows={2} />}
       {state.kind === "unavailable" && <Text as="p" color="secondary">Verified retest lookup is unavailable.</Text>}
       {state.kind === "absent" && <Text as="p" color="secondary">No verified scheduled retest was found for this check.</Text>}
       {state.kind === "incomplete" && (

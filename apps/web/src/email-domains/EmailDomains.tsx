@@ -311,7 +311,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const vm = useEmailDomains(access, onAccessChange);
+  const vm = useEmailDomains(access);
   const vmRef = useRef(vm);
   vmRef.current = vm;
   const toast = useActionToast();

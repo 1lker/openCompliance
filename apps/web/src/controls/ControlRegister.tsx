@@ -122,7 +122,8 @@ export default function ControlRegister({
   access,
   search,
   verifyingNavigation,
-  createRequest,
+  createRequested = false,
+  onCreateRequestHandled,
   onAddStarter,
   onNavigateSearch,
   onAccessChange,
@@ -130,8 +131,9 @@ export default function ControlRegister({
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation: boolean;
-  /** Counts presses of the page header's "New control"; each new value opens the form. */
-  createRequest: number;
+  /** A "New control" header press the screen has not handled yet; waits for mount and clears once handled. */
+  createRequested?: boolean;
+  onCreateRequestHandled?: () => void;
   /** Opens the starter controls flow, which the empty register offers. */
   onAddStarter: () => void;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
@@ -175,7 +177,6 @@ export default function ControlRegister({
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow();
   const toast = useActionToast();
-  const seenCreateRequest = useRef(createRequest);
   const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
   const controlsTableRef = useRef<HTMLTableElement>(null);
 
@@ -240,20 +241,21 @@ export default function ControlRegister({
   }
 
   useEffect(() => {
-    if (createRequest === seenCreateRequest.current) return;
-    seenCreateRequest.current = createRequest;
+    if (!createRequested || verifyingNavigation) return;
+    onCreateRequestHandled?.();
     setRequestingEvidence(undefined);
     setBulkTargets(null);
     setForm("new");
-  }, [createRequest]);
+  }, [createRequested, onCreateRequestHandled, verifyingNavigation]);
+
+  useEffect(() => {
+    if (state.kind === "unavailable") setForm(undefined);
+  }, [state.kind]);
 
   useLayoutEffect(() => {
     if (pendingFocus.current !== "new" || form) return;
-    const button = document.getElementById(NEW_CONTROL_BUTTON_ID);
-    if (button) {
-      pendingFocus.current = undefined;
-      button.focus();
-    }
+    pendingFocus.current = undefined;
+    document.getElementById(NEW_CONTROL_BUTTON_ID)?.focus();
   }, [form]);
 
   useLayoutEffect(() => {
@@ -354,36 +356,82 @@ export default function ControlRegister({
   const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
   const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
 
+  const formDrawer = (
+    <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
+      {(activeForm) => {
+        const activeEditing = activeForm === "new" ? undefined : activeForm;
+        return (
+          <ControlDefinitionForm
+            key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
+            access={access}
+            initial={activeEditing}
+            onAccessChange={onAccessChange}
+            save={activeEditing ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal) : save}
+            onLoadLatest={activeEditing ? async (signal) => {
+              const latest = await loadLatest(activeEditing, signal);
+              if (!signal.aborted && latest) setForm(latest);
+            } : undefined}
+            onSaved={({ status, control }) => {
+              const wasCreate = !activeEditing;
+              setForm(undefined);
+              if (status === 200) {
+                loadSavedControl(control, wasCreate);
+              } else {
+                markSaved(control.id);
+                toast.done(wasCreate ? "Control saved." : "Control revision saved.");
+                openPeek(control.id, peekRoute !== undefined);
+              }
+            }}
+            onCancel={() => {
+              if (!activeEditing) pendingFocus.current = "new";
+              setForm(undefined);
+            }}
+          />
+        );
+      }}
+    </OverlayPresence>
+  );
+
   if (!verifiedRoute || state.kind === "loading") {
     return (
-      <Page type="register">
+      <>
         <WorkspacePending view="controls" />
-      </Page>
+        {formDrawer}
+      </>
     );
   }
   if (state.kind === "unavailable") {
     return (
-      <Page type="register">
-        <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
-      </Page>
+      <>
+        <Page type="register">
+          <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
+        </Page>
+        {formDrawer}
+      </>
     );
   }
   if (state.kind === "error") {
     return (
-      <Page type="register">
-        <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
-      </Page>
+      <>
+        <Page type="register">
+          <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+        </Page>
+        {formDrawer}
+      </>
     );
   }
   if (receiptRefresh) {
     return (
-      <Page type="register">
-        <SavedRevisionNotice
-          receipt={receiptRefresh.receipt}
-          failed={receiptRefresh.kind === "error"}
-          onRetry={() => loadSavedControl(receiptRefresh.receipt, receiptRefresh.receipt.revision === 1)}
-        />
-      </Page>
+      <>
+        <Page type="register">
+          <SavedRevisionNotice
+            receipt={receiptRefresh.receipt}
+            failed={receiptRefresh.kind === "error"}
+            onRetry={() => loadSavedControl(receiptRefresh.receipt, receiptRefresh.receipt.revision === 1)}
+          />
+        </Page>
+        {formDrawer}
+      </>
     );
   }
   if (state.kind !== "ready") return null;
@@ -618,39 +666,6 @@ export default function ControlRegister({
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={form ?? null}>
-        {(activeForm) => {
-          const activeEditing = activeForm === "new" ? undefined : activeForm;
-          return (
-            <ControlDefinitionForm
-              key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
-              access={access}
-              initial={activeEditing}
-              onAccessChange={onAccessChange}
-              save={activeEditing ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal) : save}
-              onLoadLatest={activeEditing ? async (signal) => {
-                const latest = await loadLatest(activeEditing, signal);
-                if (!signal.aborted && latest) setForm(latest);
-              } : undefined}
-              onSaved={({ status, control }) => {
-                const wasCreate = !activeEditing;
-                setForm(undefined);
-                if (status === 200) {
-                  loadSavedControl(control, wasCreate);
-                } else {
-                  markSaved(control.id);
-                  toast.done(wasCreate ? "Control saved." : "Control revision saved.");
-                  openPeek(control.id, peekRoute !== undefined);
-                }
-              }}
-              onCancel={() => {
-                if (!activeEditing) pendingFocus.current = "new";
-                setForm(undefined);
-              }}
-            />
-          );
-        }}
-      </OverlayPresence>
       <OverlayPresence value={requestingEvidence ?? null}>
         {(activeControl) => (
           <RequestEvidenceDrawer
@@ -687,59 +702,62 @@ export default function ControlRegister({
   );
 
   return (
-    <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
-      {controls.length > 0 ? (
-        <ContentStack>
-          <RegisterTable
-            kind="records"
-            tableRef={controlsTableRef}
-            aria-label="Control definitions"
-            aria-busy={filtering}
-            data={controls}
-            idKey="id"
-            columns={columns}
-            narrowColumns={narrowColumns}
-            plugins={tablePlugins}
-            recentlySavedRowId={recentlySavedRowId}
-            onRecentlySavedEnd={clearSaved}
-            pagination={(route.page > 1 || state.hasMore) ? (
-              <Pagination
-                variant="none"
-                label="Controls pages"
-                page={route.page}
-                hasMore={state.hasMore}
-                isDisabled={filtering}
-                onChange={() => undefined}
-                getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
-              />
-            ) : undefined}
+    <>
+      <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
+        {controls.length > 0 ? (
+          <ContentStack>
+            <RegisterTable
+              kind="records"
+              tableRef={controlsTableRef}
+              aria-label="Control definitions"
+              aria-busy={filtering}
+              data={controls}
+              idKey="id"
+              columns={columns}
+              narrowColumns={narrowColumns}
+              plugins={tablePlugins}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
+              pagination={(route.page > 1 || state.hasMore) ? (
+                <Pagination
+                  variant="none"
+                  label="Controls pages"
+                  page={route.page}
+                  hasMore={state.hasMore}
+                  isDisabled={filtering}
+                  onChange={() => undefined}
+                  getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
+                />
+              ) : undefined}
+            />
+            {narrow && selectionToolbar}
+          </ContentStack>
+        ) : route.page > 1 ? (
+          <EmptyState
+            title="No controls on this page"
+            headingLevel={2}
+            description="The controls changed since this page was read; they start again on the first page."
+            actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
           />
-          {narrow && selectionToolbar}
-        </ContentStack>
-      ) : route.page > 1 ? (
-        <EmptyState
-          title="No controls on this page"
-          headingLevel={2}
-          description="The controls changed since this page was read; they start again on the first page."
-          actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
-        />
-      ) : filtered ? (
-        <EmptyState
-          title="No controls match"
-          headingLevel={2}
-          description="Change or clear the search and filters to see more controls."
-          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-        />
-      ) : !form ? (
-        <EmptyState
-          title="No controls yet"
-          headingLevel={2}
-          description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
-          actions={meets(access, ADOPT_STARTER_CONTROLS_REQUIRES)
-            ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
-            : undefined}
-        />
-      ) : null}
-    </Page>
+        ) : filtered ? (
+          <EmptyState
+            title="No controls match"
+            headingLevel={2}
+            description="Change or clear the search and filters to see more controls."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+          />
+        ) : !form ? (
+          <EmptyState
+            title="No controls yet"
+            headingLevel={2}
+            description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
+            actions={meets(access, ADOPT_STARTER_CONTROLS_REQUIRES)
+              ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+              : undefined}
+          />
+        ) : null}
+      </Page>
+      {formDrawer}
+    </>
   );
 }

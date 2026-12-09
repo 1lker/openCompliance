@@ -155,7 +155,6 @@ export function NonconformityFormDrawer({
   const controlsQuery = useEveryGovernanceRecord(
     governanceKeys.selectorControls(access),
     readControls,
-    onAccessChange,
     canManageProgram,
   );
 

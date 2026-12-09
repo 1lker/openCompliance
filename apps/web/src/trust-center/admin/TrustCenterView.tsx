@@ -108,7 +108,7 @@ export default function TrustCenterView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const vm = useTrustCenter(access, onAccessChange);
+  const vm = useTrustCenter(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
 

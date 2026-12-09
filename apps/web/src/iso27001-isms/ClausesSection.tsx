@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { isAuthError, type ApiError } from "../shared/apiError";
+import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -99,13 +99,6 @@ export default function ClausesSection({
       onClearExternalRequests();
     }
   }, [addObjectiveRequested, onClearExternalRequests]);
-
-  useEffect(() => {
-    const err = objectivesQuery.error;
-    if (isAuthError(err)) {
-      onAccessChange(err);
-    }
-  }, [objectivesQuery.error, onAccessChange]);
 
   const objectives = objectivesQuery.data ?? [];
 

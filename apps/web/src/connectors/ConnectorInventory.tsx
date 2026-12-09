@@ -88,7 +88,7 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useConnectorInventory(access, onAccessChange);
-  const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors, onAccessChange);
+  const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors);
   const toast = useActionToast();
   const isStacked = useIsNarrow();
   const isCompact = useIsCompact();

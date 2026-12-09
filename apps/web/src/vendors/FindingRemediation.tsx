@@ -10,15 +10,15 @@ import {
   assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import { isProgramRecordId } from "../program-scope/transport";
+import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
-import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -43,8 +43,8 @@ const CLOSE_FAILURE: Record<"conflict" | "failed", string> = {
 };
 
 /** What the line of an item shows, so that focus can wait for the state a save produced. */
-function stateOf(item: { id: string; status: string; owner: { id: string } | null } | null): string {
-  return item ? `${item.id}:${item.status}:${item.owner?.id ?? ""}` : "none";
+function stateOf(item: { id: string; status: string; owner: { id: string } | null; unowned: boolean } | null): string {
+  return item ? `${item.id}:${item.status}:${item.status === "open" && item.unowned ? "" : item.owner?.id ?? ""}` : "none";
 }
 
 /**
@@ -61,7 +61,9 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const opensRisk = Boolean(finding.riskId) && !isRoleRestricted(access, "risk-register");
+  const riskHref = isProgramRecordId(finding.riskId) && !isRoleRestricted(access, "risk-register")
+    ? riskRecordHref(finding.riskId)
+    : undefined;
   return (
     <DecisionRemediation label={finding.title} sourceKind="vendor_finding" sourceId={finding.id}
       item={finding.remediation} copy={VENDOR_COPY} access={access} linked={linked} onSaved={onSaved}
@@ -71,8 +73,8 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
         {finding.riskTitle && (
           <Text type="supporting" color="secondary">
             {" · Risk: "}
-            {opensRisk ? (
-              <Link href={workspaceHref("risk-register")} type="inherit" hasUnderline>
+            {riskHref ? (
+              <Link href={riskHref} type="inherit" hasUnderline>
                 {finding.riskTitle}
               </Link>
             ) : (
@@ -183,12 +185,12 @@ export function DecisionRemediation({
       >
         <InlineRow containerRef={line} tabIndex={-1} vAlign={narrow ? "start" : "center"}>
           <RemediationStatusText status={item.status} closedByDecision={item.status === "verified" && Boolean(item.closureNote)} />
-          {item.owner && (
-            <Person person={item.owner} secondary="Owner"
-              operator={active && item.unowned && operator ? false : undefined} inline />
-          )}
-          {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
-            : !item.owner && <Person person={null} />}
+          <Person
+            person={open && item.unowned ? null : item.owner}
+            secondary="Owner"
+            operator={active && item.unowned && operator ? false : undefined}
+            inline
+          />
           {active && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
         </InlineRow>
         {manages && open && (

@@ -3,7 +3,6 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PolicyControlLink } from "./linksTransport";
 
@@ -22,16 +21,6 @@ export const policyLinkKeys = {
   /** Controls by page, newest first, for the control picker. */
   controlChoices: (access: WorkspaceAccess) => [...policyLinkKeys.all(access), "control-choices"] as const,
 };
-
-/**
- * Hands a refused read to the screen's access path. A 401 already goes through the session-expiry
- * path of the query client, so only a 403 is passed on here.
- */
-export function reportAccessError(onAccessChange: (error?: ApiError) => void) {
-  return (failure: unknown) => {
-    if (failure instanceof ApiError && failure.status === 403) onAccessChange(failure);
-  };
-}
 
 /**
  * Invalidates the exact reads a link or unlink changes: the required list, the policy's links and
@@ -55,7 +44,7 @@ export function invalidateLinkReads(
 export function useLinkQuery<T>(
   queryKey: QueryKey,
   read: (signal: AbortSignal) => Promise<T>,
-  onAccessError: (failure: unknown) => void,
+  onAccessError?: (failure: unknown) => void,
   enabled = true,
 ) {
   const queryClient = useQueryClient();
@@ -74,7 +63,7 @@ export function useLinkQuery<T>(
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAccessError(failure);
+    onAccessError?.(failure);
     return true;
   }, [onAccessError, queryClient]);
 

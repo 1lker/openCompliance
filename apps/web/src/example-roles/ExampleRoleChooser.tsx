@@ -14,7 +14,13 @@ import { useExampleRoster } from "./useExampleRoster";
  * Lets a visitor of the example workspace enter any roster role from the sign-in page. Entering a role is a
  * sign-in: it keeps the address the visitor asked for, as `requested` names it, by the rule of `signInHref`.
  */
-export default function ExampleRoleChooser({ requested }: { requested: string }) {
+export default function ExampleRoleChooser({
+  requested,
+  unknownHref,
+}: {
+  requested: string;
+  unknownHref?: string;
+}) {
   const roles = useExampleRoster(true);
   // Default installs answer 404, so nothing is shown until the example roster arrives;
   // the access-code form below stays usable meanwhile.
@@ -42,7 +48,7 @@ export default function ExampleRoleChooser({ requested }: { requested: string })
               ? <Spinner size="sm" aria-label={`Entering as ${member.displayName}`} />
               : <Icon icon="chevronRight" size="sm" />}
             isDisabled={roles.pendingMemberId !== null}
-            onClick={() => roles.switchTo(member, (access) => signInHref(access, requested))}
+            onClick={() => roles.switchTo(member, (access) => signInHref(access, requested, unknownHref))}
           />
         ))}
       </Rows>

@@ -252,15 +252,15 @@ function NotConfigured({ connection, access, headingId }: {
   );
 }
 
-export default function AzureConnection({ access, onAccessChange }: {
+export default function AzureConnection({ access }: {
   access: WorkspaceAccess;
-  onAccessChange: (error?: ApiError) => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const headingId = useId();
   const {
     viewState, verification, starting, savingSchedule, togglingConnection,
     retry, verify, runNow, saveSchedule, setConnectionState,
-  } = useAzureConnection(access, onAccessChange);
+  } = useAzureConnection(access);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);

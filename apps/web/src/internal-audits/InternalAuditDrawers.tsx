@@ -145,12 +145,10 @@ export function InternalAuditFormDrawer({
   const controlsQuery = useEveryGovernanceRecord(
     governanceKeys.selectorControls(access),
     readControls,
-    onAccessChange,
   );
   const scopeEntriesQuery = useEveryGovernanceRecord(
     governanceKeys.selectorScopeEntries(access),
     readScopeEntries,
-    onAccessChange,
   );
   const loadingOptions = controlsQuery.status === "loading" || scopeEntriesQuery.status === "loading";
 

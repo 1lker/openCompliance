@@ -113,9 +113,9 @@ function NotConfigured({ connection, access, headingId }: {
   );
 }
 
-export default function EntraConnection({ access, onAccessChange }: {
+export default function EntraConnection({ access }: {
   access: WorkspaceAccess;
-  onAccessChange: (error?: ApiError) => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
   const headingId = useId();
   const {
@@ -130,7 +130,7 @@ export default function EntraConnection({ access, onAccessChange }: {
     runNow,
     saveSchedule,
     setConnectionState,
-  } = useEntraConnection(access, onAccessChange);
+  } = useEntraConnection(access);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);

@@ -1,12 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -14,8 +12,9 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -39,7 +38,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const expiry = expiryLabel(proposal.state);
   return (
     <ContentStack>
-      <Facts placement="stack">
+      <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
         <MetadataListItem label="Proposed by">
           <TightStack>
@@ -73,8 +72,10 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
       {decision && (
         <>
           <Divider />
-          <Facts placement="stack">
-            <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
+          <Facts placement="page">
+            {proposal.state !== decision.decision && (
+              <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
+            )}
             <MetadataListItem label="Decided by">
               <TightStack>
                 <MemberPerson person={decision.decidedBy} secondary={decidedAsLabel(decision.decidedAs)} inline />
@@ -113,7 +114,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
   if (items.length === 0) return null;
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <Heading level={3} accessibilityLevel={4} id={headingId}>Earlier exceptions</Heading>
+      <Text type="label" id={headingId}>Earlier exceptions</Text>
       <Rows aria-labelledby={headingId}>
         {items.map((item) => {
           const expiry = item.state === "expired" ? null : expiryLabel(item.state);
@@ -145,7 +146,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
           endContent={<Button label="Retry" variant="secondary" onClick={more.load} />} />
       )}
       {more.hasMore && !more.failed && (
-        <Actions><Button label="Show earlier exceptions" variant="secondary" isLoading={more.loading} onClick={more.load} /></Actions>
+        <Actions stretchBelow="narrow"><Button label="Show earlier exceptions" variant="secondary" isLoading={more.loading} onClick={more.load} /></Actions>
       )}
     </ContentStack>
   );
@@ -156,7 +157,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
   const headingId = useId();
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <Heading level={3} accessibilityLevel={4} id={headingId}>Exception waiting for a decision</Heading>
+      <Text type="label" id={headingId}>Exception waiting for a decision</Text>
       <Text as="p">
         An exception for this rule and target, proposed on another run, is waiting for an approver&apos;s decision.
         {canProposeLater && " You can propose or renew one after it is decided."}
@@ -180,16 +181,8 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
   const headingId = useId();
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <Heading level={3} accessibilityLevel={4} id={headingId}>Verified retest</Heading>
-      <Facts placement="stack">
-        <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
-        <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
-        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
-        <MetadataListItem label="Proof revision fingerprint">
-          <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
-        </MetadataListItem>
-      </Facts>
-      <Facts placement="stack">
+      <Text type="label" id={headingId}>Verified retest</Text>
+      <Facts placement="page">
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <TightStack>
@@ -202,6 +195,14 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
             <MemberPerson person={retest.linkedBy} inline />
             <Text type="supporting" color="secondary"><DateText value={retest.linkedAt} withTime /></Text>
           </TightStack>
+        </MetadataListItem>
+      </Facts>
+      <Facts placement="peek">
+        <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
+        <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
+        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
+        <MetadataListItem label="Proof revision fingerprint">
+          <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -235,7 +236,6 @@ export default function ExceptionGovernance({
   const deepLinked = useRef(false);
   const headingId = useId();
   const opened = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const menuOpener = useRef<HTMLButtonElement>(null);
   const lastOpener = useRef<"button" | "menu">("button");
@@ -264,34 +264,41 @@ export default function ExceptionGovernance({
   useLayoutEffect(() => {
     if (opened.current && !showingForm) {
       const trigger = lastOpener.current === "menu" ? menuOpener.current : opener.current;
-      (conflictAction.current ?? trigger ?? opener.current ?? heading.current)?.focus();
+      (conflictAction.current ?? trigger ?? opener.current ?? document.getElementById(headingId))?.focus();
     }
     opened.current = Boolean(showingForm);
-  }, [showingForm]);
+  }, [headingId, showingForm]);
 
   return (
-    <ContentStack as="section" aria-labelledby={headingId}>
-      <InlineRow justify="between">
-        <Heading id={headingId} level={3} accessibilityLevel={historical ? 4 : 3} ref={heading} tabIndex={-1}>
-          {historical ? "Historical exception governance" : "Exception governance"}
-        </Heading>
-        {canEdit && primaryAction && (
-          <Actions align="end" stretchBelow="narrow">
-            <Button ref={opener} label={primaryAction.label} variant="secondary"
-              onClick={() => open(primaryAction.mode, "button")} />
-            {overflowActions.length > 0 && (
-              <MoreMenu ref={menuOpener} label="More exception actions" alignment="end"
-                items={overflowActions.map((action) => ({
-                  id: action.mode,
-                  label: action.label,
-                  onClick: () => open(action.mode, "menu"),
-                }))} />
-            )}
-          </Actions>
-        )}
-      </InlineRow>
+    <Region
+      title={historical ? "Historical exception governance" : "Exception governance"}
+      level={3}
+      headingId={headingId}
+      isFocusTarget
+      aria-busy={vm.status === "loading"}
+      actions={canEdit && primaryAction ? (
+        <Button
+          ref={opener}
+          label={primaryAction.label}
+          variant="secondary"
+          onClick={() => open(primaryAction.mode, "button")}
+        />
+      ) : undefined}
+      menu={canEdit && overflowActions.length > 0 ? (
+        <MoreMenu
+          ref={menuOpener}
+          label="More exception actions"
+          alignment="end"
+          items={overflowActions.map((action) => ({
+            id: action.mode,
+            label: action.label,
+            onClick: () => open(action.mode, "menu"),
+          }))}
+        />
+      ) : undefined}
+    >
       {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
-      {vm.status === "loading" && <Spinner label="Loading exception governance" />}
+      {vm.status === "loading" && <RegionSkeleton label="Loading exception governance" rows={2} />}
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="Could not load exception governance"
           endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />
@@ -343,6 +350,6 @@ export default function ExceptionGovernance({
           latestExpiresAt={vm.data?.latestExpiresAt} maximumMonths={vm.data?.maximumMonths} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       </OverlayPresence>
-    </ContentStack>
+    </Region>
   );
 }

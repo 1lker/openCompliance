@@ -114,7 +114,7 @@ test("redirects a legacy view link to its path with every parameter and no extra
   await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
 });
 
-test("sends /roadmap, which has no page any more, the way it sends any unknown path", async ({ page }) => {
+test("handles /roadmap, which has no page any more, the way it handles any unknown path", async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   await mockSession(page, () => access);
   await mockChecks(page, operator);
@@ -125,7 +125,11 @@ test("sends /roadmap, which has no page any more, the way it sends any unknown p
     for (const path of ["/missing-page", "/roadmap"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(homePath);
+      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(path);
+      if (signedIn) {
+        await expect(page.getByRole("heading", { level: 1, name: "Page not found", exact: true })).toBeVisible();
+        await expect(page).toHaveTitle(/^Page not found · /);
+      }
       await expect(page.getByRole("heading", { name: "Roadmap" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Roadmap" })).toHaveCount(0);
       landed.push((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "");
