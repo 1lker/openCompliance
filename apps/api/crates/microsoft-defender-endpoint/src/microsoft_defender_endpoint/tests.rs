@@ -3163,7 +3163,7 @@ async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbi
     fake.all_onboarded();
 
     // 1. Paginated Graph alerts_v2 with Prefer header on every page and free-text stripped.
-    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=status%20ne%20'resolved'";
+    let alerts_p1 = "/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27";
     let alerts_p2 = "/v1.0/security/alerts_v2?$skiptoken=alerts-p2";
     fake.set(
         alerts_p1,
@@ -3201,7 +3201,7 @@ async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbi
     );
 
     // 2. Paginated Graph incidents with $expand=alerts, omitted $top, and Prefer header on every page.
-    let inc_p1 = "/v1.0/security/incidents?$filter=status%20ne%20'redirected'&$expand=alerts";
+    let inc_p1 = "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27&$expand=alerts";
     let inc_p2 = "/v1.0/security/incidents?$skiptoken=inc-p2";
     fake.set(
         inc_p1,
@@ -3459,7 +3459,7 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
     let fake = FakeDefender::start().await;
     fake.all_onboarded();
     fake.set(
-        "/v1.0/security/alerts_v2?$filter=status%20ne%20'resolved'",
+        "/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27",
         vec![Page::status(StatusCode::FORBIDDEN)],
     );
     let graph_403 = observe_all(
@@ -3499,7 +3499,7 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
     let fake = FakeDefender::start().await;
     fake.all_onboarded();
     fake.set(
-        "/v1.0/security/incidents?$filter=status%20ne%20'redirected'",
+        "/v1.0/security/incidents?$filter=status%20ne%20%27redirected%27",
         vec![Page::ok(json!({
             "value": [],
             "@odata.nextLink": "https://evil.example/v1.0/security/incidents?$skiptoken=leak"

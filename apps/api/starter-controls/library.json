@@ -4008,7 +4008,6 @@
         "ado-advsec-scanning-enabled@1",
         "ado-advsec-critical-high-within-sla@1",
         "ado-advsec-secret-alerts-resolved@1",
-        "microsoft-defender-endpoint-asset-discovery-and-network-scanning@1",
         "microsoft-defender-endpoint-vulnerability-scanner-and-db-freshness@1"
       ],
       "mappings": [
