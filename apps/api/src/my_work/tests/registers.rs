@@ -43,6 +43,7 @@ async fn db_now(pool: &PgPool) -> DateTime<Utc> {
         .unwrap()
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn seed_processing_activity(
     pool: &PgPool,
     workspace: &str,
@@ -783,9 +784,10 @@ async fn vulnerabilities_due_soon_and_overdue_follow_effective_status_and_owner_
         ]
     );
     let overdue_items = items_of_kind(&priya_body, "overdue", "vulnerability");
+    let overdue_id_str = overdue_id.to_string();
     let cve_item = overdue_items
         .iter()
-        .find(|item| item["id"] == overdue_id.to_string())
+        .find(|item| item["id"].as_str() == Some(overdue_id_str.as_str()))
         .unwrap();
     assert_eq!(cve_item["primaryAction"], "open_vulnerability");
     assert_eq!(cve_item["detail"], "CVE-2026-1001");
