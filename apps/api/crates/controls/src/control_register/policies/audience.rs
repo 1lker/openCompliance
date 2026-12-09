@@ -2303,7 +2303,10 @@ pub async fn create_exclusion(
         &input.request_id,
     )?;
     let reason = text(&input.reason, limits::TEXT_MAX)?;
-    match (input.person_id.as_deref(), input.target_member_id.as_deref()) {
+    match (
+        input.person_id.as_deref(),
+        input.target_member_id.as_deref(),
+    ) {
         (Some(raw_person), None) => {
             positive_id(raw_person)?;
         }

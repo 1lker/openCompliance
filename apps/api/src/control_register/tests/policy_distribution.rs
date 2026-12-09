@@ -6039,12 +6039,18 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
         "{r1_mid}"
     );
     assert_eq!(
-        r1_mid_rows.iter().find(|r| r["memberId"] == "cara").unwrap()["state"],
+        r1_mid_rows
+            .iter()
+            .find(|r| r["memberId"] == "cara")
+            .unwrap()["state"],
         "overdue",
         "{r1_mid}"
     );
     assert_eq!(
-        r1_mid_rows.iter().find(|r| r["memberId"] == "alice").unwrap()["state"],
+        r1_mid_rows
+            .iter()
+            .find(|r| r["memberId"] == "alice")
+            .unwrap()["state"],
         "acknowledged",
         "{r1_mid}"
     );
@@ -6093,11 +6099,17 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     assert_eq!(bob_r2_mid["state"], "not_required");
     assert_eq!(bob_r2_mid["dueOn"], r2_due_str);
     assert_eq!(
-        r2_mid_rows.iter().find(|r| r["memberId"] == "cara").unwrap()["state"],
+        r2_mid_rows
+            .iter()
+            .find(|r| r["memberId"] == "cara")
+            .unwrap()["state"],
         "excluded"
     );
     assert_eq!(
-        r2_mid_rows.iter().find(|r| r["memberId"] == "dave").unwrap()["state"],
+        r2_mid_rows
+            .iter()
+            .find(|r| r["memberId"] == "dave")
+            .unwrap()["state"],
         "not_required"
     );
     assert_eq!(
@@ -6214,18 +6226,27 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     .await;
     assert_eq!(status, StatusCode::OK, "{r2_today}");
     let r2_today_rows = r2_today["rows"].as_array().unwrap();
-    let bob_today = r2_today_rows.iter().find(|r| r["memberId"] == "bob").unwrap();
+    let bob_today = r2_today_rows
+        .iter()
+        .find(|r| r["memberId"] == "bob")
+        .unwrap();
     assert_eq!(bob_today["state"], "pending", "{r2_today}");
     assert!(
         bob_today["dueOn"].as_str().unwrap() >= today_str.as_str(),
         "{bob_today}"
     );
     assert_eq!(
-        r2_today_rows.iter().find(|r| r["memberId"] == "alice").unwrap()["state"],
+        r2_today_rows
+            .iter()
+            .find(|r| r["memberId"] == "alice")
+            .unwrap()["state"],
         "acknowledged"
     );
     assert_eq!(
-        r2_today_rows.iter().find(|r| r["memberId"] == "eve").unwrap()["state"],
+        r2_today_rows
+            .iter()
+            .find(|r| r["memberId"] == "eve")
+            .unwrap()["state"],
         "not_required"
     );
 
