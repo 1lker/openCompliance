@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
+import { publicTrustCenterKeys } from "../public/queries";
 import { trustCenterKeys } from "../queries";
 import {
   loadTrustCenter,
@@ -78,9 +79,9 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "invalid_request") {
-    return { message: "The Trust Center setting could not be validated. Try again." };
+    return { message: "The Trust Center settings could not be validated. Review your entries and try again." };
   }
-  return { message: "Could not update the Trust Center setting. Try again." };
+  return { message: "Could not update the Trust Center settings. Try again." };
 }
 
 /**
@@ -158,6 +159,7 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
         current ? { ...current, settings } : current,
       );
       void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: publicTrustCenterKeys.bySlug(settings.slug), exact: true });
     },
   });
 

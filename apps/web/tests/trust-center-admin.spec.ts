@@ -1,14 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import type {
-  PublicSubprocessor,
-  TrustCenterDocument,
-  TrustCenterOverview,
-  TrustCenterSettings,
+import {
+  TRUST_CENTER_SUMMARY_MAX_CHARS,
+  TRUST_CENTER_TITLE_MAX_CHARS,
+  type PublicSubprocessor,
+  type TrustCenterDocument,
+  type TrustCenterOverview,
+  type TrustCenterSettings,
+  type UpdateTrustCenterSettingsBody,
 } from "../src/trust-center/types";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -626,6 +629,175 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
   await expect(subprocessorsRegion.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
 });
 
+test("edits Trust Center heading and summary from MoreMenu dialog with validation and persistence", async ({ page }) => {
+  let settings: TrustCenterSettings = {
+    slug: operator.workspaceId,
+    title: "Trust Center",
+    summary: null,
+    subprocessorsEnabled: true,
+    updatedAt: null,
+    updatedBy: null,
+  };
+  let failFirstServerUpdate = true;
+  const updates: UpdateTrustCenterSettingsBody[] = [];
+
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+    route.fulfill({ json: makeOverview({ settings }) }),
+  );
+  await page.route("**/api/trust-center/settings", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const body = route.request().postDataJSON() as UpdateTrustCenterSettingsBody;
+    updates.push(body);
+    if (failFirstServerUpdate) {
+      failFirstServerUpdate = false;
+      return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    }
+    settings = {
+      ...settings,
+      subprocessorsEnabled: body.subprocessorsEnabled,
+      title: body.title ?? settings.title,
+      summary: body.summary === undefined ? settings.summary : body.summary,
+      updatedAt: "2026-12-06T13:00:00Z",
+      updatedBy: priya,
+    };
+    return route.fulfill({ status: 200, json: { access: operator, settings } });
+  });
+  await page.route(`**/api/public/trust-center/${operator.workspaceId}`, (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        slug: settings.slug,
+        title: settings.title,
+        summary: settings.summary,
+        updatedAt: settings.updatedAt,
+        documents: [],
+        subprocessorsEnabled: settings.subprocessorsEnabled,
+        subprocessors: [],
+      } satisfies components["schemas"]["PublicTrustCenter"],
+    }),
+  );
+
+  await page.goto("/trust-center");
+  const headerMenu = page.getByRole("button", { name: "More Trust Center actions", exact: true });
+  const publicDetails = page.getByRole("region", { name: "Public heading and summary", exact: true });
+  await expect(publicDetails).toContainText("Trust Center");
+
+  // Open from MoreMenu, confirm pre-populated defaults, and dismiss with Escape without writing.
+  await headerMenu.click();
+  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit heading and summary" });
+  await expect(dialog).toBeVisible();
+  const headingInput = dialog.getByRole("textbox", { name: /^Public heading/ });
+  const summaryInput = dialog.getByRole("textbox", { name: /^Public summary/ });
+  const saveButton = dialog.getByRole("button", { name: "Save changes", exact: true });
+  await expect(headingInput).toHaveValue("Trust Center");
+  await expect(summaryInput).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(headerMenu).toBeFocused();
+  expect(updates).toHaveLength(0);
+
+  // Client validation blocks blank heading, over-length heading, and over-length summary inside the dialog.
+  await headerMenu.click();
+  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  await expect(dialog).toBeVisible();
+
+  await headingInput.fill("   ");
+  await saveButton.click();
+  await expect(dialog).toBeVisible();
+  await expect(headingInput).toHaveAttribute("aria-invalid", "true");
+  await expect(headingInput).toBeFocused();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  expect(updates).toHaveLength(0);
+
+  await headingInput.fill("a".repeat(TRUST_CENTER_TITLE_MAX_CHARS + 1));
+  await saveButton.click();
+  await expect(headingInput).toHaveAttribute("aria-invalid", "true");
+  await expect(headingInput).toBeFocused();
+  expect(updates).toHaveLength(0);
+
+  const nextHeading = "Northwind Security Center";
+  const nextSummary = "Independent assurance reports.\nUpdated quarterly.";
+  await headingInput.fill(nextHeading);
+  await summaryInput.fill("b".repeat(TRUST_CENTER_SUMMARY_MAX_CHARS + 1));
+  await saveButton.click();
+  await expect(headingInput).not.toHaveAttribute("aria-invalid", "true");
+  await expect(summaryInput).toHaveAttribute("aria-invalid", "true");
+  await expect(summaryInput).toBeFocused();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  expect(updates).toHaveLength(0);
+
+  // Server validation failure (400) keeps the dialog open with user input intact and shows an alert inside it.
+  await summaryInput.fill(nextSummary);
+  await saveButton.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(headingInput).toHaveValue(nextHeading);
+  await expect(summaryInput).toHaveValue(nextSummary);
+  expect(updates).toHaveLength(1);
+
+  // Saving succeeds, preserves subprocessorsEnabled, updates /trust-center, and persists across reload.
+  await saveButton.click();
+  await expect(dialog).toBeHidden();
+  await expect(headerMenu).toBeFocused();
+  await expectOneToastOnly(page);
+  expect(updates).toHaveLength(2);
+  expect(updates[1]).toEqual({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    subprocessorsEnabled: true,
+    title: nextHeading,
+    summary: nextSummary,
+  });
+
+  await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
+  await expect(publicDetails).toContainText(nextHeading);
+  await expect(publicDetails).toContainText("Independent assurance reports.");
+  await expect(publicDetails).toContainText("Updated quarterly.");
+
+  await page.reload();
+  await expect(publicDetails).toContainText(nextHeading);
+  await expect(publicDetails).toContainText("Independent assurance reports.");
+
+  await page.goto(`/trust/${operator.workspaceId}`);
+  await expect(page.getByRole("heading", { name: nextHeading, exact: true, level: 1 })).toBeVisible();
+  const publicOverview = page.getByRole("region", { name: "Overview" });
+  await expect(publicOverview).toContainText("Independent assurance reports.");
+  await expect(publicOverview).toContainText("Updated quarterly.");
+
+  // Clearing the summary sends summary: null and persists on both /trust-center and the public page.
+  await page.goto("/trust-center");
+  await headerMenu.click();
+  await page.getByRole("menuitem", { name: "Edit heading and summary", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(headingInput).toHaveValue(nextHeading);
+  await expect(summaryInput).toHaveValue(nextSummary);
+
+  await summaryInput.fill("   ");
+  await saveButton.click();
+  await expect(dialog).toBeHidden();
+  await expect(headerMenu).toBeFocused();
+  expect(updates).toHaveLength(3);
+  expect(updates[2]).toEqual({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    subprocessorsEnabled: true,
+    title: nextHeading,
+    summary: null,
+  });
+  await expect(publicDetails).toContainText(nextHeading);
+  await expect(publicDetails).not.toContainText("Independent assurance reports.");
+
+  await page.reload();
+  await expect(publicDetails).toContainText(nextHeading);
+  await expect(publicDetails).not.toContainText("Independent assurance reports.");
+
+  await page.goto(`/trust/${operator.workspaceId}`);
+  await expect(page.getByRole("heading", { name: nextHeading, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overview" })).toHaveCount(0);
+});
+
 test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
   for (const access of [reviewer, administratorOnly]) {
     await page.unrouteAll();
@@ -638,6 +810,7 @@ test("refuses non-operator roles and administrators without program management w
 
     await page.goto("/trust-center");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), access.memberId).toBeVisible();
+    await expect(page.getByRole("button", { name: "More Trust Center actions", exact: true }), access.memberId).toHaveCount(0);
     expect(trustCenterReads, access.memberId).toBe(0);
   }
 });
