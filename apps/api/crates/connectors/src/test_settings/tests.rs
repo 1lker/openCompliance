@@ -1101,7 +1101,7 @@ fn fixed_hours_default_resolves_as_label_and_conforms() {
             version: "v1".to_owned(),
         }
     );
-    assert_eq!(defaults.label(HOURS.key), Some("24"));
+    assert_eq!(defaults.label(HOURS.key).as_deref(), Some("24"));
     assert_eq!(
         setting_text(defaults.get(HOURS.key).unwrap()),
         "24, default (A published baseline, v1)"
