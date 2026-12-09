@@ -561,6 +561,7 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
         || inputs.has_unresolved_vm;
 
     let mut active_matching_scopes: Vec<&[String]> = Vec::new();
+    let mut unknown_enabled_matching_scopes: Vec<&[String]> = Vec::new();
     if let Some(patterns) = &policy.required_alert_rules {
         for pat in patterns {
             let matches: Vec<&RecordedAlertRule> = inputs
@@ -584,6 +585,7 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
                     failed = true;
                 } else if matched.enabled == RecordedRuleEnabled::Unknown {
                     undecided = true;
+                    unknown_enabled_matching_scopes.push(matched.scopes.as_slice());
                 } else if matched.is_active() {
                     active_matching_scopes.push(matched.scopes.as_slice());
                 }
@@ -599,6 +601,11 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
             || active_matching_scopes
                 .iter()
                 .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+    };
+    let workspace_maybe_monitored = |ws_id: &str| -> bool {
+        unknown_enabled_matching_scopes
+            .iter()
+            .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
     };
 
     let alerting_configured = policy.alerting_configured();
@@ -643,6 +650,9 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
                     {
                         if vm_gap
                             || (policy.required_alert_rules.is_some() && inputs.has_alert_rules_gap)
+                            || matching_workspaces
+                                .iter()
+                                .any(|ws_id| workspace_maybe_monitored(ws_id))
                         {
                             undecided = true;
                         } else {
@@ -676,6 +686,9 @@ fn decide(inputs: &ServerLogAlertsInputs, settings: &Settings) -> Outcome {
                     {
                         if vm_gap
                             || (policy.required_alert_rules.is_some() && inputs.has_alert_rules_gap)
+                            || matching_workspaces
+                                .iter()
+                                .any(|ws_id| workspace_maybe_monitored(ws_id))
                         {
                             undecided = true;
                         } else {
@@ -1188,6 +1201,7 @@ pub(super) fn evaluate(
     // Evaluate Scheduled Query Rules against required_scheduled_query_rules patterns
     let mut matched_rule_indices: HashSet<usize> = HashSet::new();
     let mut active_matching_scopes: Vec<Vec<String>> = Vec::new();
+    let mut unknown_enabled_matching_scopes: Vec<Vec<String>> = Vec::new();
     if let Some(patterns) = &policy.required_alert_rules {
         for (p_idx, pat) in patterns.iter().enumerate() {
             let matching: Vec<usize> = parsed_rules
@@ -1267,6 +1281,7 @@ pub(super) fn evaluate(
                 ));
             } else if pr.recorded.enabled == RecordedRuleEnabled::Unknown {
                 eval.undecided();
+                unknown_enabled_matching_scopes.push(pr.recorded.scopes.clone());
                 undecided_facts.push((
                     pr.obs_key.clone(),
                     "Unverified Scheduled Query Rule".to_owned(),
@@ -1297,6 +1312,11 @@ pub(super) fn evaluate(
             || active_matching_scopes
                 .iter()
                 .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
+    };
+    let workspace_maybe_monitored = |ws_id: &str| -> bool {
+        unknown_enabled_matching_scopes
+            .iter()
+            .any(|scopes| scopes.iter().any(|s| scope_covers_workspace(s, ws_id)))
     };
 
     // Index local DCRs by normalized ARM ID
@@ -1420,15 +1440,29 @@ pub(super) fn evaluate(
                     Some(Ok(dcr)) => extract_dcr_logs(dcr, os, &mut logs),
                     Some(Err(err)) => {
                         if gapped_remote_dcrs.insert(dcr_norm.clone()) {
-                            eval.single_gap(*err, &format!("Data Collection Rule {dcr_norm}"));
+                            eval.partial_gap(
+                                *err,
+                                true,
+                                format!("gap-Data Collection Rule {dcr_norm}"),
+                                format!(
+                                    "The Data Collection Rule {dcr_norm} could not be read: {}.",
+                                    err.describe()
+                                ),
+                            );
                         }
                         unreadable_dcrs.push(raw_dcr_id.clone());
                     }
                     None => {
                         if gapped_remote_dcrs.insert(dcr_norm.clone()) {
-                            eval.single_gap(
-                                crate::azure::source::SourceError::Unavailable,
-                                &format!("Data Collection Rule {dcr_norm}"),
+                            let err = crate::azure::source::SourceError::Unavailable;
+                            eval.partial_gap(
+                                err,
+                                true,
+                                format!("gap-Data Collection Rule {dcr_norm}"),
+                                format!(
+                                    "The Data Collection Rule {dcr_norm} could not be read: {}.",
+                                    err.describe()
+                                ),
                             );
                         }
                         unreadable_dcrs.push(raw_dcr_id.clone());
@@ -1518,16 +1552,18 @@ pub(super) fn evaluate(
             continue;
         }
 
-        let (missing_requirements, unmonitored_requirements, setting_blocked): (
-            Vec<String>,
-            Vec<String>,
-            bool,
-        ) = match os {
+        let (
+            missing_requirements,
+            unmonitored_requirements,
+            maybe_monitored_requirements,
+            setting_blocked,
+        ): (Vec<String>, Vec<String>, Vec<String>, bool) = match os {
             RecordedVmOs::Windows => match &policy.windows_xpaths {
-                None => (Vec::new(), Vec::new(), true),
+                None => (Vec::new(), Vec::new(), Vec::new(), true),
                 Some(reqs) => {
                     let mut missing = Vec::new();
                     let mut unmonitored = Vec::new();
+                    let mut maybe_monitored = Vec::new();
                     for req in reqs {
                         let ws_matches: Vec<&str> = windows_logs
                             .iter()
@@ -1539,17 +1575,25 @@ pub(super) fn evaluate(
                         } else if alerting_configured
                             && !ws_matches.iter().any(|ws_id| workspace_monitored(ws_id))
                         {
-                            unmonitored.push(req.clone());
+                            if ws_matches
+                                .iter()
+                                .any(|ws_id| workspace_maybe_monitored(ws_id))
+                            {
+                                maybe_monitored.push(req.clone());
+                            } else {
+                                unmonitored.push(req.clone());
+                            }
                         }
                     }
-                    (missing, unmonitored, false)
+                    (missing, unmonitored, maybe_monitored, false)
                 }
             },
             RecordedVmOs::Linux => match &policy.linux_facilities {
-                None => (Vec::new(), Vec::new(), true),
+                None => (Vec::new(), Vec::new(), Vec::new(), true),
                 Some(reqs) => {
                     let mut missing = Vec::new();
                     let mut unmonitored = Vec::new();
+                    let mut maybe_monitored = Vec::new();
                     for req in reqs {
                         let ws_matches: Vec<&str> = syslog
                             .iter()
@@ -1561,10 +1605,17 @@ pub(super) fn evaluate(
                         } else if alerting_configured
                             && !ws_matches.iter().any(|ws_id| workspace_monitored(ws_id))
                         {
-                            unmonitored.push(req.clone());
+                            if ws_matches
+                                .iter()
+                                .any(|ws_id| workspace_maybe_monitored(ws_id))
+                            {
+                                maybe_monitored.push(req.clone());
+                            } else {
+                                unmonitored.push(req.clone());
+                            }
                         }
                     }
-                    (missing, unmonitored, false)
+                    (missing, unmonitored, maybe_monitored, false)
                 }
             },
         };
@@ -1643,6 +1694,19 @@ pub(super) fn evaluate(
                     ),
                 ));
             }
+        } else if !maybe_monitored_requirements.is_empty() {
+            eval.undecided();
+            if !checked_inc(&mut counts.unverified) {
+                has_source_gap = true;
+            }
+            undecided_facts.push((
+                obs_key,
+                "Unverified server logging".to_owned(),
+                format!(
+                    "{vm_prefix}; alerting coverage for ({}) could not be verified because a matching Scheduled Query Rule did not report its enabled state.",
+                    maybe_monitored_requirements.join(", ")
+                ),
+            ));
         } else if vm_gap {
             eval.undecided();
             if !checked_inc(&mut counts.unverified) {
