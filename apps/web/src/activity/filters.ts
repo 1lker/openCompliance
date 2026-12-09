@@ -1,8 +1,8 @@
 import { isControlDate } from "../controls/transport";
+import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
 import { workspaceHref } from "../routes/paths";
 import { isValidId } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
-import { SYSTEM_RETENTION_ACTOR } from "./eventLabels";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
 
