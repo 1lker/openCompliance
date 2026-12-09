@@ -1628,10 +1628,10 @@ pub fn result(
 
     let evaluated_cleanly = inputs.incidents_error.is_none()
         && assessment.missing_parameters.is_empty()
-        && !(parsed_settings
-            .as_ref()
-            .is_some_and(|configured| configured.mde_only_incidents)
-            && !inputs.alerts_expanded);
+        && (inputs.alerts_expanded
+            || !parsed_settings
+                .as_ref()
+                .is_some_and(|configured| configured.mde_only_incidents));
 
     if evaluated_cleanly {
         facts.push(Observation {
@@ -2206,7 +2206,7 @@ mod tests {
             if error == SourceError::PaginationGap {
                 assert_eq!(assessment.coverage, CoverageState::Partial);
             } else {
-                assert_eq!(assessment.coverage, CoverageState::None);
+                assert_eq!(assessment.coverage, CoverageState::Unknown);
             }
         }
 

@@ -886,10 +886,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     let mut non_onboarded_machines = 0u32;
     let mut machines = Vec::new();
 
-    for machine in latest_machines
-        .into_values()
-        .chain(blank_id_machines.into_iter())
-    {
+    for machine in latest_machines.into_values().chain(blank_id_machines) {
         total_machines = total_machines.saturating_add(1);
         let onboarded = machine
             .onboarding_status

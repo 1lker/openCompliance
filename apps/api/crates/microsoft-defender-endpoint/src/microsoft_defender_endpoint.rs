@@ -572,20 +572,18 @@ fn run_health_all(
         endpoint_errors.push(err);
     }
     if let Some(sub) = &receipt.asset_discovery {
-        if let Some(err) = sub.inputs.scan_definitions_error {
-            if matches!(err, SourceError::Unauthorized | SourceError::Authentication)
-                || require_authenticated_network_scans != Some(false)
-            {
-                endpoint_errors.push(err);
-            }
+        if let Some(err) = sub.inputs.scan_definitions_error
+            && (matches!(err, SourceError::Unauthorized | SourceError::Authentication)
+                || require_authenticated_network_scans != Some(false))
+        {
+            endpoint_errors.push(err);
         }
         for def in &sub.inputs.scan_definitions {
-            if let Some(err) = def.history_error {
-                if matches!(err, SourceError::Unauthorized | SourceError::Authentication)
-                    || require_authenticated_network_scans != Some(false)
-                {
-                    endpoint_errors.push(err);
-                }
+            if let Some(err) = def.history_error
+                && (matches!(err, SourceError::Unauthorized | SourceError::Authentication)
+                    || require_authenticated_network_scans != Some(false))
+            {
+                endpoint_errors.push(err);
             }
         }
     }
