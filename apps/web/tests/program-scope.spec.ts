@@ -1076,6 +1076,9 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("2026-12-01");
+  const dialogScan = await scanAccessibility(page, (axe) =>
+    axe.include("form.oc-dialog-form").withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(dialogScan.violations.map(({ id }) => id)).toEqual([]);
 
   // Unchanged date and blank reason are caught inline before posting.
   await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
@@ -1114,6 +1117,14 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(correctionsList).toContainText("Corrected by Priya Shah");
   await expect(correctionsList).not.toContainText(operator.memberId);
   await expect(correctionsList).toContainText("Recorded after FY25 audit period started.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toBeHidden();
+  const updatedRow = page.getByRole("table", { name: "Scope entries", exact: true })
+    .getByRole("row")
+    .filter({ hasText: environment.name });
+  await expect(updatedRow.locator('time[datetime="2025-01-01"]')).toBeVisible();
 
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
