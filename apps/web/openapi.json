@@ -90628,7 +90628,14 @@
             "minimum": 0
           },
           "timingStatus": {
-            "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PagerdutyIncidentTimingStatus"
+              }
+            ]
           },
           "title": {
             "type": "string"

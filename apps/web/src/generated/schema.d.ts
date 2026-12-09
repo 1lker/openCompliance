@@ -18544,7 +18544,7 @@ export interface components {
             timeToAcknowledgeSeconds: number | null;
             /** Format: int64 */
             timeToResolveSeconds: number | null;
-            timingStatus: components["schemas"]["PagerdutyIncidentTimingStatus"];
+            timingStatus: null | components["schemas"]["PagerdutyIncidentTimingStatus"];
             title: string;
             urgency: string;
         };
