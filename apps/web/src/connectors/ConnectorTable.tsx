@@ -8,6 +8,7 @@ import { DateText } from "../ui/DateText";
 import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState } from "./connectionState";
 import { Mark } from "../ui/marks/Mark";
@@ -127,16 +128,20 @@ const NOT_AVAILABLE = "Not available";
 const NO_SECRET_REFERENCE = "No secret reference";
 
 /** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
-function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} />;
-  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
+function StatusMark({ row, reason, size }: { row: ConnectorRow; reason?: string; size?: StatusTextSize }) {
+  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} size={size} />;
+  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} size={size} />;
   if (row.read.status === "loading") {
     return reason ? <InlineRow><Pending /><Text type="supporting">{reason}</Text></InlineRow> : <Pending />;
   }
   if (row.read.status === "failed") {
-    return <Text color="secondary">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
+    return (
+      <Text type={size === "supporting" ? "supporting" : undefined} color="secondary">
+        {reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}
+      </Text>
+    );
   }
-  return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
+  return <ConnectorHealthText state={row.read.connection.health} reason={reason} size={size} />;
 }
 
 /**
@@ -206,7 +211,7 @@ function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: Connect
   return (
     <TightStack>
       <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
-      {layout === "narrow" ? <StatusMark row={row} reason={supporting} /> : <Text type="supporting">{supporting}</Text>}
+      {layout === "narrow" ? <StatusMark row={row} reason={supporting} size="supporting" /> : <Text type="supporting">{supporting}</Text>}
       {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
       {lastRun && <LastRun row={row} />}
     </TightStack>

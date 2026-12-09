@@ -7,6 +7,7 @@ import { Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import { CONNECTOR_STATES, connectorPeekHref } from "./display";
 import type { CoverageConnector } from "./transport";
 
@@ -14,9 +15,9 @@ function testCount(connector: CoverageConnector) {
   return connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`;
 }
 
-function Connection({ connector }: { connector: CoverageConnector }) {
+function Connection({ connector, size }: { connector: CoverageConnector; size?: StatusTextSize }) {
   const { health, detail } = CONNECTOR_STATES[connector.state];
-  return <ConnectorHealthText state={health} reason={detail} />;
+  return <ConnectorHealthText state={health} reason={detail} size={size} />;
 }
 
 function LastCompleteRun({ connector }: { connector: CoverageConnector }) {
@@ -53,7 +54,7 @@ export default function ConnectorList({ connectors, opened, onOpen }: {
     renderCell: (connector) => (
       <TightStack>
         {nameLink(connector)}
-        <Connection connector={connector} />
+        <Connection connector={connector} size="supporting" />
         <Text type="supporting" color="secondary">{testCount(connector)}</Text>
       </TightStack>
     ),

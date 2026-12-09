@@ -58568,6 +58568,24 @@
           }
         }
       },
+      "ConnectorCoverageViewScopeKind": {
+        "type": "string",
+        "description": "The kind of scope a connector test reads.",
+        "enum": [
+          "subscription",
+          "project",
+          "repository",
+          "domain",
+          "organization",
+          "workspace",
+          "account",
+          "tenant",
+          "org",
+          "company",
+          "team",
+          "server"
+        ]
+      },
       "ConnectorCoverageViewState": {
         "type": "string",
         "description": "Where a connector stands for the workspace. A connector that is not set up, has never run or is\nfailing has no test that counts as coverage; a degraded one still counts each test whose own\nlatest result read its whole scope.",
@@ -58589,6 +58607,7 @@
           "covers",
           "partialReasons",
           "partialRunReason",
+          "unreadScopes",
           "requirements",
           "intendedControls",
           "starterControls"
@@ -58650,6 +58669,64 @@
           },
           "title": {
             "type": "string"
+          },
+          "unreadScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewUnreadScope"
+            },
+            "description": "The configured scopes of this test that were not read whole in their latest run, or that\nno run has read yet while another configured scope has. Empty when every configured scope\nwas read whole, or when the connector is not set up or has not run the test yet."
+          }
+        }
+      },
+      "ConnectorCoverageViewUnreadScope": {
+        "type": "object",
+        "description": "One configured scope of a test whose latest run did not read it whole, or that no run has read\nyet while another configured scope of the test has.",
+        "required": [
+          "targetId",
+          "targetName",
+          "kind",
+          "hasRun",
+          "reasons",
+          "runReason"
+        ],
+        "properties": {
+          "hasRun": {
+            "type": "boolean",
+            "description": "Whether the connector has recorded any run for this scope. False when the scope is\nconfigured now and no run has read it yet."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectorCoverageViewScopeKind",
+            "description": "What kind of scope this is."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            },
+            "description": "Why the latest run of this scope read only part of it. Empty when no run has read it yet,\nor when no reason was recorded."
+          },
+          "runReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub schedule's own reason for a partial run of this scope, when it recorded one."
+          },
+          "targetId": {
+            "type": "string",
+            "description": "The scope's stable identifier, as the connector records it."
+          },
+          "targetName": {
+            "type": "string",
+            "description": "The scope's display name (such as a repository full name, subscription name, project name\nor domain)."
+          },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as not set when `setting_not_set` is among `reasons`."
           }
         }
       },
