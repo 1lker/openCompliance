@@ -2206,7 +2206,7 @@ mod tests {
             if error == SourceError::PaginationGap {
                 assert_eq!(assessment.coverage, CoverageState::Partial);
             } else {
-                assert_eq!(assessment.coverage, CoverageState::Unavailable);
+                assert_eq!(assessment.coverage, CoverageState::None);
             }
         }
 

@@ -3258,76 +3258,76 @@ async fn graph_and_mde_companion_endpoints_honor_headers_pagination_wire_scrubbi
     );
 
     let mut rule_settings = RuleSettings::with_sensor_coverage(confirmed_no_exclusions_settings());
-    rule_settings.alerts_triaged = TestSettings::from_values(
-        &alerts_triaged::PARAMETERS,
-        [
-            (
-                alerts_triaged::MIN_SEVERITY.key,
-                SettingValue::Label("high".to_owned()),
-            ),
-            (
-                alerts_triaged::HIGH_TRIAGE_SLA_HOURS.key,
-                SettingValue::Label("4".to_owned()),
-            ),
-            (
-                alerts_triaged::MAX_IN_PROGRESS_HOURS.key,
-                SettingValue::Label("72".to_owned()),
-            ),
-        ],
-    )
-    .unwrap();
-    rule_settings.asset_discovery = TestSettings::from_values(
-        &asset_discovery::PARAMETERS,
-        [(
+    rule_settings.alerts_triaged = TestSettings::defaults(alerts_triaged::PARAMETERS.parameters)
+        .with(
+            alerts_triaged::MIN_SEVERITY.key,
+            SettingValue::Label {
+                label: "high".to_owned(),
+            },
+        )
+        .with(
+            alerts_triaged::HIGH_TRIAGE_SLA_HOURS.key,
+            SettingValue::Label {
+                label: "4".to_owned(),
+            },
+        )
+        .with(
+            alerts_triaged::MAX_IN_PROGRESS_HOURS.key,
+            SettingValue::Label {
+                label: "72".to_owned(),
+            },
+        );
+    rule_settings.asset_discovery = TestSettings::defaults(asset_discovery::PARAMETERS.parameters)
+        .with(
             asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
-            SettingValue::Label("true".to_owned()),
-        )],
-    )
-    .unwrap();
-    rule_settings.incidents_handled = TestSettings::from_values(
-        &incidents_handled::PARAMETERS,
-        [
-            (
+            SettingValue::Label {
+                label: "true".to_owned(),
+            },
+        );
+    rule_settings.incidents_handled =
+        TestSettings::defaults(incidents_handled::PARAMETERS.parameters)
+            .with(
                 incidents_handled::MIN_INCIDENT_SEVERITY.key,
-                SettingValue::Label("high".to_owned()),
-            ),
-            (
+                SettingValue::Label {
+                    label: "high".to_owned(),
+                },
+            )
+            .with(
                 incidents_handled::MAX_INITIAL_RESPONSE_HOURS.key,
-                SettingValue::Label("4".to_owned()),
-            ),
-            (
+                SettingValue::Label {
+                    label: "4".to_owned(),
+                },
+            )
+            .with(
                 incidents_handled::MAX_RESOLUTION_HOURS.key,
-                SettingValue::Label("72".to_owned()),
-            ),
-            (
+                SettingValue::Label {
+                    label: "72".to_owned(),
+                },
+            )
+            .with(
                 incidents_handled::MDE_ONLY_INCIDENTS.key,
-                SettingValue::Label("true".to_owned()),
-            ),
-        ],
-    )
-    .unwrap();
-    rule_settings.edr_telemetry = TestSettings::from_values(
-        &edr_telemetry::PARAMETERS,
-        [
-            (
-                edr_telemetry::MAX_LAST_SEEN_STALENESS_HOURS.key,
-                SettingValue::Label("168".to_owned()),
-            ),
-            (
-                edr_telemetry::CONFIRM_EDR_LICENSING.key,
-                SettingValue::Label("true".to_owned()),
-            ),
-        ],
-    )
-    .unwrap();
-    rule_settings.vuln_freshness = TestSettings::from_values(
-        &vuln_freshness::PARAMETERS,
-        [(
+                SettingValue::Label {
+                    label: "true".to_owned(),
+                },
+            );
+    rule_settings.edr_telemetry = TestSettings::defaults(edr_telemetry::PARAMETERS.parameters)
+        .with(
+            edr_telemetry::MAX_LAST_SEEN_STALENESS_HOURS.key,
+            SettingValue::Label {
+                label: "168".to_owned(),
+            },
+        )
+        .with(
+            edr_telemetry::CONFIRM_EDR_LICENSING.key,
+            SettingValue::Label {
+                label: "true".to_owned(),
+            },
+        );
+    rule_settings.vuln_freshness = TestSettings::defaults(vuln_freshness::PARAMETERS.parameters)
+        .with(
             vuln_freshness::MAX_DB_AGE_DAYS.key,
-            SettingValue::Days(14),
-        )],
-    )
-    .unwrap();
+            SettingValue::Days { days: 14 },
+        );
 
     let (_dir, secret) = secret_file();
     let config = secret_config(&fake, secret);
@@ -3534,14 +3534,12 @@ async fn graph_token_errors_and_optional_hunting_403_and_preview_404_classify_he
         vec![Page::status(StatusCode::NOT_FOUND)],
     );
     let mut opt_out = RuleSettings::defaults();
-    opt_out.asset_discovery = TestSettings::from_values(
-        &asset_discovery::PARAMETERS,
-        [(
-            asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
-            SettingValue::Label("false".to_owned()),
-        )],
-    )
-    .unwrap();
+    opt_out.asset_discovery = TestSettings::defaults(asset_discovery::PARAMETERS.parameters).with(
+        asset_discovery::REQUIRE_AUTHENTICATED_NETWORK_SCANS.key,
+        SettingValue::Label {
+            label: "false".to_owned(),
+        },
+    );
     let opted_out_run = observe_all(
         &secret_config(&fake, secret.clone()),
         Some(healthy_roster()),

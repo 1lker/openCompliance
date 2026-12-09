@@ -1763,7 +1763,7 @@ mod tests {
         let bundle = portable::export("ws-test", &check).expect("portable export succeeds");
         let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
         assert!(bytes.len() <= portable::MAX_BYTES);
-        let expected_digest = portable::digest(&bytes);
+        let expected_digest = open_compliance_google_workspace::portable::digest(&bytes);
         let verified = portable::verify_judged(
             bytes.as_slice(),
             &expected_digest,

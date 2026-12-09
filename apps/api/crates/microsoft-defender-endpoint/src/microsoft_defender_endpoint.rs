@@ -340,12 +340,20 @@ impl RuleSettings {
     /// Default resolved settings for all six Microsoft Defender for Endpoint rules.
     pub fn defaults() -> Self {
         Self {
-            sensor_coverage: test_settings::Settings::defaults(&rules::PARAMETERS),
-            alerts_triaged: test_settings::Settings::defaults(&alerts_triaged::PARAMETERS),
-            asset_discovery: test_settings::Settings::defaults(&asset_discovery::PARAMETERS),
-            incidents_handled: test_settings::Settings::defaults(&incidents_handled::PARAMETERS),
-            edr_telemetry: test_settings::Settings::defaults(&edr_telemetry::PARAMETERS),
-            vuln_freshness: test_settings::Settings::defaults(&vuln_freshness::PARAMETERS),
+            sensor_coverage: test_settings::Settings::defaults(rules::PARAMETERS.parameters),
+            alerts_triaged: test_settings::Settings::defaults(
+                alerts_triaged::PARAMETERS.parameters,
+            ),
+            asset_discovery: test_settings::Settings::defaults(
+                asset_discovery::PARAMETERS.parameters,
+            ),
+            incidents_handled: test_settings::Settings::defaults(
+                incidents_handled::PARAMETERS.parameters,
+            ),
+            edr_telemetry: test_settings::Settings::defaults(edr_telemetry::PARAMETERS.parameters),
+            vuln_freshness: test_settings::Settings::defaults(
+                vuln_freshness::PARAMETERS.parameters,
+            ),
         }
     }
 
@@ -640,65 +648,78 @@ pub async fn observe_all(
     let vuln_settings =
         vuln_freshness::Settings::from_test_settings(&settings.vuln_freshness).unwrap_or_default();
 
-    let mut defender_failure: Option<Failure> = None;
-    let mut defender_auth_error: Option<AuthError> = None;
-    let mut machines = Vec::new();
-    let mut machines_error = None;
-    let mut scan_definitions = Vec::new();
-    let mut scan_definitions_error = None;
-    let mut software_vulnerabilities = None;
-    let mut software_vulnerabilities_error = None;
-    let mut vulnerabilities_queried_since = None;
-    let mut vulnerabilities = Vec::new();
-    let mut vulnerabilities_error = None;
-
-    match config
+    let (
+        defender_failure,
+        defender_auth_error,
+        machines,
+        machines_error,
+        scan_definitions,
+        scan_definitions_error,
+        software_vulnerabilities,
+        software_vulnerabilities_error,
+        vulnerabilities_queried_since,
+        vulnerabilities,
+        vulnerabilities_error,
+    ) = match config
         .defender
         .token(&config.tenant_id, &config.credentials, deadline)
         .await
     {
         Ok(token) => {
             let listing = config.defender.machines(&token, deadline).await;
-            machines = listing.items;
-            machines_error = listing.error;
-
             let scans = config
                 .defender
                 .authenticated_scan_definitions(&token, deadline)
                 .await;
-            scan_definitions = scans.items;
-            scan_definitions_error = scans.error;
-
             let sw_vulns = config
                 .defender
                 .software_vulnerabilities_by_machine(&token, deadline)
                 .await;
-            software_vulnerabilities = sw_vulns.summary;
-            software_vulnerabilities_error = sw_vulns.error;
-
-            if let Some(days) = vuln_freshness::max_db_age_days(&settings.vuln_freshness)
-                && days >= 1
-                && let Some(window) = ChronoDuration::try_days(i64::from(days))
-                && let Some(cutoff) = started_at.checked_sub_signed(window)
-            {
-                let recent = config
-                    .defender
-                    .recent_vulnerabilities(&token, cutoff, deadline)
-                    .await;
-                vulnerabilities_queried_since = Some(cutoff);
-                vulnerabilities = recent.items;
-                vulnerabilities_error = recent.error;
-            }
+            let (queried_since, recent_vulns, recent_vulns_err) =
+                if let Some(days) = vuln_freshness::max_db_age_days(&settings.vuln_freshness)
+                    && days >= 1
+                    && let Some(window) = ChronoDuration::try_days(i64::from(days))
+                    && let Some(cutoff) = started_at.checked_sub_signed(window)
+                {
+                    let recent = config
+                        .defender
+                        .recent_vulnerabilities(&token, cutoff, deadline)
+                        .await;
+                    (Some(cutoff), recent.items, recent.error)
+                } else {
+                    (None, Vec::new(), None)
+                };
+            (
+                None,
+                None,
+                listing.items,
+                listing.error,
+                scans.items,
+                scans.error,
+                sw_vulns.summary,
+                sw_vulns.error,
+                queried_since,
+                recent_vulns,
+                recent_vulns_err,
+            )
         }
         Err(auth_error) => {
             let (failure, source_error) = map_auth_error(auth_error);
-            defender_failure = Some(failure);
-            defender_auth_error = Some(auth_error);
-            machines_error = Some(source_error);
-            scan_definitions_error = Some(source_error);
-            software_vulnerabilities_error = Some(source_error);
+            (
+                Some(failure),
+                Some(auth_error),
+                Vec::new(),
+                Some(source_error),
+                Vec::new(),
+                Some(source_error),
+                None,
+                Some(source_error),
+                None,
+                Vec::new(),
+                None,
+            )
         }
-    }
+    };
 
     let mut graph_failure: Option<Failure> = None;
     let mut alerts = Vec::new();

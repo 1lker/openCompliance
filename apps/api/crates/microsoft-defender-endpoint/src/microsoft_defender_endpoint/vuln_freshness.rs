@@ -1610,7 +1610,8 @@ mod tests {
         let verified = portable::verify_judged(bytes.as_slice(), &digest, [RULE], &[JUDGE])
             .expect("portable bundle must verify offline");
         assert_eq!(verified.outcome, expected_outcome.contract());
-        assert_eq!(verified.rule_version, RULE_VERSION);
+        assert_eq!(verified.check_id, bundle.check_id);
+        assert_eq!(bundle.record["rule"]["version"], RULE_VERSION);
         check_result
     }
 
