@@ -12,7 +12,38 @@ import type { RiskAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import type {
+  PolicyApprovalRecord,
+  PolicyRecipientState,
+  PolicyRosterCounts,
+  PolicyRosterResponse,
+  PolicyRosterRow,
+  PolicyRosterSelection,
+  PolicyTimelineResponse,
+  PolicyTimelineVersion,
+  PolicyVersionSelection,
+  SelectedPolicy,
+  SelectedPolicyDetail,
+  SelectedPolicyRosterDetail,
+  SelectedPolicyRosterSummary,
+} from "./assurance";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
+
+export type {
+  PolicyApprovalRecord,
+  PolicyRecipientState,
+  PolicyRosterCounts,
+  PolicyRosterResponse,
+  PolicyRosterRow,
+  PolicyRosterSelection,
+  PolicyTimelineResponse,
+  PolicyTimelineVersion,
+  PolicyVersionSelection,
+  SelectedPolicy,
+  SelectedPolicyDetail,
+  SelectedPolicyRosterDetail,
+  SelectedPolicyRosterSummary,
+};
 
 export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
 export type AuditEngagementPage =
@@ -20,17 +51,23 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
     githubWindowSample?: WindowSample;
+    policies?: SelectedPolicy[];
+    policyRosters?: SelectedPolicyRosterSummary[];
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
+export type AuditEngagementPolicyResponse =
+  paths["/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditEngagementPolicyRosterResponse =
+  paths["/api/audit-engagements/{id}/policy-rosters/{roster_id}"]["get"]["responses"][200]["content"]["application/json"];
 /**
  * A risk the engagement selected, as the detail reads it back: the risk at the revision it was selected, with the
  * newest acceptance at or before that revision. The auditor reads it; no one changes it from the engagement.
@@ -77,7 +114,9 @@ export type AuditReportEvidence = Omit<
   "report"
 > & { report: ExternalReport };
 export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
+export type DispositionSelection = components["schemas"]["DispositionSelection"];
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
+export type PolicyFeedbackTarget = components["schemas"]["PolicyFeedbackTarget"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
 export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
 export type AuditFeedbackPage =

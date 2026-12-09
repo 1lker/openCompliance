@@ -126,6 +126,9 @@ export const sectionRequirements = {
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
   },
+  needsAttention: {
+    route: "GET /api/workspace/readiness/needs-attention", requires: "program_management:workspace",
+  },
   evidenceRegister: { route: "GET /api/workspace/evidence-requests", requires: "program_management:workspace" },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
   policyTemplates: { route: "GET /api/program/policies/templates", requires: "program_management:workspace" },

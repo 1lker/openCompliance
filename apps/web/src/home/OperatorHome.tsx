@@ -11,6 +11,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
+import OverduePolicyAcknowledgements from "./OverduePolicyAcknowledgements";
 import SetupChecklist from "./SetupChecklist";
 
 /**
@@ -66,6 +67,13 @@ export default function OperatorHome({
                 access={access}
                 onAccessChange={onAccessChange}
                 refreshKey={submissions}
+              />
+            )}
+            {reachesSection(access, "needsAttention") && (
+              <OverduePolicyAcknowledgements
+                key={`overdue-policies:${sessionKey}`}
+                access={access}
+                onAccessChange={onAccessChange}
               />
             )}
             {reachesSection(access, "scopedControlEvidence") && (
