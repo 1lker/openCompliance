@@ -41,17 +41,15 @@ use super::{
     source::{Listing, SourceError},
 };
 use crate::{
-    connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider,
-        RuleIdentity, Target, portable,
-    },
+    connector_contract::{CheckResult, Coverage, Outcome, Provider, RuleIdentity},
     test_settings::Settings,
 };
 
 /// Conservative maximum-length workspace ID (`open_compliance_core::limits::ID_MAX == 64`) used
-/// when checking [`portable::fits`] so exported records stay within `portable::MAX_BYTES` for any
-/// valid workspace.
-const MAX_WORKSPACE_ID: &str = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
+/// when checking [`crate::connector_contract::portable::fits`] so exported records stay within
+/// `portable::MAX_BYTES` for any valid workspace.
+pub(crate) const MAX_WORKSPACE_ID: &str =
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
 pub(crate) const COLLECTOR_VERSION: &str = "google-cloud-collector@1";
 
@@ -925,91 +923,5 @@ fn check(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let project = &snapshot.project;
-    let RuleEvaluation {
-        evaluation,
-        settings,
-        blocking_settings,
-        judged,
-    } = rule_eval;
-    let observations: Vec<Observation> = evaluation
-        .facts
-        .into_iter()
-        .map(|fact| Observation {
-            key: fact.key,
-            label: fact.label.to_owned(),
-            detail: fact.detail,
-            source: format!("{}, project {}", fact.source, project.id),
-            observed_at: finished_at,
-        })
-        .collect();
-    let build = |obs: Vec<Observation>| {
-        let mut result = CheckResult::new(
-            Collection {
-                rule: *rule,
-                target: Target {
-                    id: project.id.clone(),
-                    name: project.name.clone(),
-                },
-                run: CollectionRun {
-                    requested_scope: vec![project.id.clone()],
-                    window_from: None,
-                    as_of: finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at,
-                    finished_at,
-                },
-                coverage: evaluation.coverage.clone(),
-            },
-            evaluation.outcome,
-            obs,
-            format!("{} in Google Cloud project {}.", rule.title, project.name),
-        );
-        if let Some(ref settings) = settings {
-            result = result.with_settings(settings.clone());
-        }
-        if !blocking_settings.is_empty() {
-            result = result.with_blocking_settings(blocking_settings.iter().copied());
-        }
-        if let Some(ref judged) = judged {
-            result = result.with_judged(judged.clone());
-        }
-        result
-    };
-    let whole = build(observations.clone());
-    if observations.is_empty() || portable::fits(MAX_WORKSPACE_ID, &whole) {
-        return whole;
-    }
-    let keeping = |kept: usize| {
-        let mut obs: Vec<Observation> = observations.iter().take(kept).cloned().collect();
-        let omitted = observations.len().saturating_sub(kept);
-        if omitted > 0 {
-            let noun = if omitted == 1 {
-                "observation"
-            } else {
-                "observations"
-            };
-            obs.push(Observation {
-                key: "omitted-observations".to_owned(),
-                label: "Not listed".to_owned(),
-                detail: format!(
-                    "{omitted} additional {noun} omitted so the record fits in one export."
-                ),
-                source: format!("Google Cloud, project {}", project.id),
-                observed_at: finished_at,
-            });
-        }
-        build(obs)
-    };
-    let mut low = 0usize;
-    let mut high = observations.len();
-    while high - low > 1 {
-        let mid = low + (high - low) / 2;
-        if portable::fits(MAX_WORKSPACE_ID, &keeping(mid)) {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    keeping(low)
+    super::trim::fit_check_result(rule, &snapshot.project, rule_eval, started_at, finished_at)
 }
