@@ -83,7 +83,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
-    actions: ["Download evidence", "Download verification bundle"],
+    actions: ["Download evidence", "More evidence actions"],
     mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
   },
   {

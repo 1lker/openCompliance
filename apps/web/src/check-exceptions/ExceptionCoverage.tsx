@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -30,7 +29,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <Facts placement="stack">
+      <Facts placement="page">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
@@ -95,7 +94,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
-        <Heading level={3} accessibilityLevel={4} id={headingId}>Later runs it covered</Heading>
+        <Text type="label" id={headingId}>Later runs it covered</Text>
         <Text as="p" color="secondary">
           Each later failed run of the same rule and target, recorded when it arrived.
         </Text>
@@ -113,7 +112,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
         ))}
       </Rows>
       {next && (
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button label="Show older runs" variant="secondary" isLoading={loading} onClick={() => void load(next)} />
         </Actions>
       )}
