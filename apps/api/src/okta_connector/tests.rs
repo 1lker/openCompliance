@@ -1038,3 +1038,217 @@ async fn every_okta_roster_decision_is_kept_with_details_and_linked_to_activity_
     .unwrap();
     assert_eq!(lena_login.as_deref(), Some("lena.novak@northwind.example"));
 }
+
+/// Excluding an Okta administrator, changing the exclusion, and then removing it produces three
+/// Activity events that each preserve their own account, decision, reason, expiry, and actor.
+/// Also checks fallback to Okta user ID when no login was observed, Activity search and CSV
+/// export, legacy events without an item ID, and workspace isolation.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_shows_every_okta_roster_decision_after_change_and_removal() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+
+    const UNOBSERVED_USER: &str = "00unora0kim000000008";
+
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let priya = session(&pool, &workspace, "priya", Role::Operator).await;
+    let omar = session(&pool, &workspace, "omar", Role::Operator).await;
+    let outsider = session(&pool, &other_workspace, "outsider", Role::Operator).await;
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let okta = Some(Config::fixture(&workspace, fake.origin.clone(), key));
+
+    // Record a run first so Lena's login is known to Activity.
+    started(&state, &okta, &priya, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace).await;
+
+    // 1. Exclude Lena, 2. change the exclusion as Omar, 3. remove Lena as Omar.
+    let mut first_exclusion = roster_change(&workspace, "priya", "excluded");
+    first_exclusion["reason"] = json!("Covers support until the new hire starts");
+    first_exclusion["expiresOn"] = json!("2999-01-31");
+    decided(&state, &okta, &priya, LENA, first_exclusion)
+        .await
+        .unwrap();
+
+    let mut second_exclusion = roster_change(&workspace, "omar", "excluded");
+    second_exclusion["reason"] = json!("Extended while onboarding finishes");
+    second_exclusion["expiresOn"] = json!("2999-03-15");
+    decided(&state, &okta, &omar, LENA, second_exclusion)
+        .await
+        .unwrap();
+
+    let mut removal = roster_change(&workspace, "omar", "removed");
+    removal["reason"] = json!("Support handover finished");
+    decided(&state, &okta, &omar, LENA, removal).await.unwrap();
+
+    // Also record an expected decision for an account with no observed login (falls back to ID).
+    let mut expect_nora = roster_change(&workspace, "priya", "expected");
+    expect_nora["reason"] = json!("Primary backup administrator");
+    decided(&state, &okta, &priya, UNOBSERVED_USER, expect_nora)
+        .await
+        .unwrap();
+
+    // Insert a legacy okta_roster_changed row with no audit_item_id.
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind)
+         VALUES ($1, 'priya', 'okta_roster_changed')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Cross-workspace check: point another workspace's event at one of workspace's decision IDs.
+    let leaked_decision_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM okta_roster_decisions WHERE workspace_id = $1 ORDER BY id LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+         VALUES ($1, 'outsider', 'okta_roster_changed', $2)",
+    )
+    .bind(&other_workspace)
+    .bind(leaked_decision_id.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let router = crate::app(state, std::path::Path::new("/nonexistent"));
+    let fetch_json = |path: &str, headers: &HeaderMap| {
+        let router = router.clone();
+        let path = path.to_owned();
+        let cookie = headers[header::COOKIE].clone();
+        async move {
+            let response = router
+                .oneshot(
+                    Request::get(path)
+                        .header(header::COOKIE, cookie)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+        }
+    };
+
+    let (status, activity) =
+        fetch_json("/api/workspace/activity?kind=okta_roster_changed", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5, "{activity}");
+
+    // Newest first: [0] legacy, [1] expected (Nora), [2] removed (Lena),
+    // [3] changed exclusion (Lena), [4] initial exclusion (Lena).
+    assert!(events[0].get("oktaAdministrator").is_none());
+    assert!(events[0].get("oktaRosterDecision").is_none());
+    assert!(events[0].get("oktaRosterReason").is_none());
+    assert!(events[0].get("oktaRosterExpiresOn").is_none());
+
+    assert_eq!(events[1]["oktaAdministrator"], UNOBSERVED_USER);
+    assert_eq!(events[1]["oktaRosterDecision"], "expected");
+    assert_eq!(events[1]["oktaRosterReason"], "Primary backup administrator");
+    assert!(events[1].get("oktaRosterExpiresOn").is_none());
+
+    let lena_events = &events[2..5];
+    assert_eq!(lena_events[0]["memberId"], "omar");
+    assert_eq!(
+        lena_events[0]["oktaAdministrator"],
+        "lena.novak@northwind.example"
+    );
+    assert_eq!(lena_events[0]["oktaRosterDecision"], "removed");
+    assert_eq!(
+        lena_events[0]["oktaRosterReason"],
+        "Support handover finished"
+    );
+    assert!(lena_events[0].get("oktaRosterExpiresOn").is_none());
+
+    assert_eq!(lena_events[1]["memberId"], "omar");
+    assert_eq!(
+        lena_events[1]["oktaAdministrator"],
+        "lena.novak@northwind.example"
+    );
+    assert_eq!(lena_events[1]["oktaRosterDecision"], "excluded");
+    assert_eq!(
+        lena_events[1]["oktaRosterReason"],
+        "Extended while onboarding finishes"
+    );
+    assert_eq!(lena_events[1]["oktaRosterExpiresOn"], "2999-03-15");
+
+    assert_eq!(lena_events[2]["memberId"], "priya");
+    assert_eq!(
+        lena_events[2]["oktaAdministrator"],
+        "lena.novak@northwind.example"
+    );
+    assert_eq!(lena_events[2]["oktaRosterDecision"], "excluded");
+    assert_eq!(
+        lena_events[2]["oktaRosterReason"],
+        "Covers support until the new hire starts"
+    );
+    assert_eq!(lena_events[2]["oktaRosterExpiresOn"], "2999-01-31");
+
+    // Activity search finds Okta roster decisions by reason and administrator login.
+    let (status, searched) = fetch_json(
+        "/api/workspace/activity?kind=okta_roster_changed&q=onboarding",
+        &priya,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    let matched = searched["events"].as_array().unwrap();
+    assert_eq!(matched.len(), 1, "{searched}");
+    assert_eq!(matched[0]["oktaRosterExpiresOn"], "2999-03-15");
+
+    // Activity CSV export includes the account, decision, expiry, and reasons.
+    let csv_response = router
+        .clone()
+        .oneshot(
+            Request::get("/api/workspace/activity/export?format=csv&kind=okta_roster_changed")
+                .header(header::COOKIE, priya[header::COOKIE].clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(csv_response.status(), StatusCode::OK);
+    let csv = String::from_utf8(
+        to_bytes(csv_response.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(csv.contains("lena.novak@northwind.example"), "{csv}");
+    assert!(csv.contains("Covers support until the new hire starts"), "{csv}");
+    assert!(csv.contains("Extended while onboarding finishes"), "{csv}");
+    assert!(csv.contains("Support handover finished"), "{csv}");
+    assert!(csv.contains("2999-01-31"), "{csv}");
+    assert!(csv.contains("2999-03-15"), "{csv}");
+
+    // Another workspace never reads this workspace's Okta roster decision details.
+    let (status, foreign) = fetch_json(
+        "/api/workspace/activity?kind=okta_roster_changed",
+        &outsider,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    let foreign_events = foreign["events"].as_array().unwrap();
+    assert_eq!(foreign_events.len(), 1, "{foreign}");
+    assert!(foreign_events[0].get("oktaAdministrator").is_none());
+    assert!(foreign_events[0].get("oktaRosterDecision").is_none());
+    assert!(foreign_events[0].get("oktaRosterReason").is_none());
+    assert!(foreign_events[0].get("oktaRosterExpiresOn").is_none());
+}

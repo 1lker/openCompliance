@@ -1601,3 +1601,148 @@ test("rejects check exception activity events with an unknown or misplaced reaso
     await expect(table).not.toContainText("invalid-exception-reason-member");
   }
 });
+
+test("shows account, decision, reason and expiry on Okta roster events after change and removal", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const priya = person("fixture-operator", "Priya Shah");
+  const omar = person("other-operator", "Omar Patel");
+  const oktaBase = {
+    ...first,
+    kind: "okta_roster_changed",
+    memberId: priya.id,
+    member: priya,
+    actor: null,
+    previousMember: null,
+    reviewer: null,
+  };
+  const events = [
+    {
+      ...oktaBase,
+      id: "9007199254741033",
+      memberId: omar.id,
+      member: omar,
+      auditItemId: "73",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "removed",
+      oktaRosterReason: "Support handover finished",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741032",
+      memberId: omar.id,
+      member: omar,
+      auditItemId: "72",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "excluded",
+      oktaRosterReason: "Extended while onboarding finishes",
+      oktaRosterExpiresOn: "2999-03-15",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741031",
+      auditItemId: "71",
+      oktaAdministrator: "lena.novak@northwind.example",
+      oktaRosterDecision: "excluded",
+      oktaRosterReason: "Covers support until the new hire starts",
+      oktaRosterExpiresOn: "2999-01-31",
+    },
+    {
+      ...oktaBase,
+      id: "9007199254741030",
+      auditItemId: "70",
+      oktaAdministrator: "priya.shah@northwind.example",
+      oktaRosterDecision: "expected",
+    },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(4);
+
+  // Newest first: removed, changed exclusion, initial exclusion, expected.
+  await expect(rows.nth(0)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(0)).toContainText("Omar Patel");
+  await expect(rows.nth(0)).toContainText("Support handover finished");
+  await expect(rows.nth(0)).not.toContainText("Audit item");
+
+  await expect(rows.nth(1)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(1)).toContainText("Omar Patel");
+  await expect(rows.nth(1)).toContainText("Extended while onboarding finishes");
+  await expect(rows.nth(1)).toContainText("15 Mar 2999");
+  await expect(rows.nth(1)).not.toContainText("2999-03-15");
+  await expect(rows.nth(1)).not.toContainText("Audit item");
+
+  await expect(rows.nth(2)).toContainText("lena.novak@northwind.example");
+  await expect(rows.nth(2)).toContainText("Priya Shah");
+  await expect(rows.nth(2)).toContainText("Covers support until the new hire starts");
+  await expect(rows.nth(2)).toContainText("31 Jan 2999");
+  await expect(rows.nth(2)).not.toContainText("2999-01-31");
+  await expect(rows.nth(2)).not.toContainText("Audit item");
+
+  await expect(rows.nth(3)).toContainText("priya.shah@northwind.example");
+  await expect(rows.nth(3)).not.toContainText("Audit item");
+  await expect(activityAlert(page)).toHaveCount(0);
+
+  // Opening an earlier replaced exclusion in Activity peek shows its own reason and formatted expiry.
+  await rows.nth(2).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
+  const initialPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
+  await expect(initialPeek).toBeVisible();
+  await expect(initialPeek).toContainText("lena.novak@northwind.example");
+  await expect(initialPeek).toContainText("Covers support until the new hire starts");
+  await expect(initialPeek).toContainText("31 Jan 2999");
+  await expect(initialPeek).not.toContainText("2999-01-31");
+  await expect(initialPeek).not.toContainText("Audit item");
+  await page.keyboard.press("Escape");
+  await expect(initialPeek).toHaveCount(0);
+
+  // Opening the removal event in Activity peek shows the account and removal reason.
+  await rows.nth(0).getByRole("link", { name: "Okta roster decision recorded", exact: true }).click();
+  const removedPeek = page.getByRole("dialog", { name: "Okta roster decision recorded" });
+  await expect(removedPeek).toBeVisible();
+  await expect(removedPeek).toContainText("lena.novak@northwind.example");
+  await expect(removedPeek).toContainText("Support handover finished");
+  await expect(removedPeek).not.toContainText("Audit item");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects Okta roster activity events with invalid decision, expiry or misplaced fields", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const base = {
+    ...first,
+    id: "9007199254740994",
+    kind: "okta_roster_changed",
+    memberId: "invalid-okta-roster-member",
+    auditItemId: "71",
+  };
+  const invalidEvents: readonly Record<string, unknown>[] = [
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "unknown" },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "excluded", oktaRosterExpiresOn: "not-a-date" },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "excluded", oktaRosterReason: "   " },
+    { oktaAdministrator: "lena.novak@northwind.example", oktaRosterDecision: "removed", oktaRosterExpiresOn: "2999-01-31" },
+    { kind: "signed_in", auditItemId: null, oktaAdministrator: "lena.novak@northwind.example" },
+  ];
+  let target: Record<string, unknown> = invalidEvents[0]!;
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === first.id
+        ? { access: operator, events: [{ ...base, ...target }], nextBefore: null }
+        : { access: operator, events: [first], nextBefore: first.id },
+    });
+  });
+
+  await page.goto("/activity");
+  const table = activityTable(page);
+  const rows = activityRows(page);
+  await expect(table).toContainText("Access revoked");
+  for (const [index, invalidEvent] of invalidEvents.entries()) {
+    target = invalidEvent;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await (index === 0 ? nextActivityPage(page) : page.getByRole("button", { name: "Retry", exact: true })).click();
+    expect((await response).status()).toBe(200);
+    await expect(activityAlert(page), JSON.stringify(invalidEvent)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(table).not.toContainText("invalid-okta-roster-member");
+  }
+});
