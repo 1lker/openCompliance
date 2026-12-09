@@ -2209,12 +2209,12 @@ fn backupdr_vault_iam_falls_back_to_zero_unapproved_when_one_cannot_fit_or_starv
             .map(|i| format!("user:approved-{i:04}@northwind-large-org.example"))
             .collect();
         let approved_refs: Vec<&str> = approved.iter().map(String::as_str).collect();
+        let large_e8 = e8.clone().with_approved_backup_admins(&approved_refs);
         let mut members = approved;
         members.push(format!("user:{}@northwind.example", "u".repeat(18_000)));
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
         }));
-        let large_e8 = e8.clone().with_approved_backup_admins(&approved_refs);
 
         let res = evaluate_rule(rule, &snap, &Parameters::default(), &large_e8);
         let bundle = assert_fits_and_replays(&res, Outcome::Failed);
