@@ -1708,13 +1708,12 @@ async fn explicit_terminal_cursor_does_not_fall_through_to_echoed_cursor() {
     let alice_user = user_json(101, Some(email), Some("active"), &[]);
     let alice_enr = enrollment_json(
         9001,
-        Some(101),
-        Some(email),
         Some(500),
         Some("Annual"),
-        Some("SAT"),
+        "SAT",
+        Some(101),
+        Some(email),
         Some("Completed"),
-        Some(now - ChronoDuration::days(20)),
         Some(recent),
     );
 
@@ -1767,7 +1766,7 @@ async fn access_denied_tracks_failed_endpoint_and_per_endpoint_scope_grants() {
     let empty = || vec![Page::ok(json!([]))];
     let forbidden = || {
         let body = json!({"message": "Forbidden"});
-        vec![Page::status_json(StatusCode::FORBIDDEN, body)]
+        vec![Page::json_status(StatusCode::FORBIDDEN, body)]
     };
 
     // 1. 403 on /v1/account -> Account refused, remaining 3 endpoints stay unchecked (None).
