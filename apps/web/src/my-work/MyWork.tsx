@@ -599,7 +599,6 @@ export default function MyWork({
           kindOptions={kindOptions}
           selectedKinds={selectedKinds}
           onKindsChange={changeKinds}
-          dueSoonDays={data.dueSoonDays}
           groups={data.groups}
           selectedUrgencies={selectedUrgencies}
           onUrgenciesChange={changeUrgencies}

@@ -109,7 +109,6 @@ export function MyWorkFilterBar({
   kindOptions,
   selectedKinds,
   onKindsChange,
-  dueSoonDays,
   groups,
   selectedUrgencies,
   onUrgenciesChange,
@@ -124,7 +123,6 @@ export function MyWorkFilterBar({
   kindOptions: readonly { value: WorkKind; label: string }[];
   selectedKinds: readonly WorkKind[];
   onKindsChange: (next: WorkKind[]) => void;
-  dueSoonDays: number | null;
   groups: WorkGroups;
   selectedUrgencies: readonly WorkGroupKey[];
   onUrgenciesChange: (next: WorkGroupKey[]) => void;
@@ -133,12 +131,14 @@ export function MyWorkFilterBar({
   asOf: string;
   hasFilters: boolean;
 }) {
-  const nonEmptyCount = workGroupKeys.filter((key) => groups[key].total > 0).length;
   const urgencyOptions = workGroupKeys
-    .filter((key) => key !== "dueSoon" || dueSoonDays !== null || groups.dueSoon.total > 0 || selectedUrgencies.includes("dueSoon"))
+    .filter((key) => groups[key].total > 0 || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
   const showKindFilter = kindOptions.length > 1 || selectedKinds.length > 0;
-  const showUrgencyFilter = canManageTeam || nonEmptyCount > 1 || selectedUrgencies.length > 0;
+  const showUrgencyFilter =
+    urgencyOptions.length > 1
+    || selectedUrgencies.length > 0
+    || (canManageTeam && urgencyOptions.length > 0);
   const showCount = visibleTotal > 0 || scope !== "mine" || hasFilters;
   const countNode = showCount ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>

@@ -1006,6 +1006,19 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
         waitingSince: "2026-12-02",
       }),
     ],
+    upcoming: [
+      item({
+        kind: "evidence_request",
+        id: "303",
+        parentId: "703",
+        title: "Annual security questionnaire",
+        dueOn: "2026-12-28",
+        owner: dana,
+        ownerActive: true,
+        canAssignOwner: true,
+        canMoveDueDate: true,
+      }),
+    ],
     noDate: [
       item({
         kind: "control_owner",
@@ -1050,7 +1063,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   // Switch to Everyone: Owner column appears with Person display names (never raw member IDs).
   await scopeGroup.getByRole("radio", { name: "Everyone", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "No due date"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Upcoming", "No due date"]);
   const overdue = page.getByRole("region", { name: "Overdue" });
   for (const header of ["Item", "Owner", "Why", "Action"]) {
     await expect(overdue.getByRole("columnheader", { name: header, exact: true })).toBeVisible();
@@ -1075,6 +1088,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("option", { name: "Evidence request", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone&kind=evidence_request");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Upcoming"]);
   await page.getByRole("combobox", { name: "Urgency" }).click();
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -1287,7 +1301,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
   // A 422 server error stays in the dialog and keeps selection if cancelled.
   assignStatus = 422;
   await dialog.getByRole("button", { name: "Assign 5 items", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("cannot own all of the selected items");
+  await expect(dialog.getByRole("alert").filter({ hasText: "cannot own all of the selected items" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(toolbar).toContainText("5 selected");
 
@@ -1322,7 +1336,7 @@ test("assigns five selected items across urgency groups to a new owner in one st
 
 test("moves due dates only for movable selected items, rejects past dates, and names skipped items", async ({ page }) => {
   const writes: Array<Record<string, unknown>> = [];
-  const mixed = buildFilteredQueue(operator, "everyone", {
+  const mixedItems: Partial<Record<keyof MyWork["groups"], WorkItem[]>> = {
     overdue: [
       item({
         kind: "evidence_request", id: "301", parentId: "701", title: "Access export",
@@ -1337,13 +1351,16 @@ test("moves due dates only for movable selected items, rejects past dates, and n
         dueOn: "2026-11-30", owner: dana, ownerActive: true, canAssignOwner: true, canMoveDueDate: false,
       }),
     ],
-  }, null);
+  };
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: mixed }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const scope = (new URL(route.request().url()).searchParams.get("scope") ?? "mine") as WorkScope;
+    return route.fulfill({ json: buildFilteredQueue(operator, scope, mixedItems, null) });
+  });
   await page.route("**/api/my-work/bulk/due-date", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     writes.push(body);
