@@ -366,7 +366,10 @@ mod tests {
 
     impl Fetch for StaticFetch {
         async fn get(&self, url: String) -> Result<Value, SourceError> {
-            self.0.get(&url).cloned().unwrap_or(Err(SourceError::NotFound))
+            self.0
+                .get(&url)
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound))
         }
     }
 

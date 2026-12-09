@@ -1878,8 +1878,10 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
     no_score_with_passed.record["judged"]["scoreRead"] = json!(false);
     no_score_with_passed.record["judged"]["snapshotCreatedAt"] = Value::Null;
     no_score_with_passed.record["outcome"] = json!("insufficient_evidence");
-    let no_score_with_passed =
-        readdress(no_score_with_passed, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    let no_score_with_passed = readdress(
+        no_score_with_passed,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
     assert!(
         no_score_with_passed
             .replay_judged(M365_RULES, &M365_JUDGES)
@@ -1944,8 +1946,10 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
     );
     let mut forged_override_pass = portable::export("northwind", &overridden).unwrap();
     forged_override_pass.record["outcome"] = json!("passed");
-    let forged_override_pass =
-        readdress(forged_override_pass, M365_SECURE_SCORE_CONTROLS.check_prefix);
+    let forged_override_pass = readdress(
+        forged_override_pass,
+        M365_SECURE_SCORE_CONTROLS.check_prefix,
+    );
     assert!(
         forged_override_pass
             .replay_judged(M365_RULES, &M365_JUDGES)
@@ -1989,10 +1993,8 @@ async fn secure_score_unlicensed_state_none_trimming_and_tamper_rejection() {
     impossible_conflict.record["judged"]["passed"] = json!([]);
     impossible_conflict.record["judged"]["duplicateControlConflict"] = json!(true);
     impossible_conflict.record["outcome"] = json!("insufficient_evidence");
-    let impossible_conflict = readdress(
-        impossible_conflict,
-        M365_SECURE_SCORE_CONTROLS.check_prefix,
-    );
+    let impossible_conflict =
+        readdress(impossible_conflict, M365_SECURE_SCORE_CONTROLS.check_prefix);
     assert!(
         impossible_conflict
             .replay_judged(M365_RULES, &M365_JUDGES)

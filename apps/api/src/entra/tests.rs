@@ -1954,7 +1954,7 @@ async fn collect_all_with_m365_renews_lease_and_stops_on_closed_or_disconnected_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn m365_connector_coverage_reports_uncovered_on_zero_query_truncated_and_partial_runs_without_degrading_entra_health()
-{
+ {
     use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
 
     use crate::test_catalog::tests::{app, database, get, sign_in};
@@ -2035,8 +2035,18 @@ async fn m365_connector_coverage_reports_uncovered_on_zero_query_truncated_and_p
     });
 
     for (label, snapshot, expected_covers, expected_reasons) in [
-        ("zero queries", zero_queries, false, vec!["source_unavailable"]),
-        ("scanned truncated query", truncated_scanned, false, vec!["pagination_gap"]),
+        (
+            "zero queries",
+            zero_queries,
+            false,
+            vec!["source_unavailable"],
+        ),
+        (
+            "scanned truncated query",
+            truncated_scanned,
+            false,
+            vec!["pagination_gap"],
+        ),
         (
             "complete scan skipping older truncated query",
             skipped_old_truncated,
