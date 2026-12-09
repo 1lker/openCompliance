@@ -387,8 +387,13 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
                 item["canAssignOwner"], true,
                 "expected canAssignOwner=true: {item}"
             );
-            assert_eq!(item["owner"]["id"], "departed-op", "{item}");
-            assert_eq!(item["owner"]["active"], false, "{item}");
+            if item["kind"] == "remediation_task" {
+                // `remediation_tasks.owner_member_id` is cleared by FK `ON DELETE SET NULL`.
+                assert!(item.get("owner").is_none(), "{item}");
+            } else {
+                assert_eq!(item["owner"]["id"], "departed-op", "{item}");
+                assert_eq!(item["owner"]["active"], false, "{item}");
+            }
             (
                 item["kind"].as_str().unwrap().to_owned(),
                 item["id"].as_str().unwrap().to_owned(),
