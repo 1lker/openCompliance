@@ -18,7 +18,7 @@ use crate::{
     azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::Provider,
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, deel, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
@@ -294,6 +294,15 @@ impl Configured {
             Listed::Only(
                 match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
                     Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Deel,
+            Listed::Only(
+                match deel::routes::configured_for(&platforms.deel, workspace) {
+                    Some(_) => BTreeSet::from([deel::rules::TARGET_ID.to_owned()]),
                     None => BTreeSet::new(),
                 },
             ),

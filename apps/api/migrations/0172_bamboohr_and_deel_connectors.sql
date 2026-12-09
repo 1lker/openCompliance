@@ -1,5 +1,5 @@
--- BambooHR joins the HR roster providers and the providers a connector check, connection health
--- and the inventory can name.
+-- BambooHR and Deel join the HR roster providers and the providers a connector check, connection
+-- health and the inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
@@ -10,7 +10,7 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'bamboohr'
+        'bamboohr', 'deel'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
@@ -22,7 +22,7 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'bamboohr'
+        'bamboohr', 'deel'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
@@ -33,12 +33,12 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
         'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'bamboohr'
+        'bamboohr', 'deel'
     ));
 
 ALTER TABLE hr_rosters DROP CONSTRAINT hr_rosters_provider_check;
 ALTER TABLE hr_rosters ADD CONSTRAINT hr_rosters_provider_check
-    CHECK (provider IN ('rippling', 'bamboohr'));
+    CHECK (provider IN ('rippling', 'bamboohr', 'deel'));
 
 -- The schedule of the BambooHR people roster check of a workspace, as an operator saved it, and
 -- the lease of the run in progress. No scheduled run starts until an operator enables the
@@ -79,6 +79,45 @@ CREATE TABLE bamboohr_runs (
     CHECK (failure IS NULL OR NOT (complete OR roster_complete))
 );
 CREATE INDEX bamboohr_runs_latest ON bamboohr_runs (workspace_id, id DESC);
+
+-- The schedule of the Deel people roster check of a workspace, as an operator saved it, and the
+-- lease of the run in progress. No scheduled run starts until an operator enables the schedule.
+-- Run now takes the lease through the same row, so a workspace that never saved a schedule has a
+-- row with no interval. Every claim raises claim_fence, and only the run holding the newest claim
+-- may record.
+CREATE TABLE deel_check_schedules (
+    workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
+    enabled boolean NOT NULL DEFAULT false,
+    next_due_at timestamptz,
+    lease_until timestamptz,
+    claim_fence bigint NOT NULL DEFAULT 0,
+    updated_by_member_id text,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL)
+       AND (interval_hours IS NULL) = (updated_by_member_id IS NULL)),
+    CHECK (interval_hours IS NOT NULL OR NOT enabled)
+);
+
+-- One run of the Deel people roster check: its outcome, the check it recorded and the receipt that
+-- replays offline. The receipt holds no API token or personal PII.
+CREATE TABLE deel_runs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    trigger text NOT NULL CHECK (trigger IN ('scheduled', 'manual')),
+    requested_by_member_id text,
+    started_at timestamptz NOT NULL,
+    finished_at timestamptz NOT NULL,
+    outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
+    complete boolean NOT NULL,
+    roster_complete boolean NOT NULL,
+    failure text CHECK (failure IN ('token_unreadable', 'token_refused')),
+    check_id text NOT NULL,
+    receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'object'),
+    CHECK ((trigger = 'manual') = (requested_by_member_id IS NOT NULL)),
+    CHECK (failure IS NULL OR NOT (complete OR roster_complete))
+);
+CREATE INDEX deel_runs_latest ON deel_runs (workspace_id, id DESC);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -175,4 +214,5 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured',
-    'bamboohr_collected', 'bamboohr_schedule_configured'));
+    'bamboohr_collected', 'bamboohr_schedule_configured',
+    'deel_collected', 'deel_schedule_configured'));

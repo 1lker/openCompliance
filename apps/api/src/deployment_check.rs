@@ -203,6 +203,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn deel(result: io::Result<Option<Arc<crate::deel::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::deel::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -261,6 +272,7 @@ pub(crate) struct Report {
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
     bamboohr: OptionalConfiguration,
+    deel: OptionalConfiguration,
 }
 
 impl Report {
@@ -299,6 +311,7 @@ impl Report {
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
             && self.bamboohr.valid()
+            && self.deel.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -435,8 +448,10 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         bamboohr,
+        deel,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -506,6 +521,7 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::deel(crate::deel::Config::load(&runtime.policy, oidc)),
                 )
             }
             Err(_) => (
@@ -522,9 +538,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -663,6 +681,7 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         bamboohr,
+        deel,
     }
 }
 
@@ -813,6 +832,7 @@ mod tests {
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
             bamboohr: OptionalConfiguration::Disabled,
+            deel: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1500,6 +1520,51 @@ mod tests {
         std::fs::write(&token_file, "valid-oauth-token\n").unwrap();
         assert_eq!(
             OptionalConfiguration::bamboohr(load_token()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn deel_offline_check_validates_settings_and_token_file() {
+        let mut ready = base_report();
+        ready.deel = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.deel = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let token_file = directory.path().join("deel-token");
+
+        assert_eq!(
+            OptionalConfiguration::deel(crate::deel::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        let entries = [
+            ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", token_file.to_str().unwrap()),
+        ];
+        let load = || crate::deel::Config::from_settings(&policy, true, lookup(&entries));
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "   \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "valid-deel-org-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
             OptionalConfiguration::Configured
         );
     }

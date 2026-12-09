@@ -879,6 +879,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -947,6 +948,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
             ProbeId::BamboohrConnection,
+            ProbeId::DeelConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2618,6 +2620,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3973,6 +3976,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
             ]),
         ),
         bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4190,4 +4194,87 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
         "access_token_configured",
     );
     assert!(!serde_json::to_string(&ok_token).unwrap().contains(token_secret));
+}
+
+#[tokio::test]
+async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
+    let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = dir.path().join("deel-token");
+    let token_secret = "deel-live-probe-token-sentinel-4f5e6d";
+
+    assert_probe(
+        &deel::probes(&deel::load_with(&policy, true, lookup(&[])), Scope::Installation).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &demo,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "public_demo",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                false,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Installation,
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+    assert_probe(
+        &deel::probes(
+            &deel::load_with(
+                &policy,
+                true,
+                lookup(&[("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind")]),
+            ),
+            Scope::Workspace("northwind"),
+        )
+        .await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_file_missing",
+    );
+
+    let setup = deel::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", token_file.to_str().unwrap()),
+        ]),
+    );
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::DeelConnection,
+        Status::Failed,
+        "token_unreadable",
+    );
+    std::fs::write(&token_file, format!("{token_secret}\n")).unwrap();
+    let ok = deel::probes(&setup, Scope::Workspace("northwind")).await;
+    assert_probe(&ok[0], ProbeId::DeelConnection, Status::Ok, "configured");
+    assert!(!serde_json::to_string(&ok).unwrap().contains(token_secret));
+    assert_probe(
+        &deel::probes(&setup, Scope::Workspace("other")).await[0],
+        ProbeId::DeelConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
 }

@@ -351,6 +351,7 @@ pub fn source_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Rippling => "Rippling",
         Provider::Bamboohr => "BambooHR",
+        Provider::Deel => "Deel",
         other => other.as_str(),
     }
 }

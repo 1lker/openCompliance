@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 106] {
+fn writers() -> [Writer; 108] {
     [
         Writer {
             name: "record a remediation fix",
@@ -458,6 +458,20 @@ fn writers() -> [Writer; 106] {
             path: "/api/connectors/bamboohr/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("bamboohr_schedule_configured"),
+        },
+        Writer {
+            name: "run the Deel check",
+            method: Method::POST,
+            path: "/api/connectors/deel/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("deel_collected"),
+        },
+        Writer {
+            name: "configure the Deel schedule",
+            method: Method::POST,
+            path: "/api/connectors/deel/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("deel_schedule_configured"),
         },
         Writer {
             name: "record a control review",

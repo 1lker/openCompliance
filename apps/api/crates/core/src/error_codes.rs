@@ -120,6 +120,7 @@ define_error_codes! {
     CsvHasInvalidRows => "csv_has_invalid_rows",
     CustomEndpointNotAllowed => "custom_endpoint_not_allowed",
     DecisionReasoningRequired => "decision_reasoning_required",
+    DeelRunInProgress => "deel_run_in_progress",
     DelayReasonRequired => "delay_reason_required",
     DifferentOrganizationConnected => "different_organization_connected",
     DigitaloceanConnectionChanged => "digitalocean_connection_changed",

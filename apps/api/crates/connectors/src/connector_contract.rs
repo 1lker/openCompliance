@@ -54,6 +54,7 @@ pub enum Provider {
     CrowdstrikeFalcon,
     MicrosoftDefenderEndpoint,
     Bamboohr,
+    Deel,
 }
 
 impl Provider {
@@ -86,6 +87,7 @@ impl Provider {
             Self::CrowdstrikeFalcon => "crowdstrike_falcon",
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
             Self::Bamboohr => "bamboohr",
+            Self::Deel => "deel",
         }
     }
 

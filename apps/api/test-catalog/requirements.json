@@ -6345,6 +6345,15 @@
       ]
     },
     {
+      "rule": "deel.roster-complete",
+      "source": {
+        "file": "tests-deel.json",
+        "test": "deel-roster-complete"
+      },
+      "review": "Evidences only that the Deel people listing was read in full and that every active person has a status, start date, and work email recorded to serve downstream offboarding tests; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
+    },
+    {
       "rule": "digitalocean-app-platform-secrets-encrypted",
       "source": {
         "file": "tests-digitalocean.json",

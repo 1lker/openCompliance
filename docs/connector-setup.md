@@ -2456,3 +2456,50 @@ Each run reads the full cursor-paged listing (`page[limit]=2500`, following `met
 
 Every run stores a full receipt (`bamboohr_runs.receipt`, with no credentials or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
 
+## Deel setup
+
+The Deel connector reads one Deel organization's unfiltered people directory (`GET /rest/people?offset={offset}` against `https://api.letsdeel.com`), publishes the people roster to the workspace's shared HR roster (`hr_rosters`) for all downstream offboarding and account-linking checks, lists joiners and leavers for any period an operator chooses, and runs **Deel people roster is complete and current** (`deel.roster-complete@1`). It issues read-only `GET` requests only, discards all personal PII (`personal` email addresses, `birth_date`, `addresses`, `payment`, `nationalities`, `additional_details`) immediately at decode time, requires shared OIDC sign-in, and is unavailable in public demo mode.
+
+### Single active HR source
+
+Connect **one active HR source per workspace** at a time (for example, Deel, BambooHR, or Rippling). Downstream offboarding checks read the most recently collected roster from an active (non-disconnected) HR connector. If you switch HR providers or test a second HR connector, disconnect the unused HR connector on **Connectors** so its rows immediately stop shadowing the active HR source. Merging populations across two simultaneously active HR systems is not supported.
+
+### Organization API token, Read-only preset scopes, and CDD requirements
+
+Create an **Organization API token** in Deel Developer Center using the **`Read-only`** preset (Organization tokens survive staff turnover and keep immutable scopes):
+
+| Scope | Status | What it lets the connector read |
+| --- | --- | --- |
+| `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
+| `worker:read` | Required today | Required alongside `people:read` by `GET /rest/people` to read worker records. |
+| `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
+| `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
+
+- **Customer Due Diligence (CDD) requirement:** Creating Deel API tokens requires a completed **Customer Due Diligence (CDD)** check for the organization and the `developer_center.manage` permission. If Deel returns HTTP `403` when creating a token, contact your Deel representative to confirm CDD completion.
+- **Privacy toggles:** Enable **Hide compensation data** when generating the token. Do **not** enable **Hide personally identifiable information** — hiding work emails causes the connector to detect redacted or omitted work emails and mark the roster incomplete (`insufficient_evidence`).
+- **Token expiry:** Deel Organization API tokens default to a **90-day expiry**. Rotate the token file before expiry (the server reads the file fresh on every run so rotation needs no restart).
+
+### Connect the server
+
+Put only the Organization API token in a server file readable by the app container's UID 10001 and mount it read-only.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DEEL_WORKSPACE` | Private workspace ID that owns the Deel connector (never `demo`). |
+| `OPEN_COMPLIANCE_DEEL_TOKEN_FILE` | Path to a readable server file holding the Deel Organization API token. With Docker Compose and `compose.deel.yaml`, set this in `.env` to the host path. |
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.deel.yaml up -d
+```
+
+### Rate limits, offset pagination, and offline replay
+
+Deel enforces **5 requests per second per organization** (rolling 1-second window) and does not return rate-limit headers on HTTP `429`. Open Compliance spaces consecutive page requests by at least 200 ms and retries HTTP `429` with `Retry-After` if present or exponential backoff within the run lease deadline.
+
+Each run reads the full offset-paged listing (`GET /rest/people?offset={offset}`, omitting `limit` so Deel applies its server page size, capped at 1,000 pages and the run lease deadline) and verifies `max(page.total_rows)` across all pages. Redaction sentinels (`***`, `[REDACTED]`, `REDACTED`), population-wide omission of required roster keys across every person, empty listings (`0` people), pagination gaps, and listings returning fewer distinct people than `max(page.total_rows)` record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+
+Every run stores a full receipt (`deel_runs.receipt`, with no API token or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
+

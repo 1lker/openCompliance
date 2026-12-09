@@ -20,7 +20,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, digitalocean_connector, errors, github_inventory as github, gitlab,
+    crowdstrike_falcon, deel, digitalocean_connector, errors, github_inventory as github, gitlab,
     google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
@@ -64,6 +64,7 @@ pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falco
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
+pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -85,6 +86,7 @@ pub struct PlatformConfigs {
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
     pub bamboohr: BamboohrConfig,
+    pub deel: DeelConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -170,6 +172,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             bamboohr: parts
                 .extensions
                 .get::<Arc<bamboohr::Config>>()
+                .cloned()
+                .map(Extension),
+            deel: parts
+                .extensions
+                .get::<Arc<deel::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -845,6 +852,14 @@ pub(crate) async fn sources(
         "bamboohr_check_schedules",
     )
     .await?;
+    let (deel, deel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Deel,
+        deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        "deel_check_schedules",
+    )
+    .await?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -877,6 +892,7 @@ pub(crate) async fn sources(
                 microsoft_defender_endpoint,
             ),
             (Provider::Bamboohr, bamboohr),
+            (Provider::Deel, deel),
         ],
         github_installation,
         github_interval_hours,
@@ -904,6 +920,7 @@ pub(crate) async fn sources(
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
         bamboohr_interval_hours,
+        deel_interval_hours,
     })
 }
 

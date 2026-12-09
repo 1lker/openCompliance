@@ -23,7 +23,7 @@ use crate::{
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, deel, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
@@ -580,6 +580,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
     bamboohr::CATALOG,
+    deel::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -622,6 +623,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
         crate::bamboohr::RULE,
+        crate::deel::RULE,
     ])
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)

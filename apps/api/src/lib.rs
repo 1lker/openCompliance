@@ -172,6 +172,12 @@ mod bamboohr {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_hr::deel`, with the Deel tests that drive the router.
+mod deel {
+    pub(crate) use open_compliance_hr::deel::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
 /// through the router's helper.
 mod jumpcloud_connector {
@@ -1010,6 +1016,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         bamboohr::routes::joiners_and_leavers,
         bamboohr::routes::run_now,
         bamboohr::routes::configure_schedule,
+        deel::routes::read,
+        deel::routes::joiners_and_leavers,
+        deel::routes::run_now,
+        deel::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1623,6 +1633,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let bamboohr_schedule = bamboohr
         .clone()
         .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
+    let deel = deel::Config::load(&state.access, state.oidc.is_some())?;
+    let deel_schedule = deel
+        .clone()
+        .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1750,6 +1764,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = bamboohr {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = deel {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1868,6 +1885,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = bamboohr_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = deel_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2688,6 +2709,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/bamboohr/schedule",
             route_guard::post(Members(ADMINISTER), bamboohr::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/deel",
+            route_guard::get(Members(ADMINISTER), deel::routes::read),
+        )
+        .route(
+            "/connectors/deel/joiners-and-leavers",
+            route_guard::get(Members(ADMINISTER), deel::routes::joiners_and_leavers),
+        )
+        .route(
+            "/connectors/deel/runs",
+            route_guard::post_collecting(Members(ADMINISTER), deel::routes::run_now),
+        )
+        .route(
+            "/connectors/deel/schedule",
+            route_guard::post(Members(ADMINISTER), deel::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

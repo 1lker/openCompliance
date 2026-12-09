@@ -2,6 +2,7 @@
 //! of `connectors::hr_roster`, which every people test reads, and runs the system's own checks.
 
 pub mod bamboohr;
+pub mod deel;
 pub mod rippling;
 
 pub use open_compliance_connectors::hr_roster;
