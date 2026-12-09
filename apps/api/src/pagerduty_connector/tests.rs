@@ -1151,7 +1151,11 @@ async fn shared_views_inventory_coverage_activity_my_work_and_metrics_wire_pager
             .unwrap_or_else(|| panic!("{rule_id} missing from test catalog"));
         assert_eq!(entry["connectorHealth"], "configured", "{rule_id}");
         assert_eq!(entry["state"], "never_run", "{rule_id}");
-        assert_eq!(entry["cadence"], json!({ "kind": "on_request" }), "{rule_id}");
+        assert_eq!(
+            entry["cadence"],
+            json!({ "kind": "on_request" }),
+            "{rule_id}"
+        );
     }
 
     let (status, sched) = post(
@@ -1455,7 +1459,9 @@ async fn shared_views_inventory_coverage_activity_my_work_and_metrics_wire_pager
     assert!(pd_metrics.scheduler_lag_seconds >= 300.0);
     let rendered = open_compliance_views::ops_metrics::render(&snapshot);
     assert!(rendered.contains("open_compliance_scheduler_lag_seconds{connector=\"pagerduty\"}"));
-    assert!(rendered.contains("open_compliance_connector_failed_runs_total{connector=\"pagerduty\"}"));
+    assert!(
+        rendered.contains("open_compliance_connector_failed_runs_total{connector=\"pagerduty\"}")
+    );
 
     // 6. Disconnect via inventory disables catalog/coverage and refuses runs; reconnect restores.
     let (status, disconnected) = post(

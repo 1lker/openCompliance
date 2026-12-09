@@ -511,7 +511,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Microsoft Defender for Endpoint schedule updated",
     ),
     ("pagerduty_collected", "PagerDuty check run"),
-    ("pagerduty_schedule_configured", "PagerDuty schedule updated"),
+    (
+        "pagerduty_schedule_configured",
+        "PagerDuty schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
