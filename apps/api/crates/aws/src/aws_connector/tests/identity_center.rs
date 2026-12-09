@@ -140,7 +140,8 @@ pub(super) fn healthy_roster() -> hr_roster::Latest {
 }
 
 pub(super) fn healthy_account(fake: &mut Fake) {
-    fake.sso_instances.insert((EU.to_owned(), None), page(Vec::new()));
+    fake.sso_instances
+        .insert((EU.to_owned(), None), page(Vec::new()));
     fake.sso_instances
         .insert((US.to_owned(), None), page(vec![active_instance()]));
 
@@ -149,7 +150,11 @@ pub(super) fn healthy_account(fake: &mut Fake) {
         page(vec![ADMIN_PS_ARN.to_owned(), READONLY_PS_ARN.to_owned()]),
     );
     fake.sso_permission_set.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Ok(IdentityCenterPermissionSet {
             arn: ADMIN_PS_ARN.to_owned(),
             name: Some("AdministratorAccess".to_owned()),
@@ -169,7 +174,11 @@ pub(super) fn healthy_account(fake: &mut Fake) {
         }]),
     );
     fake.sso_inline_policy.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Ok(None),
     );
     fake.sso_customer_managed_policy_refs.insert(
@@ -364,7 +373,11 @@ pub(super) fn failing_account(fake: &mut Fake) {
     );
     // 3. Exceed max_session_duration_hours (PT12H > 4h).
     fake.sso_permission_set.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Ok(IdentityCenterPermissionSet {
             arn: ADMIN_PS_ARN.to_owned(),
             name: Some("AdministratorAccess".to_owned()),
@@ -513,7 +526,11 @@ async fn privileged_access_unapproved_direct_user_and_group_member_fail() {
     )
     .await;
     assert_replays(&check, Outcome::Failed);
-    assert!(details(&eval).contains("Platform Admins"), "{}", details(&eval));
+    assert!(
+        details(&eval).contains("Platform Admins"),
+        "{}",
+        details(&eval)
+    );
 }
 
 #[tokio::test]
@@ -821,9 +838,10 @@ async fn privileged_access_unresolved_principals_list_groups_denied_and_missing_
     // 4. ListGroups succeeds without the group ID while ListGroupMemberships succeeds -> fallback
     //    to GroupId and evaluate members cleanly.
     let mut missing_group_meta = healthy();
-    missing_group_meta
-        .identity_store_groups
-        .insert((US.to_owned(), IDENTITY_STORE_ID.to_owned(), None), page(Vec::new()));
+    missing_group_meta.identity_store_groups.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(Vec::new()),
+    );
     let (eval, check) = run_rule(
         &missing_group_meta,
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
@@ -832,7 +850,11 @@ async fn privileged_access_unresolved_principals_list_groups_denied_and_missing_
     )
     .await;
     assert_replays(&check, Outcome::Passed);
-    assert!(details(&eval).contains(ADMINS_GROUP_ID), "{}", details(&eval));
+    assert!(
+        details(&eval).contains(ADMINS_GROUP_ID),
+        "{}",
+        details(&eval)
+    );
 }
 
 #[tokio::test]
@@ -1099,9 +1121,10 @@ async fn privileged_access_500_and_2000_principal_stress_tests_fit_64kib_and_rep
         });
         approved_500.push(email);
     }
-    fake_500
-        .identity_store_users
-        .insert((US.to_owned(), IDENTITY_STORE_ID.to_owned(), None), page(users_500));
+    fake_500.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(users_500),
+    );
     fake_500.sso_account_assignments.insert(
         (
             US.to_owned(),
@@ -1681,7 +1704,11 @@ async fn session_duration_pass_fail_boundaries_unparseable_empty_and_unset() {
     // 2. PT1H30M > 1 hour -> Failed.
     let mut over_1h = healthy();
     over_1h.sso_permission_set.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Ok(IdentityCenterPermissionSet {
             arn: ADMIN_PS_ARN.to_owned(),
             name: Some("AdministratorAccess".to_owned()),
@@ -1701,7 +1728,11 @@ async fn session_duration_pass_fail_boundaries_unparseable_empty_and_unset() {
     // 3. Missing SessionDuration (`None`) -> InsufficientEvidence (never assumes AWS 1h default).
     let mut missing_duration = healthy();
     missing_duration.sso_permission_set.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Ok(IdentityCenterPermissionSet {
             arn: ADMIN_PS_ARN.to_owned(),
             name: Some("AdministratorAccess".to_owned()),
@@ -1721,7 +1752,11 @@ async fn session_duration_pass_fail_boundaries_unparseable_empty_and_unset() {
     for bad_dur in ["P1D", "PT0S", "PT1.5H", "invalid"] {
         let mut bad = healthy();
         bad.sso_permission_set.insert(
-            (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+            (
+                US.to_owned(),
+                INSTANCE_ARN.to_owned(),
+                ADMIN_PS_ARN.to_owned(),
+            ),
             Ok(IdentityCenterPermissionSet {
                 arn: ADMIN_PS_ARN.to_owned(),
                 name: Some("AdministratorAccess".to_owned()),
@@ -1776,7 +1811,11 @@ async fn session_duration_gaps_region_failure_over_gap_account_instance_and_crea
     // 1. Denied DescribePermissionSet -> InsufficientEvidence.
     let mut desc_denied = healthy();
     desc_denied.sso_permission_set.insert(
-        (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ADMIN_PS_ARN.to_owned(),
+        ),
         Err(CallError::Denied),
     );
     let (_eval, check) = run_rule(
@@ -1898,9 +1937,7 @@ async fn identity_center_judges_reject_tampered_outcomes_and_forged_judged_paylo
         let (_eval, check) = run_rule(&fake, rule, &healthy_settings(), &healthy_roster()).await;
         let record = serde_json::to_value(&check).unwrap();
         assert_eq!(
-            replayed(record.clone(), rule.check_prefix)
-                .unwrap()
-                .outcome,
+            replayed(record.clone(), rule.check_prefix).unwrap().outcome,
             Outcome::Passed
         );
 
@@ -2086,8 +2123,10 @@ async fn privileged_access_2000_compaction_preserves_gap_and_failure_and_handles
                 principal_type: IdentityCenterPrincipalType::User,
             });
         }
-        fake.identity_store_users
-            .insert((US.to_owned(), IDENTITY_STORE_ID.to_owned(), None), page(users));
+        fake.identity_store_users.insert(
+            (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+            page(users),
+        );
         fake.sso_account_assignments.insert(
             (
                 US.to_owned(),
@@ -2372,7 +2411,11 @@ async fn privileged_access_group_dedup_cm_precedence_non_active_and_url_encoded_
     )
     .await;
     assert_replays(&check, Outcome::InsufficientEvidence);
-    assert!(details(&eval).contains("u-ghost-member"), "{}", details(&eval));
+    assert!(
+        details(&eval).contains("u-ghost-member"),
+        "{}",
+        details(&eval)
+    );
 
     // 6. FullAdmin `ListAccountsForProvisionedPermissionSet` failure -> InsufficientEvidence + Gap.
     let mut prov_denied = healthy();
@@ -2411,9 +2454,10 @@ async fn privileged_access_group_dedup_cm_precedence_non_active_and_url_encoded_
         status: IdentityCenterInstanceStatus::CreateInProgress,
     };
     let mut same_region_mixed = healthy();
-    same_region_mixed
-        .sso_instances
-        .insert((US.to_owned(), None), page(vec![creating, active_instance()]));
+    same_region_mixed.sso_instances.insert(
+        (US.to_owned(), None),
+        page(vec![creating, active_instance()]),
+    );
     let (_eval, check) = run_rule(
         &same_region_mixed,
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
@@ -2558,12 +2602,14 @@ async fn leavers_shared_store_same_region_and_failed_first_read_observations() {
         status: IdentityCenterInstanceStatus::Active,
     };
     let mut same_region = healthy();
-    same_region
-        .sso_instances
-        .insert((US.to_owned(), None), page(vec![active_instance(), second_us]));
-    same_region
-        .sso_permission_sets
-        .insert((US.to_owned(), second_us_arn.to_owned(), None), page(Vec::new()));
+    same_region.sso_instances.insert(
+        (US.to_owned(), None),
+        page(vec![active_instance(), second_us]),
+    );
+    same_region.sso_permission_sets.insert(
+        (US.to_owned(), second_us_arn.to_owned(), None),
+        page(Vec::new()),
+    );
     let (eval, check) = run_rule(
         &same_region,
         rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
@@ -2660,15 +2706,13 @@ async fn leavers_email_matching_unknown_variants_day_boundaries_and_500_still_ac
     let mut multi_addr = healthy();
     multi_addr.identity_store_users.insert(
         (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
-        page(vec![
-            idc_user(
-                CLEO_ID,
-                Some("cleo-login@northwind.example"),
-                Some("Cleo Park"),
-                &["  CLEO@NORTHWIND.EXAMPLE  ", "cleo.alias@northwind.example"],
-                IdentityCenterUserStatus::Enabled,
-            ),
-        ]),
+        page(vec![idc_user(
+            CLEO_ID,
+            Some("cleo-login@northwind.example"),
+            Some("Cleo Park"),
+            &["  CLEO@NORTHWIND.EXAMPLE  ", "cleo.alias@northwind.example"],
+            IdentityCenterUserStatus::Enabled,
+        )]),
     );
     let alt_login_roster = roster_with(
         vec![person(
@@ -2904,9 +2948,10 @@ async fn leavers_email_matching_unknown_variants_day_boundaries_and_500_still_ac
             Some(&email),
         ));
     }
-    fake_500_active
-        .identity_store_users
-        .insert((US.to_owned(), IDENTITY_STORE_ID.to_owned(), None), page(users_500));
+    fake_500_active.identity_store_users.insert(
+        (US.to_owned(), IDENTITY_STORE_ID.to_owned(), None),
+        page(users_500),
+    );
     let active_500_roster = roster_with(people_500, true);
     let (_eval, check_500_active) = run_rule(
         &fake_500_active,
@@ -2927,7 +2972,11 @@ async fn session_duration_edge_cases_pagination_loop_and_deadline_expiry() {
     let set_durations = |admin_dur: &str, readonly_dur: &str| {
         let mut fake = healthy();
         fake.sso_permission_set.insert(
-            (US.to_owned(), INSTANCE_ARN.to_owned(), ADMIN_PS_ARN.to_owned()),
+            (
+                US.to_owned(),
+                INSTANCE_ARN.to_owned(),
+                ADMIN_PS_ARN.to_owned(),
+            ),
             Ok(IdentityCenterPermissionSet {
                 arn: ADMIN_PS_ARN.to_owned(),
                 name: Some("AdministratorAccess".to_owned()),
@@ -3039,8 +3088,7 @@ async fn session_duration_edge_cases_pagination_loop_and_deadline_expiry() {
         rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
         rules::IDENTITY_CENTER_SESSION_DURATION,
     ] {
-        let (_eval, check) =
-            run_rule(&ps_loop, rule, &healthy_settings(), &healthy_roster()).await;
+        let (_eval, check) = run_rule(&ps_loop, rule, &healthy_settings(), &healthy_roster()).await;
         assert_replays(&check, Outcome::InsufficientEvidence);
         assert!(
             check

@@ -1425,15 +1425,7 @@ pub(crate) fn recorded(
 ) -> CheckResult {
     let fit_observations = |eval: &Evaluation, floor: Option<&HashSet<(usize, usize)>>| {
         let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
-            build(
-                account,
-                regions,
-                rule,
-                eval,
-                kept,
-                started_at,
-                finished_at,
-            )
+            build(account, regions, rule, eval, kept, started_at, finished_at)
         };
         let whole = keeping(None);
         let trim = Trim::new(&eval.facts);
@@ -1498,8 +1490,7 @@ pub(crate) fn recorded(
         compacted.omitted_admin_principals = omitted;
         let mut eval = evaluation.clone();
         eval.judged = Some(
-            serde_json::to_value(&compacted)
-                .expect("compacted JudgedPrivilegedAccess serializes"),
+            serde_json::to_value(&compacted).expect("compacted JudgedPrivilegedAccess serializes"),
         );
         if omitted > 0 && eval.outcome == Outcome::Passed {
             eval.outcome = Outcome::InsufficientEvidence;

@@ -91,8 +91,8 @@ pub(crate) fn format_duration_secs(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        IDENTITY_CENTER_MAX_SESSION_HOURS, IDENTITY_CENTER_MIN_SESSION_HOURS,
-        format_duration_secs, parse_iso8601_duration_secs,
+        IDENTITY_CENTER_MAX_SESSION_HOURS, IDENTITY_CENTER_MIN_SESSION_HOURS, format_duration_secs,
+        parse_iso8601_duration_secs,
     };
 
     #[test]

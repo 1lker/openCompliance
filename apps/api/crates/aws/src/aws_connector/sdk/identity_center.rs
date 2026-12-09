@@ -169,13 +169,15 @@ fn probe_permission_set_arn(region: &str) -> String {
 }
 
 fn probe_permission_set_arn_for_instance(region: &str, instance_arn: &str) -> String {
-    match instance_arn.split_once(":sso:::instance/").filter(|(prefix, id)| {
-        prefix
-            .strip_prefix("arn:")
-            .is_some_and(|partition| !partition.is_empty() && !partition.contains(':'))
-            && !id.is_empty()
-            && !id.contains('/')
-    }) {
+    match instance_arn
+        .split_once(":sso:::instance/")
+        .filter(|(prefix, id)| {
+            prefix
+                .strip_prefix("arn:")
+                .is_some_and(|partition| !partition.is_empty() && !partition.contains(':'))
+                && !id.is_empty()
+                && !id.contains('/')
+        }) {
         Some((prefix, instance_id)) => {
             format!("{prefix}:sso:::permissionSet/{instance_id}/ps-0000000000000000")
         }
@@ -224,10 +226,9 @@ fn probe_service_action(probe: IdentityCenterProbe) -> (Service, &'static str) {
             Service::SsoAdmin,
             "ListCustomerManagedPolicyReferencesInPermissionSet",
         ),
-        IdentityCenterProbe::ListAccountsForProvisionedPermissionSet => (
-            Service::SsoAdmin,
-            "ListAccountsForProvisionedPermissionSet",
-        ),
+        IdentityCenterProbe::ListAccountsForProvisionedPermissionSet => {
+            (Service::SsoAdmin, "ListAccountsForProvisionedPermissionSet")
+        }
         IdentityCenterProbe::ListAccountAssignments => {
             (Service::SsoAdmin, "ListAccountAssignments")
         }
@@ -704,14 +705,9 @@ pub(super) async fn sso_inline_policy(
         "InstanceArn": instance_arn,
         "PermissionSetArn": permission_set_arn,
     });
-    let body = post_sso_admin(
-        session,
-        region,
-        "GetInlinePolicyForPermissionSet",
-        &payload,
-    )
-    .await
-    .map_err(|err| err.classify())?;
+    let body = post_sso_admin(session, region, "GetInlinePolicyForPermissionSet", &payload)
+        .await
+        .map_err(|err| err.classify())?;
     parse_inline_policy(&body)
 }
 
@@ -973,11 +969,7 @@ mod tests {
 
         for (region, partition, sso_url, idstore_url) in partitions {
             assert_eq!(aws_partition(region), partition, "{region}");
-            assert_eq!(
-                sso_admin_url(region).unwrap().as_str(),
-                sso_url,
-                "{region}"
-            );
+            assert_eq!(sso_admin_url(region).unwrap().as_str(), sso_url, "{region}");
             assert_eq!(
                 identity_store_url(region).unwrap().as_str(),
                 idstore_url,
@@ -1005,7 +997,11 @@ mod tests {
             "-us-east-1",
             "us-east-1-",
         ] {
-            assert_eq!(sso_admin_url(invalid), Err(CallError::Unavailable), "{invalid}");
+            assert_eq!(
+                sso_admin_url(invalid),
+                Err(CallError::Unavailable),
+                "{invalid}"
+            );
             assert_eq!(
                 identity_store_url(invalid),
                 Err(CallError::Unavailable),
@@ -1189,7 +1185,11 @@ mod tests {
         assert_eq!(fallback.identity_store_id, PROBE_IDENTITY_STORE_ID);
 
         assert_eq!(
-            probe_payload(IdentityCenterProbe::ListInstances, &live_target, "111122223333"),
+            probe_payload(
+                IdentityCenterProbe::ListInstances,
+                &live_target,
+                "111122223333"
+            ),
             json!({ "MaxResults": 1 })
         );
         assert_eq!(
@@ -1282,7 +1282,11 @@ mod tests {
             })
         );
         assert_eq!(
-            probe_payload(IdentityCenterProbe::ListGroups, &live_target, "111122223333"),
+            probe_payload(
+                IdentityCenterProbe::ListGroups,
+                &live_target,
+                "111122223333"
+            ),
             json!({
                 "IdentityStoreId": "d-1234567890",
                 "MaxResults": 1,
@@ -1615,7 +1619,10 @@ mod tests {
         }
 
         assert_eq!(parse_inline_policy(&json!({})), Ok(None));
-        assert_eq!(parse_inline_policy(&json!({ "InlinePolicy": "" })), Ok(None));
+        assert_eq!(
+            parse_inline_policy(&json!({ "InlinePolicy": "" })),
+            Ok(None)
+        );
         assert_eq!(
             parse_inline_policy(&json!({ "InlinePolicy": "   " })),
             Ok(None)

@@ -417,10 +417,11 @@ fn judge_privileged_access(judged: &Judged<'_>) -> Option<Outcome> {
         .filter_map(|entry| normalize_principal_token(entry))
         .map(|norm| principal_token_digest(&norm))
         .collect();
-    let has_unapproved = inputs
-        .admin_principals
-        .iter()
-        .any(|tokens| !tokens.iter().any(|digest| approved_digests.contains(digest)));
+    let has_unapproved = inputs.admin_principals.iter().any(|tokens| {
+        !tokens
+            .iter()
+            .any(|digest| approved_digests.contains(digest))
+    });
     if has_unapproved {
         Some(Outcome::Failed)
     } else if !inputs.has_active_instance
@@ -564,10 +565,7 @@ impl JudgedSessionDuration {
 }
 
 fn judge_session_duration(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged
-        .settings
-        .conforms(SESSION_DURATION_PARAMS.parameters)
-    {
+    if !judged.settings.conforms(SESSION_DURATION_PARAMS.parameters) {
         return None;
     }
     let inputs = serde_json::from_value::<JudgedSessionDuration>(judged.judged.clone())
@@ -604,8 +602,8 @@ mod tests {
     use super::{
         APPROVED_ADMIN_PRINCIPALS, IDENTITY_CENTER_JUDGES, IDENTITY_CENTER_PARAMETER_INPUTS,
         IDENTITY_CENTER_PARAMETERS, IdentityCenterSettings, JudgedIdentityCenterLeavers,
-        JudgedPrivilegedAccess, JudgedSessionDuration, MAX_SESSION_DURATION_HOURS,
-        judge_leavers, judge_privileged_access, judge_session_duration, normalize_principal_token,
+        JudgedPrivilegedAccess, JudgedSessionDuration, MAX_SESSION_DURATION_HOURS, judge_leavers,
+        judge_privileged_access, judge_session_duration, normalize_principal_token,
         principal_token_digest, unreadable_judged, valid_identity_center_principal,
         valid_session_duration_hours,
     };
@@ -678,12 +676,14 @@ mod tests {
         let a = principal_token_digest(
             &normalize_principal_token("  Priya@Northwind.Example ").unwrap(),
         );
-        let b = principal_token_digest(
-            &normalize_principal_token("priya@northwind.example").unwrap(),
-        );
+        let b =
+            principal_token_digest(&normalize_principal_token("priya@northwind.example").unwrap());
         assert_eq!(a, b);
         assert_eq!(a.len(), 16);
-        assert!(a.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+        assert!(
+            a.bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        );
         assert_eq!(normalize_principal_token("Priya Nair"), None);
     }
 

@@ -69,10 +69,8 @@ type SsoAccountAssignmentAnswers = HashMap<
     (String, String, String, String, Option<String>),
     Answer<Page<IdentityCenterAssignment>>,
 >;
-type IdentityStoreMembershipAnswers = HashMap<
-    (String, String, String, Option<String>),
-    Answer<Page<IdentityCenterGroupMembership>>,
->;
+type IdentityStoreMembershipAnswers =
+    HashMap<(String, String, String, Option<String>), Answer<Page<IdentityCenterGroupMembership>>>;
 
 #[derive(Clone)]
 struct Fake {

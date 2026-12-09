@@ -342,9 +342,7 @@ pub(crate) async fn read<S: Source>(
                                         }),
                                     )
                                     .await;
-                                    if is_full_admin
-                                        && let Ok(items) = &listed_assignments
-                                    {
+                                    if is_full_admin && let Ok(items) = &listed_assignments {
                                         for assignment in items {
                                             if assignment.principal_type
                                                 == IdentityCenterPrincipalType::Group
@@ -812,22 +810,20 @@ pub(crate) fn privileged_access_approved(
             ));
         }
 
-        let verdict = if region_unproven.is_empty()
-            && region_gaps.is_empty()
-            && region_info.is_empty()
-        {
-            RegionVerdict::Pass(
-                "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-            )
-        } else {
-            RegionVerdict::Detailed {
-                failures: Vec::new(),
-                unproven: region_unproven,
-                read: true,
-                gaps: region_gaps,
-                info: region_info,
-            }
-        };
+        let verdict =
+            if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
+                RegionVerdict::Pass(
+                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                )
+            } else {
+                RegionVerdict::Detailed {
+                    failures: Vec::new(),
+                    unproven: region_unproven,
+                    read: true,
+                    gaps: region_gaps,
+                    info: region_info,
+                }
+            };
         verdicts.push((region_read.region.clone(), verdict));
     }
 
@@ -1021,8 +1017,7 @@ fn record_admin_assignment(
             match memberships_by_store_group.get(&(store_id, assignment.principal_id.as_str())) {
                 Some(Ok(members)) => {
                     for member in members {
-                        if let Some(user) =
-                            users_by_store.get(&(store_id, member.user_id.as_str()))
+                        if let Some(user) = users_by_store.get(&(store_id, member.user_id.as_str()))
                         {
                             let digests = user_principal_digests(user);
                             if digests.is_empty() {
@@ -1239,22 +1234,20 @@ pub(crate) fn leavers_deactivated(
             }
         }
 
-        let verdict = if region_unproven.is_empty()
-            && region_gaps.is_empty()
-            && region_info.is_empty()
-        {
-            RegionVerdict::Pass(
-                "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
-            )
-        } else {
-            RegionVerdict::Detailed {
-                failures: Vec::new(),
-                unproven: region_unproven,
-                read: true,
-                gaps: region_gaps,
-                info: region_info,
-            }
-        };
+        let verdict =
+            if region_unproven.is_empty() && region_gaps.is_empty() && region_info.is_empty() {
+                RegionVerdict::Pass(
+                    "No AWS IAM Identity Center instance exists in this Region.".to_owned(),
+                )
+            } else {
+                RegionVerdict::Detailed {
+                    failures: Vec::new(),
+                    unproven: region_unproven,
+                    read: true,
+                    gaps: region_gaps,
+                    info: region_info,
+                }
+            };
         verdicts.push((region_read.region.clone(), verdict));
     }
 
@@ -1637,8 +1630,8 @@ pub(crate) fn session_duration(reads: &IdentityCenterReads, settings: &Settings)
         .with_judging(settings.clone(), judged);
     }
 
-    let max_hours =
-        test_settings::parse_hours_setting(settings, MAX_SESSION_DURATION_HOURS.key).filter(|h| {
+    let max_hours = test_settings::parse_hours_setting(settings, MAX_SESSION_DURATION_HOURS.key)
+        .filter(|h| {
             (IDENTITY_CENTER_MIN_SESSION_HOURS..=IDENTITY_CENTER_MAX_SESSION_HOURS).contains(h)
         });
     let limit_secs = max_hours.and_then(|hours| u64::from(hours).checked_mul(SECONDS_PER_HOUR));

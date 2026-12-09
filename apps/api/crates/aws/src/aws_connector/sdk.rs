@@ -3719,15 +3719,13 @@ false,true,priya,false,arn:aws:iam::111122223333:user/priya,false\n",
         let us_target = identity_center::ProbeTarget {
             instance_arn: "arn:aws:sso:::instance/ssoins-1234567890abcdef".to_owned(),
             permission_set_arn:
-                "arn:aws:sso:::permissionSet/ssoins-1234567890abcdef/ps-0000000000000000"
-                    .to_owned(),
+                "arn:aws:sso:::permissionSet/ssoins-1234567890abcdef/ps-0000000000000000".to_owned(),
             identity_store_id: "d-1234567890".to_owned(),
         };
         let eu_target = identity_center::ProbeTarget {
             instance_arn: "arn:aws:sso:::instance/ssoins-0000000000000000".to_owned(),
             permission_set_arn:
-                "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000"
-                    .to_owned(),
+                "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000".to_owned(),
             identity_store_id: "d-0000000000".to_owned(),
         };
 
