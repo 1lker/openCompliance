@@ -18,11 +18,15 @@ use super::{
     Config, RunError, claim_due, deadline,
     rules::{MIN_LOG_RETENTION_DAYS, Outcome, RULE, Receipt},
     run_scheduled, schedule,
-    test_support::{API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, Page, key_files, settings_with},
+    test_support::{
+        API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, INDEXES_PATH, MONITORS_FIRST_PAGE, Page,
+        key_files, settings_with,
+    },
 };
 use crate::{
-    access::{self, Role},
-    connector_contract::portable,
+    AppState,
+    access::{self, AccessPolicy, Role},
+    connector_contract::{Provider, portable},
     control_register::starter_controls::library,
     installation_identity,
     test_catalog::{
@@ -199,6 +203,8 @@ fn setup_doc_documents_datadog_env_vars_sites_permissions_and_settings() {
         "monitors_read",
         "logs_read_data",
         "logs_read_index_data",
+        "scope the Application Key",
+        "event alert",
         "min_log_retention_days",
         "Required log retention period",
     ] {
@@ -207,6 +213,15 @@ fn setup_doc_documents_datadog_env_vars_sites_permissions_and_settings() {
             "docs/connector-setup.md Datadog section missing {expected:?}"
         );
     }
+    assert!(
+        !section.contains("SIEM alert"),
+        "docs/connector-setup.md Datadog section must not cite undocumented SIEM alert monitors"
+    );
+    assert!(
+        section.contains("Datadog Read Only Role")
+            && section.contains("never use it with an unscoped Application Key"),
+        "docs/connector-setup.md must warn that Datadog Read Only Role grants raw log read access unless the Application Key is scoped"
+    );
 }
 
 /// Datadog passes when every index meets required retention (including Flex Logs total retention),
@@ -308,6 +323,15 @@ async fn end_to_end_datadog_passes_replays_covers_and_pins_to_logging_control() 
     }
     assert_eq!(connection["latestRun"]["outcome"], "passed");
     assert_eq!(connection["latestRun"]["trigger"], "manual");
+    assert_eq!(
+        connection["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "readable",
+            "monitors": "readable",
+        })
+    );
     assert_eq!(connection["latestRun"]["assessment"]["indexesTotal"], 2);
     assert_eq!(
         connection["latestRun"]["assessment"]["indexesMeetingRetention"],
@@ -405,6 +429,44 @@ async fn end_to_end_datadog_passes_replays_covers_and_pins_to_logging_control() 
         1
     );
 
+    // Workspace activity connector filter includes `datadog_collected`.
+    let (status, activity) = get(
+        &deployment,
+        "/api/workspace/activity?recordType=connector&kind=datadog_collected",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{activity}");
+    assert_eq!(events[0]["kind"], "datadog_collected");
+
+    // Operational metrics snapshot includes Provider::Datadog and renders Prometheus series.
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ROUTER_ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let snapshot = open_compliance_views::ops_metrics::collect(&state)
+        .await
+        .unwrap();
+    let datadog_metric = snapshot
+        .connectors
+        .iter()
+        .find(|item| item.provider == Provider::Datadog)
+        .expect("datadog missing from ops_metrics snapshot");
+    assert!(datadog_metric.last_complete_collection_timestamp_seconds > 0.0);
+    let rendered = open_compliance_views::ops_metrics::render(&snapshot);
+    assert!(rendered.contains("open_compliance_scheduler_lag_seconds{connector=\"datadog\"}"));
+    assert!(rendered.contains(
+        "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"datadog\"}"
+    ));
+    assert!(
+        rendered.contains("open_compliance_connector_failed_runs_total{connector=\"datadog\"}")
+    );
+
     let exported_text = String::from_utf8(bytes).unwrap();
     assert_no_secrets_leaked(
         &[
@@ -454,6 +516,15 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
     assert_eq!(unset["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(unset["health"], "verified");
     assert_eq!(
+        unset["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "readable",
+            "monitors": "readable",
+        })
+    );
+    assert_eq!(
         unset["latestRun"]["assessment"]["coverageReasons"],
         json!(["setting_not_set"])
     );
@@ -481,9 +552,26 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let unset_cov = datadog_coverage_test(&deployment, &operator).await;
+    assert_eq!(unset_cov["covers"], false, "{unset_cov}");
     assert_eq!(
-        datadog_coverage_test(&deployment, &operator).await["covers"],
-        false
+        unset_cov["partialReasons"],
+        json!(["setting_not_set"]),
+        "{unset_cov}"
+    );
+    assert_eq!(unset_cov["lastCompleteRunAt"], Value::Null, "{unset_cov}");
+    assert_eq!(
+        unset_cov["unreadScopes"],
+        json!([{
+            "targetId": "datadoghq.com",
+            "targetName": "Datadog US1 (datadoghq.com)",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": [MIN_LOG_RETENTION_DAYS.label],
+            "runReason": null,
+        }]),
+        "{unset_cov}"
     );
 
     // Configure Required log retention period = 90 days.
@@ -597,6 +685,15 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
     assert_eq!(denied["permissions"][1]["permission"], "logs_read_archives");
     assert_eq!(denied["permissions"][1]["granted"], false);
     assert_eq!(
+        denied["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "unreadable",
+            "securityRules": "readable",
+            "monitors": "readable",
+        })
+    );
+    assert_eq!(
         denied["latestRun"]["assessment"]["coverageReasons"],
         json!(["missing_permission"])
     );
@@ -605,13 +702,128 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let denied_cov = datadog_coverage_test(&deployment, &operator).await;
+    assert_eq!(denied_cov["covers"], false, "{denied_cov}");
     assert_eq!(
-        datadog_coverage_test(&deployment, &operator).await["covers"],
-        false
+        denied_cov["partialReasons"],
+        json!(["missing_permission"]),
+        "{denied_cov}"
+    );
+    assert!(
+        denied_cov["lastCompleteRunAt"].is_string(),
+        "earlier complete run timestamp must be preserved: {denied_cov}"
+    );
+    assert_eq!(
+        denied_cov["unreadScopes"],
+        json!([{
+            "targetId": "datadoghq.com",
+            "targetName": "Datadog US1 (datadoghq.com)",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{denied_cov}"
     );
 
-    // Run 6: unlicensed Cloud SIEM (HTTP 404) -> insufficient_evidence (out_of_licence), not covered.
+    // My work surfaces degraded Datadog health with display name "Datadog".
+    let (status, my_work) = get(&deployment, "/api/my-work", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{my_work}");
+    let attention = my_work["groups"]["waiting"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "connector_attention" && item["id"] == "datadog")
+        .expect("datadog connector_attention missing from /api/my-work");
+    assert_eq!(attention["title"], "Datadog", "{attention}");
+
+    // Run 6a: unlicensed Cloud SIEM (HTTP 404) + active monitor -> passed, verified, covered.
     fake.serve_cloud_siem_unlicensed();
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 6).await;
+
+    let (_, unlicensed_pass) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(unlicensed_pass["latestRun"]["outcome"], "passed");
+    assert_eq!(unlicensed_pass["health"], "verified");
+    assert_eq!(
+        unlicensed_pass["permissions"][2]["permission"],
+        "security_monitoring_rules_read"
+    );
+    assert_eq!(unlicensed_pass["permissions"][2]["granted"], Value::Null);
+    assert_eq!(
+        unlicensed_pass["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "readable",
+            "archives": "readable",
+            "securityRules": "not_licensed",
+            "monitors": "readable",
+        })
+    );
+    assert_eq!(
+        unlicensed_pass["latestRun"]["assessment"]["coverageReasons"],
+        json!([])
+    );
+    let unlicensed_pass_check = unlicensed_pass["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) =
+        export_check(&deployment, &operator, &workspace, unlicensed_pass_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+    let unlicensed_pass_cov = datadog_coverage_test(&deployment, &operator).await;
+    assert_eq!(unlicensed_pass_cov["covers"], true, "{unlicensed_pass_cov}");
+
+    // Run 6b: unlicensed Cloud SIEM (HTTP 404) + zero alert monitors -> failed, verified, covered.
+    fake.serve_cloud_siem_unlicensed();
+    fake.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/datadog/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_datadog_runs(&pool, &workspace, 7).await;
+
+    let (_, unlicensed_fail) = get(&deployment, "/api/connectors/datadog", &operator).await;
+    assert_eq!(unlicensed_fail["latestRun"]["outcome"], "failed");
+    assert_eq!(unlicensed_fail["health"], "verified");
+    assert_eq!(unlicensed_fail["permissions"][2]["granted"], Value::Null);
+    assert_eq!(
+        unlicensed_fail["latestRun"]["endpointStatus"]["securityRules"],
+        "not_licensed"
+    );
+    assert_eq!(
+        unlicensed_fail["latestRun"]["assessment"]["coverageReasons"],
+        json!([])
+    );
+    let unlicensed_fail_check = unlicensed_fail["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) =
+        export_check(&deployment, &operator, &workspace, unlicensed_fail_check).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "failed");
+    let unlicensed_fail_cov = datadog_coverage_test(&deployment, &operator).await;
+    assert_eq!(unlicensed_fail_cov["covers"], true, "{unlicensed_fail_cov}");
+
+    // Run 6c: unlicensed Log Management indexes (HTTP 404) -> insufficient_evidence
+    // (out_of_licence), degraded health, not covered with partialReasons + unreadScopes + preserved
+    // lastCompleteRunAt.
+    fake.serve_passing();
+    fake.set(
+        INDEXES_PATH,
+        vec![Page::json_status(
+            StatusCode::NOT_FOUND,
+            json!({ "errors": ["Log Management is not enabled"] }),
+        )],
+    );
     let (status, _) = post(
         &deployment,
         "/api/connectors/datadog/runs",
@@ -620,22 +832,58 @@ async fn datadog_outcomes_unset_short_retention_no_archive_zero_rules_and_unread
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    recorded_datadog_runs(&pool, &workspace, 6).await;
+    recorded_datadog_runs(&pool, &workspace, 8).await;
 
-    let (_, unlicensed) = get(&deployment, "/api/connectors/datadog", &operator).await;
-    assert_eq!(unlicensed["latestRun"]["outcome"], "insufficient_evidence");
+    let (_, unlicensed_logs) = get(&deployment, "/api/connectors/datadog", &operator).await;
     assert_eq!(
-        unlicensed["latestRun"]["assessment"]["coverageReasons"],
+        unlicensed_logs["latestRun"]["outcome"],
+        "insufficient_evidence"
+    );
+    assert_eq!(unlicensed_logs["health"], "degraded");
+    assert_eq!(
+        unlicensed_logs["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "not_licensed",
+            "archives": "readable",
+            "securityRules": "readable",
+            "monitors": "readable",
+        })
+    );
+    assert_eq!(
+        unlicensed_logs["latestRun"]["assessment"]["coverageReasons"],
         json!(["out_of_licence"])
     );
-    let unlicensed_check = unlicensed["latestRun"]["checkId"].as_str().unwrap();
-    let (bytes, digest) = export_check(&deployment, &operator, &workspace, unlicensed_check).await;
+    let unlicensed_logs_check = unlicensed_logs["latestRun"]["checkId"].as_str().unwrap();
+    let (bytes, digest) =
+        export_check(&deployment, &operator, &workspace, unlicensed_logs_check).await;
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let unlicensed_logs_cov = datadog_coverage_test(&deployment, &operator).await;
     assert_eq!(
-        datadog_coverage_test(&deployment, &operator).await["covers"],
-        false
+        unlicensed_logs_cov["covers"], false,
+        "{unlicensed_logs_cov}"
+    );
+    assert_eq!(
+        unlicensed_logs_cov["partialReasons"],
+        json!(["out_of_licence"]),
+        "{unlicensed_logs_cov}"
+    );
+    assert!(
+        unlicensed_logs_cov["lastCompleteRunAt"].is_string(),
+        "{unlicensed_logs_cov}"
+    );
+    assert_eq!(
+        unlicensed_logs_cov["unreadScopes"],
+        json!([{
+            "targetId": "datadoghq.com",
+            "targetName": "Datadog US1 (datadoghq.com)",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["out_of_licence"],
+            "runReason": null,
+        }]),
+        "{unlicensed_logs_cov}"
     );
 }
 
@@ -962,6 +1210,15 @@ async fn permissions_cross_workspace_concurrency_disconnect_schedule_and_secret_
 
     let (_, after_revoked) = get(&deployment, "/api/connectors/datadog", &priya).await;
     assert_eq!(after_revoked["latestRun"]["failure"], "credentials_refused");
+    assert_eq!(
+        after_revoked["latestRun"]["endpointStatus"],
+        json!({
+            "indexes": "unreadable",
+            "archives": "unreadable",
+            "securityRules": "unreadable",
+            "monitors": "unreadable",
+        })
+    );
     assert_eq!(after_revoked["health"], "revoked");
     for idx in 0..4 {
         assert_eq!(after_revoked["permissions"][idx]["granted"], Value::Null);

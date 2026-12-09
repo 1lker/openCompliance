@@ -20,10 +20,10 @@ use super::{
     client::{ApiKey, AppKey, Datadog, OFFICIAL_SITES, parse_site, retry_after, site_label},
     observe,
     rules::{
-        ArchiveState, IndexStanding, Inputs, JUDGE, JudgedInputs, LogArchive, LogIndex,
+        ArchiveState, CATALOG, IndexStanding, Inputs, JUDGE, JudgedInputs, LogArchive, LogIndex,
         MIN_LOG_RETENTION_DAYS, Monitor, Outcome, PERM_LOGS_READ_ARCHIVES, PERM_LOGS_READ_CONFIG,
         PERM_MONITORS_READ, PERM_SECURITY_RULES_READ, Parameters, RULE, RULE_VERSION, Receipt,
-        SecurityRule, SourceError, assess, result,
+        SecurityRule, SeverityCounts, SourceError, assess, result,
     },
     run_complete,
     test_support::{
@@ -530,18 +530,59 @@ async fn fixture_5_error_classification_and_ambiguous_forbidden_resolution() {
         vec![PERM_MONITORS_READ, PERM_SECURITY_RULES_READ]
     );
 
-    // (d) 404 on Cloud SIEM security monitoring rules -> OutOfLicence, InsufficientEvidence.
+    // (d) 404 on Cloud SIEM lets readable alert monitors decide (Passed, Verified, no OutOfLicence);
+    // 404 on Log Management indexes stays OutOfLicence, InsufficientEvidence, Degraded.
     server.serve_cloud_siem_unlicensed();
-    let unlicensed = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    let unlicensed_siem =
+        observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    assert_eq!(unlicensed_siem.receipt.assessment.outcome, Outcome::Passed);
+    assert!(
+        unlicensed_siem
+            .receipt
+            .assessment
+            .coverage_reasons
+            .is_empty()
+    );
+    assert_eq!(unlicensed_siem.health.state, HealthState::Verified);
+    assert_eq!(unlicensed_siem.health.reason, None);
+    assert!(
+        unlicensed_siem
+            .receipt
+            .assessment
+            .missing_permissions
+            .is_empty()
+    );
+
+    server.serve_passing();
+    server.set(
+        INDEXES_PATH,
+        vec![Page::json_status(
+            StatusCode::NOT_FOUND,
+            json!({ "errors": ["Log Management is not enabled"] }),
+        )],
+    );
+    let unlicensed_logs =
+        observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
     assert_eq!(
-        unlicensed.receipt.assessment.outcome,
+        unlicensed_logs.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
     assert_eq!(
-        unlicensed.receipt.assessment.coverage_reasons,
+        unlicensed_logs.receipt.assessment.coverage_reasons,
         vec![CoverageReason::OutOfLicence]
     );
-    assert!(unlicensed.receipt.assessment.missing_permissions.is_empty());
+    assert_eq!(unlicensed_logs.health.state, HealthState::Degraded);
+    assert_eq!(
+        unlicensed_logs.health.reason,
+        Some(CoverageReason::OutOfLicence)
+    );
+    assert!(
+        unlicensed_logs
+            .receipt
+            .assessment
+            .missing_permissions
+            .is_empty()
+    );
 
     // (e) HTTP 500 & malformed JSON / missing array / negative retention -> InsufficientEvidence.
     server.serve_passing();
@@ -1763,5 +1804,681 @@ async fn partial_401_and_ratelimit_reset_header_edge_cases() {
     assert_eq!(
         huge_reset.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn cloud_siem_rule_type_filter_excludes_non_siem_products_and_replays_offline() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // (a) Enabled non-Cloud-SIEM security rules (CSPM, Workload, AAP, unknown) alone with zero
+    // Cloud SIEM rules and zero alert monitors must FAIL and replay Failed offline.
+    server.serve_passing();
+    server.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            vec![
+                security_rule(
+                    "cspm-1",
+                    "S3 bucket public",
+                    true,
+                    false,
+                    "cloud_configuration",
+                    "high",
+                ),
+                security_rule(
+                    "cspm-2",
+                    "SSH open",
+                    true,
+                    false,
+                    "infrastructure_configuration",
+                    "critical",
+                ),
+                security_rule(
+                    "cws-1",
+                    "Suspicious shell",
+                    true,
+                    false,
+                    "workload_security",
+                    "high",
+                ),
+                security_rule(
+                    "cws-2",
+                    "Container drift",
+                    true,
+                    false,
+                    "workload_activity",
+                    "medium",
+                ),
+                security_rule(
+                    "cws-3",
+                    "Kernel hardening",
+                    true,
+                    false,
+                    "workload_hardening",
+                    "low",
+                ),
+                security_rule(
+                    "aap-1",
+                    "SQL injection",
+                    true,
+                    false,
+                    "application_security",
+                    "critical",
+                ),
+                security_rule("aap-2", "Broken auth", true, false, "api_security", "high"),
+                json!({
+                    "id": "unknown-1",
+                    "name": "Missing type rule",
+                    "isEnabled": true,
+                    "isDeleted": false,
+                    "isDefault": false,
+                    "cases": [{ "status": "high" }]
+                }),
+            ],
+            Some(8),
+            Some(8),
+        ))],
+    );
+    let non_siem = observe(&config, &settings, deadline()).await;
+    assert_eq!(non_siem.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(non_siem.receipt.assessment.enabled_security_rules, 0);
+    assert_eq!(non_siem.receipt.assessment.enabled_detection_rules_total, 0);
+    assert!(non_siem.receipt.assessment.detection_rules.is_empty());
+    assert_eq!(
+        non_siem.receipt.assessment.severity_counts,
+        SeverityCounts::default()
+    );
+    assert_eq!(non_siem.receipt.replay(&settings).outcome, Outcome::Failed);
+    let check_failed = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &non_siem.receipt.inputs,
+        &non_siem.receipt.assessment,
+        &settings,
+        non_siem.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check_failed)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // (b) Enabled Cloud SIEM `signal_correlation` rule alone (case-insensitive, trimmed) passes
+    // and replays Passed offline.
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            vec![
+                security_rule(
+                    "cspm-ignored",
+                    "CSPM rule",
+                    true,
+                    false,
+                    "cloud_configuration",
+                    "critical",
+                ),
+                security_rule(
+                    "siem-corr-1",
+                    "Correlated brute force",
+                    true,
+                    false,
+                    " Signal_Correlation ",
+                    "high",
+                ),
+            ],
+            Some(2),
+            Some(2),
+        ))],
+    );
+    let signal_corr = observe(&config, &settings, deadline()).await;
+    assert_eq!(signal_corr.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(signal_corr.receipt.assessment.enabled_security_rules, 1);
+    assert_eq!(
+        signal_corr.receipt.assessment.enabled_detection_rules_total,
+        1
+    );
+    assert_eq!(signal_corr.receipt.assessment.severity_counts.critical, 0);
+    assert_eq!(signal_corr.receipt.assessment.severity_counts.high, 1);
+    assert_eq!(
+        signal_corr.receipt.replay(&settings).outcome,
+        Outcome::Passed
+    );
+    let check_passed = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &signal_corr.receipt.inputs,
+        &signal_corr.receipt.assessment,
+        &settings,
+        signal_corr.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check_passed)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn unlicensed_cloud_siem_lets_monitors_decide_while_unlicensed_logs_and_page1_404_fail_closed()
+ {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // (1) Unlicensed Cloud SIEM (page 0 404) + active log alert monitor -> Passed, Complete, Verified.
+    server.serve_cloud_siem_unlicensed();
+    let passed = observe(&config, &settings, deadline()).await;
+    assert_eq!(passed.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(passed.receipt.assessment.coverage, CoverageState::Complete);
+    assert!(passed.receipt.assessment.coverage_reasons.is_empty());
+    assert_eq!(passed.health.state, HealthState::Verified);
+    assert_eq!(passed.health.reason, None);
+    assert_eq!(passed.receipt.assessment.enabled_security_rules, 0);
+    assert_eq!(passed.receipt.assessment.active_log_monitors, 1);
+    assert_eq!(passed.receipt.replay(&settings).outcome, Outcome::Passed);
+    let check_passed = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &passed.receipt.inputs,
+        &passed.receipt.assessment,
+        &settings,
+        passed.started_at,
+    );
+    assert!(
+        !check_passed
+            .description()
+            .contains("(partial or incomplete API read)"),
+        "{}",
+        check_passed.description()
+    );
+    let detection_obs = check_passed
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "detection-rules")
+        .unwrap();
+    assert!(
+        detection_obs
+            .detail
+            .contains("Cloud SIEM is not enabled on this Datadog plan"),
+        "{}",
+        detection_obs.detail
+    );
+    assert_eq!(
+        portable_bundle(&check_passed)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    // (2) Unlicensed Cloud SIEM (entitlement 403) + zero active log/audit/event monitors ->
+    // Failed, Complete, Verified (even when min_log_retention_days is unset).
+    server.serve_passing();
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "errors": ["Cloud SIEM is not included in your plan"] }),
+        )],
+    );
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::ok(json!([monitor(
+            201,
+            "Host CPU alert",
+            "metric alert",
+            Some(3),
+            json!({})
+        )]))],
+    );
+    let unset = unset_settings();
+    let failed = observe(&config, &unset, deadline()).await;
+    assert_eq!(failed.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(failed.receipt.assessment.coverage, CoverageState::Complete);
+    assert!(failed.receipt.assessment.coverage_reasons.is_empty());
+    assert!(failed.receipt.assessment.missing_parameters.is_empty());
+    assert_eq!(failed.health.state, HealthState::Verified);
+    assert_eq!(failed.health.reason, None);
+    assert_eq!(failed.receipt.replay(&unset).outcome, Outcome::Failed);
+    let check_failed = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &failed.receipt.inputs,
+        &failed.receipt.assessment,
+        &unset,
+        failed.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check_failed)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // (3) Unlicensed Cloud SIEM + unreadable monitors (500) -> InsufficientEvidence, Degraded,
+    // no OutOfLicence reason.
+    server.serve_cloud_siem_unlicensed();
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["monitors unavailable"] }),
+        )],
+    );
+    let mon_unreadable = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        mon_unreadable.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(mon_unreadable.health.state, HealthState::Degraded);
+    assert_eq!(
+        mon_unreadable.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        mon_unreadable.receipt.replay(&settings).outcome,
+        Outcome::InsufficientEvidence
+    );
+    let check_unreadable = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &mon_unreadable.receipt.inputs,
+        &mon_unreadable.receipt.assessment,
+        &settings,
+        mon_unreadable.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check_unreadable)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // (4) Mid-pagination HTTP 404 on page 1 of security rules stays PaginationGap (never
+    // treated as unlicensed Cloud SIEM).
+    server.serve_passing();
+    let page0_rules: Vec<Value> = (0..100)
+        .map(|idx| {
+            security_rule(
+                &format!("rule-{idx:03}"),
+                &format!("Rule {idx:03}"),
+                true,
+                false,
+                "log_detection",
+                "medium",
+            )
+        })
+        .collect();
+    let sec_page_1 = "/api/v2/security_monitoring/rules?page%5Bsize%5D=100&page%5Bnumber%5D=1";
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            page0_rules,
+            Some(150),
+            Some(150),
+        ))],
+    );
+    server.set(
+        sec_page_1,
+        vec![Page::json_status(
+            StatusCode::NOT_FOUND,
+            json!({ "errors": ["not found"] }),
+        )],
+    );
+    let page1_404 = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        page1_404.receipt.inputs.security_rules_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        page1_404.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(page1_404.health.state, HealthState::Degraded);
+    assert_eq!(page1_404.health.reason, Some(CoverageReason::PaginationGap));
+
+    // (5) Unlicensed Log Management archives (404) stays OutOfLicence + Degraded.
+    server.serve_passing();
+    server.set(
+        ARCHIVES_PATH,
+        vec![Page::json_status(
+            StatusCode::NOT_FOUND,
+            json!({ "errors": ["Log Archives are not enabled"] }),
+        )],
+    );
+    let unlicensed_archives = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        unlicensed_archives.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        unlicensed_archives.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::OutOfLicence]
+    );
+    assert_eq!(unlicensed_archives.health.state, HealthState::Degraded);
+    assert_eq!(
+        unlicensed_archives.health.reason,
+        Some(CoverageReason::OutOfLicence)
+    );
+}
+
+#[tokio::test]
+async fn event_alert_monitor_passes_and_undocumented_siem_alert_does_not_count() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // Official v1 `"event alert"`, `"event-v2 alert"`, and `"audit alert"` monitors pass with
+    // zero Cloud SIEM rules and replay Passed offline.
+    for monitor_type in ["event alert", "event-v2 alert", "audit alert"] {
+        server.serve_passing();
+        server.set(
+            SECURITY_RULES_FIRST_PAGE,
+            vec![Page::ok(security_rules_page(vec![], Some(0), Some(0)))],
+        );
+        server.set(
+            MONITORS_FIRST_PAGE,
+            vec![Page::ok(json!([monitor(
+                401,
+                "Event monitor",
+                monitor_type,
+                Some(2),
+                json!({})
+            )]))],
+        );
+        let collected = observe(&config, &settings, deadline()).await;
+        assert_eq!(
+            collected.receipt.assessment.outcome,
+            Outcome::Passed,
+            "monitor_type {monitor_type:?} must pass"
+        );
+        assert_eq!(collected.receipt.assessment.active_log_monitors, 1);
+        assert_eq!(collected.receipt.replay(&settings).outcome, Outcome::Passed);
+        let check = result(
+            WORKSPACE,
+            config.site(),
+            &config.target_name(),
+            &collected.receipt.inputs,
+            &collected.receipt.assessment,
+            &settings,
+            collected.started_at,
+        );
+        assert_eq!(
+            portable_bundle(&check)
+                .replay_judged([RULE], &[JUDGE])
+                .unwrap()
+                .outcome,
+            ContractOutcome::Passed
+        );
+    }
+
+    // Undocumented `"siem alert"` monitor type does NOT count and fails when no other rule or
+    // alert monitor is active.
+    server.serve_passing();
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(vec![], Some(0), Some(0)))],
+    );
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::ok(json!([monitor(
+            402,
+            "Undocumented SIEM monitor",
+            "siem alert",
+            Some(2),
+            json!({})
+        )]))],
+    );
+    let siem_alert = observe(&config, &settings, deadline()).await;
+    assert_eq!(siem_alert.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(siem_alert.receipt.assessment.active_log_monitors, 0);
+    assert_eq!(
+        siem_alert.receipt.assessment.enabled_detection_rules_total,
+        0
+    );
+    assert_eq!(
+        siem_alert.receipt.replay(&settings).outcome,
+        Outcome::Failed
+    );
+    let check_failed = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &siem_alert.receipt.inputs,
+        &siem_alert.receipt.assessment,
+        &settings,
+        siem_alert.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check_failed)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn security_rules_pagination_handles_zero_filtered_count_and_short_total_fail_closed() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+    let sec_page_1 = "/api/v2/security_monitoring/rules?page%5Bsize%5D=100&page%5Bnumber%5D=1";
+
+    let page0_rules: Vec<Value> = (0..100)
+        .map(|idx| {
+            security_rule(
+                &format!("rule-{idx:03}"),
+                &format!("Rule {idx:03}"),
+                true,
+                false,
+                "log_detection",
+                "medium",
+            )
+        })
+        .collect();
+    let page1_rules: Vec<Value> = (100..150)
+        .map(|idx| {
+            security_rule(
+                &format!("rule-{idx:03}"),
+                &format!("Rule {idx:03}"),
+                true,
+                false,
+                "log_detection",
+                "high",
+            )
+        })
+        .collect();
+
+    // (a) `total_count: 150, total_filtered_count: 0` reads both pages (150 rules) cleanly.
+    server.serve_passing();
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            page0_rules.clone(),
+            Some(150),
+            Some(0),
+        ))],
+    );
+    server.set(
+        sec_page_1,
+        vec![Page::ok(security_rules_page(
+            page1_rules,
+            Some(150),
+            Some(0),
+        ))],
+    );
+    let full = observe(&config, &settings, deadline()).await;
+    assert_eq!(full.receipt.inputs.security_rules_error, None);
+    assert_eq!(full.receipt.assessment.enabled_security_rules, 150);
+    assert_eq!(full.receipt.assessment.outcome, Outcome::Passed);
+
+    // (b) `total < seen_ids.len()` on a full 100-item page fails closed with PaginationGap.
+    for (total_count, total_filtered_count) in [(Some(80), Some(80)), (Some(0), Some(0))] {
+        server.serve_passing();
+        server.set(
+            SECURITY_RULES_FIRST_PAGE,
+            vec![Page::ok(security_rules_page(
+                page0_rules.clone(),
+                total_count,
+                total_filtered_count,
+            ))],
+        );
+        let short_total = observe(&config, &settings, deadline()).await;
+        assert_eq!(
+            short_total.receipt.inputs.security_rules_error,
+            Some(SourceError::PaginationGap),
+            "total_count={total_count:?} total_filtered_count={total_filtered_count:?}"
+        );
+        assert_eq!(
+            short_total.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+}
+
+#[tokio::test]
+async fn third_party_rule_default_status_fallback_and_catalog_wording_invariants() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    server.serve_passing();
+    server.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            vec![
+                json!({
+                    "id": "rule-tp-fallback",
+                    "name": "Third-party defaultStatus fallback",
+                    "isEnabled": true,
+                    "isDeleted": false,
+                    "isDefault": false,
+                    "type": "log_detection",
+                    "cases": [],
+                    "thirdPartyCases": [],
+                    "options": {
+                        "thirdPartyRuleOptions": {
+                            "defaultStatus": "HIGH"
+                        }
+                    }
+                }),
+                json!({
+                    "id": "rule-tp-cases-win",
+                    "name": "Third-party explicit case wins",
+                    "isEnabled": true,
+                    "isDeleted": false,
+                    "isDefault": false,
+                    "type": "log_detection",
+                    "cases": [{ "status": "medium" }],
+                    "thirdPartyCases": [],
+                    "options": {
+                        "thirdPartyRuleOptions": {
+                            "defaultStatus": "critical"
+                        }
+                    }
+                }),
+            ],
+            Some(2),
+            Some(2),
+        ))],
+    );
+    let collected = observe(&config, &settings, deadline()).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(collected.receipt.assessment.enabled_security_rules, 2);
+    assert_eq!(collected.receipt.assessment.severity_counts.critical, 0);
+    assert_eq!(collected.receipt.assessment.severity_counts.high, 1);
+    assert_eq!(collected.receipt.assessment.severity_counts.medium, 1);
+    assert_eq!(collected.receipt.assessment.severity_counts.other, 0);
+    let fallback = collected
+        .receipt
+        .assessment
+        .detection_rules
+        .iter()
+        .find(|rule| rule.id == "rule-tp-fallback")
+        .unwrap();
+    assert_eq!(fallback.highest_severity.as_deref(), Some("high"));
+    assert_eq!(fallback.severities, vec!["high"]);
+    let explicit = collected
+        .receipt
+        .assessment
+        .detection_rules
+        .iter()
+        .find(|rule| rule.id == "rule-tp-cases-win")
+        .unwrap();
+    assert_eq!(explicit.highest_severity.as_deref(), Some("medium"));
+    assert_eq!(explicit.severities, vec!["medium"]);
+
+    // Catalog wording invariants (363-8, 363-10, 363-12).
+    let checks = CATALOG.versions[0].checks;
+    let first_sentence = checks.split(". ").next().unwrap();
+    assert!(
+        !first_sentence.contains("/api/"),
+        "Sentence 1 must be plain English without REST paths: {first_sentence}"
+    );
+    assert!(
+        RULE.statement.contains("alert monitor"),
+        "RULE.statement must mention alert monitors: {}",
+        RULE.statement
+    );
+    assert!(
+        CATALOG.versions[0]
+            .insufficient_when
+            .contains("no archive is WORKING and at least one is in UNKNOWN state"),
+        "{}",
+        CATALOG.versions[0].insufficient_when
+    );
+
+    let unset = unset_settings();
+    let undecided = observe(&config, &unset, deadline()).await;
+    let undecided_check = result(
+        WORKSPACE,
+        config.site(),
+        &config.target_name(),
+        &undecided.receipt.inputs,
+        &undecided.receipt.assessment,
+        &unset,
+        undecided.started_at,
+    );
+    let param_obs = undecided_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "parameter-minLogRetentionDays")
+        .unwrap();
+    assert!(
+        param_obs.detail.contains("evaluate log retention"),
+        "{}",
+        param_obs.detail
+    );
+    assert!(
+        !param_obs.detail.to_ascii_lowercase().contains("compliance"),
+        "{}",
+        param_obs.detail
     );
 }

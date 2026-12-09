@@ -45,7 +45,7 @@ pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         rules::PERM_MONITORS_READ,
-        "List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state.",
+        "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.",
     ),
 ];
 
@@ -93,6 +93,32 @@ pub struct Permission {
     granted: Option<bool>,
 }
 
+/// Explicit read outcome of one Datadog API endpoint on a recorded run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DatadogEndpointReadStatus)]
+pub enum EndpointReadStatus {
+    /// The endpoint was read in full without errors or pagination truncation.
+    Readable,
+    /// Page 0 reported the product is not enabled on this Datadog plan (HTTP 404 or entitlement 403).
+    NotLicensed,
+    /// A paginated endpoint stopped before its final page (`PaginationGap`).
+    Truncated,
+    /// The endpoint could not be read (auth failure, missing permission, rate limit, 5xx, or invalid response).
+    Unreadable,
+}
+
+/// Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = DatadogEndpointStatuses)]
+pub struct EndpointStatuses {
+    pub indexes: EndpointReadStatus,
+    pub archives: EndpointReadStatus,
+    pub security_rules: EndpointReadStatus,
+    pub monitors: EndpointReadStatus,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = DatadogRun)]
@@ -105,6 +131,7 @@ pub struct Run {
     #[schema(required = true)]
     failure: Option<Failure>,
     check_id: String,
+    endpoint_status: EndpointStatuses,
     assessment: Assessment,
 }
 
@@ -173,6 +200,22 @@ fn permission_granted(error: Option<SourceError>, observed_items: bool) -> Optio
         Some(SourceError::PermissionDenied) => Some(false),
         Some(SourceError::PaginationGap) if observed_items => Some(true),
         Some(_) => None,
+    }
+}
+
+fn endpoint_read_status(
+    run_failed: bool,
+    error: Option<SourceError>,
+    empty_items: bool,
+) -> EndpointReadStatus {
+    if run_failed {
+        return EndpointReadStatus::Unreadable;
+    }
+    match error {
+        None => EndpointReadStatus::Readable,
+        Some(SourceError::PlanNotIncluded) if empty_items => EndpointReadStatus::NotLicensed,
+        Some(SourceError::PaginationGap) => EndpointReadStatus::Truncated,
+        Some(_) => EndpointReadStatus::Unreadable,
     }
 }
 
@@ -257,7 +300,8 @@ async fn read_connection(
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
-            if failure.is_none() {
+            let run_failed = failure.is_some();
+            if !run_failed {
                 permissions[0].granted = permission_granted(receipt.inputs.indexes_error, false);
                 permissions[1].granted = permission_granted(receipt.inputs.archives_error, false);
                 permissions[2].granted = permission_granted(
@@ -269,6 +313,28 @@ async fn read_connection(
                     !receipt.inputs.monitors.is_empty(),
                 );
             }
+            let endpoint_status = EndpointStatuses {
+                indexes: endpoint_read_status(
+                    run_failed,
+                    receipt.inputs.indexes_error,
+                    receipt.inputs.indexes.is_empty(),
+                ),
+                archives: endpoint_read_status(
+                    run_failed,
+                    receipt.inputs.archives_error,
+                    receipt.inputs.archives.is_empty(),
+                ),
+                security_rules: endpoint_read_status(
+                    run_failed,
+                    receipt.inputs.security_rules_error,
+                    receipt.inputs.security_rules.is_empty(),
+                ),
+                monitors: endpoint_read_status(
+                    run_failed,
+                    receipt.inputs.monitors_error,
+                    receipt.inputs.monitors.is_empty(),
+                ),
+            };
             Run {
                 trigger: if trigger == "manual" {
                     RunTrigger::Manual
@@ -280,6 +346,7 @@ async fn read_connection(
                 outcome: receipt.assessment.outcome,
                 failure,
                 check_id,
+                endpoint_status,
                 assessment: receipt.assessment,
             }
         },

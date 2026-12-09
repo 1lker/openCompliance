@@ -303,6 +303,20 @@ struct RawSecurityRule {
     cases: Option<Vec<RawRuleCase>>,
     #[serde(rename = "thirdPartyCases", default)]
     third_party_cases: Option<Vec<RawRuleCase>>,
+    #[serde(default)]
+    options: Option<RawSecurityRuleOptions>,
+}
+
+#[derive(Deserialize)]
+struct RawSecurityRuleOptions {
+    #[serde(rename = "thirdPartyRuleOptions", default)]
+    third_party_rule_options: Option<RawThirdPartyRuleOptions>,
+}
+
+#[derive(Deserialize)]
+struct RawThirdPartyRuleOptions {
+    #[serde(rename = "defaultStatus", default)]
+    default_status: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -439,6 +453,7 @@ fn severity_rank(severity: &str) -> u8 {
 fn extract_severities(
     cases: Option<&[RawRuleCase]>,
     third_party_cases: Option<&[RawRuleCase]>,
+    default_status: Option<&str>,
 ) -> Vec<String> {
     let mut unique: Vec<String> = Vec::new();
     let iter = cases
@@ -463,6 +478,13 @@ fn extract_severities(
                 unique.push(normalized);
             }
         }
+    }
+    if unique.is_empty()
+        && let Some(status) = default_status
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    {
+        unique.push(status.to_ascii_lowercase());
     }
     unique.sort_by(|a, b| {
         severity_rank(a)
@@ -649,11 +671,11 @@ fn subsequent_page_error(error: SourceError) -> SourceError {
         SourceError::RateLimited
         | SourceError::Authentication
         | SourceError::PermissionDenied
-        | SourceError::ForbiddenAmbiguous
-        | SourceError::PlanNotIncluded => error,
-        SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
-            SourceError::PaginationGap
-        }
+        | SourceError::ForbiddenAmbiguous => error,
+        SourceError::PlanNotIncluded
+        | SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse => SourceError::PaginationGap,
     }
 }
 
@@ -1126,7 +1148,12 @@ impl Datadog {
                         };
                     }
                 }
-                let raw_total = meta_page.total_filtered_count.or(meta_page.total_count);
+                let raw_total = match (meta_page.total_filtered_count, meta_page.total_count) {
+                    (Some(filtered), Some(total)) if filtered == 0 && total > 0 => Some(total),
+                    (Some(filtered), _) => Some(filtered),
+                    (None, Some(total)) => Some(total),
+                    (None, None) => None,
+                };
                 if let Some(total) = raw_total {
                     let Ok(total) = usize::try_from(total) else {
                         return Listing {
@@ -1169,8 +1196,16 @@ impl Datadog {
                     .filter(|value| !value.is_empty())
                     .unwrap_or("unknown")
                     .to_owned();
-                let severities =
-                    extract_severities(raw.cases.as_deref(), raw.third_party_cases.as_deref());
+                let default_status = raw
+                    .options
+                    .as_ref()
+                    .and_then(|options| options.third_party_rule_options.as_ref())
+                    .and_then(|third_party| third_party.default_status.as_deref());
+                let severities = extract_severities(
+                    raw.cases.as_deref(),
+                    raw.third_party_cases.as_deref(),
+                    default_status,
+                );
                 items.push(SecurityRule {
                     id: id.to_owned(),
                     name,
@@ -1183,10 +1218,10 @@ impl Datadog {
             }
 
             if let Some(total) = expected_total {
-                if seen_ids.len() >= total {
+                if seen_ids.len() == total {
                     return Listing { items, error: None };
                 }
-                if page_len < SECURITY_RULES_PAGE_SIZE {
+                if seen_ids.len() > total || page_len < SECURITY_RULES_PAGE_SIZE {
                     return Listing {
                         items,
                         error: Some(SourceError::PaginationGap),

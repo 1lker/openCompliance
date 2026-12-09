@@ -67,19 +67,19 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "datadog-log-retention-archives-and-detection-rules",
     record_addressed: true,
     title: "Datadog log retention, archives and detection rules",
-    statement: "Every Datadog log index must retain logs for at least the operator's required retention period, at least one working log archive must exist, and at least one enabled detection rule must be active.",
+    statement: "Every Datadog log index must retain logs for at least the operator's required retention period, at least one working log archive must exist, and at least one enabled Cloud SIEM detection rule or active log, audit, or event alert monitor must be active.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "All log indexes, log archives, Cloud SIEM security monitoring rules, and alerting monitors in one connected Datadog site.",
-    how_to_fix: "Update any Datadog log index whose effective retention (Standard or Flex Logs tier) is below the required period, configure at least one working log archive (S3, Azure Blob, or GCS), and enable at least one Cloud SIEM security detection rule or active log alerting monitor. When evidence is insufficient, grant the read-only permissions (logs_read_config, logs_read_archives, security_monitoring_rules_read, monitors_read), set Required log retention period on this test's Settings page, and run the check again.",
+    how_to_fix: "Update any Datadog log index whose effective retention (Standard or Flex Logs tier) is below the required period, configure at least one working log archive (S3, Azure Blob, or GCS), and enable at least one Cloud SIEM security detection rule or active log, audit, or event alert monitor. When evidence is insufficient, grant the read-only permissions (logs_read_config, logs_read_archives, security_monitoring_rules_read, monitors_read), set Required log retention period on this test's Settings page, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Reads every Datadog log index (GET /api/v1/logs/config/indexes), every log archive destination and delivery state (GET /api/v2/logs/config/archives), every Cloud SIEM security monitoring rule (GET /api/v2/security_monitoring/rules), and every monitor (GET /api/v1/monitor). Compares each index's effective retention (the greater of Standard and Flex Logs retention days) against the operator's required retention period, verifies at least one working archive exists, and confirms at least one enabled detection rule or active log monitor is present.",
-        passes_when: "All four Datadog read endpoints succeeded in full, Required log retention period is set, at least one log index exists and every index meets the required retention period, at least one log archive is WORKING or WORKING_AUTH_LEGACY, and at least one Cloud SIEM security monitoring rule is enabled or at least one log/audit/SIEM alert monitor is active.",
-        fails_when: "Readable Datadog configuration shows no log indexes or an index with no retention or effective retention below the operator's required period, no log archives or every configured archive FAILING, or zero enabled Cloud SIEM detection rules and zero active log/audit/SIEM alert monitors.",
-        insufficient_when: "The API or Application key is unreadable or refused, any required permission is missing, Cloud SIEM or Log Management is unlicensed (HTTP 404 or entitlement refusal), pagination is truncated or hits HTTP 429 limits, all archives are in UNKNOWN state with none WORKING, or Required log retention period is unset while no definitive failure was observed.",
+        checks: "Checks Datadog log index retention, working log archives, and active detection rules or alert monitors. Reads log indexes (GET /api/v1/logs/config/indexes), log archives (GET /api/v2/logs/config/archives), Cloud SIEM security monitoring rules (GET /api/v2/security_monitoring/rules), and monitors (GET /api/v1/monitor), comparing each index's effective retention (the greater of Standard and Flex Logs retention days) against the operator's required retention period.",
+        passes_when: "Log indexes, log archives, and monitors were read in full (and Cloud SIEM security monitoring rules were either read in full or reported as not enabled on the plan), Required log retention period is set, at least one log index exists and every index meets the required retention period, at least one log archive is WORKING or WORKING_AUTH_LEGACY, and at least one Cloud SIEM detection rule is enabled or at least one log, audit, or event alert monitor is active.",
+        fails_when: "Readable Datadog configuration shows no log indexes or an index with no retention or effective retention below the operator's required period, no log archives or every configured archive FAILING, or zero enabled Cloud SIEM detection rules and zero active log, audit, or event alert monitors.",
+        insufficient_when: "The API or Application key is unreadable or refused, any required permission is missing, Log Management indexes or archives are unlicensed (HTTP 404 or entitlement refusal), pagination is truncated or hits HTTP 429 limits, no archive is WORKING and at least one is in UNKNOWN state, or Required log retention period is unset while no definitive failure was observed.",
     }],
 };
 
@@ -186,10 +186,15 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             },
         };
     }
+    let effective_security_rules_error = if inputs.cloud_siem_unlicensed() {
+        None
+    } else {
+        inputs.security_rules_error
+    };
     let errors = [
         inputs.indexes_error,
         inputs.archives_error,
-        inputs.security_rules_error,
+        effective_security_rules_error,
         inputs.monitors_error,
     ];
     if errors.contains(&Some(SourceError::Authentication)) {
@@ -324,7 +329,7 @@ pub struct LogArchive {
     pub state: ArchiveState,
 }
 
-/// One Cloud SIEM security monitoring rule observed from `GET /api/v2/security_monitoring/rules`.
+/// One security monitoring rule observed from `GET /api/v2/security_monitoring/rules`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SecurityRule {
@@ -335,6 +340,17 @@ pub struct SecurityRule {
     pub is_default: bool,
     pub rule_type: String,
     pub severities: Vec<String>,
+}
+
+impl SecurityRule {
+    /// Whether this rule is a Cloud SIEM detection rule (`log_detection` or `signal_correlation`)
+    /// rather than a CSPM, Workload Protection, or App & API Protection rule.
+    pub fn is_cloud_siem_rule(&self) -> bool {
+        matches!(
+            self.rule_type.trim().to_ascii_lowercase().as_str(),
+            "log_detection" | "signal_correlation"
+        )
+    }
 }
 
 /// One Datadog monitor observed from `GET /api/v1/monitor`.
@@ -367,11 +383,11 @@ impl Monitor {
         !self.is_deleted && !self.is_draft && !self.is_muted_all_at(observed_at)
     }
 
-    /// Whether this monitor is a log, audit, event-v2, or SIEM alerting monitor.
+    /// Whether this monitor is a log, audit, or event alerting monitor.
     pub fn is_log_or_security_alert(&self) -> bool {
         matches!(
             self.monitor_type.trim().to_ascii_lowercase().as_str(),
-            "log alert" | "audit alert" | "event-v2 alert" | "siem alert"
+            "log alert" | "audit alert" | "event alert" | "event-v2 alert"
         )
     }
 
@@ -402,6 +418,15 @@ pub struct Inputs {
     pub monitors: Vec<Monitor>,
     pub monitors_error: Option<SourceError>,
     pub missing_permissions: Vec<String>,
+}
+
+impl Inputs {
+    /// Whether page 0 of `GET /api/v2/security_monitoring/rules` reported that Cloud SIEM is not
+    /// enabled on this Datadog plan (`PlanNotIncluded` with zero partial pages read).
+    pub fn cloud_siem_unlicensed(&self) -> bool {
+        self.security_rules_error == Some(SourceError::PlanNotIncluded)
+            && self.security_rules.is_empty()
+    }
 }
 
 /// Rule outcome mirrored onto the Datadog connection API.
@@ -752,11 +777,16 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         || !inputs.security_rules.is_empty()
         || !inputs.monitors.is_empty();
 
+    let effective_security_rules_error = if inputs.cloud_siem_unlicensed() {
+        None
+    } else {
+        inputs.security_rules_error
+    };
     let mut coverage = Coverage::complete();
     for error in [
         inputs.indexes_error,
         inputs.archives_error,
-        inputs.security_rules_error,
+        effective_security_rules_error,
         inputs.monitors_error,
     ]
     .into_iter()
@@ -901,7 +931,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             by_id.insert(rule.id.as_str(), rule);
         }
         for rule in by_id.into_values() {
-            if rule.is_enabled && !rule.is_deleted {
+            if rule.is_enabled && !rule.is_deleted && rule.is_cloud_siem_rule() {
                 enabled_security_count = enabled_security_count.saturating_add(1);
                 let highest_severity = rule.severities.first().cloned();
                 severity_counts.record(highest_severity.as_deref());
@@ -980,8 +1010,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             .and_then(|(sum, timed)| sum.checked_add(timed))
             .is_none();
 
+    let security_rules_decided =
+        inputs.security_rules_error.is_none() || inputs.cloud_siem_unlicensed();
     let mut detection_failed = false;
-    if inputs.security_rules_error.is_none() && inputs.monitors_error.is_none() {
+    if security_rules_decided && inputs.monitors_error.is_none() {
         if let Some(total) = detection_total_checked {
             if total == 0 {
                 detection_failed = true;
@@ -1021,7 +1053,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         working_archives,
         failing_archives,
         unknown_archives,
-        security_rules_readable: inputs.security_rules_error.is_none(),
+        security_rules_readable: security_rules_decided,
         monitors_readable: inputs.monitors_error.is_none(),
         enabled_security_rules: enabled_security_u32.unwrap_or(u32::MAX),
         unmuted_log_monitors: unmuted_log_monitors_u32.unwrap_or(u32::MAX),
@@ -1330,44 +1362,64 @@ fn summary_facts(
         detail
     };
 
-    let detection_detail = match (inputs.security_rules_error, inputs.monitors_error) {
-        (Some(sec_err), Some(mon_err)) => format!(
-            "{} {}",
-            source_error_detail(
-                "GET /api/v2/security_monitoring/rules",
-                PERM_SECURITY_RULES_READ,
-                sec_err
+    let detection_detail = if inputs.cloud_siem_unlicensed() {
+        match inputs.monitors_error {
+            Some(mon_err) => format!(
+                "Cloud SIEM is not enabled on this Datadog plan (0 Cloud SIEM rules). {}",
+                source_error_detail("GET /api/v1/monitor", PERM_MONITORS_READ, mon_err)
             ),
-            source_error_detail("GET /api/v1/monitor", PERM_MONITORS_READ, mon_err)
-        ),
-        (Some(sec_err), None) => format!(
-            "{} {} active log/audit/SIEM alert monitor(s) ({} total active monitors) were observed.",
-            source_error_detail(
-                "GET /api/v2/security_monitoring/rules",
-                PERM_SECURITY_RULES_READ,
-                sec_err
+            None => format!(
+                "Cloud SIEM is not enabled on this Datadog plan (0 Cloud SIEM rules); {} active log, audit, or event alert monitor(s) ({} total active monitors) were observed. Severity breakdown: critical {}, high {}, medium {}, low {}, info {}, other {}.",
+                assessment.active_log_monitors,
+                assessment.active_monitors_total,
+                assessment.severity_counts.critical,
+                assessment.severity_counts.high,
+                assessment.severity_counts.medium,
+                assessment.severity_counts.low,
+                assessment.severity_counts.info,
+                assessment.severity_counts.other,
             ),
-            assessment.active_log_monitors,
-            assessment.active_monitors_total,
-        ),
-        (None, Some(mon_err)) => format!(
-            "{} enabled Cloud SIEM security monitoring rule(s) were observed. {}",
-            assessment.enabled_security_rules,
-            source_error_detail("GET /api/v1/monitor", PERM_MONITORS_READ, mon_err)
-        ),
-        (None, None) => format!(
-            "{} enabled detection rule(s) active ({} Cloud SIEM security monitoring rule(s), {} active log/audit/SIEM alert monitor(s); {} total active monitors). Severity breakdown: critical {}, high {}, medium {}, low {}, info {}, other {}.",
-            assessment.enabled_detection_rules_total,
-            assessment.enabled_security_rules,
-            assessment.active_log_monitors,
-            assessment.active_monitors_total,
-            assessment.severity_counts.critical,
-            assessment.severity_counts.high,
-            assessment.severity_counts.medium,
-            assessment.severity_counts.low,
-            assessment.severity_counts.info,
-            assessment.severity_counts.other,
-        ),
+        }
+    } else {
+        match (inputs.security_rules_error, inputs.monitors_error) {
+            (Some(sec_err), Some(mon_err)) => format!(
+                "{} {}",
+                source_error_detail(
+                    "GET /api/v2/security_monitoring/rules",
+                    PERM_SECURITY_RULES_READ,
+                    sec_err
+                ),
+                source_error_detail("GET /api/v1/monitor", PERM_MONITORS_READ, mon_err)
+            ),
+            (Some(sec_err), None) => format!(
+                "{} {} active log, audit, or event alert monitor(s) ({} total active monitors) were observed.",
+                source_error_detail(
+                    "GET /api/v2/security_monitoring/rules",
+                    PERM_SECURITY_RULES_READ,
+                    sec_err
+                ),
+                assessment.active_log_monitors,
+                assessment.active_monitors_total,
+            ),
+            (None, Some(mon_err)) => format!(
+                "{} enabled Cloud SIEM security monitoring rule(s) were observed. {}",
+                assessment.enabled_security_rules,
+                source_error_detail("GET /api/v1/monitor", PERM_MONITORS_READ, mon_err)
+            ),
+            (None, None) => format!(
+                "{} enabled detection rule(s) active ({} Cloud SIEM security monitoring rule(s), {} active log, audit, or event alert monitor(s); {} total active monitors). Severity breakdown: critical {}, high {}, medium {}, low {}, info {}, other {}.",
+                assessment.enabled_detection_rules_total,
+                assessment.enabled_security_rules,
+                assessment.active_log_monitors,
+                assessment.active_monitors_total,
+                assessment.severity_counts.critical,
+                assessment.severity_counts.high,
+                assessment.severity_counts.medium,
+                assessment.severity_counts.low,
+                assessment.severity_counts.info,
+                assessment.severity_counts.other,
+            ),
+        }
     };
 
     let mut facts = vec![
@@ -1453,7 +1505,7 @@ fn summary_facts(
             key: format!("parameter-{name}"),
             label: "Parameter not set".to_owned(),
             detail: format!(
-                "The operator parameter {name} is not set on this test's Settings page, so the check cannot decide retention compliance."
+                "The operator parameter {name} is not set on this test's Settings page, so the check cannot evaluate log retention."
             ),
             source: "Open Compliance test settings".to_owned(),
             observed_at,
@@ -1507,7 +1559,7 @@ pub fn result(
 
     let description = if inputs.indexes_error.is_some()
         || inputs.archives_error.is_some()
-        || inputs.security_rules_error.is_some()
+        || (inputs.security_rules_error.is_some() && !inputs.cloud_siem_unlicensed())
         || inputs.monitors_error.is_some()
     {
         format!(
