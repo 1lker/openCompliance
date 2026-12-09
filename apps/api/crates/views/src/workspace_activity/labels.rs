@@ -639,6 +639,48 @@ pub fn event_label(kind: &str) -> &'static str {
         .unwrap_or("Recorded activity")
 }
 
+/// Plain-English labels for the four risk acceptance / check exception reason codes, matching
+/// `apps/web/src/risk-register/acceptance.ts`.
+pub const EXCEPTION_REASON_LABELS: &[(&str, &str)] = &[
+    (
+        "RESIDUAL_RISK_WITHIN_APPETITE",
+        "Residual risk within approved organizational risk appetite",
+    ),
+    (
+        "PROPORTIONALITY_COST_VS_IMPACT",
+        "Mitigation cost grossly disproportionate to low impact",
+    ),
+    (
+        "SHARED_CLOUD_PLATFORM_LIMITATION",
+        "Inherent third-party cloud/SaaS platform architecture limit",
+    ),
+    (
+        "INSURED_OR_CONTRACTUALLY_CAPPED",
+        "Residual financial impact partially transferred with documented acceptance of remainder",
+    ),
+];
+
+/// Returns the plain-English label for a check exception or risk acceptance reason code.
+pub fn exception_reason_label(
+    code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+) -> &'static str {
+    use crate::control_register::program_risks::acceptances::RiskAcceptanceReason;
+    match code {
+        RiskAcceptanceReason::ResidualRiskWithinAppetite => {
+            "Residual risk within approved organizational risk appetite"
+        }
+        RiskAcceptanceReason::ProportionalityCostVsImpact => {
+            "Mitigation cost grossly disproportionate to low impact"
+        }
+        RiskAcceptanceReason::SharedCloudPlatformLimitation => {
+            "Inherent third-party cloud/SaaS platform architecture limit"
+        }
+        RiskAcceptanceReason::InsuredOrContractuallyCapped => {
+            "Residual financial impact partially transferred with documented acceptance of remainder"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

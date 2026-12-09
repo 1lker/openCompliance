@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use super::{
     ActivityEvent,
     filters::{ActivityExportFormat, ParsedActivityFilters, RecordIdFilter},
-    labels::event_label,
+    labels::{event_label, exception_reason_label},
 };
 
 pub(crate) const AUDITOR_NOTICE: &str = "Recorded workspace activity for operator and auditor review. Open Compliance does not issue a compliance or certification verdict.";
@@ -615,6 +615,21 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(reason) = &event.due_change_reason {
         parts.push(format!("Reason: {reason}"));
     }
+    match (event.exception_reason_code, &event.exception_reason) {
+        (Some(code), Some(reason)) => {
+            parts.push(format!(
+                "Reason: {} — {reason}",
+                exception_reason_label(code)
+            ));
+        }
+        (Some(code), None) => {
+            parts.push(format!("Reason: {}", exception_reason_label(code)));
+        }
+        (None, Some(reason)) => {
+            parts.push(format!("Reason: {reason}"));
+        }
+        (None, None) => {}
+    }
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
@@ -742,6 +757,8 @@ mod tests {
             due_change_reason: None,
             evidence_request_prompt: None,
             exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,

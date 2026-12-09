@@ -186,6 +186,15 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) exception_decision: Option<ActivityExceptionDecision>,
+    /// Structured reason code of a check exception proposal or decision, when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) exception_reason_code:
+        Option<crate::control_register::program_risks::acceptances::RiskAcceptanceReason>,
+    /// Free-text rationale recorded on a check exception proposal or decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) exception_reason: Option<String>,
     /// The risk a risk acceptance event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) risk_id: Option<String>,
@@ -322,6 +331,8 @@ impl ActivityEvent {
         }
         if self.check_id.is_none() {
             self.check_title = None;
+            self.exception_reason_code = None;
+            self.exception_reason = None;
         }
         if self.external_finding_id.is_none() {
             self.external_finding_title = None;
@@ -404,6 +415,10 @@ fn select_prefix() -> String {
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
+                COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)
+                    AS exception_reason_code,
+                COALESCE(exception_decision.reason, proposed_exception.reason)
+                    AS exception_reason,
                 a.risk_id::text AS risk_id,
                 resolved.risk_title,
                 {risk_acceptance},
@@ -485,6 +500,23 @@ fn select_prefix() -> String {
            ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
             = (exception_decision.workspace_id, exception_decision.check_id,
                exception_decision.exception_id)
+         LEFT JOIN LATERAL (
+              SELECT proposal.reason_code, proposal.reason
+              FROM check_exception_proposals proposal
+              WHERE a.kind = 'check_exception_proposed'
+                AND (proposal.workspace_id, proposal.check_id, proposal.proposed_by_member_id)
+                  = (a.workspace_id, a.check_id, a.member_id)
+                AND (
+                    (a.audit_item_id ~ '^[1-9][0-9]*$' AND proposal.id = a.audit_item_id::bigint)
+                    OR a.audit_item_id IS NULL
+                )
+              ORDER BY
+                CASE WHEN a.audit_item_id ~ '^[1-9][0-9]*$' AND proposal.id = a.audit_item_id::bigint THEN 0 ELSE 1 END,
+                CASE WHEN proposal.proposed_at <= a.occurred_at THEN 0 ELSE 1 END,
+                abs(extract(epoch FROM (a.occurred_at - proposal.proposed_at))),
+                proposal.id DESC
+              LIMIT 1
+         ) proposed_exception ON true
          LEFT JOIN program_risk_acceptances risk_acceptance
            ON (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
             = (a.workspace_id, a.risk_id, a.risk_acceptance_id)
@@ -850,6 +882,8 @@ mod tests {
             due_change_reason: None,
             evidence_request_prompt: None,
             exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,
