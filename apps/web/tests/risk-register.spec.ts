@@ -331,7 +331,8 @@ test("tells a check exception that lapsed undecided from one that expired after 
   const lapsed = exceptions.getByRole("listitem").filter({ hasText: never.checkTitle });
   await expect(expired).toContainText("Expired");
   await expect(expired.locator('[data-status-form="attention"]')).toHaveCount(1);
-  await expect(lapsed.locator('[data-status-form="plain"]')).toHaveCount(1);
+  // Both the lapsed lifecycle state ("Not decided in time") and its "Requested until" DueText use the plain form.
+  await expect(lapsed.locator('[data-status-form="plain"]')).toHaveCount(2);
   await expect(lapsed.locator('[data-status-form="attention"]')).toHaveCount(0);
   await expect(lapsed).not.toContainText("Expire");
   await expect(lapsed).toContainText("Requested until");
