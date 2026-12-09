@@ -181,7 +181,7 @@ impl Config {
             base_url,
             region_label,
             api_key_file,
-            knowbe4: KnowBe4::new(origin).unwrap(),
+            knowbe4: KnowBe4::new(origin).unwrap().without_pacing(),
         })
     }
 
@@ -204,7 +204,8 @@ impl Config {
             api_key_file,
             knowbe4: KnowBe4::new(origin)
                 .unwrap()
-                .with_backoff_unit(backoff_unit),
+                .with_backoff_unit(backoff_unit)
+                .without_pacing(),
         })
     }
 }

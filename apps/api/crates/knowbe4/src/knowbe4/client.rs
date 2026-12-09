@@ -3,14 +3,18 @@
 //! Reporting API Bearer token over HTTPS with redirects disabled; the token stays in memory only
 //! and is never stored, returned, or logged.
 
-use std::{collections::HashSet, fmt, time::Duration};
+use std::{
+    collections::{HashSet, VecDeque},
+    fmt,
+    time::Duration,
+};
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
-use tokio::time::Instant;
+use tokio::{sync::Mutex, time::Instant};
 use url::Url;
 
 use super::rules::{Account, KnowBe4User, SourceError, TrainingCampaign, TrainingEnrollment};
@@ -31,6 +35,12 @@ const ENROLLMENTS_PATH: &str = "/v1/training/enrollments";
 
 /// Maximum `per_page` documented by KnowBe4's Reporting API (`elvis-swagger.yml`).
 pub(crate) const PAGE_LIMIT: usize = 500;
+
+/// KnowBe4 Reporting API documented burst limits (`elvis-swagger.yml`).
+const MAX_REQUESTS_PER_SECOND: usize = 4;
+const MAX_REQUESTS_PER_MINUTE: usize = 50;
+const SECOND_WINDOW: Duration = Duration::from_secs(1);
+const MINUTE_WINDOW: Duration = Duration::from_secs(60);
 
 /// Returns the KnowBe4 region label if `origin` matches one of the five official regional origins.
 pub fn region_label(origin: &Url) -> Option<&'static str> {
@@ -616,18 +626,102 @@ fn extract_header_cursor(
     headers: &header::HeaderMap,
     origin: &Url,
     expected_path: &str,
-) -> Result<Option<String>, SourceError> {
+) -> Result<CursorSignal, SourceError> {
     match single_header_cursor(headers, "x-next-cursor")? {
-        CursorSignal::Found(cursor) => return Ok(Some(cursor)),
-        CursorSignal::ExplicitEnd => return Ok(None),
         CursorSignal::Absent => {}
+        signal => return Ok(signal),
     }
     match single_header_cursor(headers, "x-cursor")? {
-        CursorSignal::Found(cursor) => return Ok(Some(cursor)),
-        CursorSignal::ExplicitEnd => return Ok(None),
         CursorSignal::Absent => {}
+        signal => return Ok(signal),
     }
-    extract_link_cursor(headers, origin, expected_path)
+    Ok(match extract_link_cursor(headers, origin, expected_path)? {
+        Some(cursor) => CursorSignal::Found(cursor),
+        None => CursorSignal::Absent,
+    })
+}
+
+struct PaceWindow {
+    timestamps: VecDeque<Instant>,
+    second_window: Duration,
+    minute_window: Duration,
+}
+
+impl PaceWindow {
+    fn new(second_window: Duration, minute_window: Duration) -> Self {
+        Self {
+            timestamps: VecDeque::with_capacity(MAX_REQUESTS_PER_MINUTE),
+            second_window,
+            minute_window,
+        }
+    }
+
+    fn try_acquire(&mut self, now: Instant) -> Result<(), Duration> {
+        while let Some(&oldest) = self.timestamps.front() {
+            if now.saturating_duration_since(oldest) >= self.minute_window {
+                self.timestamps.pop_front();
+            } else {
+                break;
+            }
+        }
+        let second_wait = if self.timestamps.len() >= MAX_REQUESTS_PER_SECOND {
+            let boundary = self.timestamps[self.timestamps.len() - MAX_REQUESTS_PER_SECOND];
+            self.second_window
+                .saturating_sub(now.saturating_duration_since(boundary))
+        } else {
+            Duration::ZERO
+        };
+        let minute_wait = if self.timestamps.len() >= MAX_REQUESTS_PER_MINUTE {
+            let boundary = self.timestamps[self.timestamps.len() - MAX_REQUESTS_PER_MINUTE];
+            self.minute_window
+                .saturating_sub(now.saturating_duration_since(boundary))
+        } else {
+            Duration::ZERO
+        };
+        let wait = second_wait.max(minute_wait);
+        if wait.is_zero() {
+            self.timestamps.push_back(now);
+            Ok(())
+        } else {
+            Err(wait)
+        }
+    }
+}
+
+struct RequestPacer {
+    window: Mutex<PaceWindow>,
+}
+
+impl RequestPacer {
+    fn new(second_window: Duration, minute_window: Duration) -> Self {
+        Self {
+            window: Mutex::new(PaceWindow::new(second_window, minute_window)),
+        }
+    }
+
+    async fn acquire(&self, deadline: Instant) -> Result<(), SourceError> {
+        let mut waited = false;
+        loop {
+            let wait = {
+                let mut window = self.window.lock().await;
+                let now = Instant::now();
+                if waited && now >= deadline {
+                    return Err(SourceError::RateLimited);
+                }
+                match window.try_acquire(now) {
+                    Ok(()) => return Ok(()),
+                    Err(wait) => {
+                        if wait >= deadline.saturating_duration_since(now) {
+                            return Err(SourceError::RateLimited);
+                        }
+                        wait
+                    }
+                }
+            };
+            waited = true;
+            tokio::time::sleep(wait).await;
+        }
+    }
 }
 
 /// The KnowBe4 Reporting API client bound to one regional origin.
@@ -635,6 +729,7 @@ pub struct KnowBe4 {
     client: Client,
     origin: Url,
     backoff_unit: Duration,
+    pacer: Option<RequestPacer>,
 }
 
 impl fmt::Debug for KnowBe4 {
@@ -659,6 +754,7 @@ impl KnowBe4 {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
+            pacer: Some(RequestPacer::new(SECOND_WINDOW, MINUTE_WINDOW)),
         })
     }
 
@@ -666,6 +762,27 @@ impl KnowBe4 {
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn without_pacing(mut self) -> Self {
+        self.pacer = None;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_pacing_windows(
+        mut self,
+        second_window: Duration,
+        minute_window: Duration,
+    ) -> Self {
+        self.pacer = Some(RequestPacer::new(second_window, minute_window));
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_pacer(&self) -> bool {
+        self.pacer.is_some()
     }
 
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
@@ -699,6 +816,16 @@ impl KnowBe4 {
         let mut rate_limited = false;
         let mut retries = 0u32;
         loop {
+            if Instant::now() >= deadline {
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
+            }
+            if let Some(pacer) = &self.pacer {
+                pacer.acquire(deadline).await?;
+            }
             let request = self
                 .client
                 .get(url.clone())
@@ -894,11 +1021,9 @@ impl KnowBe4 {
             let page_len = raw_items.len();
             items.extend(raw_items.into_iter().map(convert));
 
-            let next_cursor = match envelope_cursor {
-                CursorSignal::Found(next) => Some(next),
-                CursorSignal::ExplicitEnd => None,
+            let next_signal = match envelope_cursor {
                 CursorSignal::Absent => match extract_header_cursor(&headers, &self.origin, path) {
-                    Ok(next) => next,
+                    Ok(signal) => signal,
                     Err(error) => {
                         let observed_any = !items.is_empty() || !first;
                         return Listing {
@@ -908,10 +1033,11 @@ impl KnowBe4 {
                         };
                     }
                 },
+                signal => signal,
             };
 
-            match next_cursor {
-                Some(next) => {
+            match next_signal {
+                CursorSignal::Found(next) => {
                     if !seen_cursors.insert(next.clone()) {
                         let observed_any = !items.is_empty() || !first;
                         return Listing {
@@ -922,7 +1048,15 @@ impl KnowBe4 {
                     }
                     cursor = next;
                 }
-                None => {
+                CursorSignal::ExplicitEnd => {
+                    let observed_any = !items.is_empty() || !first;
+                    return Listing {
+                        items,
+                        error: None,
+                        observed_any,
+                    };
+                }
+                CursorSignal::Absent => {
                     if page_len >= PAGE_LIMIT {
                         return Listing {
                             items,
@@ -1031,5 +1165,72 @@ impl KnowBe4 {
             deadline,
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pace_window_enforces_4_per_second_50_per_minute_and_eviction() {
+        let mut window = PaceWindow::new(SECOND_WINDOW, MINUTE_WINDOW);
+        let base = Instant::now();
+
+        // Permits 1..=4 succeed immediately at `base`.
+        for _ in 0..MAX_REQUESTS_PER_SECOND {
+            assert_eq!(window.try_acquire(base), Ok(()));
+        }
+        // 5th permit at base + 100ms must wait the remaining 900ms of the 1s window.
+        assert_eq!(
+            window.try_acquire(base + Duration::from_millis(100)),
+            Err(Duration::from_millis(900))
+        );
+        // At base + 1s the 5th permit succeeds.
+        assert_eq!(window.try_acquire(base + Duration::from_secs(1)), Ok(()));
+
+        // Drive to 50 total permits by stepping synthetic time by exact returned waits;
+        // verify no sliding 1s window ever holds more than 4 permits.
+        let mut granted = vec![
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::from_secs(1),
+        ];
+        let mut elapsed = Duration::from_secs(1);
+        while granted.len() < MAX_REQUESTS_PER_MINUTE {
+            match window.try_acquire(base + elapsed) {
+                Ok(()) => granted.push(elapsed),
+                Err(wait) => {
+                    assert!(wait > Duration::ZERO);
+                    elapsed += wait;
+                }
+            }
+        }
+        assert_eq!(granted.len(), MAX_REQUESTS_PER_MINUTE);
+        assert!(
+            elapsed < MINUTE_WINDOW,
+            "50 permits should finish inside 60s, took {elapsed:?}"
+        );
+        for (idx, &at) in granted.iter().enumerate() {
+            let in_second = granted[..=idx]
+                .iter()
+                .filter(|&&prior| at.saturating_sub(prior) < SECOND_WINDOW)
+                .count();
+            assert!(
+                in_second <= MAX_REQUESTS_PER_SECOND,
+                "sliding 1s window held {in_second} permits at {at:?}"
+            );
+        }
+
+        // 51st permit before base + 60s waits until base + 60s (first permit eviction).
+        let before_eviction = base + Duration::from_secs(55);
+        assert_eq!(
+            window.try_acquire(before_eviction),
+            Err(Duration::from_secs(5))
+        );
+        // At base + 60s, the four permits from `base` evict and the 51st succeeds.
+        assert_eq!(window.try_acquire(base + MINUTE_WINDOW), Ok(()));
     }
 }

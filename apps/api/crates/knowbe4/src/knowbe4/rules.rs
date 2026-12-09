@@ -919,7 +919,22 @@ fn resolved_campaign_name(
         })
 }
 
+#[derive(Clone, Copy, Debug)]
+struct RepresentativeEnrollment {
+    enrollment_id: i64,
+    enrollment_date: Option<DateTime<Utc>>,
+    start_date: Option<DateTime<Utc>>,
+}
+
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
+    let (assessment, judged, _) = evaluate_detailed(inputs, parameters);
+    (assessment, judged)
+}
+
+fn evaluate_detailed(
+    inputs: &Inputs,
+    parameters: &Parameters,
+) -> (Assessment, JudgedInputs, BTreeMap<String, RepresentativeEnrollment>) {
     let roster_source = inputs
         .roster
         .as_ref()
@@ -976,6 +991,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 campaign_counts,
             ),
             JudgedInputs::default(),
+            BTreeMap::new(),
         );
     }
 
@@ -996,6 +1012,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 campaign_counts,
             ),
             JudgedInputs::default(),
+            BTreeMap::new(),
         );
     };
 
@@ -1045,6 +1062,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 campaign_counts,
             ),
             JudgedInputs::default(),
+            BTreeMap::new(),
         );
     }
 
@@ -1071,6 +1089,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 judged: true,
                 ..JudgedInputs::default()
             },
+            BTreeMap::new(),
         );
     }
 
@@ -1159,6 +1178,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     };
     let mut people_results: Vec<PersonRecord> = Vec::with_capacity(active_people.len());
     let mut unmatched_roster_people: Vec<UnmatchedRosterPerson> = Vec::new();
+    let mut representative_by_person: BTreeMap<String, RepresentativeEnrollment> = BTreeMap::new();
 
     for person in &active_people {
         let norm_email = normalized_text(person.work_email.as_deref());
@@ -1279,6 +1299,11 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
         let active_user = active_matches.first().copied();
         let mut matched_enrollments_map: BTreeMap<i64, &TrainingEnrollment> = BTreeMap::new();
+        let belongs_to_active_user = |enrollment: &TrainingEnrollment| {
+            active_user.is_none_or(|user| {
+                enrollment.user_id.is_none() || enrollment.user_id == Some(user.id)
+            })
+        };
         if let Some(user) = active_user {
             if let Some(list) = enrollments_by_user_id.get(&user.id) {
                 for enrollment in list {
@@ -1293,14 +1318,18 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                     && let Some(list) = enrollments_by_email.get(&addr)
                 {
                     for enrollment in list {
-                        matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                        if belongs_to_active_user(enrollment) {
+                            matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                        }
                     }
                 }
             }
         }
         if let Some(list) = enrollments_by_email.get(&email) {
             for enrollment in list {
-                matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                if belongs_to_active_user(enrollment) {
+                    matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                }
             }
         }
         let matched_enrollments: Vec<&TrainingEnrollment> =
@@ -1482,6 +1511,17 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             }
         };
 
+        if let Some(enrollment) = representative {
+            representative_by_person.insert(
+                person.id.clone(),
+                RepresentativeEnrollment {
+                    enrollment_id: enrollment.enrollment_id,
+                    enrollment_date: enrollment.enrollment_date,
+                    start_date: enrollment.start_date,
+                },
+            );
+        }
+
         if active_user.is_none() && matched_enrollments.is_empty() {
             unmatched_roster_people.push(UnmatchedRosterPerson {
                 roster_person_id: person.id.clone(),
@@ -1628,6 +1668,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             unmatched_knowbe4_users,
         },
         judged,
+        representative_by_person,
     )
 }
 
@@ -1700,7 +1741,11 @@ fn day(value: Option<NaiveDate>) -> String {
     )
 }
 
-fn person_observation(person: &PersonRecord, observed_at: DateTime<Utc>) -> Observation {
+fn person_observation(
+    person: &PersonRecord,
+    rep: Option<RepresentativeEnrollment>,
+    observed_at: DateTime<Utc>,
+) -> Observation {
     let identifier = person
         .work_email
         .as_deref()
@@ -1711,11 +1756,20 @@ fn person_observation(person: &PersonRecord, observed_at: DateTime<Utc>) -> Obse
         (Some(id), None) => format!("KnowBe4 user {id}"),
         _ => "no KnowBe4 user".to_owned(),
     };
+    let enrollment_summary = match rep {
+        Some(rep) => format!(
+            "enrolment {} (enrolled {}, started {})",
+            rep.enrollment_id,
+            when(rep.enrollment_date),
+            when(rep.start_date),
+        ),
+        None => "enrolment none".to_owned(),
+    };
     Observation {
         key: format!("person-{}", person.roster_person_id),
         label: format!("Person {identifier}"),
         detail: format!(
-            "HR start {}; matched {kb4}; campaign {}; module {}; status {}; latest completion {}; {} enrolments. {}",
+            "HR start {}; matched {kb4}; {enrollment_summary}; campaign {}; module {}; status {}; latest completion {}; {} enrolments. {}",
             day(person.start_date),
             person.campaign_name.as_deref().unwrap_or("none"),
             person.module_name.as_deref().unwrap_or("none"),
@@ -1725,6 +1779,38 @@ fn person_observation(person: &PersonRecord, observed_at: DateTime<Utc>) -> Obse
             person.reason,
         ),
         source: format!("{SOURCE}, HR person {}", person.roster_person_id),
+        observed_at,
+    }
+}
+
+fn unmatched_knowbe4_user_observation(
+    user: &UnmatchedKnowBe4User,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let fallback_id = user.user_id.to_string();
+    let identifier = user
+        .email
+        .as_deref()
+        .filter(|email| !email.trim().is_empty())
+        .unwrap_or(&fallback_id);
+    let hr_status = match user.hr_roster_status {
+        Some(hr_roster::Status::Leaver) => "leaver",
+        Some(hr_roster::Status::NotStarted) => "not started",
+        Some(hr_roster::Status::Other) => "other",
+        Some(hr_roster::Status::Active) => "active",
+        None => "not on HR roster",
+    };
+    Observation {
+        key: format!("unmatched-knowbe4-user-{}", user.user_id),
+        label: format!("Unmatched KnowBe4 user {identifier}"),
+        detail: format!(
+            "KnowBe4 user {} (status {}; department {}); HR roster status: {}. Active in KnowBe4 without a matching active HR roster person.",
+            user.user_id,
+            user.status.as_deref().unwrap_or("unknown"),
+            user.department.as_deref().unwrap_or("none"),
+            hr_status,
+        ),
+        source: SOURCE.to_owned(),
         observed_at,
     }
 }
@@ -1769,7 +1855,7 @@ pub fn result(
 ) -> CheckResult {
     let finished_at = inputs.observed_at;
     let parameters = Parameters::from_settings(settings);
-    let (_, judged_inputs) = evaluate(inputs, &parameters);
+    let (_, judged_inputs, representative_by_person) = evaluate_detailed(inputs, &parameters);
     let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
     let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
 
@@ -1866,7 +1952,49 @@ pub fn result(
         });
     }
 
-    let listed: Vec<&PersonRecord> = assessment.people.iter().collect();
+    if !assessment.unmatched_knowbe4_users.is_empty() {
+        let unmatched_kb4_count = assessment.unmatched_knowbe4_users.len();
+        let unmatched_hr_count = assessment.unmatched_roster_people.len();
+        facts.push(Observation {
+            key: "unmatched-knowbe4-users".to_owned(),
+            label: "Unmatched KnowBe4 users".to_owned(),
+            detail: format!(
+                "{unmatched_kb4_count} active KnowBe4 {} did not match an active HR roster person ({unmatched_hr_count} unmatched HR roster {}).",
+                if unmatched_kb4_count == 1 { "user" } else { "users" },
+                if unmatched_hr_count == 1 { "person" } else { "people" },
+            ),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
+    enum ListedItem<'a> {
+        Person(&'a PersonRecord),
+        UnmatchedKnowBe4User(&'a UnmatchedKnowBe4User),
+    }
+
+    let mut listed: Vec<ListedItem<'_>> =
+        Vec::with_capacity(assessment.people.len() + assessment.unmatched_knowbe4_users.len());
+    listed.extend(
+        assessment
+            .people
+            .iter()
+            .filter(|person| person.standing.observation_order() <= 1)
+            .map(ListedItem::Person),
+    );
+    listed.extend(
+        assessment
+            .unmatched_knowbe4_users
+            .iter()
+            .map(ListedItem::UnmatchedKnowBe4User),
+    );
+    listed.extend(
+        assessment
+            .people
+            .iter()
+            .filter(|person| person.standing.observation_order() >= 2)
+            .map(ListedItem::Person),
+    );
 
     let description = if inputs.source_error.is_some()
         || !assessment.roster_complete
@@ -1883,22 +2011,48 @@ pub fn result(
 
     let keeping = |kept: usize| {
         let mut observations = facts.clone();
-        observations.extend(
-            listed[..kept]
-                .iter()
-                .map(|person| person_observation(person, finished_at)),
-        );
+        observations.extend(listed[..kept].iter().map(|item| match item {
+            ListedItem::Person(person) => person_observation(
+                person,
+                representative_by_person.get(&person.roster_person_id).copied(),
+                finished_at,
+            ),
+            ListedItem::UnmatchedKnowBe4User(user) => {
+                unmatched_knowbe4_user_observation(user, finished_at)
+            }
+        }));
         if kept < listed.len() {
-            observations.push(Observation {
-                key: "people-not-listed".to_owned(),
-                label: "Not listed".to_owned(),
-                detail: format!(
-                    "{} more people are counted above and not listed here; the run's receipt holds each of them.",
-                    listed.len() - kept
-                ),
-                source: SOURCE.to_owned(),
-                observed_at: finished_at,
-            });
+            let mut omitted_people = 0usize;
+            let mut omitted_unmatched = 0usize;
+            for item in &listed[kept..] {
+                match item {
+                    ListedItem::Person(_) => omitted_people += 1,
+                    ListedItem::UnmatchedKnowBe4User(_) => omitted_unmatched += 1,
+                }
+            }
+            if omitted_people > 0 {
+                observations.push(Observation {
+                    key: "people-not-listed".to_owned(),
+                    label: "Not listed".to_owned(),
+                    detail: format!(
+                        "{omitted_people} more people are counted above and not listed here; the run's receipt holds each of them."
+                    ),
+                    source: SOURCE.to_owned(),
+                    observed_at: finished_at,
+                });
+            }
+            if omitted_unmatched > 0 {
+                observations.push(Observation {
+                    key: "unmatched-knowbe4-users-not-listed".to_owned(),
+                    label: "Unmatched KnowBe4 users not listed".to_owned(),
+                    detail: format!(
+                        "{omitted_unmatched} more unmatched KnowBe4 {} counted above and not listed here; the run's receipt holds each of them.",
+                        if omitted_unmatched == 1 { "user is" } else { "users are" },
+                    ),
+                    source: SOURCE.to_owned(),
+                    observed_at: finished_at,
+                });
+            }
         }
         CheckResult::new(
             Collection {

@@ -1,7 +1,7 @@
 //! KnowBe4 router and database integration tests against a disposable PostgreSQL database and a
 //! synthetic local KnowBe4 Reporting API server. No test calls a live KnowBe4 server.
 
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use axum::{
     Extension, Router,
@@ -9,14 +9,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::Utc;
-use open_compliance_connectors::hr_roster;
+use open_compliance_connectors::{checks, hr_roster};
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_due, deadline,
+    COLLECTOR_VERSION, Config, claim_due, deadline,
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
     run_scheduled,
     test_support::{
@@ -26,7 +26,10 @@ use super::{
 };
 use crate::{
     access::{self, Role},
-    connector_contract::{Provider, portable},
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason,
+        Outcome as ContractOutcome, Provider, Target, portable,
+    },
     control_register::starter_controls::library,
     installation_identity,
     test_catalog::{
@@ -69,6 +72,25 @@ async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (Sta
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+async fn get_raw(deployment: &Router, path: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
 }
 
 async fn post_raw(
@@ -168,7 +190,7 @@ async fn activate_iso_27001(deployment: &Router, cookie: &str, workspace: &str, 
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-async fn knowbe4_coverage_test(deployment: &Router, cookie: &str) -> Value {
+async fn knowbe4_coverage(deployment: &Router, cookie: &str) -> (Value, Value) {
     let (status, coverage) = get(deployment, "/api/connector-coverage", cookie).await;
     assert_eq!(status, StatusCode::OK, "{coverage}");
     let connector = coverage["connectors"]
@@ -176,14 +198,20 @@ async fn knowbe4_coverage_test(deployment: &Router, cookie: &str) -> Value {
         .unwrap()
         .iter()
         .find(|item| item["provider"] == "knowbe4")
-        .expect("knowbe4 missing from connector coverage");
-    connector["tests"]
+        .expect("knowbe4 missing from connector coverage")
+        .clone();
+    let test = connector["tests"]
         .as_array()
         .unwrap()
         .iter()
         .find(|item| item["ruleId"] == RULE.id)
         .expect("knowbe4-training-completion missing from connector coverage")
-        .clone()
+        .clone();
+    (connector, test)
+}
+
+async fn knowbe4_coverage_test(deployment: &Router, cookie: &str) -> Value {
+    knowbe4_coverage(deployment, cookie).await.1
 }
 
 async fn seed_hr_roster(pool: &PgPool, workspace: &str, recorded: &hr_roster::Recorded) {
@@ -544,6 +572,41 @@ async fn mixed_standings_fail_list_unmatched_both_sides_replay_and_cover() {
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "failed");
 
+    let exported: Value = serde_json::from_slice(&bytes).unwrap();
+    let observations = exported["record"]["observations"].as_array().unwrap();
+    let alice_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "person-hr-alice")
+        .expect("exported connector record missing person-hr-alice");
+    let alice_detail = alice_obs["detail"].as_str().unwrap();
+    let expected_enrolment =
+        "enrolment 1 (enrolled 5 Jan 2026, 09:00 UTC, started 6 Jan 2026, 09:00 UTC)";
+    assert!(alice_detail.contains(expected_enrolment), "{alice_obs}");
+    assert!(
+        observations
+            .iter()
+            .any(|obs| obs["key"] == "unmatched-knowbe4-users"),
+        "exported connector record missing unmatched-knowbe4-users summary"
+    );
+    let frank_obs = observations
+        .iter()
+        .find(|obs| obs["key"] == "unmatched-knowbe4-user-106")
+        .expect("exported connector record missing unmatched-knowbe4-user-106");
+    assert!(
+        frank_obs["label"]
+            .as_str()
+            .unwrap()
+            .contains("frank@northwind.example"),
+        "{frank_obs}"
+    );
+    assert!(
+        frank_obs["detail"]
+            .as_str()
+            .unwrap()
+            .contains("HR roster status: leaver"),
+        "{frank_obs}"
+    );
+
     let stored_receipt: Value =
         sqlx::query_scalar("SELECT receipt FROM knowbe4_runs WHERE workspace_id = $1")
             .bind(&workspace)
@@ -654,9 +717,12 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let no_roster_coverage = knowbe4_coverage_test(&deployment, &operator).await;
+    assert_eq!(no_roster_coverage["covers"], false, "{no_roster_coverage}");
     assert_eq!(
-        knowbe4_coverage_test(&deployment, &operator).await["covers"],
-        false
+        no_roster_coverage["partialReasons"],
+        json!(["source_unavailable"]),
+        "{no_roster_coverage}"
     );
 
     // Seed complete HR roster, then clear training_window_days -> SettingNotSet.
@@ -737,9 +803,12 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+    let unset_coverage = knowbe4_coverage_test(&deployment, &operator).await;
+    assert_eq!(unset_coverage["covers"], false, "{unset_coverage}");
     assert_eq!(
-        knowbe4_coverage_test(&deployment, &operator).await["covers"],
-        false
+        unset_coverage["partialReasons"],
+        json!(["setting_not_set"]),
+        "{unset_coverage}"
     );
 
     // Run 3: incomplete HR roster -> insufficient_evidence, health remains verified.
@@ -1231,4 +1300,314 @@ async fn paused_installation_refuses_manual_knowbe4_run_with_409_collection_paus
         assert!(fake.uris().is_empty());
     })
     .await;
+}
+
+/// Undecided or partial KnowBe4 runs never count as covering `/api/connector-coverage`, yet
+/// preserve `partialReasons`, `unreadScopes` (with `targetName` and `unsetSettings`), and any
+/// earlier `lastCompleteRunAt`, while ignoring check records from other regional base URLs.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn undecided_knowbe4_runs_preserve_partial_reasons_unread_scopes_and_last_complete_run_at() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture_with_backoff(
+        &workspace,
+        fake.origin.clone(),
+        key_file,
+        Duration::from_millis(1),
+    );
+    let expected_target_id = config.base_url().to_owned();
+    let expected_target_name = config.target_name();
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+
+    let record_foreign_region = |coverage: Coverage, outcome: ContractOutcome| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            let at = Utc::now();
+            let result = CheckResult::new(
+                Collection {
+                    rule: RULE,
+                    target: Target {
+                        id: "https://eu.api.knowbe4.com".to_owned(),
+                        name: "KnowBe4 (eu)".to_owned(),
+                    },
+                    run: CollectionRun {
+                        requested_scope: vec!["account".to_owned()],
+                        window_from: None,
+                        as_of: at,
+                        collector_version: COLLECTOR_VERSION,
+                        started_at: at,
+                        finished_at: at,
+                    },
+                    coverage,
+                },
+                outcome,
+                Vec::new(),
+                "Foreign regional KnowBe4 check.".to_owned(),
+            );
+            let mut tx = pool.begin().await.unwrap();
+            checks::record(&mut tx, &workspace, &result).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+    };
+
+    // A complete check recorded for another region (`eu`) must never count or surface on the
+    // configured base URL.
+    record_foreign_region(Coverage::complete(), ContractOutcome::Passed).await;
+    let (_, before_run) = knowbe4_coverage(&deployment, &operator).await;
+    assert_eq!(before_run["covers"], false, "{before_run}");
+    assert_eq!(before_run["lastCompleteRunAt"], Value::Null, "{before_run}");
+    assert_eq!(before_run["partialReasons"], json!([]), "{before_run}");
+    assert_eq!(before_run["unreadScopes"], json!([]), "{before_run}");
+
+    seed_hr_roster(&pool, &workspace, &northwind_roster(now)).await;
+    let window_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, TRAINING_WINDOW_DAYS.key
+    );
+    for (key, value) in [
+        (
+            TRAINING_WINDOW_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 365}}),
+        ),
+        (
+            ONBOARDING_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        ),
+        (
+            EXCLUDED_EMAILS.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": ["elena@northwind.example"]}}),
+        ),
+    ] {
+        let (status, saved) = put(
+            &deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            &operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}: {saved}");
+    }
+
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    // Run 1: complete passing run covers scope and records `lastCompleteRunAt`.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    // A partial check from another region (`eu`) must not taint the configured base URL.
+    record_foreign_region(
+        Coverage::interrupted(true, CoverageReason::OutOfLicence),
+        ContractOutcome::InsufficientEvidence,
+    )
+    .await;
+
+    let (conn1, test1) = knowbe4_coverage(&deployment, &operator).await;
+    assert_eq!(conn1["state"], "healthy", "{conn1}");
+    assert_eq!(test1["covers"], true, "{test1}");
+    assert_eq!(test1["partialReasons"], json!([]), "{test1}");
+    assert_eq!(test1["unreadScopes"], json!([]), "{test1}");
+    let t1 = test1["lastCompleteRunAt"]
+        .as_str()
+        .expect("complete run timestamp")
+        .to_owned();
+
+    // Clear `training_window_days` without re-running: decided gate flips `covers` to `false`
+    // while preserving `lastCompleteRunAt` and keeping connector `state` `"healthy"` (never
+    // `"never_run"`).
+    let (status, _) = put(
+        &deployment,
+        &window_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (conn_cleared, test_cleared) = knowbe4_coverage(&deployment, &operator).await;
+    assert_eq!(conn_cleared["state"], "healthy", "{conn_cleared}");
+    assert_eq!(test_cleared["covers"], false, "{test_cleared}");
+    assert_eq!(test_cleared["lastCompleteRunAt"], t1, "{test_cleared}");
+    assert_eq!(test_cleared["partialReasons"], json!([]), "{test_cleared}");
+    assert_eq!(test_cleared["unreadScopes"], json!([]), "{test_cleared}");
+
+    // Run 2: with `training_window_days` still unset, `covers` stays `false`, `lastCompleteRunAt`
+    // stays `t1`, and `partialReasons` / `unreadScopes` expose `setting_not_set` + unset setting.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 2).await;
+
+    let (conn2, test2) = knowbe4_coverage(&deployment, &operator).await;
+    assert_eq!(conn2["state"], "healthy", "{conn2}");
+    assert_eq!(test2["covers"], false, "{test2}");
+    assert_eq!(test2["lastCompleteRunAt"], t1, "{test2}");
+    assert_eq!(test2["partialReasons"], json!(["setting_not_set"]), "{test2}");
+    assert_eq!(
+        test2["unreadScopes"],
+        json!([{
+            "targetId": expected_target_id,
+            "targetName": expected_target_name,
+            "kind": "account",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": [TRAINING_WINDOW_DAYS.label],
+            "runReason": null,
+        }]),
+        "{test2}"
+    );
+
+    // Run 3: restore `training_window_days`, then hit HTTP 429 -> `covers` stays `false`,
+    // `lastCompleteRunAt` stays `t1`, and `partialReasons` / `unreadScopes` report `rate_limit`.
+    let (status, _) = put(
+        &deployment,
+        &window_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 365}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 3).await;
+
+    let (_, test3) = knowbe4_coverage(&deployment, &operator).await;
+    assert_eq!(test3["covers"], false, "{test3}");
+    assert_eq!(test3["lastCompleteRunAt"], t1, "{test3}");
+    assert_eq!(test3["partialReasons"], json!(["rate_limit"]), "{test3}");
+    assert_eq!(
+        test3["unreadScopes"],
+        json!([{
+            "targetId": expected_target_id,
+            "targetName": expected_target_name,
+            "kind": "account",
+            "hasRun": true,
+            "reasons": ["rate_limit"],
+            "runReason": null,
+        }]),
+        "{test3}"
+    );
+}
+
+/// KnowBe4 activity events filter cleanly by `kind` and `recordType=connector`, and export with
+/// their plain-English labels rather than the generic `"Recorded activity"` fallback.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn knowbe4_activity_events_filter_by_kind_connector_and_export_with_labels() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let now = Utc::now();
+
+    let fake = FakeKnowBe4::start().await;
+    fake.serve_all_completed(now);
+    let (_dir, key_file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key_file);
+
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    seed_hr_roster(&pool, &workspace, &northwind_roster(now)).await;
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 1).await;
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for kind in ["knowbe4_collected", "knowbe4_schedule_configured"] {
+        let (status, body) = get(
+            &deployment,
+            &format!("/api/workspace/activity?kind={kind}"),
+            &operator,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+        let events = body["events"].as_array().unwrap();
+        assert!(
+            events.iter().any(|event| event["kind"] == kind),
+            "{kind} missing from filtered events: {body}"
+        );
+    }
+
+    let (status, connector_events) = get(
+        &deployment,
+        "/api/workspace/activity?recordType=connector",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{connector_events}");
+    let connector_kinds: Vec<&str> = connector_events["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|event| event["kind"].as_str())
+        .collect();
+    assert!(
+        connector_kinds.contains(&"knowbe4_collected"),
+        "{connector_kinds:?}"
+    );
+    assert!(
+        connector_kinds.contains(&"knowbe4_schedule_configured"),
+        "{connector_kinds:?}"
+    );
+
+    let (status, csv_bytes) = get_raw(
+        &deployment,
+        "/api/workspace/activity/export?format=csv&kind=knowbe4_collected,knowbe4_schedule_configured",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = String::from_utf8(csv_bytes).unwrap();
+    assert!(csv.contains("KnowBe4 check run"), "{csv}");
+    assert!(csv.contains("KnowBe4 schedule updated"), "{csv}");
+    assert!(!csv.contains("Recorded activity"), "{csv}");
 }

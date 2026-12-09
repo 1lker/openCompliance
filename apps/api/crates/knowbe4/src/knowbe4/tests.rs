@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::{
     Config, Failure,
-    client::{ApiKey, PAGE_LIMIT, parse_region_origin, retry_after},
+    client::{ApiKey, KnowBe4, PAGE_LIMIT, parse_region_origin, retry_after},
     observe,
     routes::resolve_scope_grants,
     rules::{
@@ -330,6 +330,59 @@ async fn overdue_not_enrolled_cancelled_campaign_and_unmatched_sides() {
     assert_eq!(
         assessment.unmatched_knowbe4_users[0].hr_roster_status,
         Some(HrStatus::Leaver)
+    );
+
+    let check = rules::result(
+        WORKSPACE,
+        config.base_url(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    let alice_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == format!("person-{ALICE}"))
+        .expect("alice observation");
+    let expected_enrolment =
+        "enrolment 1 (enrolled 5 Jan 2026, 09:00 UTC, started 6 Jan 2026, 09:00 UTC)";
+    assert!(
+        alice_obs.detail.contains(expected_enrolment),
+        "{}",
+        alice_obs.detail
+    );
+    let dev_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == format!("person-{DEV}"))
+        .expect("dev observation");
+    assert!(
+        dev_obs.detail.contains("enrolment none"),
+        "{}",
+        dev_obs.detail
+    );
+    let unmatched_summary = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "unmatched-knowbe4-users")
+        .expect("unmatched KnowBe4 users summary fact");
+    assert!(
+        unmatched_summary.detail.contains("1 active KnowBe4 user"),
+        "{}",
+        unmatched_summary.detail
+    );
+    let frank_obs = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "unmatched-knowbe4-user-106")
+        .expect("unmatched KnowBe4 user observation for Frank");
+    assert!(frank_obs.label.contains("frank@northwind.example"));
+    assert!(
+        frank_obs.detail.contains("HR roster status: leaver"),
+        "{}",
+        frank_obs.detail
     );
 
     verify_portable(&config, &collected);
@@ -1424,17 +1477,20 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
     let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
     let old_start = observed_at.date_naive() - ChronoDuration::days(180);
     let mut people = Vec::with_capacity(1_500);
-    let mut users = Vec::with_capacity(1_500);
+    let mut users = Vec::with_capacity(1_700);
     let mut enrollments = Vec::with_capacity(1_500);
     for idx in 1..=1_500i64 {
         let email = format!("person-{idx:04}@northwind.example");
         people.push(hr_person(
             &format!("hr-{idx:04}"),
             HrStatus::Active,
-            Some(&email),
+            (idx != 1_499).then_some(email.as_str()),
             Some(old_start),
             Some("Engineering"),
         ));
+        if idx == 1_499 {
+            continue;
+        }
         users.push(KnowBe4User {
             id: idx,
             email: Some(email.clone()),
@@ -1460,7 +1516,7 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
             user_email: Some(email),
             user_employee_number: None,
             enrollment_date: Some(observed_at - ChronoDuration::days(30)),
-            start_date: None,
+            start_date: Some(observed_at - ChronoDuration::days(29)),
             completion_date: (idx != 1_500).then_some(observed_at - ChronoDuration::days(10)),
             status: Some(
                 if idx == 1_500 {
@@ -1472,6 +1528,22 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
             ),
             time_spent: Some(1200),
             policy_acknowledged: None,
+        });
+    }
+    for extra in 1..=200i64 {
+        users.push(KnowBe4User {
+            id: 10_000 + extra,
+            email: Some(format!("leaver-{extra:03}@northwind.example")),
+            aliases: vec![],
+            first_name: None,
+            last_name: None,
+            employee_number: None,
+            status: Some("active".to_owned()),
+            department: Some("Support".to_owned()),
+            joined_on: None,
+            employee_start_date: None,
+            archived_at: None,
+            last_sign_in: None,
         });
     }
     let inputs = Inputs {
@@ -1511,19 +1583,39 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
     let bundle = portable::export(WORKSPACE, &check).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
     assert!(bytes.len() <= portable::MAX_BYTES);
-    assert!(
-        check
-            .observations()
+    let keys: Vec<&str> = check
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert!(keys.contains(&"unmatched-knowbe4-users"));
+    assert!(keys.contains(&"people-not-listed"));
+    // Failing (hr-1500) and undecided (hr-1499) HR people appear ahead of unmatched KnowBe4 users,
+    // which in turn appear ahead of completed people.
+    let overdue_pos = keys
+        .iter()
+        .position(|&key| key == "person-hr-1500")
+        .expect("overdue person hr-1500 must be kept");
+    let undecided_pos = keys
+        .iter()
+        .position(|&key| key == "person-hr-1499")
+        .expect("undecided person hr-1499 must be kept");
+    let first_unmatched_pos = keys
+        .iter()
+        .position(|key| key.starts_with("unmatched-knowbe4-user-"))
+        .expect("at least one unmatched KnowBe4 user must be kept");
+    assert!(overdue_pos < undecided_pos);
+    assert!(undecided_pos < first_unmatched_pos);
+    if let Some(first_completed_pos) = keys
+        .iter()
+        .position(|key| key.starts_with("person-hr-0") || key.starts_with("person-hr-10"))
+    {
+        let last_unmatched_pos = keys
             .iter()
-            .any(|obs| obs.key == "people-not-listed")
-    );
-    // The single overdue person (hr-1500) must be kept ahead of completed people.
-    assert!(
-        check
-            .observations()
-            .iter()
-            .any(|obs| obs.key == "person-hr-1500")
-    );
+            .rposition(|key| key.starts_with("unmatched-knowbe4-user-"))
+            .unwrap();
+        assert!(last_unmatched_pos < first_completed_pos);
+    }
     let verified = portable::verify_judged(
         bytes.as_slice(),
         &digest(&bytes),
@@ -1798,4 +1890,298 @@ async fn access_denied_tracks_failed_endpoint_and_per_endpoint_scope_grants() {
     let grants = resolve_scope_grants(inp, collected.failure);
     let expected = [Some(true), Some(true), Some(true), Some(false)];
     assert_eq!(grants, expected);
+}
+
+#[tokio::test]
+async fn camel_case_pagination_and_exact_500_terminal_page_complete_while_absent_cursor_fails_closed()
+ {
+    let now = Utc::now();
+    let roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some("u1@northwind.example"),
+            Some(now.date_naive() - ChronoDuration::days(100)),
+            None,
+        )],
+    );
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let make_users = |offset: i64| -> Vec<serde_json::Value> {
+        (1..=PAGE_LIMIT as i64)
+            .map(|i| {
+                let id = offset + i;
+                user_json(
+                    id,
+                    Some(&format!("u{id}@northwind.example")),
+                    Some("active"),
+                    &[],
+                )
+            })
+            .collect()
+    };
+
+    // 1. Live camelCase multi-page envelope ending on an exact 500-item page with
+    //    `pagination.nextCursor: null` completes cleanly with all 1,000 users.
+    let camel_fake = FakeKnowBe4::start().await;
+    camel_fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 1000))],
+    );
+    camel_fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!({
+            "data": make_users(0),
+            "pagination": { "perPage": 500, "nextCursor": "page-2" }
+        }))],
+    );
+    camel_fake.set(
+        "/v1/users?cursor=page-2&per_page=500",
+        vec![Page::ok(json!({
+            "data": make_users(PAGE_LIMIT as i64),
+            "pagination": { "perPage": 500, "nextCursor": null }
+        }))],
+    );
+    camel_fake.set(CAMPAIGNS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    camel_fake.set(ENROLLMENTS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let collected = run_fixture(&camel_fake, Some(roster.clone()), &settings).await;
+    assert_eq!(collected.receipt.assessment.source_error, None);
+    assert_eq!(collected.receipt.inputs.users.len(), PAGE_LIMIT * 2);
+
+    // 2. Exact 500-item bare array with `x-next-cursor: ""` terminates cleanly.
+    let header_end = FakeKnowBe4::start().await;
+    header_end.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 500))],
+    );
+    header_end.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!(make_users(0))).header("x-next-cursor", "")],
+    );
+    header_end.set(CAMPAIGNS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    header_end.set(ENROLLMENTS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    let collected = run_fixture(&header_end, Some(roster.clone()), &settings).await;
+    assert_eq!(collected.receipt.assessment.source_error, None);
+    assert_eq!(collected.receipt.inputs.users.len(), PAGE_LIMIT);
+
+    // 3. Exact 500-item `{ "data": [...] }` envelope with no cursor key and no cursor header
+    //    still fails closed with `PaginationGap`.
+    let absent_cursor = FakeKnowBe4::start().await;
+    absent_cursor.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 500))],
+    );
+    absent_cursor.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!({ "data": make_users(0) }))],
+    );
+    let collected = run_fixture(&absent_cursor, Some(roster), &settings).await;
+    assert_eq!(
+        collected.receipt.assessment.source_error,
+        Some(SourceError::PaginationGap)
+    );
+}
+
+#[tokio::test]
+async fn request_pacer_and_client_enforce_pacing_and_deadline() {
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 20))],
+    );
+    let key = ApiKey::new(super::test_support::API_KEY).unwrap();
+
+    // Production KnowBe4 enables pacing; test fixtures disable pacing.
+    let prod_client = KnowBe4::new(fake.origin.clone()).unwrap();
+    assert!(prod_client.has_pacer());
+    let (_dir, file) = secret_file();
+    let fixture = Config::fixture(WORKSPACE, fake.origin.clone(), file.clone());
+    assert!(!fixture.knowbe4.has_pacer());
+    let backoff_fixture =
+        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), file, FAST_BACKOFF);
+    assert!(!backoff_fixture.knowbe4.has_pacer());
+
+    // Already-expired deadline returns Unavailable without consuming a pacer slot or sending HTTP.
+    let expired = tokio::time::Instant::now();
+    assert_eq!(
+        prod_client.account(&key, expired).await,
+        Err(SourceError::Unavailable)
+    );
+    assert_eq!(fake.hits(ACCOUNT_PATH), 0);
+
+    // Production 1s/60s windows: 4 requests succeed immediately, and a 5th request whose deadline
+    // is shorter than the remaining ~1s window fails closed with RateLimited immediately without
+    // sending a 5th request or sleeping past the deadline.
+    let generous = tokio::time::Instant::now() + Duration::from_secs(5);
+    for _ in 0..4 {
+        assert!(prod_client.account(&key, generous).await.is_ok());
+    }
+    assert_eq!(fake.hits(ACCOUNT_PATH), 4);
+    let short_start = tokio::time::Instant::now();
+    let short_deadline = short_start + Duration::from_millis(50);
+    assert_eq!(
+        prod_client.account(&key, short_deadline).await,
+        Err(SourceError::RateLimited)
+    );
+    assert!(short_start.elapsed() < Duration::from_millis(50));
+    assert_eq!(fake.hits(ACCOUNT_PATH), 4);
+
+    // Fast async pacing across multi-page requests and a 429 retry: 5 pages + 1 retry = 6 HTTP
+    // requests with a 20ms second-window must take at least 20ms and collect every page cleanly.
+    let paged_fake = FakeKnowBe4::start().await;
+    paged_fake.set(
+        USERS_FIRST_PAGE,
+        vec![Page::ok(json!({
+            "data": [user_json(1, Some("u1@northwind.example"), Some("active"), &[])],
+            "pagination": { "perPage": 500, "nextCursor": "p2" }
+        }))],
+    );
+    paged_fake.set(
+        "/v1/users?cursor=p2&per_page=500",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS),
+            Page::ok(json!({
+                "data": [user_json(2, Some("u2@northwind.example"), Some("active"), &[])],
+                "pagination": { "perPage": 500, "nextCursor": "p3" }
+            })),
+        ],
+    );
+    paged_fake.set(
+        "/v1/users?cursor=p3&per_page=500",
+        vec![Page::ok(json!({
+            "data": [user_json(3, Some("u3@northwind.example"), Some("active"), &[])],
+            "pagination": { "perPage": 500, "nextCursor": "p4" }
+        }))],
+    );
+    paged_fake.set(
+        "/v1/users?cursor=p4&per_page=500",
+        vec![Page::ok(json!({
+            "data": [user_json(4, Some("u4@northwind.example"), Some("active"), &[])],
+            "pagination": { "perPage": 500, "nextCursor": "p5" }
+        }))],
+    );
+    paged_fake.set(
+        "/v1/users?cursor=p5&per_page=500",
+        vec![Page::ok(json!({
+            "data": [user_json(5, Some("u5@northwind.example"), Some("active"), &[])],
+            "pagination": { "perPage": 500, "nextCursor": null }
+        }))],
+    );
+
+    let paced_client = KnowBe4::new(paged_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1))
+        .with_pacing_windows(Duration::from_millis(20), Duration::from_millis(200));
+    let start = tokio::time::Instant::now();
+    let listing = paced_client.users(&key, start + Duration::from_secs(5)).await;
+    let elapsed = start.elapsed();
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.items.len(), 5);
+    assert!(
+        elapsed >= Duration::from_millis(20),
+        "expected paced multi-page listing to wait at least 20ms, elapsed {elapsed:?}"
+    );
+}
+
+#[test]
+fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let alice_email = "alice@northwind.example";
+    let alias = "ops@northwind.example";
+    let full_settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some(alice_email),
+            Some(today - ChronoDuration::days(120)),
+            None,
+        )],
+    );
+    let make_user = |id: i64, email: &str, aliases: &[&str]| KnowBe4User {
+        id,
+        email: Some(email.to_owned()),
+        aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
+        first_name: None,
+        last_name: None,
+        employee_number: None,
+        status: Some("active".to_owned()),
+        department: Some("Security".to_owned()),
+        joined_on: None,
+        employee_start_date: None,
+        archived_at: None,
+        last_sign_in: None,
+    };
+    let make_enr =
+        |id: i64, user_id: Option<i64>, email: &str, status: &str, completed| TrainingEnrollment {
+            enrollment_id: id,
+            campaign_id: Some(10),
+            campaign_name: Some("Annual".to_owned()),
+            store_purchase_id: Some(1),
+            content_type: Some("Store Purchase".to_owned()),
+            module_name: Some("SAT".to_owned()),
+            user_id,
+            user_email: Some(email.to_owned()),
+            user_employee_number: None,
+            enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+            start_date: Some(observed_at - ChronoDuration::days(19)),
+            completion_date: completed,
+            status: Some(status.to_owned()),
+            time_spent: Some(600),
+            policy_acknowledged: None,
+        };
+    let make_inputs = |enrollments: Vec<TrainingEnrollment>| Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(roster.clone())),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(25),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users: vec![
+            make_user(42, alice_email, &[alias]),
+            make_user(99, "bob@northwind.example", &[]),
+        ],
+        campaigns: vec![],
+        enrollments,
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+    let recent = Some(observed_at - ChronoDuration::days(10));
+
+    // 1. Conflicting user_id (99 != 42) carrying Alice's primary email or alias must NOT produce a
+    //    false pass for Alice.
+    let inputs = make_inputs(vec![
+        make_enr(100, Some(99), alias, "Completed", recent),
+        make_enr(101, Some(99), alice_email, "Completed", recent),
+    ]);
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Failed);
+    assert_eq!(res.people[0].standing, Standing::NotEnrolled);
+    assert_eq!(res.people[0].enrollment_count, 0);
+
+    // 2. Reverse direction: conflicting user_id (99 != 42) Past Due enrolment carrying Alice's
+    //    alias must NOT cause a false fail for Alice when Alice completed her own enrolment.
+    let inputs = make_inputs(vec![
+        make_enr(200, Some(42), alice_email, "Completed", recent),
+        make_enr(201, Some(99), alias, "Past Due", None),
+    ]);
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Passed);
+    assert_eq!(res.people[0].standing, Standing::Completed);
+    assert_eq!(res.people[0].enrollment_count, 1);
+
+    // 3. Enrolment with user_id: None matching Alice's unique alias still attributes to Alice.
+    let inputs = make_inputs(vec![make_enr(300, None, alias, "Completed", recent)]);
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Passed);
+    assert_eq!(res.people[0].standing, Standing::Completed);
+    assert_eq!(res.people[0].enrollment_count, 1);
 }
