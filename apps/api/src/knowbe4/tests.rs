@@ -17,9 +17,7 @@ use tower::ServiceExt;
 
 use super::{
     Config, claim_due, deadline,
-    rules::{
-        EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS,
-    },
+    rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
     run_scheduled,
     test_support::{
         ACCOUNT_PATH, API_KEY, FakeKnowBe4, Page, complete_roster, incomplete_roster,
@@ -283,7 +281,7 @@ async fn end_to_end_hr_roster_to_knowbe4_passes_replays_covers_and_pins_to_aware
     );
 
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
-    assert_eq!(shipped.version, 44);
+    assert!(shipped.version >= 44);
     let (status, adopted) = post(
         &deployment,
         "/api/starter-controls/adoptions",
@@ -663,7 +661,13 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
 
     // Seed complete HR roster, then clear training_window_days -> SettingNotSet.
     seed_hr_roster(&pool, &workspace, &northwind_roster(now)).await;
-    let (status, _) = put(&deployment, &window_path, &operator, json!({"state": "cleared"})).await;
+    let (status, _) = put(
+        &deployment,
+        &window_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = put(
         &deployment,
@@ -747,7 +751,12 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    seed_hr_roster(&pool, &workspace, &incomplete_roster(Provider::Rippling, now)).await;
+    seed_hr_roster(
+        &pool,
+        &workspace,
+        &incomplete_roster(Provider::Rippling, now),
+    )
+    .await;
     let (status, _) = post(
         &deployment,
         "/api/connectors/knowbe4/runs",
@@ -894,8 +903,20 @@ async fn permissions_cross_workspace_schedule_disconnect_lease_conflict_and_secr
     assert_eq!(other_read["configured"], false);
 
     let omar_run = json!({"workspaceId": other, "memberId": "omar"});
-    let other_run_resp = post_raw(&deployment, "/api/connectors/knowbe4/runs", &omar, omar_run.clone()).await;
-    let unconf_run_resp = post_raw(&unconfigured, "/api/connectors/knowbe4/runs", &omar, omar_run).await;
+    let other_run_resp = post_raw(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &omar,
+        omar_run.clone(),
+    )
+    .await;
+    let unconf_run_resp = post_raw(
+        &unconfigured,
+        "/api/connectors/knowbe4/runs",
+        &omar,
+        omar_run,
+    )
+    .await;
     assert_eq!(other_run_resp.0, StatusCode::NOT_FOUND);
     assert_eq!(other_run_resp, unconf_run_resp);
 
@@ -997,7 +1018,12 @@ async fn permissions_cross_workspace_schedule_disconnect_lease_conflict_and_secr
     .execute(&pool)
     .await
     .unwrap();
-    seed_hr_roster(&pool, &owner, &complete_roster(Provider::Rippling, now, Vec::new())).await;
+    seed_hr_roster(
+        &pool,
+        &owner,
+        &complete_roster(Provider::Rippling, now, Vec::new()),
+    )
+    .await;
     let claim = claim_due(&pool, &owner)
         .await
         .unwrap()

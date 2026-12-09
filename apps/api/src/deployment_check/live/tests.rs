@@ -4168,7 +4168,12 @@ async fn knowbe4_probe_reports_configured_missing_setting_unreadable_and_workspa
     let ready = knowbe4::probes(&configured, Scope::Workspace("northwind"))
         .with_subscriber(subscriber)
         .await;
-    assert_probe(&ready[0], ProbeId::Knowbe4Connection, Status::Ok, "configured");
+    assert_probe(
+        &ready[0],
+        ProbeId::Knowbe4Connection,
+        Status::Ok,
+        "configured",
+    );
     assert!(
         ready[0]
             .hint
