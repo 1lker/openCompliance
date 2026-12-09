@@ -12,7 +12,7 @@
 //! `Retry-After` / exponential-backoff retry handling in [`super::source::Arm`].
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write,
 };
 
@@ -912,9 +912,9 @@ pub(crate) async fn collect(
                 match container_arm_id(sa_arm_id, container) {
                     Some(cid) => {
                         let key = normalize_arm_id(&cid);
-                        if !immutability_policies.contains_key(&key) {
+                        if let Entry::Vacant(slot) = immutability_policies.entry(key) {
                             let policy = fetch.get(container_immutability_policy_url(&cid)).await;
-                            immutability_policies.insert(key, policy);
+                            slot.insert(policy);
                         }
                     }
                     None => {

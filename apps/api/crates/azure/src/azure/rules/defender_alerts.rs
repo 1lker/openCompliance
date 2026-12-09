@@ -1173,7 +1173,7 @@ mod tests {
         let bytes = serde_json::to_vec(&bundle).expect("serialize bundle");
         assert!(bytes.len() <= portable::MAX_BYTES);
         let expected_digest = digest(&bytes);
-        let judges: Vec<Judge> = rules::JUDGES.iter().copied().collect();
+        let judges: Vec<Judge> = rules::JUDGES.to_vec();
         assert!(
             judges
                 .iter()
@@ -1642,7 +1642,7 @@ mod tests {
         let settings = settings_with(Some("High"), Some("4"), None, None, None);
         let passed = run_check(&snapshot, settings, now);
         assert_eq!(passed.outcome(), Outcome::Passed);
-        let judges: Vec<Judge> = rules::JUDGES.iter().copied().collect();
+        let judges: Vec<Judge> = rules::JUDGES.to_vec();
 
         // Tampering outcome Passed -> Failed fails replay.
         let mut wrong_outcome = portable::export(WORKSPACE, &passed).unwrap();

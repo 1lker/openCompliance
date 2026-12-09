@@ -668,12 +668,11 @@ pub(super) fn evaluate(
         state.has_unconditional_undecided = true;
         eval.undecided();
     }
-    let mut ref_dcr_errors: Vec<(&String, SourceError)> = snapshot
+    let ref_dcr_errors: BTreeMap<&String, SourceError> = snapshot
         .referenced_dcrs
         .iter()
         .filter_map(|(id, res)| res.as_ref().err().map(|err| (id, *err)))
         .collect();
-    ref_dcr_errors.sort_by(|(a, _), (b, _)| a.cmp(b));
     for (idx, (dcr_id, err)) in ref_dcr_errors.into_iter().enumerate() {
         state.has_unconditional_undecided = true;
         eval.note_gap(data.has_in_sub_log_resources(), err.reason());
