@@ -576,6 +576,21 @@ test("Jira Cloud connection needing attention opens its own screen", async ({ pa
   await expect(rowLink(page, jiraRow, "Jira Cloud", "Open connection")).toHaveAttribute("href", "/jira");
 });
 
+test("Linear connection needing attention opens its own screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([
+        item({ kind: "connector_attention", id: "linear", title: "Linear", waitingSince: "2026-12-08" }),
+      ]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const linearRow = waiting.getByRole("row").filter({ hasText: "Linear" });
+  await expect(rowLink(page, linearRow, "Linear", "Open connection")).toHaveAttribute("href", "/linear");
+});
+
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,

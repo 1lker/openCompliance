@@ -99,6 +99,9 @@ pub struct Sources {
     /// The interval of the Jira Cloud schedule, when the connector is configured and connected
     /// and an operator turned the schedule on.
     pub jira_interval_hours: Option<i32>,
+    /// The interval of the Linear schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub linear_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -594,6 +597,7 @@ fn entry(
         Provider::CrowdstrikeFalcon => sources.crowdstrike_falcon_interval_hours,
         Provider::MicrosoftDefenderEndpoint => sources.microsoft_defender_endpoint_interval_hours,
         Provider::Jira => sources.jira_interval_hours,
+        Provider::Linear => sources.linear_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

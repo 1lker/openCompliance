@@ -45,6 +45,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "crowdstrike-falcon": { route: "GET /api/connectors/crowdstrike-falcon", requires: "workspace_administration:workspace" },
   "microsoft-defender-endpoint": { route: "GET /api/connectors/microsoft-defender-endpoint", requires: "workspace_administration:workspace" },
   jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
+  linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",

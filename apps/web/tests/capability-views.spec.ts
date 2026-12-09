@@ -117,6 +117,9 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/jira/schedule", "POST /api/connectors/jira/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.jira?.requires);
   }
+  for (const route of ["POST /api/connectors/linear/schedule", "POST /api/connectors/linear/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.linear?.requires);
+  }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -163,6 +166,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "crowdstrike-falcon")).toBe(true);
   expect(lacksViewCapability(controlOwner, "microsoft-defender-endpoint")).toBe(true);
   expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

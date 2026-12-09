@@ -114,6 +114,8 @@ const labels = new Map<string, string>([
   ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
   ["jira_collected", "Jira Cloud check run"],
   ["jira_schedule_configured", "Jira Cloud schedule updated"],
+  ["linear_collected", "Linear check run"],
+  ["linear_schedule_configured", "Linear schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],

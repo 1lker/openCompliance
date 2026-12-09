@@ -41,6 +41,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "crowdstrike_falcon_",
   "microsoft_defender_endpoint_",
   "jira_",
+  "linear_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

@@ -160,6 +160,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Site and projects",
     setup: { href: workspaceHref("jira"), label: "Open Jira Cloud", guideAnchor: "jira-cloud-setup" },
   },
+  linear: {
+    label: "Linear",
+    resources: "Workspace and teams",
+    setup: { href: workspaceHref("linear"), label: "Open Linear", guideAnchor: "linear-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

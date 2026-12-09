@@ -60,6 +60,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "crowdstrike-falcon": "Sign in to view CrowdStrike Falcon",
   "microsoft-defender-endpoint": "Sign in to view Microsoft Defender for Endpoint",
   jira: "Sign in to view Jira Cloud",
+  linear: "Sign in to view Linear",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

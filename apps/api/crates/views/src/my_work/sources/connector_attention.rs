@@ -43,6 +43,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
         "Microsoft Defender for Endpoint",
     ),
     ("jira", "Jira Cloud"),
+    ("linear", "Linear"),
 ];
 
 fn items() -> String {

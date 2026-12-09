@@ -1052,6 +1052,24 @@ test("Jira Cloud runs and schedule changes read as their own events, not as unna
   await expect(rows.nth(1)).toContainText("Jira Cloud schedule updated");
 });
 
+test("Linear runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const event = (id: string, kind: string) => ({
+    ...first, id, kind, memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  });
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    event("9007199254741018", "linear_collected"),
+    event("9007199254741017", "linear_schedule_configured"),
+  ], nextBefore: null } }));
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText("Linear check run");
+  await expect(rows.nth(1)).toContainText("Linear schedule updated");
+});
+
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {
   await mockSession(page, () => operator);
   const changed = {

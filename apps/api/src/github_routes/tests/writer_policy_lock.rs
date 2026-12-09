@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 106] {
+fn writers() -> [Writer; 108] {
     [
         Writer {
             name: "record a remediation fix",
@@ -458,6 +458,20 @@ fn writers() -> [Writer; 106] {
             path: "/api/connectors/jira/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("jira_schedule_configured"),
+        },
+        Writer {
+            name: "run the Linear check",
+            method: Method::POST,
+            path: "/api/connectors/linear/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("linear_collected"),
+        },
+        Writer {
+            name: "configure the Linear schedule",
+            method: Method::POST,
+            path: "/api/connectors/linear/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("linear_schedule_configured"),
         },
         Writer {
             name: "record a control review",

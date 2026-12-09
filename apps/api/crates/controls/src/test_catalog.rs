@@ -28,8 +28,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, microsoft_defender_endpoint,
-    mongodb_atlas_connector,
+    heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, linear,
+    microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     okta_connector, render_connector, rippling,
     slack_connector::rules as slack,
@@ -579,6 +579,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
     jira::CATALOG,
+    linear::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -621,6 +622,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
         crate::jira::RULE,
+        crate::linear::RULE,
     ])
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
@@ -660,6 +662,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
             crate::jira::PARAMETERS,
+            crate::linear::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -695,6 +698,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(entra::PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .chain(crate::jira::PARAMETER_INPUTS)
+        .chain(crate::linear::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -718,6 +722,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
             crate::jira::JUDGE,
+            crate::linear::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

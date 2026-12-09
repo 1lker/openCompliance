@@ -195,6 +195,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "jira_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "linear_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -325,6 +329,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -561,6 +566,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -595,6 +601,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -835,6 +842,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             crowdstrike_falcon: ConnectorSetup::Disabled,
             microsoft_defender_endpoint: ConnectorSetup::Disabled,
             jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -869,6 +877,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1039,6 +1048,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
                 find(&defender_entries),
             ),
             jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1073,6 +1083,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
         jira: ConnectorSetup::Disabled,
+        linear: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

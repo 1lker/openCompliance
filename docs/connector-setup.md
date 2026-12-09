@@ -2460,3 +2460,54 @@ Configure parameters for `jira.change-and-access-approvals@1` on the test's **Se
 - **Linked pull requests:** Remote links matching pull/merge request paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
 - **Offline replay:** Every run stores a normalized receipt in `jira_runs.receipt` (no tokens, descriptions, or comments) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `access-requests`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.
 
+## Linear setup
+
+The Linear connector reads one Linear workspace over HTTPS through Linear's official GraphQL endpoint (`https://api.linear.app/graphql`) and evaluates `linear.change-and-access-approvals@1`: every sampled change or access request implemented within the audit period must have an independent workflow state transition (`IssueHistory`) into an operator-configured approved state by someone other than the issue creator before entering an implemented state. It issues strictly read-only GraphQL queries (zero mutations), reads metadata fields only (never issue descriptions, comments, or user emails), requires shared OIDC sign-in, and is unavailable in public demo or approval example modes.
+
+### Deployment settings and authentication
+
+Credentials stay in an operator-managed regular file on the server (at most 64 KiB, opened non-blocking without following symlinks) and are read fresh on every run so rotating a token file needs no server restart. Tokens never enter browser payloads, PostgreSQL, logs, checks, or receipts.
+
+- **Read-only OAuth 2.0 (`read` scope) bearer token only:** Create an OAuth 2.0 application token scoped strictly to `read` and place it in `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`. Open Compliance sends `Authorization: Bearer <token>`.
+- **Personal API Keys (`lin_api_...`) are explicitly rejected:** Linear Personal API Keys grant full read/write account access and are rejected during token validation and setup checks before any network request is made.
+
+| Setting | Required | Purpose |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Linear connector |
+| `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Yes (when enabled) | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused) |
+
+### Required scope, workflow model, and plan notes
+
+Never grant write or admin scopes (`write`, `issues:create`, `comments:create`, or `admin`).
+
+| Scope | Access | Why Open Compliance needs it |
+| --- | --- | --- |
+| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list issues and labels in configured teams (`issues`), read per-issue workflow state transitions (`IssueHistory`), and read linked pull request attachments (`attachments`) |
+
+Plan and coverage notes:
+
+- **Plan support:** GraphQL read access (`read` scope) works on **every Linear plan including Free**. Linear's workspace Audit Log (`auditEntries`, 90-day retention) requires **Linear Enterprise** and is not queried by this check.
+- **State-transition approval model:** Linear has no native approval object, so approvals are verified from `IssueHistory` transitions where `fromState != toState`, `toState` matches `approved_states`, `createdAt <= implemented_at`, and `actor.id != creator.id`.
+- **Private teams:** Private teams are invisible to Linear's API unless the OAuth token's user belongs to those teams. Open Compliance resolves every configured `team_keys` entry against accessible `teams` before querying issues; any missing or hidden private team fails closed to `insufficient_evidence` (`missing_permission`).
+
+### Test settings
+
+Configure parameters for `linear.change-and-access-approvals@1` on the test's **Settings** page under **Tests**. Every parameter starts unset (`default: None`):
+
+| Setting | Key | Meaning | When unset |
+| --- | --- | --- | --- |
+| Linear team keys | `team_keys` | Team keys (for example `ENG`, `SEC`) to sample (`[A-Za-z0-9_-]+`, max 64 chars, case-insensitive) | `insufficient_evidence` (`setting_not_set`) |
+| Change and access issue labels | `ticket_labels` | Issue label names (for example `change`, `access-request`); confirming **None** includes all issues in the configured teams | `insufficient_evidence` (`setting_not_set`) |
+| Approved workflow states | `approved_states` | Workflow state names marking approval (for example `Approved`); must be disjoint from `implemented_states` | `insufficient_evidence` (`setting_not_set`) |
+| Implemented workflow states | `implemented_states` | Workflow state names marking implementation (for example `Done`, `Deployed`); must be disjoint from `approved_states` | `insufficient_evidence` (`setting_not_set`) |
+| Audit period in days | `lookback_days` | Positive whole number of days back from the run time (`1..=65535`) | `insufficient_evidence` (`setting_not_set`) |
+
+### Error classification, pagination, and offline replay
+
+- **Evaluation precedence:** A sampled implemented issue passes only when `approved_states` and `implemented_states` are disjoint and complete `IssueHistory` contains a transition into `approved_states` (`fromState != toState`) with `createdAt <= implemented_at` by a non-empty `actor.id != creator.id`. Self-approvals (before or after implementation), missing approval transitions, and post-implementation approvals all **fail**. Missing `creator.id`, missing pre-implementation approval `actor.id`, overlapping `approved_states`/`implemented_states`, hidden/missing teams, organization mismatch, or zero sampled issues stay `insufficient_evidence`.
+- **Error classification:** HTTP `401`, GraphQL `AUTHENTICATION_ERROR`, rejected `lin_api_` keys, or `organization.urlKey` mismatch mark connection health `revoked` with `source_unavailable` (never `missing_permission`). HTTP `403`, GraphQL `FORBIDDEN`, or inaccessible private teams mark health `degraded` with `missing_permission`. HTTP `429` or GraphQL `RATELIMITED` retry honoring `Retry-After`, `X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`, or exponential backoff within the run deadline before recording `rate_limit`. Any unexpected GraphQL `errors` array, missing/empty/repeated `endCursor` when `hasNextPage == true`, or deadline expiry fails closed (`insufficient_evidence`).
+- **Linked pull requests:** Attachments with PR `sourceType` (`github`, `gitlab`, `bitbucket`, `azure_devops`) or pull/merge request URL paths (`/pull/`, `/merge_requests/`, `/pull-requests/`, `/pullrequest/`) are sanitized to `https` only, refusing URLs with `userinfo` and stripping query strings and fragments before storage.
+- **Offline replay:** Every run stores a normalized receipt in `linear_runs.receipt` (no tokens, descriptions, comments, or emails) and a compact portable check record (`<= 64 KiB`) pinned to `change-approval`, `separation-of-duties`, and `access-requests`. Both `Receipt::replay()` and `POST /api/checks/{id}/connector-record` (`portable::verify_judged`) reproduce the exact verdict offline.
+
+

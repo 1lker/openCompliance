@@ -391,6 +391,7 @@ define_error_codes! {
     LastOperator => "last_operator",
     LeadReviewerRequired => "lead_reviewer_required",
     LibraryChanged => "library_changed",
+    LinearRunInProgress => "linear_run_in_progress",
     LinkAlreadyEnded => "link_already_ended",
     MalformedCsv => "malformed_csv",
     ManagedIdentityConfigIsOperatorOnly => "managed_identity_config_is_operator_only",

@@ -203,6 +203,20 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn linear(result: io::Result<Option<Arc<crate::linear::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::linear::token_status(config.token_file())
+            .await
+            .is_ok()
+        {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -261,6 +275,7 @@ pub(crate) struct Report {
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
     jira: OptionalConfiguration,
+    linear: OptionalConfiguration,
 }
 
 impl Report {
@@ -299,6 +314,7 @@ impl Report {
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
             && self.jira.valid()
+            && self.linear.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -435,8 +451,10 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         jira,
+        linear,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -503,6 +521,10 @@ pub(crate) async fn inspect() -> Report {
                         crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
                     ),
                     OptionalConfiguration::jira(crate::jira::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::linear(crate::linear::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
@@ -519,9 +541,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -660,6 +684,7 @@ pub(crate) async fn inspect() -> Report {
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         jira,
+        linear,
     }
 }
 
@@ -810,6 +835,7 @@ mod tests {
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
             jira: OptionalConfiguration::Disabled,
+            linear: OptionalConfiguration::Disabled,
         }
     }
 

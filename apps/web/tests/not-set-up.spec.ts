@@ -227,6 +227,20 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Linear",
+    path: viewPaths.linear,
+    apiPath: "**/api/connectors/linear",
+    payload: {
+      access: operator, configured: false, organization: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
+      ],
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

@@ -54,6 +54,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/crowdstrike-falcon": "the scopes are the fixed shipped CrowdStrike Falcon set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Falcon hosts, which every run reads in full",
   "/api/connectors/microsoft-defender-endpoint": "the permissions are the fixed shipped Microsoft Defender for Endpoint set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Defender machines, which every run reads in full",
   "/api/connectors/jira": "the scopes are the fixed shipped Jira Cloud set; the latest run lists the sampled change and access tickets evaluated within the configured audit period, which every run reads in full",
+  "/api/connectors/linear": "the scopes are the fixed shipped Linear set; the latest run lists the sampled change and access issues evaluated within the configured audit period, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",

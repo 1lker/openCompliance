@@ -411,6 +411,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("jira", () => import("./screens/JiraScreen")),
   });
+  const linearRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.linear,
+    validateSearch: searchParams(),
+    ...screenOptions("linear", () => import("./screens/LinearScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -613,6 +619,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
       jiraRoute,
+      linearRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

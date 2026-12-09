@@ -445,6 +445,36 @@ export const connections = {
       },
     },
   },
+  linear: {
+    path: "**/api/connectors/linear",
+    notSetUp: {
+      access: operator, configured: false, organization: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: null },
+      ],
+      parameters: { teamKeys: null, ticketLabels: null, approvedStates: null, implementedStates: null, lookbackDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, organization: "northwind-eng",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-09T09:00:00Z", running: false,
+      scopes: [
+        { scope: "read", purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.", granted: true },
+      ],
+      parameters: { teamKeys: ["chg"], ticketLabels: ["change"], approvedStates: ["approved"], implementedStates: ["done"], lookbackDays: 30 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-linear-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          sampledTickets: 1, approved: 1, selfApproved: 0, unapproved: 0, approvedAfterImplementation: 0, undecided: 0,
+          tickets: [], ticketsWithoutApproval: [],
+        },
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1143,6 +1173,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
   ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
   ok(connPath(connections.jira.path), connections.jira.notSetUp);
+  ok(connPath(connections.linear.path), connections.linear.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

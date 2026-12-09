@@ -22,7 +22,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector,
+    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -294,14 +294,27 @@ impl Configured {
         // settings, no result counts.
         let mut jira_scopes = BTreeSet::new();
         if let Some(config) = jira::routes::configured_for(&platforms.jira, workspace) {
-            let settings =
-                test_settings::resolve(connection, workspace, &jira::PARAMETERS).await?;
+            let settings = test_settings::resolve(connection, workspace, &jira::PARAMETERS).await?;
             if jira::latest_run_decided(connection, workspace, config.cloud_id(), &settings).await?
             {
                 jira_scopes.insert(config.cloud_id().to_owned());
             }
         }
         listed.push((Provider::Jira, Listed::Only(jira_scopes)));
+        // Linear reads the deployment's organization slug. With none set for this workspace, or
+        // while the latest run for that organization did not reach a decided outcome under current
+        // settings, no result counts.
+        let mut linear_scopes = BTreeSet::new();
+        if let Some(config) = linear::routes::configured_for(&platforms.linear, workspace) {
+            let settings =
+                test_settings::resolve(connection, workspace, &linear::PARAMETERS).await?;
+            if linear::latest_run_decided(connection, workspace, config.organization(), &settings)
+                .await?
+            {
+                linear_scopes.insert(config.organization().to_owned());
+            }
+        }
+        listed.push((Provider::Linear, Listed::Only(linear_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

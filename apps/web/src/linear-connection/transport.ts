@@ -1,0 +1,189 @@
+import { isCoverageReasons, type WorkspaceAccess } from "../api";
+import { requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
+import {
+  isNonNegativeSafeInteger,
+  isNullableBoolean,
+  isNullableString,
+  isNullableTimestamp,
+  isRecord,
+  isStringArray,
+  isTimestamp,
+} from "../shared/decoders";
+
+export type LinearConnection = components["schemas"]["LinearConnection"];
+export type LinearRun = NonNullable<LinearConnection["latestRun"]>;
+export type LinearSchedule = NonNullable<LinearConnection["schedule"]>;
+export type LinearScope = LinearConnection["scopes"][number];
+export type LinearParameters = LinearConnection["parameters"];
+export type LinearAssessment = LinearRun["assessment"];
+export type LinearTicketResult = LinearAssessment["tickets"][number];
+export type LinearActor = NonNullable<LinearTicketResult["requester"]>;
+export type LinearStateTransition = LinearTicketResult["transitions"][number];
+export type LinearLinkedPullRequest = LinearTicketResult["linkedPullRequests"][number];
+export type LinearRunFailure = NonNullable<LinearRun["failure"]>;
+export type LinearTicketStanding = LinearTicketResult["standing"];
+
+export const LINEAR_PATH = "/api/connectors/linear";
+export const LINEAR_RULE_ID = "linear.change-and-access-approvals";
+
+const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
+const failures = new Set(["token_unreadable", "token_refused", "rate_limited", "unavailable"]);
+const coverages = new Set(["complete", "partial", "unknown"]);
+const standings = new Set([
+  "approved",
+  "self_approved",
+  "unapproved",
+  "approved_after_implementation",
+  "unreadable_history",
+  "missing_requester",
+  "approver_identity_missing",
+]);
+
+function isNullableCount(value: unknown): value is number | null {
+  return value === null || isNonNegativeSafeInteger(value);
+}
+
+function isOutcome(value: unknown): value is LinearRun["outcome"] {
+  return typeof value === "string" && outcomes.has(value);
+}
+
+function isScope(value: unknown): value is LinearScope {
+  return isRecord(value)
+    && typeof value.scope === "string"
+    && typeof value.purpose === "string"
+    && isNullableBoolean(value.granted);
+}
+
+function isSchedule(value: unknown): value is LinearSchedule | null {
+  return value === null || (
+    isRecord(value)
+    && typeof value.enabled === "boolean"
+    && typeof value.intervalHours === "number"
+    && Number.isSafeInteger(value.intervalHours)
+    && value.intervalHours > 0
+  );
+}
+
+function isParameters(value: unknown): value is LinearParameters {
+  return isRecord(value)
+    && (value.teamKeys === null || isStringArray(value.teamKeys))
+    && (value.ticketLabels === null || isStringArray(value.ticketLabels))
+    && (value.approvedStates === null || isStringArray(value.approvedStates))
+    && (value.implementedStates === null || isStringArray(value.implementedStates))
+    && isNullableCount(value.lookbackDays);
+}
+
+function isActor(value: unknown): value is LinearActor {
+  return isRecord(value)
+    && typeof value.id === "string"
+    && isNullableString(value.name);
+}
+
+function isStateTransition(value: unknown): value is LinearStateTransition {
+  return isRecord(value)
+    && isTimestamp(value.createdAt)
+    && isNullableString(value.fromState)
+    && isNullableString(value.toState)
+    && (value.actor === null || isActor(value.actor));
+}
+
+function isLinkedPullRequest(value: unknown): value is LinearLinkedPullRequest {
+  return isRecord(value)
+    && typeof value.url === "string"
+    && isNullableString(value.title);
+}
+
+function isTicketResult(value: unknown): value is LinearTicketResult {
+  return isRecord(value)
+    && typeof value.identifier === "string"
+    && typeof value.issueId === "string"
+    && typeof value.teamKey === "string"
+    && isStringArray(value.labels)
+    && typeof value.title === "string"
+    && typeof value.currentState === "string"
+    && (value.requester === null || isActor(value.requester))
+    && (value.approver === null || isActor(value.approver))
+    && isNullableTimestamp(value.approvalAt)
+    && isNullableTimestamp(value.implementedAt)
+    && Array.isArray(value.transitions) && value.transitions.every(isStateTransition)
+    && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
+    && typeof value.standing === "string" && standings.has(value.standing)
+    && typeof value.reason === "string";
+}
+
+function isAssessment(value: unknown): value is LinearAssessment {
+  return isRecord(value)
+    && isOutcome(value.outcome)
+    && typeof value.coverage === "string" && coverages.has(value.coverage)
+    && isCoverageReasons(value.coverageReasons)
+    && isStringArray(value.missingParameters)
+    && isNonNegativeSafeInteger(value.sampledTickets)
+    && isNonNegativeSafeInteger(value.approved)
+    && isNonNegativeSafeInteger(value.selfApproved)
+    && isNonNegativeSafeInteger(value.unapproved)
+    && isNonNegativeSafeInteger(value.approvedAfterImplementation)
+    && isNonNegativeSafeInteger(value.undecided)
+    && Array.isArray(value.tickets) && value.tickets.every(isTicketResult)
+    && isStringArray(value.ticketsWithoutApproval);
+}
+
+function isRun(value: unknown): value is LinearRun {
+  return isRecord(value)
+    && (value.trigger === "manual" || value.trigger === "scheduled")
+    && isTimestamp(value.startedAt)
+    && isTimestamp(value.finishedAt)
+    && isOutcome(value.outcome)
+    && (value.failure === null || (typeof value.failure === "string" && failures.has(value.failure)))
+    && typeof value.checkId === "string"
+    && isAssessment(value.assessment);
+}
+
+function decodeConnection(payload: unknown): LinearConnection {
+  if (
+    !isRecord(payload)
+    || typeof payload.configured !== "boolean"
+    || !isNullableString(payload.organization)
+    || typeof payload.health !== "string" || !healthStates.has(payload.health)
+    || typeof payload.disconnected !== "boolean"
+    || !isSchedule(payload.schedule)
+    || !isNullableTimestamp(payload.nextRunAt)
+    || typeof payload.running !== "boolean"
+    || !Array.isArray(payload.scopes) || !payload.scopes.every(isScope)
+    || !isParameters(payload.parameters)
+    || !(payload.latestRun === null || isRun(payload.latestRun))
+  ) {
+    throw new Error("Invalid Linear connection");
+  }
+  return payload as unknown as LinearConnection;
+}
+
+function post(access: WorkspaceAccess, path: string, body: object) {
+  return requestControlPayload(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
+  });
+}
+
+export async function loadLinearConnection(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<LinearConnection> {
+  return decodeConnection(await requestControlPayload(LINEAR_PATH, access, { signal }));
+}
+
+/** Starts a manual run; the connection it returns reflects the active run lease. */
+export async function runLinearCheck(access: WorkspaceAccess): Promise<LinearConnection> {
+  return decodeConnection(await post(access, `${LINEAR_PATH}/runs`, {}));
+}
+
+/** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
+export async function scheduleLinearCheck(
+  access: WorkspaceAccess,
+  intervalHours: number,
+  enabled: boolean,
+): Promise<LinearConnection> {
+  return decodeConnection(await post(access, `${LINEAR_PATH}/schedule`, { intervalHours, enabled }));
+}
