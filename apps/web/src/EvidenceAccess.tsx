@@ -10,6 +10,7 @@ import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadA
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
+import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 
 export function EvidenceSignIn({
   onSuccess,
@@ -116,7 +117,7 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
 
 function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; onSuccess: () => void }) {
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const blockedId = useId();
@@ -127,16 +128,14 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await changeSession(code.trim());
       setCode("");
       onSuccess();
     } catch (failure) {
       setCode("");
-      setError(failure instanceof ApiError && failure.status === 401
-        ? "This access code is invalid or expired. Ask your operator for a new one."
-        : "Could not sign in. Try again.");
+      setError(signInErrorNotice(failure));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -161,7 +160,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
               onChange={setCode}
             />
           </FormLayout>
-          {error && <Banner status="error" role="alert" title={error} />}
+          {error && <Banner status="error" role="alert" title={error.title} description={error.description} />}
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
             <Actions>
