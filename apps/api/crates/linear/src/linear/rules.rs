@@ -60,13 +60,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change and access request issues in the operator-configured Linear teams within the audit period.",
-    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue creator before the issue enters an implemented state. When evidence is insufficient, configure a read-only Linear OAuth 2.0 token with the read scope (Personal API Keys starting with lin_api_ are not accepted), verify the token belongs to the configured organization and has membership in every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
+    how_to_fix: "Require a workflow state transition into an operator-configured approved state by a Linear user other than the issue creator before the issue enters an implemented state. When evidence is insufficient, configure a read-only Linear OAuth 2.0 token with the read scope (Personal API Keys starting with lin_api_ are not accepted), verify the token belongs to the configured organization and has access to every configured private team, ensure approved_states and implemented_states do not overlap, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Verifies the Linear organization urlKey and accessible teams (teams), lists issues in configured teams (issues), paginates labels where needed, and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries. Verifies that each issue implemented within the audit period transitioned into an approved workflow state by an actor other than the creator at or before implementation.",
+        checks: "Verifies that each sampled Linear issue implemented within the audit period entered an approved workflow state by someone other than its creator before implementation. Verifies the Linear organization urlKey and accessible teams (teams), lists active and archived issues in configured teams (issues), paginates labels where needed, and reads per-issue workflow state transitions (IssueHistory) and sanitized pull request attachments (attachments) via read-only GraphQL queries.",
         passes_when: "All required settings are configured with disjoint approved and implemented states, the organization and all configured teams are accessible, every GraphQL listing and per-issue history/attachment read completed in full, at least one implemented issue was sampled in the audit period, and every sampled issue has an independent pre-implementation transition into an approved state.",
         fails_when: "At least one sampled issue was self-approved by its creator, implemented without any transition into an approved workflow state, or approved only after reaching an implemented workflow state.",
-        insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, the OAuth token is unreadable, refused (HTTP 401 / AUTHENTICATION_ERROR), or a Personal API Key (lin_api_), the organization urlKey does not match, a configured team is missing or private without token membership, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
+        insufficient_when: "Required test settings are unset or invalid, approved_states and implemented_states overlap, the OAuth token is unreadable, refused (HTTP 401 / AUTHENTICATION_ERROR), or a Personal API Key (lin_api_), the organization urlKey does not match, a configured team is missing or private without token access, Linear returns HTTP 403 / FORBIDDEN, rate-limits requests (HTTP 429 / RATELIMITED), returns GraphQL errors or pagination gaps, requester or approver identity is missing, or zero implemented issues were sampled in the audit period.",
     }],
 };
 
@@ -316,20 +316,25 @@ impl Parameters {
         if !team_keys_ok {
             missing.push(TEAM_KEYS.key);
         }
-        if self.ticket_labels.is_none() {
+        let valid_name = |name: &String| !name.trim().is_empty() && test_settings::any_name(name);
+        let labels_ok = self
+            .ticket_labels
+            .as_deref()
+            .is_some_and(|labels| labels.iter().all(valid_name));
+        if !labels_ok {
             missing.push(TICKET_LABELS.key);
         }
         let approved_ok = self
             .approved_states
             .as_deref()
-            .is_some_and(|states| !states.is_empty());
+            .is_some_and(|states| !states.is_empty() && states.iter().all(valid_name));
         if !approved_ok {
             missing.push(APPROVED_STATES.key);
         }
         let implemented_ok = self
             .implemented_states
             .as_deref()
-            .is_some_and(|states| !states.is_empty());
+            .is_some_and(|states| !states.is_empty() && states.iter().all(valid_name));
         if !implemented_ok {
             missing.push(IMPLEMENTED_STATES.key);
         }
@@ -758,47 +763,52 @@ fn started_in_implemented_state(
             .as_deref()
             .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
     });
-    let any_to_impl = transitions.iter().filter(at_min).any(|transition| {
+    let entered_from_non_impl = transitions.iter().filter(at_min).any(|transition| {
         transition
             .to_state
             .as_deref()
             .is_some_and(|state| implemented_states.contains(&normalize_token(state)))
+            && transition
+                .from_state
+                .as_deref()
+                .is_none_or(|state| !implemented_states.contains(&normalize_token(state)))
     });
-    any_from_impl && !any_to_impl
+    any_from_impl && !entered_from_non_impl
 }
 
-/// Finds when a Linear issue first entered one of `implemented_states` from its complete workflow
-/// state transitions, accounting for issues created directly in an implemented state (earliest
-/// transition's `from_state` is implemented with no same-timestamp entry into an implemented state)
-/// and falling back to `completed_at.or(created_at)` when its current state is already implemented.
-pub(crate) fn determine_implemented_at(
+/// Returns all sorted, deduplicated timestamps at which a Linear issue entered one of
+/// `implemented_states` (including `created_at` when created directly in an implemented state, or
+/// `completed_at.or(created_at)` when currently in an implemented state with no entering
+/// transitions). Returns `None` when the issue was created or sits in an implemented state without
+/// a readable timestamp.
+pub(crate) fn implementation_entries(
     transitions: &[StateTransition],
     current_state: &str,
     completed_at: Option<DateTime<Utc>>,
     created_at: Option<DateTime<Utc>>,
     implemented_states: &BTreeSet<String>,
-) -> Option<DateTime<Utc>> {
+) -> Option<Vec<DateTime<Utc>>> {
+    let mut entries = Vec::new();
     if started_in_implemented_state(transitions, implemented_states) {
-        return created_at;
+        entries.push(created_at?);
     }
-    let mut earliest: Option<DateTime<Utc>> = None;
     for transition in transitions {
         if let Some(to_state) = transition.to_state.as_deref()
             && implemented_states.contains(&normalize_token(to_state))
+            && transition
+                .from_state
+                .as_deref()
+                .is_none_or(|from| !implemented_states.contains(&normalize_token(from)))
         {
-            earliest = Some(match earliest {
-                Some(current) => current.min(transition.created_at),
-                None => transition.created_at,
-            });
+            entries.push(transition.created_at);
         }
     }
-    if earliest.is_some() {
-        return earliest;
+    if entries.is_empty() && implemented_states.contains(&normalize_token(current_state)) {
+        entries.push(completed_at.or(created_at)?);
     }
-    if implemented_states.contains(&normalize_token(current_state)) {
-        return completed_at.or(created_at);
-    }
-    None
+    entries.sort();
+    entries.dedup();
+    Some(entries)
 }
 
 fn has_implemented_state_or_transition(
@@ -856,77 +866,80 @@ fn evaluate_linear_approvals(
     approved_states: &BTreeSet<String>,
     requester_id: &str,
     implemented_at: DateTime<Utc>,
+    prior_impl_at: Option<DateTime<Utc>>,
 ) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let approval_transitions: Vec<&StateTransition> = transitions
+    let all_approval_transitions: Vec<&StateTransition> = transitions
         .iter()
         .filter(|transition| is_approval_transition(transition, approved_states))
         .collect();
+    let approval_transitions: Vec<&StateTransition> = all_approval_transitions
+        .iter()
+        .copied()
+        .filter(|transition| prior_impl_at.is_none_or(|prior_at| transition.created_at > prior_at))
+        .collect();
 
-    // 1. Valid independent approval transition at or before implementation.
-    let mut independent_before: Vec<(DateTime<Utc>, &Actor)> = Vec::new();
-    for transition in &approval_transitions {
-        if transition.created_at <= implemented_at
-            && let Some(actor) = transition.actor.as_ref()
-            && let Some(id) = actor_id(Some(actor))
-            && id != requester_id
-        {
-            independent_before.push((transition.created_at, actor));
+    let (pre_impl, mut post_impl): (Vec<&StateTransition>, Vec<&StateTransition>) =
+        approval_transitions
+            .into_iter()
+            .partition(|transition| transition.created_at <= implemented_at);
+
+    // 1. Judge the latest pre-implementation approval transition(s), failing closed on ties.
+    if !pre_impl.is_empty() {
+        let latest_at = pre_impl.iter().map(|t| t.created_at).max().unwrap();
+        let latest: Vec<&StateTransition> = pre_impl
+            .into_iter()
+            .filter(|transition| transition.created_at == latest_at)
+            .collect();
+
+        let mut self_actors: Vec<&Actor> = latest
+            .iter()
+            .filter_map(|transition| transition.actor.as_ref())
+            .filter(|actor| actor_id(Some(actor)) == Some(requester_id))
+            .collect();
+        self_actors.sort_by(|a, b| a.id.cmp(&b.id));
+        if let Some(&actor) = self_actors.first() {
+            return (
+                TicketStanding::SelfApproved,
+                Some(actor.clone()),
+                Some(latest_at),
+                "Self-approved by the issue creator before implementation; an independent approver is required."
+                    .to_owned(),
+            );
         }
-    }
-    independent_before.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
-    if let Some((created_at, actor)) = independent_before.first() {
+
+        if latest
+            .iter()
+            .any(|transition| actor_id(transition.actor.as_ref()).is_none())
+        {
+            return (
+                TicketStanding::ApproverIdentityMissing,
+                None,
+                None,
+                "The latest pre-implementation transition into an approved Linear workflow state lacked an actor identity."
+                    .to_owned(),
+            );
+        }
+
+        let mut independent: Vec<&Actor> = latest
+            .iter()
+            .filter_map(|transition| transition.actor.as_ref())
+            .filter(|actor| actor_id(Some(actor)).is_some_and(|id| id != requester_id))
+            .collect();
+        independent.sort_by(|a, b| a.id.cmp(&b.id));
+        let actor = independent[0];
         return (
             TicketStanding::Approved,
-            Some((*actor).clone()),
-            Some(*created_at),
+            Some(actor.clone()),
+            Some(latest_at),
             "Transitioned into an approved Linear workflow state by someone other than the creator before implementation."
                 .to_owned(),
         );
     }
 
-    // 2. Pre-implementation self-approved.
-    let mut self_before: Vec<(DateTime<Utc>, &Actor)> = Vec::new();
-    for transition in &approval_transitions {
-        if transition.created_at <= implemented_at
-            && let Some(actor) = transition.actor.as_ref()
-            && actor_id(Some(actor)) == Some(requester_id)
-        {
-            self_before.push((transition.created_at, actor));
-        }
-    }
-    self_before.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
-    if let Some((created_at, actor)) = self_before.first() {
-        return (
-            TicketStanding::SelfApproved,
-            Some((*actor).clone()),
-            Some(*created_at),
-            "Self-approved by the issue creator before implementation; an independent approver is required."
-                .to_owned(),
-        );
-    }
-
-    // 3. Missing approver identity on a pre-implementation transition into an approved state.
-    if approval_transitions
-        .iter()
-        .any(|transition| transition.created_at <= implemented_at)
-    {
-        return (
-            TicketStanding::ApproverIdentityMissing,
-            None,
-            None,
-            "A pre-implementation transition into an approved Linear workflow state lacked an actor identity."
-                .to_owned(),
-        );
-    }
-
-    // 4 & 5. Approved only after implementation (self-approved vs independent).
-    let mut post_impl: Vec<&StateTransition> = approval_transitions
-        .into_iter()
-        .filter(|transition| transition.created_at > implemented_at)
-        .collect();
+    // 2. Approved only after implementation (self-approved vs independent).
     if !post_impl.is_empty() {
         post_impl.sort_by_key(|transition| transition.created_at);
-        let known_actors: Vec<(DateTime<Utc>, &Actor)> = post_impl
+        let mut known_actors: Vec<(DateTime<Utc>, &Actor)> = post_impl
             .iter()
             .filter_map(|transition| {
                 transition
@@ -936,6 +949,7 @@ fn evaluate_linear_approvals(
                     .map(|actor| (transition.created_at, actor))
             })
             .collect();
+        known_actors.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
         let all_self = !known_actors.is_empty()
             && known_actors
                 .iter()
@@ -966,14 +980,15 @@ fn evaluate_linear_approvals(
         );
     }
 
-    // 6. Unapproved: complete history with zero transitions into approved_states.
-    (
-        TicketStanding::Unapproved,
-        None,
-        None,
+    // 3. Unapproved: complete history with zero valid transitions into approved_states.
+    let reason = if prior_impl_at.is_some() && !all_approval_transitions.is_empty() {
+        "No transition into an approved Linear workflow state was recorded after the previous implementation before re-implementation."
+            .to_owned()
+    } else {
         "No transition into an approved Linear workflow state was recorded before implementation."
-            .to_owned(),
-    )
+            .to_owned()
+    };
+    (TicketStanding::Unapproved, None, None, reason)
 }
 
 fn history_error_reason(error: SourceError) -> String {
@@ -1209,13 +1224,14 @@ fn evaluate_checked(
             continue;
         }
 
-        let Some(implemented_at) = determine_implemented_at(
+        let Some(entries) = implementation_entries(
             &transitions,
             &ticket.current_state,
             ticket.completed_at,
             ticket.created_at,
             &implemented_set,
-        ) else {
+        )
+        .filter(|entries| !entries.is_empty()) else {
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
@@ -1242,14 +1258,11 @@ fn evaluate_checked(
             continue;
         };
 
-        if implemented_at < window_start {
-            continue;
-        }
-        if let Some(att_error) = attachments_error {
-            coverage = coverage.and(true, coverage_reason(att_error));
-        }
-        if implemented_at > inputs.observed_at {
+        if let Some(&future_ts) = entries.iter().find(|&&ts| ts > inputs.observed_at) {
             coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            if let Some(att_error) = attachments_error {
+                coverage = coverage.and(true, coverage_reason(att_error));
+            }
             checked_inc(&mut judged.sampled_tickets)?;
             checked_inc(&mut judged.undecided)?;
             ticket_results.push(TicketResult {
@@ -1262,7 +1275,7 @@ fn evaluate_checked(
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
-                implemented_at: Some(implemented_at),
+                implemented_at: Some(future_ts),
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::UnreadableHistory,
@@ -1270,6 +1283,14 @@ fn evaluate_checked(
                     .to_owned(),
             });
             continue;
+        }
+
+        let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
+            continue;
+        };
+        let prior_impl_at = entries.iter().copied().filter(|&ts| ts < window_start).max();
+        if let Some(att_error) = attachments_error {
+            coverage = coverage.and(true, coverage_reason(att_error));
         }
 
         checked_inc(&mut judged.sampled_tickets)?;
@@ -1296,8 +1317,13 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, reason) =
-            evaluate_linear_approvals(&transitions, &approved_set, requester_id, implemented_at);
+        let (standing, approver, approval_at, reason) = evaluate_linear_approvals(
+            &transitions,
+            &approved_set,
+            requester_id,
+            implemented_at,
+            prior_impl_at,
+        );
 
         match standing {
             TicketStanding::Approved => checked_inc(&mut judged.approved)?,
@@ -1488,7 +1514,7 @@ fn listing_error_detail(inputs: &Inputs, error: SourceError) -> String {
     }
     if !inputs.missing_teams.is_empty() {
         return format!(
-            "Configured Linear team(s) could not be read (typo or private team without token user membership): {}.",
+            "Configured Linear team(s) could not be read (typo or private team without token access): {}.",
             inputs.missing_teams.join(", ")
         );
     }
@@ -1595,7 +1621,7 @@ pub fn result(
             key: "teams-unreadable".to_owned(),
             label: "Teams not accessible".to_owned(),
             detail: format!(
-                "Configured Linear team keys were absent from accessible teams (check for typos or add the OAuth token's user to private teams): {}.",
+                "Configured Linear team keys were absent from accessible teams (check for typos or grant the OAuth token or app access to private teams): {}.",
                 inputs.missing_teams.join(", ")
             ),
             source: SOURCE.to_owned(),

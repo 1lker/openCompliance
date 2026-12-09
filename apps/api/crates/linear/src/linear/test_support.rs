@@ -295,6 +295,47 @@ pub fn issue_json_with_labels_page(
     })
 }
 
+/// Marks a fixture issue, label, history, or attachment JSON node as archived so [`FakeLinear`]
+/// filters it out whenever the corresponding GraphQL connection omits `includeArchived: true`.
+pub fn with_archived_at(mut node: Value, archived_at: DateTime<Utc>) -> Value {
+    if let Some(obj) = node.as_object_mut() {
+        obj.insert("archivedAt".to_owned(), Value::String(linear_ts(archived_at)));
+    }
+    node
+}
+
+/// Returns true when the GraphQL argument list immediately following `field` (for example
+/// `"issues("`, `"labels("`, `"history("`, or `"attachments("`) contains `includeArchived: true`.
+pub fn query_field_includes_archived(query: &str, field: &str) -> bool {
+    let Some(start) = query.find(field) else {
+        return false;
+    };
+    let rest = &query[start + field.len()..];
+    let mut depth = 1usize;
+    let mut end = None;
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(idx);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(end) = end else {
+        return false;
+    };
+    let compact: String = rest[..end]
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    compact.contains("includeArchived:true")
+}
+
 pub fn issues_data(nodes: Vec<Value>, has_next_page: bool, end_cursor: Option<&str>) -> Value {
     json!({
         "issues": {
@@ -690,7 +731,31 @@ impl FakeLinear {
     }
 }
 
+fn filter_archived_nodes(connection: &mut Value, include_archived: bool) {
+    let Some(nodes) = connection.get_mut("nodes").and_then(Value::as_array_mut) else {
+        return;
+    };
+    nodes.retain_mut(|node| {
+        let Some(obj) = node.as_object_mut() else {
+            return true;
+        };
+        let is_archived = obj
+            .remove("archivedAt")
+            .is_some_and(|value| !value.is_null());
+        include_archived || !is_archived
+    });
+}
+
 fn take_page(inner: &mut Inner, hit_key: String, pages: Option<&Vec<Page>>) -> Response {
+    take_page_with(inner, hit_key, pages, |_| {})
+}
+
+fn take_page_with(
+    inner: &mut Inner,
+    hit_key: String,
+    pages: Option<&Vec<Page>>,
+    transform: impl FnOnce(&mut Value),
+) -> Response {
     let hit = {
         let count = inner.hits.entry(hit_key).or_default();
         *count += 1;
@@ -699,9 +764,11 @@ fn take_page(inner: &mut Inner, hit_key: String, pages: Option<&Vec<Page>>) -> R
     let Some(pages) = pages else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    pages[(hit - 1).min(pages.len() - 1)]
-        .clone()
-        .into_response()
+    let mut page = pages[(hit - 1).min(pages.len() - 1)].clone();
+    if let PageBody::Json(value) = &mut page.body {
+        transform(value);
+    }
+    page.into_response()
 }
 
 async fn handle(
@@ -751,32 +818,71 @@ async fn handle(
     }
     if payload.query.contains("query TicketingIssues") {
         let pages = inner.issues.get(&after).cloned();
-        return take_page(&mut inner, format!("issues:{after}"), pages.as_ref());
+        let include_issues = query_field_includes_archived(&payload.query, "issues(");
+        let include_labels = query_field_includes_archived(&payload.query, "labels(");
+        return take_page_with(&mut inner, format!("issues:{after}"), pages.as_ref(), |body| {
+            if let Some(issues) = body.pointer_mut("/data/issues") {
+                filter_archived_nodes(issues, include_issues);
+                if let Some(nodes) = issues.get_mut("nodes").and_then(Value::as_array_mut) {
+                    for node in nodes {
+                        if let Some(labels) = node.get_mut("labels") {
+                            filter_archived_nodes(labels, include_labels);
+                        }
+                    }
+                }
+            }
+        });
     }
     if payload.query.contains("query TicketingIssueLabels") {
         let pages = inner
             .issue_labels
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
-        return take_page(
+        let include_labels = query_field_includes_archived(&payload.query, "labels(");
+        return take_page_with(
             &mut inner,
             format!("labels:{issue_id}:{after}"),
             pages.as_ref(),
+            |body| {
+                if let Some(labels) = body.pointer_mut("/data/issue/labels") {
+                    filter_archived_nodes(labels, include_labels);
+                }
+            },
         );
     }
     if payload.query.contains("query TicketingIssueDetails") {
         let pages = inner.issue_details.get(&issue_id).cloned();
-        return take_page(&mut inner, format!("details:{issue_id}"), pages.as_ref());
+        let include_history = query_field_includes_archived(&payload.query, "history(");
+        let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
+        return take_page_with(
+            &mut inner,
+            format!("details:{issue_id}"),
+            pages.as_ref(),
+            |body| {
+                if let Some(history) = body.pointer_mut("/data/issue/history") {
+                    filter_archived_nodes(history, include_history);
+                }
+                if let Some(attachments) = body.pointer_mut("/data/issue/attachments") {
+                    filter_archived_nodes(attachments, include_attachments);
+                }
+            },
+        );
     }
     if payload.query.contains("query TicketingIssueHistory") {
         let pages = inner
             .issue_history
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
-        return take_page(
+        let include_history = query_field_includes_archived(&payload.query, "history(");
+        return take_page_with(
             &mut inner,
             format!("history:{issue_id}:{after}"),
             pages.as_ref(),
+            |body| {
+                if let Some(history) = body.pointer_mut("/data/issue/history") {
+                    filter_archived_nodes(history, include_history);
+                }
+            },
         );
     }
     if payload.query.contains("query TicketingIssueAttachments") {
@@ -784,10 +890,16 @@ async fn handle(
             .issue_attachments
             .get(&(issue_id.clone(), after.clone()))
             .cloned();
-        return take_page(
+        let include_attachments = query_field_includes_archived(&payload.query, "attachments(");
+        return take_page_with(
             &mut inner,
             format!("attachments:{issue_id}:{after}"),
             pages.as_ref(),
+            |body| {
+                if let Some(attachments) = body.pointer_mut("/data/issue/attachments") {
+                    filter_archived_nodes(attachments, include_attachments);
+                }
+            },
         );
     }
 

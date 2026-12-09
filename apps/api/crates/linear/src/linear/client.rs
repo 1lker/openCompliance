@@ -2,9 +2,10 @@
 //!
 //! Every request is a read-only GraphQL query sent via `POST https://api.linear.app/graphql`
 //! (or a local synthetic HTTP origin in tests) with `Authorization: Bearer <token>`. Only OAuth
-//! 2.0 `read`-scope access tokens are accepted; Personal API Keys (`lin_api_...`) are rejected at
-//! validation time because they grant read/write access. Tokens never print, serialize, or enter
-//! logs, and credential buffers are wiped with volatile writes on drop.
+//! 2.0 `read`-scope bearer access tokens are accepted; Personal API Keys (`lin_api_...`) are
+//! rejected at validation time because they use a different authorization header format
+//! (`Authorization: <key>`) and their scopes cannot be checked from the key string. Tokens never
+//! print, serialize, or enter logs, and credential buffers are wiped with volatile writes on drop.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -65,10 +66,11 @@ const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
   }
 }"#;
 
-const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {
+pub(crate) const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], $updatedAfter: DateTimeOrDuration!, $after: String) {
   issues(
     first: 50
     after: $after
+    includeArchived: true
     filter: {
       team: { id: { in: $teamIds } }
       updatedAt: { gte: $updatedAfter }
@@ -84,7 +86,7 @@ const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], $updatedAft
       team { id key name }
       state { id name type }
       creator { id name }
-      labels(first: 50) {
+      labels(first: 50, includeArchived: true) {
         nodes { name }
         pageInfo { hasNextPage endCursor }
       }
@@ -93,20 +95,20 @@ const QUERY_ISSUES: &str = r#"query TicketingIssues($teamIds: [ID!], $updatedAft
   }
 }"#;
 
-const QUERY_ISSUE_LABELS: &str = r#"query TicketingIssueLabels($id: String!, $after: String) {
+pub(crate) const QUERY_ISSUE_LABELS: &str = r#"query TicketingIssueLabels($id: String!, $after: String) {
   issue(id: $id) {
     id
-    labels(first: 50, after: $after) {
+    labels(first: 50, after: $after, includeArchived: true) {
       nodes { name }
       pageInfo { hasNextPage endCursor }
     }
   }
 }"#;
 
-const QUERY_ISSUE_DETAILS: &str = r#"query TicketingIssueDetails($id: String!, $historyAfter: String, $attachmentsAfter: String) {
+pub(crate) const QUERY_ISSUE_DETAILS: &str = r#"query TicketingIssueDetails($id: String!, $historyAfter: String, $attachmentsAfter: String) {
   issue(id: $id) {
     id
-    history(first: 50, after: $historyAfter) {
+    history(first: 50, after: $historyAfter, includeArchived: true) {
       nodes {
         id
         createdAt
@@ -116,17 +118,17 @@ const QUERY_ISSUE_DETAILS: &str = r#"query TicketingIssueDetails($id: String!, $
       }
       pageInfo { hasNextPage endCursor }
     }
-    attachments(first: 50, after: $attachmentsAfter) {
+    attachments(first: 50, after: $attachmentsAfter, includeArchived: true) {
       nodes { id url title sourceType }
       pageInfo { hasNextPage endCursor }
     }
   }
 }"#;
 
-const QUERY_ISSUE_HISTORY: &str = r#"query TicketingIssueHistory($id: String!, $after: String) {
+pub(crate) const QUERY_ISSUE_HISTORY: &str = r#"query TicketingIssueHistory($id: String!, $after: String) {
   issue(id: $id) {
     id
-    history(first: 50, after: $after) {
+    history(first: 50, after: $after, includeArchived: true) {
       nodes {
         id
         createdAt
@@ -139,10 +141,10 @@ const QUERY_ISSUE_HISTORY: &str = r#"query TicketingIssueHistory($id: String!, $
   }
 }"#;
 
-const QUERY_ISSUE_ATTACHMENTS: &str = r#"query TicketingIssueAttachments($id: String!, $after: String) {
+pub(crate) const QUERY_ISSUE_ATTACHMENTS: &str = r#"query TicketingIssueAttachments($id: String!, $after: String) {
   issue(id: $id) {
     id
-    attachments(first: 50, after: $after) {
+    attachments(first: 50, after: $after, includeArchived: true) {
       nodes { id url title sourceType }
       pageInfo { hasNextPage endCursor }
     }
@@ -216,7 +218,9 @@ pub fn parse_linear_timestamp(raw: &str) -> Option<DateTime<Utc>> {
 pub enum TokenParseError {
     /// Blank, oversized, or containing control/non-ASCII-graphic characters.
     Invalid,
-    /// Starts with `lin_api_` (Personal API Key grants full read/write access and is refused).
+    /// Starts with `lin_api_` (Personal API Keys use a different authorization header format and
+    /// their scopes cannot be checked from the key string, so only OAuth 2.0 bearer tokens are
+    /// accepted).
     PersonalApiKey,
 }
 

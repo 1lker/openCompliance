@@ -31,7 +31,7 @@ use crate::{
 /// What each read-only Linear OAuth scope allows the connector to read.
 pub const SCOPE_PURPOSES: [(&str, &str); 1] = [(
     rules::READ_SCOPE,
-    "Read-only GraphQL access to workspace identity (organization), accessible teams (teams), issues in configured teams (issues), workflow state transitions (IssueHistory), and pull request attachments (attachments). Available on every Linear plan including Free.",
+    "Read-only GraphQL access to workspace identity (organization), accessible teams (teams), active and archived issues in configured teams (issues), workflow state transitions (IssueHistory), and pull request attachments (attachments).",
 )];
 
 /// Activity event recorded when an operator saves or changes the Linear schedule.

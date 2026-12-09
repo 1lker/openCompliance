@@ -1822,9 +1822,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.accounts-linked-to-current-people@1",
-        "render-members-linked-to-people@2",
-        "jira.change-and-access-approvals@1",
-        "linear.change-and-access-approvals@1"
+        "render-members-linked-to-people@2"
       ],
       "mappings": [
         {
@@ -10866,6 +10864,10 @@
       "scope": "Production infrastructure, identity, DNS, networking and SaaS administration consoles.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "jira.change-and-access-approvals@1",
+        "linear.change-and-access-approvals@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

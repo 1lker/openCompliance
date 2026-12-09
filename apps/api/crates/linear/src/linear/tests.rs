@@ -12,20 +12,23 @@ use serde_json::json;
 use super::{
     Config, Failure, SETTINGS,
     client::{
-        ApiToken, PAGE_SIZE, TokenParseError, parse_linear_timestamp, parse_organization,
-        parse_reset_header, sanitize_attachment_pr_url,
+        ApiToken, PAGE_SIZE, QUERY_ISSUE_ATTACHMENTS, QUERY_ISSUE_DETAILS, QUERY_ISSUE_HISTORY,
+        QUERY_ISSUE_LABELS, QUERY_ISSUES, TokenParseError, parse_linear_timestamp,
+        parse_organization, parse_reset_header, sanitize_attachment_pr_url,
     },
     observe, receipt_decides_under,
     rules::{
-        self, Actor, AttachmentsFetch, HistoryFetch, Inputs, JUDGE, JudgedInputs, ObservedTicket,
-        Outcome, PARAMETERS, RULE, Receipt, ReplayError, SourceError, StateTransition,
-        TicketStanding, valid_team_key,
+        self, APPROVED_STATES, Actor, AttachmentsFetch, CATALOG, HistoryFetch, IMPLEMENTED_STATES,
+        Inputs, JUDGE, JudgedInputs, ObservedTicket, Outcome, PARAMETERS, Parameters, RULE,
+        Receipt, ReplayError, SourceError, StateTransition, TICKET_LABELS, TicketStanding,
+        valid_team_key,
     },
     test_support::{
         APPROVER_ID, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION, Page, attachment_json,
         default_settings, issue_details_data, issue_json, issue_json_with_labels_page, issues_data,
-        linear_ts, page_info_json, settings_with, state_transition_json, team_json, teams_data,
-        token_file, token_file_with, unset_settings, user_json,
+        linear_ts, page_info_json, query_field_includes_archived, settings_with,
+        state_transition_json, team_json, teams_data, token_file, token_file_with, unset_settings,
+        user_json, with_archived_at,
     },
 };
 use crate::{
@@ -2320,4 +2323,825 @@ async fn unexhausted_rate_limit_bucket_reset_does_not_suppress_retry() {
     assert_eq!(collected.failure, None);
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(fake.hits("teams:"), 2);
+}
+
+#[tokio::test]
+async fn archived_implemented_issues_in_window_are_evaluated_and_all_queries_include_archived() {
+    let now = Utc::now();
+    let fake = FakeLinear::start().await;
+    fake.serve_default_teams();
+
+    let active_approved = issue_json(
+        "iss-active",
+        "ENG-101",
+        "team-eng-1",
+        "ENG",
+        "Active approved change",
+        "Deployed",
+        Some(user_json(CREATOR_ID, "Alice Chen")),
+        now - ChronoDuration::hours(6),
+        Some(now - ChronoDuration::hours(2)),
+        vec!["change"],
+    );
+    let archived_unapproved = with_archived_at(
+        issue_json_with_labels_page(
+            "iss-archived",
+            "ENG-102",
+            "team-eng-1",
+            "ENG",
+            "Archived unapproved change",
+            "Done",
+            Some(user_json(CREATOR_ID, "Alice Chen")),
+            now - ChronoDuration::hours(5),
+            Some(now - ChronoDuration::hours(1)),
+            vec!["ops"],
+            true,
+            Some("lbl-c2"),
+        ),
+        now - ChronoDuration::minutes(30),
+    );
+    fake.set_issues(
+        "",
+        vec![Page::data(issues_data(
+            vec![active_approved, archived_unapproved],
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_labels(
+        "iss-archived",
+        "lbl-c2",
+        vec![Page::data(json!({
+            "issue": {
+                "id": "iss-archived",
+                "labels": {
+                    "nodes": [with_archived_at(json!({ "name": "change" }), now - ChronoDuration::minutes(30))],
+                    "pageInfo": page_info_json(false, None),
+                }
+            }
+        }))],
+    );
+    fake.set_issue_details(
+        "iss-active",
+        vec![Page::data(issue_details_data(
+            "iss-active",
+            vec![
+                state_transition_json(
+                    "h1",
+                    now - ChronoDuration::hours(4),
+                    Some("In Review"),
+                    Some("Approved"),
+                    Some(user_json(APPROVER_ID, "Priya Shah")),
+                ),
+                state_transition_json(
+                    "h2",
+                    now - ChronoDuration::hours(2),
+                    Some("Approved"),
+                    Some("Deployed"),
+                    Some(user_json(CREATOR_ID, "Alice Chen")),
+                ),
+            ],
+            false,
+            None,
+            Vec::new(),
+            false,
+            None,
+        ))],
+    );
+    fake.set_issue_details(
+        "iss-archived",
+        vec![Page::data(issue_details_data(
+            "iss-archived",
+            Vec::new(),
+            true,
+            Some("hist-c2"),
+            Vec::new(),
+            true,
+            Some("att-c2"),
+        ))],
+    );
+    fake.set_issue_history(
+        "iss-archived",
+        "hist-c2",
+        vec![Page::data(json!({
+            "issue": {
+                "id": "iss-archived",
+                "history": {
+                    "nodes": [with_archived_at(
+                        state_transition_json(
+                            "h3",
+                            now - ChronoDuration::hours(1),
+                            Some("In Progress"),
+                            Some("Done"),
+                            Some(user_json(CREATOR_ID, "Alice Chen")),
+                        ),
+                        now - ChronoDuration::minutes(30),
+                    )],
+                    "pageInfo": page_info_json(false, None),
+                }
+            }
+        }))],
+    );
+    fake.set_issue_attachments(
+        "iss-archived",
+        "att-c2",
+        vec![Page::data(json!({
+            "issue": {
+                "id": "iss-archived",
+                "attachments": {
+                    "nodes": [with_archived_at(
+                        attachment_json(
+                            "att-arch",
+                            "https://github.com/northwind/platform/pull/99",
+                            Some("PR #99"),
+                            Some("github"),
+                        ),
+                        now - ChronoDuration::minutes(30),
+                    )],
+                    "pageInfo": page_info_json(false, None),
+                }
+            }
+        }))],
+    );
+
+    let (_dir, token_path) = token_file();
+    let config = Config::fixture("northwind", fake.origin.clone(), ORGANIZATION, token_path);
+    let collected = observe(&config, &default_settings(), super::deadline()).await;
+
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Verified);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 2);
+    assert_eq!(collected.receipt.assessment.approved, 1);
+    assert_eq!(collected.receipt.assessment.unapproved, 1);
+    assert_eq!(
+        collected.receipt.assessment.tickets_without_approval,
+        vec!["ENG-102".to_owned()]
+    );
+    let archived_ticket = collected
+        .receipt
+        .assessment
+        .tickets
+        .iter()
+        .find(|ticket| ticket.identifier == "ENG-102")
+        .expect("archived issue must be sampled");
+    assert_eq!(archived_ticket.standing, TicketStanding::Unapproved);
+    assert_eq!(
+        archived_ticket.linked_pull_requests[0].url,
+        "https://github.com/northwind/platform/pull/99"
+    );
+    assert_eq!(collected.receipt.replay().unwrap().outcome, Outcome::Failed);
+
+    // Verify all 5 GraphQL issue/sub-resource queries explicitly pass includeArchived: true.
+    assert!(query_field_includes_archived(QUERY_ISSUES, "issues("));
+    assert!(query_field_includes_archived(QUERY_ISSUES, "labels("));
+    assert!(query_field_includes_archived(QUERY_ISSUE_LABELS, "labels("));
+    assert!(query_field_includes_archived(
+        QUERY_ISSUE_DETAILS,
+        "history("
+    ));
+    assert!(query_field_includes_archived(
+        QUERY_ISSUE_DETAILS,
+        "attachments("
+    ));
+    assert!(query_field_includes_archived(
+        QUERY_ISSUE_HISTORY,
+        "history("
+    ));
+    assert!(query_field_includes_archived(
+        QUERY_ISSUE_ATTACHMENTS,
+        "attachments("
+    ));
+}
+
+#[test]
+fn reworked_approvals_judge_latest_pre_implementation_transition_and_immutable_ids() {
+    let now = Utc::now();
+    let settings = default_settings();
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+    let other_alice = Actor {
+        id: "usr-alice-different-id".to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+
+    let eval_transitions = |id: &str, transitions: Vec<StateTransition>| {
+        let ticket = ObservedTicket {
+            issue_id: format!("iss-{id}"),
+            identifier: format!("ENG-{id}"),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned()],
+            title: "Change issue".to_owned(),
+            current_state: "Deployed".to_owned(),
+            created_at: Some(now - ChronoDuration::hours(6)),
+            completed_at: Some(now - ChronoDuration::hours(1)),
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok { transitions },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        };
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                missing_teams: Vec::new(),
+                organization_mismatch: false,
+                tickets: vec![ticket],
+            },
+            &settings,
+        );
+        assert!(receipt.replay().is_ok());
+        receipt.assessment
+    };
+
+    // 1. Independent approval -> rework -> self-approval -> Deployed => Failed (SelfApproved).
+    let rework_self = eval_transitions(
+        "501",
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::hours(5),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(3),
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(rework_self.outcome, Outcome::Failed);
+    assert_eq!(
+        rework_self.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+    assert_eq!(rework_self.tickets[0].approver, Some(alice.clone()));
+
+    // 2. Self-approval -> rework -> later independent approval -> Deployed => Passed (Approved).
+    let self_then_peer = eval_transitions(
+        "502",
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::hours(5),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(3),
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(self_then_peer.outcome, Outcome::Passed);
+    assert_eq!(self_then_peer.tickets[0].standing, TicketStanding::Approved);
+    assert_eq!(self_then_peer.tickets[0].approver, Some(priya.clone()));
+
+    // 3. Independent approval -> rework -> missing-actor approval -> Deployed => InsufficientEvidence.
+    let rework_missing_actor = eval_transitions(
+        "503",
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::hours(5),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(4),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(3),
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: None,
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(rework_missing_actor.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        rework_missing_actor.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+
+    // 4. Same display name ("Alice Chen") with different user IDs => Passed (immutable ID SoD).
+    let same_display_name = eval_transitions(
+        "504",
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::hours(3),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(other_alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(same_display_name.outcome, Outcome::Passed);
+    assert_eq!(
+        same_display_name.tickets[0].standing,
+        TicketStanding::Approved
+    );
+    assert_eq!(same_display_name.tickets[0].approver, Some(other_alice));
+
+    // 5. Same-timestamp ties at latest_at fail closed: SelfApproved > ApproverIdentityMissing > Approved.
+    let tie_ts = now - ChronoDuration::hours(3);
+    let tie_self = eval_transitions(
+        "505",
+        vec![
+            StateTransition {
+                created_at: tie_ts,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: tie_ts,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(tie_self.outcome, Outcome::Failed);
+    assert_eq!(tie_self.tickets[0].standing, TicketStanding::SelfApproved);
+
+    let tie_missing = eval_transitions(
+        "506",
+        vec![
+            StateTransition {
+                created_at: tie_ts,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya),
+            },
+            StateTransition {
+                created_at: tie_ts,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: None,
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::hours(1),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Deployed".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(tie_missing.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        tie_missing.tickets[0].standing,
+        TicketStanding::ApproverIdentityMissing
+    );
+}
+
+#[test]
+fn reopened_and_reimplemented_issues_in_window_require_fresh_post_reopen_approval() {
+    let now = Utc::now();
+    let settings = default_settings(); // lookback_days = 30
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+
+    let eval_ticket = |id: &str, created_at, transitions: Vec<StateTransition>| {
+        let ticket = ObservedTicket {
+            issue_id: format!("iss-reopen-{id}"),
+            identifier: format!("ENG-{id}"),
+            team_key: "ENG".to_owned(),
+            labels: vec!["change".to_owned()],
+            title: "Reopened issue".to_owned(),
+            current_state: "Done".to_owned(),
+            created_at: Some(created_at),
+            completed_at: None,
+            requester: Some(alice.clone()),
+            history: HistoryFetch::Ok { transitions },
+            attachments: AttachmentsFetch::Ok { links: Vec::new() },
+        };
+        let receipt = Receipt::new(
+            Inputs {
+                observed_at: now,
+                queried: true,
+                listing_error: None,
+                missing_scopes: Vec::new(),
+                missing_teams: Vec::new(),
+                organization_mismatch: false,
+                tickets: vec![ticket],
+            },
+            &settings,
+        );
+        assert!(receipt.replay().is_ok());
+        receipt.assessment
+    };
+
+    let prior_created = now - ChronoDuration::days(75);
+    let prior_approved = now - ChronoDuration::days(72);
+    let prior_impl = now - ChronoDuration::days(69);
+    let reopened = now - ChronoDuration::days(8);
+    let fresh_approval = now - ChronoDuration::days(5);
+    let reimpl = now - ChronoDuration::days(4);
+
+    // 1. Stale pre-window approval rejected: approved & implemented before window, reopened and
+    // re-implemented inside window with NO new approval -> Failed (Unapproved).
+    let stale = eval_ticket(
+        "601",
+        prior_created,
+        vec![
+            StateTransition {
+                created_at: prior_approved,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: prior_impl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reopened,
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reimpl,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(stale.outcome, Outcome::Failed);
+    assert_eq!(stale.sampled_tickets, 1);
+    assert_eq!(stale.tickets[0].standing, TicketStanding::Unapproved);
+    assert_eq!(stale.tickets[0].implemented_at, Some(reimpl));
+
+    // 2. Unapproved reopen fails: never approved, implemented before window, reopened & re-implemented.
+    let unapproved_reopen = eval_ticket(
+        "602",
+        prior_created,
+        vec![
+            StateTransition {
+                created_at: prior_impl,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reopened,
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reimpl,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(unapproved_reopen.outcome, Outcome::Failed);
+    assert_eq!(
+        unapproved_reopen.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+
+    // 3. Self-approved reopen fails.
+    let self_reopen = eval_ticket(
+        "603",
+        prior_created,
+        vec![
+            StateTransition {
+                created_at: prior_approved,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: prior_impl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reopened,
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: fresh_approval,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reimpl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(self_reopen.outcome, Outcome::Failed);
+    assert_eq!(
+        self_reopen.tickets[0].standing,
+        TicketStanding::SelfApproved
+    );
+
+    // 4. Fresh independent post-reopen approval passes.
+    let fresh_pass = eval_ticket(
+        "604",
+        prior_created,
+        vec![
+            StateTransition {
+                created_at: prior_approved,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: prior_impl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: reopened,
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: fresh_approval,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: reimpl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(fresh_pass.outcome, Outcome::Passed);
+    assert_eq!(fresh_pass.tickets[0].standing, TicketStanding::Approved);
+    assert_eq!(fresh_pass.tickets[0].approval_at, Some(fresh_approval));
+
+    // 5. Pre-window approval on FIRST implementation inside window is preserved (prior_impl_at == None).
+    let pre_window_first_impl = eval_ticket(
+        "605",
+        now - ChronoDuration::days(32),
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::days(31),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::days(29),
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(pre_window_first_impl.outcome, Outcome::Passed);
+    assert_eq!(
+        pre_window_first_impl.tickets[0].standing,
+        TicketStanding::Approved
+    );
+
+    // 6. Future implementation entry is never masked by an earlier valid in-window entry.
+    let future_ts = now + ChronoDuration::hours(2);
+    let future_anomaly = eval_ticket(
+        "606",
+        now - ChronoDuration::days(10),
+        vec![
+            StateTransition {
+                created_at: now - ChronoDuration::days(5),
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya.clone()),
+            },
+            StateTransition {
+                created_at: reimpl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: now - ChronoDuration::days(2),
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            },
+            StateTransition {
+                created_at: future_ts,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(future_anomaly.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        future_anomaly.tickets[0].standing,
+        TicketStanding::UnreadableHistory
+    );
+    assert_eq!(future_anomaly.tickets[0].implemented_at, Some(future_ts));
+    assert!(
+        future_anomaly
+            .coverage_reasons
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // 7. Pre-window-only implemented issue (never re-entered implemented inside window) is excluded.
+    let pre_window_only = eval_ticket(
+        "607",
+        prior_created,
+        vec![
+            StateTransition {
+                created_at: prior_approved,
+                from_state: Some("In Review".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor: Some(priya),
+            },
+            StateTransition {
+                created_at: prior_impl,
+                from_state: Some("Approved".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            },
+        ],
+    );
+    assert_eq!(pre_window_only.sampled_tickets, 0);
+    assert_eq!(pre_window_only.outcome, Outcome::InsufficientEvidence);
+}
+
+#[test]
+fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalog_sentence() {
+    // 1. Parameters::blocking_keys validates test_settings::any_name on labels and states.
+    let valid_empty_labels = Parameters {
+        team_keys: Some(vec!["eng".to_owned()]),
+        ticket_labels: Some(Vec::new()),
+        approved_states: Some(vec!["approved".to_owned()]),
+        implemented_states: Some(vec!["done".to_owned()]),
+        lookback_days: Some(30),
+    };
+    assert!(valid_empty_labels.blocking_keys().is_empty());
+
+    let invalid_control_chars = Parameters {
+        team_keys: Some(vec!["eng".to_owned()]),
+        ticket_labels: Some(vec!["bad\nlabel".to_owned()]),
+        approved_states: Some(vec!["bad\x07state".to_owned()]),
+        implemented_states: Some(vec!["bad\timpl".to_owned()]),
+        lookback_days: Some(30),
+    };
+    assert_eq!(
+        invalid_control_chars.blocking_keys(),
+        vec![
+            TICKET_LABELS.key,
+            APPROVED_STATES.key,
+            IMPLEMENTED_STATES.key,
+        ]
+    );
+    let blank_names = Parameters {
+        team_keys: Some(vec!["eng".to_owned()]),
+        ticket_labels: Some(vec!["   ".to_owned()]),
+        approved_states: Some(vec!["  ".to_owned()]),
+        implemented_states: Some(vec![String::new()]),
+        lookback_days: Some(30),
+    };
+    assert_eq!(
+        blank_names.blocking_keys(),
+        vec![
+            TICKET_LABELS.key,
+            APPROVED_STATES.key,
+            IMPLEMENTED_STATES.key,
+        ]
+    );
+
+    // 2. Issue created directly in Done whose earliest transition is Done -> Deployed (both
+    // implemented) uses created_at rather than the Done -> Deployed transition timestamp.
+    let now = Utc::now();
+    let created_at = now - ChronoDuration::hours(6);
+    let deployed_at = now - ChronoDuration::hours(2);
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let done_to_deployed = rules::assess(
+        &Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ObservedTicket {
+                issue_id: "iss-done-deployed".to_owned(),
+                identifier: "ENG-701".to_owned(),
+                team_key: "ENG".to_owned(),
+                labels: vec!["change".to_owned()],
+                title: "Created in Done then moved to Deployed".to_owned(),
+                current_state: "Deployed".to_owned(),
+                created_at: Some(created_at),
+                completed_at: Some(deployed_at),
+                requester: Some(alice.clone()),
+                history: HistoryFetch::Ok {
+                    transitions: vec![StateTransition {
+                        created_at: deployed_at,
+                        from_state: Some("Done".to_owned()),
+                        to_state: Some("Deployed".to_owned()),
+                        actor: Some(alice),
+                    }],
+                },
+                attachments: AttachmentsFetch::Ok { links: Vec::new() },
+            }],
+        },
+        &default_settings(),
+    );
+    assert_eq!(done_to_deployed.outcome, Outcome::Failed);
+    assert_eq!(done_to_deployed.tickets[0].standing, TicketStanding::Unapproved);
+    assert_eq!(done_to_deployed.tickets[0].implemented_at, Some(created_at));
+
+    // 3. Sentence 1 of CATALOG checks description is plain English without GraphQL tokens.
+    let first_sentence = CATALOG.versions[0]
+        .checks
+        .split(". ")
+        .next()
+        .expect("checks has first sentence");
+    for token in ["urlKey", "(teams)", "(issues)", "IssueHistory", "(attachments)"] {
+        assert!(
+            !first_sentence.contains(token),
+            "first sentence must stay plain English without {token}: {first_sentence}"
+        );
+    }
 }

@@ -225,6 +225,12 @@ fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
     for expected in [
         "`read`",
         "lin_api_",
+        "client_credentials",
+        "actor=app",
+        "24 hours",
+        "30 days",
+        "app's details page",
+        "includeArchived: true",
         "Enterprise",
         "IssueHistory",
         "Private teams",
@@ -238,12 +244,50 @@ fn setup_doc_documents_linear_scope_plan_rejection_and_settings() {
         "lookback_days",
         "change-approval",
         "separation-of-duties",
-        "access-requests",
+        "non-code-change-management",
         "https://api.linear.app/graphql",
     ] {
         assert!(
             section.contains(expected),
             "docs/connector-setup.md Linear section missing {expected:?}"
+        );
+    }
+    assert!(
+        !section.contains("access-requests"),
+        "docs/connector-setup.md Linear section must not reference access-requests"
+    );
+    assert!(
+        !section.to_ascii_lowercase().contains("read/write"),
+        "docs/connector-setup.md Linear section must not claim Personal API Keys grant read/write access"
+    );
+
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let codes: Vec<&str> = direct
+        .of(RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for kept in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(codes.contains(&kept), "Linear missing {kept}: {codes:?}");
+    }
+    for removed in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            !codes.contains(&removed),
+            "Linear must exclude {removed}: {codes:?}"
         );
     }
 }
@@ -295,7 +339,28 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
         starter_ids.contains(&"separation-of-duties"),
         "{starter_ids:?}"
     );
-    assert!(starter_ids.contains(&"access-requests"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"non-code-change-management"),
+        "{starter_ids:?}"
+    );
+    assert!(
+        !starter_ids.contains(&"access-requests"),
+        "{starter_ids:?}"
+    );
+    let iso_requirements: Vec<&str> = catalog_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    assert!(
+        iso_requirements.contains(&"A.5.3") && iso_requirements.contains(&"A.8.32"),
+        "{iso_requirements:?}"
+    );
+    assert!(
+        !iso_requirements.contains(&"A.5.18"),
+        "{iso_requirements:?}"
+    );
 
     let shipped = library::shipped().expect("shipped starter library");
     assert_eq!(shipped.version, 45);

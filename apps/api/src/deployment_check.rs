@@ -1432,4 +1432,176 @@ mod tests {
             OptionalConfiguration::Configured
         );
     }
+
+    #[tokio::test]
+    async fn jira_and_linear_offline_checks_validate_settings_and_token_files() {
+        let policy =
+            crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+        let cloud_id = crate::jira::test_support::CLOUD_ID;
+        let directory = tempfile::tempdir().unwrap();
+        let jira_token = directory.path().join("jira-token");
+        let linear_token = directory.path().join("linear-token");
+
+        let mut ready = base_report();
+        ready.jira = OptionalConfiguration::Configured;
+        ready.linear = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let ready_json = serde_json::to_value(&ready).unwrap();
+        assert_eq!(ready_json["jira"], "configured");
+        assert_eq!(ready_json["linear"], "configured");
+
+        let mut invalid_jira = base_report();
+        invalid_jira.jira = OptionalConfiguration::Invalid;
+        assert!(!invalid_jira.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_jira).unwrap()["jira"],
+            "invalid"
+        );
+
+        let mut invalid_linear = base_report();
+        invalid_linear.linear = OptionalConfiguration::Invalid;
+        assert!(!invalid_linear.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_linear).unwrap()["linear"],
+            "invalid"
+        );
+
+        // Jira Cloud: disabled, invalid settings, missing/blank/control-char/valid OAuth Bearer
+        // and Scoped API Token files.
+        assert_eq!(
+            OptionalConfiguration::jira(crate::jira::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::jira(crate::jira::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", "not-a-uuid"),
+                    (
+                        "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+                        jira_token.to_str().unwrap(),
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let jira_oauth_entries = [
+            ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", cloud_id),
+            (
+                "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+                jira_token.to_str().unwrap(),
+            ),
+        ];
+        let load_jira = |entries: &[(&str, &str)]| {
+            crate::jira::Config::from_settings(&policy, true, lookup(entries))
+        };
+        assert_eq!(
+            OptionalConfiguration::jira(load_jira(&jira_oauth_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jira_token, "   \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::jira(load_jira(&jira_oauth_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jira_token, "bad\ntoken").unwrap();
+        assert_eq!(
+            OptionalConfiguration::jira(load_jira(&jira_oauth_entries)).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&jira_token, "jira-offline-oauth-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::jira(load_jira(&jira_oauth_entries)).await,
+            OptionalConfiguration::Configured
+        );
+
+        let jira_scoped_entries = [
+            ("OPEN_COMPLIANCE_JIRA_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_JIRA_CLOUD_ID", cloud_id),
+            (
+                "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
+                jira_token.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
+                "compliance-bot@northwind.example",
+            ),
+        ];
+        assert_eq!(
+            OptionalConfiguration::jira(load_jira(&jira_scoped_entries)).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Linear: disabled, invalid settings, missing/blank/control-char/lin_api_/valid OAuth
+        // bearer token file.
+        assert_eq!(
+            OptionalConfiguration::linear(crate::linear::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        assert_eq!(
+            OptionalConfiguration::linear(crate::linear::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "-bad-slug"),
+                    (
+                        "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                        linear_token.to_str().unwrap(),
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+        let linear_entries = [
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                linear_token.to_str().unwrap(),
+            ),
+        ];
+        let load_linear = || {
+            crate::linear::Config::from_settings(&policy, true, lookup(&linear_entries))
+        };
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_token, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_token, "bad\ntoken").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_token, "lin_api_rejected_personal_key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&linear_token, "linear-offline-oauth-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::linear(load_linear()).await,
+            OptionalConfiguration::Configured
+        );
+    }
 }

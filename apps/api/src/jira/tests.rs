@@ -241,13 +241,48 @@ fn setup_doc_documents_jira_scopes_permissions_plan_and_settings() {
         "Issue Linking",
         "change-approval",
         "separation-of-duties",
-        "access-requests",
+        "non-code-change-management",
         "GET /rest/api/3/search/jql",
         "GET /rest/servicedeskapi/request/{key}/approval",
     ] {
         assert!(
             section.contains(expected),
             "docs/connector-setup.md Jira Cloud section missing {expected:?}"
+        );
+    }
+    let jira_only = section.split("## Linear setup").next().unwrap_or(section);
+    assert!(
+        !jira_only.contains("access-requests"),
+        "docs/connector-setup.md Jira Cloud section must not reference access-requests"
+    );
+
+    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
+    let codes: Vec<&str> = direct
+        .of(RULE.id)
+        .iter()
+        .map(|supported| supported.identifier)
+        .collect();
+    for kept in [
+        "CC8.1",
+        "A.5.3",
+        "A.8.32",
+        "CIR-1.2.5",
+        "CIR-6.4.1",
+        "RTS-1774-ART-17",
+        "RTS-1774-ART-38",
+    ] {
+        assert!(codes.contains(&kept), "Jira missing {kept}: {codes:?}");
+    }
+    for removed in [
+        "CC6.2",
+        "A.5.18",
+        "CIR-11.2.2",
+        "RTS-1774-ART-21",
+        "RTS-1774-ART-33",
+    ] {
+        assert!(
+            !codes.contains(&removed),
+            "Jira must exclude {removed}: {codes:?}"
         );
     }
 }
@@ -307,7 +342,28 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
         starter_ids.contains(&"separation-of-duties"),
         "{starter_ids:?}"
     );
-    assert!(starter_ids.contains(&"access-requests"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"non-code-change-management"),
+        "{starter_ids:?}"
+    );
+    assert!(
+        !starter_ids.contains(&"access-requests"),
+        "{starter_ids:?}"
+    );
+    let iso_requirements: Vec<&str> = catalog_detail["entry"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["identifier"].as_str())
+        .collect();
+    assert!(
+        iso_requirements.contains(&"A.5.3") && iso_requirements.contains(&"A.8.32"),
+        "{iso_requirements:?}"
+    );
+    assert!(
+        !iso_requirements.contains(&"A.5.18"),
+        "{iso_requirements:?}"
+    );
 
     let shipped = library::shipped().expect("shipped starter library");
     assert_eq!(shipped.version, 45);

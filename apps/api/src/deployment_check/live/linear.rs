@@ -122,7 +122,7 @@ async fn check(config: &Config) -> Probe {
         Err(TokenParseError::PersonalApiKey) => Probe::failed(
             id,
             "personal_api_key_rejected",
-            "Linear Personal API Keys (lin_api_...) grant read/write access and are not accepted. Write a read-only Linear OAuth 2.0 read-scope token to OPEN_COMPLIANCE_LINEAR_TOKEN_FILE.",
+            "Linear Personal API Keys (lin_api_...) are not accepted: they use a different Authorization header format (without Bearer) and their scopes cannot be checked from the key string. Write a read-only Linear OAuth 2.0 read-scope Bearer token to OPEN_COMPLIANCE_LINEAR_TOKEN_FILE.",
         ),
         Err(TokenParseError::Invalid) => Probe::failed(
             id,
