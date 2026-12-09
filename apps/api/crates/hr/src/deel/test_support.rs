@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
+use super::client::API_VERSION;
+
 /// Synthetic Organization API token accepted via Bearer Auth.
 pub const API_TOKEN: &str = "deel-fixture-org-token-7c2e9a";
 
@@ -79,6 +81,7 @@ struct Inner {
     pages: HashMap<usize, Vec<Page>>,
     hits: HashMap<usize, usize>,
     observed_auth_headers: Vec<String>,
+    observed_version_headers: Vec<String>,
     observed_queries: Vec<BTreeMap<String, String>>,
     request_times: Vec<Instant>,
     revoked: bool,
@@ -202,6 +205,10 @@ impl FakeDeel {
         self.inner.lock().unwrap().observed_auth_headers.clone()
     }
 
+    pub fn observed_version_headers(&self) -> Vec<String> {
+        self.inner.lock().unwrap().observed_version_headers.clone()
+    }
+
     pub fn observed_queries(&self) -> Vec<BTreeMap<String, String>> {
         self.inner.lock().unwrap().observed_queries.clone()
     }
@@ -265,6 +272,13 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
     {
         inner.observed_auth_headers.push(auth.to_owned());
     }
+    let version = headers
+        .get("x-version")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    if let Some(version) = &version {
+        inner.observed_version_headers.push(version.clone());
+    }
 
     let expected = format!("Bearer {API_TOKEN}");
     let authorized = !inner.revoked
@@ -276,6 +290,14 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
         return (
             StatusCode::UNAUTHORIZED,
             axum::Json(json!({ "error": "unauthorized", "secretEcho": "must-never-echo-401" })),
+        )
+            .into_response();
+    }
+
+    if version.as_deref() != Some(API_VERSION) {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({ "error": "missing or invalid X-Version header" })),
         )
             .into_response();
     }

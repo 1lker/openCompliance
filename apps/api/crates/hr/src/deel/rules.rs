@@ -54,7 +54,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Record a valid status, start date, and work email in Deel for each listed person. When evidence is insufficient, use an Organization API token with the Read-only preset (people:read and worker:read), keep Hide personally identifiable information turned off so work emails remain visible, verify the organization has at least one visible person, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Lists every person in the Deel organization (GET /rest/people, unfiltered across active, onboarding, offboarding, and inactive statuses), verifies offset pagination completed with no redacted required fields or truncation, checks that every person has a recognized status and every active person has a start date and work email, and publishes the people roster for downstream offboarding tests.",
+        checks: "Checks that every person in Deel has a recognized status, and every active person has a start date and work email. Lists every person across active, onboarding, offboarding, and inactive statuses from GET /rest/people using offset pagination, confirms no required fields were redacted or truncated, and publishes the people roster for downstream offboarding and account-linking tests.",
         passes_when: "The people listing was read in full with at least one person, every person has a recognized status, and every active person has a start date and work email recorded.",
         fails_when: "The people listing was read in full and at least one person has a missing or unrecognized status, or an active person is missing a start date or work email.",
         insufficient_when: "The Deel API token is unreadable or refused, lacks people:read or worker:read, has redacted or hidden required fields across the listing, hit rate limits or a pagination gap, returned an invalid or truncated listing, or returned zero people.",
@@ -286,15 +286,15 @@ pub(crate) fn map_status(
     (Status::Other, String::new())
 }
 
-/// Rehire guard: for an active person, ignore a stale `end_date` earlier than `start_date` so
-/// active rehired people never pollute `hr_roster::Roster::joiners_and_leavers`.
+/// Rehire guard: for an active or not-started person, ignore a stale `end_date` earlier than
+/// `start_date` so rehired people never pollute `hr_roster::Roster::joiners_and_leavers`.
 pub(crate) fn effective_end_date(
     status: Status,
     start_date: Option<NaiveDate>,
     end_date: Option<NaiveDate>,
 ) -> Option<NaiveDate> {
     match (status, start_date, end_date) {
-        (Status::Active, Some(start), Some(end)) if end < start => None,
+        (Status::Active | Status::NotStarted, Some(start), Some(end)) if end < start => None,
         (_, _, end) => end,
     }
 }

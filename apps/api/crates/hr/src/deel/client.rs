@@ -18,6 +18,8 @@ use crate::hr_roster::Status;
 
 /// Production Deel REST API origin (`https://developer.deel.com/api/stable/hris-endpoints/people/get-people.md`).
 pub const API_ORIGIN: &str = "https://api.letsdeel.com";
+/// Pinned Deel API date version sent via `X-Version` (`https://developer.deel.com/api/stable/api-versioning.md`).
+pub const API_VERSION: &str = "2026-01-01";
 /// Page-count ceiling matching existing pagination guards in `crates/gitlab` and `crates/supabase`.
 pub const MAX_PAGES: usize = 1_000;
 /// Minimum spacing between consecutive page requests derived from Deel's published organization
@@ -205,7 +207,16 @@ fn optional_date(
     }
 }
 
+fn optional_bool(object: &Map<String, Value>, key: &str) -> Result<Option<bool>, DecodeError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(DecodeError::InvalidResponse),
+    }
+}
+
 struct Employment {
+    is_ended_flag: Option<bool>,
     hiring_status: Option<String>,
     contract_status: Option<String>,
     start_date: Option<NaiveDate>,
@@ -217,6 +228,9 @@ struct Employment {
 
 impl Employment {
     fn is_ended(&self) -> bool {
+        if let Some(ended) = self.is_ended_flag {
+            return ended;
+        }
         let hs_ended = self.hiring_status.as_deref().is_some_and(|status| {
             status.eq_ignore_ascii_case("inactive") || status.eq_ignore_ascii_case("terminated")
         });
@@ -242,9 +256,6 @@ impl Employment {
             return false;
         }
         self.termination_last_day.is_some()
-            || (self.hiring_status.is_none()
-                && self.contract_status.is_none()
-                && self.completion_date.is_some())
     }
 }
 
@@ -298,6 +309,7 @@ fn decode_employments(
                 if emp.contains_key("work_email") {
                     presence.saw_email = true;
                 }
+                let is_ended_flag = optional_bool(emp, "is_ended")?;
                 let hiring_status = optional_trimmed_string(emp, "hiring_status")?;
                 let contract_status = optional_trimmed_string(emp, "contract_status")?;
                 let start_date = optional_date(emp, "start_date", "start_date", redacted)?;
@@ -314,6 +326,7 @@ fn decode_employments(
                 };
                 let job_title = optional_trimmed_string(emp, "job_title")?;
                 employments.push(Employment {
+                    is_ended_flag,
                     hiring_status,
                     contract_status,
                     start_date,
@@ -431,7 +444,14 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
         )?;
         let end_4 = optional_date(obj, "termination_last_day", "end_date", &mut redacted)?;
         let end_5 = optional_date(obj, "completion_date", "end_date", &mut redacted)?;
-        let top_end_date = end_1.or(end_2).or(end_3).or(end_4).or(end_5);
+        let top_termination_date = end_1.or(end_2).or(end_3).or(end_4);
+        // `completion_date` is a contract's scheduled end date, not a leaver end date for an
+        // active or not-started person.
+        let top_end_date = if matches!(resolved_status, Status::Active | Status::NotStarted) {
+            top_termination_date
+        } else {
+            top_termination_date.or(end_5)
+        };
 
         let employments = decode_employments(obj, &mut presence, &mut redacted)?;
         let has_non_ended = employments.iter().any(|emp| !emp.is_ended());
@@ -446,7 +466,7 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
             .or_else(|| employments.iter().find_map(|emp| emp.work_email.clone()));
 
         let start_date = top_start_date.or_else(|| {
-            if resolved_status == Status::Active {
+            if matches!(resolved_status, Status::Active | Status::NotStarted) {
                 employments
                     .iter()
                     .filter(|emp| !emp.is_ended())
@@ -458,11 +478,13 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
             }
         });
 
-        // Rehire-safe end_date extraction: do not extract end_date from historical ended
-        // employments when the person is not a Leaver and still holds a non-ended employment.
+        // Rehire-safe end_date extraction: active and not-started people never inherit historical
+        // or scheduled employment end dates, and an explicit `is_ended: false` is authoritative.
         let end_date = top_end_date.or_else(|| {
-            let allow_employment_end =
-                resolved_status == Status::Leaver || (!employments.is_empty() && !has_non_ended);
+            let allow_employment_end = resolved_status == Status::Leaver
+                || (!matches!(resolved_status, Status::Active | Status::NotStarted)
+                    && !employments.is_empty()
+                    && !has_non_ended);
             if !allow_employment_end {
                 return None;
             }
@@ -487,6 +509,7 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
                 .or_else(|| {
                     employments
                         .iter()
+                        .filter(|emp| emp.is_ended_flag != Some(false))
                         .filter_map(|emp| emp.completion_date)
                         .max()
                 })
@@ -612,7 +635,8 @@ impl Deel {
                 .client
                 .get(url.clone())
                 .header(header::ACCEPT, "application/json")
-                .header(header::AUTHORIZATION, token.0.clone());
+                .header(header::AUTHORIZATION, token.0.clone())
+                .header("X-Version", API_VERSION);
             let response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
                 Ok(Err(_)) => return Err(SourceError::Unavailable),

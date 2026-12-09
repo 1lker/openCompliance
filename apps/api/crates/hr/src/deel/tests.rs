@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::{
     Config, Failure,
-    client::{REQUEST_SPACING, Token, parse_exact_non_negative_usize},
+    client::{API_VERSION, REQUEST_SPACING, Token, parse_exact_non_negative_usize},
     observe,
     rules::{
         self, DeelPerson, Inputs, MissingField, Outcome, PEOPLE_READ_SCOPE, RULE, Receipt,
@@ -194,10 +194,14 @@ async fn complete_offset_paged_roster_passes_omits_limit_and_discards_personal_p
     assert_eq!(collected.receipt.assessment.other, 0);
     assert_eq!(collected.receipt.assessment.people_with_missing_fields, 0);
 
-    // Confirm Bearer auth, offset=0 then offset=2, and zero `limit` parameter.
+    // Confirm Bearer auth, pinned X-Version header, offset=0 then offset=2, and zero `limit` parameter.
     assert_eq!(
         fake.observed_auth_headers(),
         vec![format!("Bearer {API_TOKEN}"), format!("Bearer {API_TOKEN}")]
+    );
+    assert_eq!(
+        fake.observed_version_headers(),
+        vec![API_VERSION.to_owned(), API_VERSION.to_owned()]
     );
     let queries = fake.observed_queries();
     assert_eq!(queries.len(), 2);
@@ -1524,4 +1528,179 @@ fn offline_replay_via_receipt_and_portable_verify_and_64_kib_export_trimming() {
     let digest = open_compliance_google_workspace::portable::digest(&exported);
     let verified = portable::verify(&exported[..], &digest, [RULE]).unwrap();
     assert_eq!(verified.outcome.as_str(), "failed");
+}
+
+#[tokio::test]
+async fn active_and_onboarding_fixed_term_completion_date_and_not_started_rehire_stay_out_of_leavers()
+ {
+    let fake = FakeDeel::start().await;
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![
+                // Active fixed-term contractor with scheduled completion_date and is_ended: false.
+                json!({
+                    "id": ANA,
+                    "hiring_status": "active",
+                    "start_date": "2026-01-15",
+                    "completion_date": "2026-06-30T00:00:00.000Z",
+                    "emails": [{ "type": "work", "value": "ana@northwind.example" }],
+                    "employments": [
+                        {
+                            "is_ended": false,
+                            "start_date": "2026-01-15",
+                            "completion_date": "2026-06-30T00:00:00.000Z"
+                        }
+                    ]
+                }),
+                // Onboarding (NotStarted) fixed-term contractor carrying completion_date.
+                json!({
+                    "id": BEN,
+                    "hiring_status": "onboarding",
+                    "start_date": "2026-03-20",
+                    "completion_date": "2026-06-20T00:00:00.000Z",
+                    "emails": []
+                }),
+                // Rehired NotStarted (onboarding) worker with stale termination_last_day < start_date.
+                json!({
+                    "id": CLEO,
+                    "hiring_status": "onboarding",
+                    "start_date": "2026-04-01",
+                    "termination_last_day": "2025-05-01",
+                    "emails": []
+                }),
+            ],
+            0,
+            3,
+            3,
+        ))],
+    );
+
+    let collected = collect(&fake).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    let roster = rules::roster(&collected.receipt.inputs);
+    assert!(roster.complete);
+
+    let ana = roster.people.iter().find(|p| p.id == ANA).unwrap();
+    assert_eq!(ana.status, Status::Active);
+    assert_eq!(ana.end_date, None);
+
+    let ben = roster.people.iter().find(|p| p.id == BEN).unwrap();
+    assert_eq!(ben.status, Status::NotStarted);
+    assert_eq!(ben.end_date, None);
+
+    let cleo = roster.people.iter().find(|p| p.id == CLEO).unwrap();
+    assert_eq!(cleo.status, Status::NotStarted);
+    assert_eq!(cleo.end_date, None);
+
+    let window = roster
+        .joiners_and_leavers(
+            NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+        )
+        .unwrap();
+    assert!(
+        window.leavers.is_empty(),
+        "expected no leavers, got {:?}",
+        window.leavers
+    );
+}
+
+#[tokio::test]
+async fn employments_is_ended_flag_is_authoritative_and_validates_type() {
+    let fake = FakeDeel::start().await;
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![
+                // Rehired active worker whose historical employment has unrecognized
+                // contract_status ("archived") but explicit is_ended: true.
+                json!({
+                    "id": ANA,
+                    "hiring_status": "active",
+                    "emails": [],
+                    "employments": [
+                        {
+                            "is_ended": true,
+                            "contract_status": "archived",
+                            "start_date": "2021-01-10",
+                            "work_email": "old@northwind.example",
+                            "job_title": "Junior"
+                        },
+                        {
+                            "is_ended": false,
+                            "hiring_status": "active",
+                            "contract_status": "in_progress",
+                            "start_date": "2025-09-01",
+                            "work_email": "new@northwind.example",
+                            "job_title": "Principal"
+                        }
+                    ]
+                }),
+                // Active fixed-term contractor with no nested status strings and explicit
+                // is_ended: false alongside completion_date.
+                json!({
+                    "id": BEN,
+                    "hiring_status": "active",
+                    "emails": [{ "type": "work", "value": "ben@northwind.example" }],
+                    "employments": [
+                        {
+                            "is_ended": false,
+                            "start_date": "2026-01-15",
+                            "completion_date": "2026-06-30"
+                        }
+                    ]
+                }),
+            ],
+            0,
+            2,
+            2,
+        ))],
+    );
+
+    let collected = collect(&fake).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    let roster = rules::roster(&collected.receipt.inputs);
+    assert!(roster.complete);
+
+    let ana = roster.people.iter().find(|p| p.id == ANA).unwrap();
+    assert_eq!(ana.status, Status::Active);
+    assert_eq!(ana.start_date, NaiveDate::from_ymd_opt(2025, 9, 1));
+    assert_eq!(ana.work_email.as_deref(), Some("new@northwind.example"));
+    assert_eq!(ana.title.as_deref(), Some("Principal"));
+    assert_eq!(ana.end_date, None);
+
+    let ben = roster.people.iter().find(|p| p.id == BEN).unwrap();
+    assert_eq!(ben.status, Status::Active);
+    assert_eq!(ben.start_date, NaiveDate::from_ymd_opt(2026, 1, 15));
+    assert_eq!(ben.end_date, None);
+
+    // Non-boolean employments[].is_ended fails closed with InvalidResponse.
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![json!({
+                "id": ANA,
+                "hiring_status": "active",
+                "start_date": "2025-01-01",
+                "emails": [{ "type": "work", "value": "ana@northwind.example" }],
+                "employments": [{ "is_ended": "yes", "start_date": "2025-01-01" }]
+            })],
+            0,
+            1,
+            1,
+        ))],
+    );
+    let bad_flag = collect(&fake).await;
+    assert_eq!(
+        bad_flag.receipt.inputs.people_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        bad_flag.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
 }
