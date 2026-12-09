@@ -1982,16 +1982,18 @@ fn hr_matching_edge_cases() {
             Some(day("2026-11-01")),
         )],
     ));
+    let absent_settings = settings_with_approved(Some(7), Some(&["other@northwind.example"]));
     let absent = assess(
         &base_inputs(
             now,
             vec![active_user("U1", "other@northwind.example")],
             Some(absent_roster),
         ),
-        &settings,
+        &absent_settings,
     );
     assert_eq!(absent.outcome, Outcome::Passed);
     assert_eq!(absent.leavers_satisfied, 1);
+    assert_eq!(absent.unmatched_active_approved, 1);
     assert_eq!(absent.people[0].standing, PersonStanding::LeaverNoAccount);
 
     // 5. RosterStatusUnknown: HrStatus::Other -> undecided.
