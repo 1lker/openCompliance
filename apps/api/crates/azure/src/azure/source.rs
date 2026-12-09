@@ -307,7 +307,7 @@ fn resolve_url(
             .starts_with(&prod_prefix)
             .then(|| url.to_owned())
             .ok_or(SourceError::Unavailable),
-        Some(origin) if origin.is_empty() => Err(SourceError::Unavailable),
+        Some("") => Err(SourceError::Unavailable),
         Some(origin) => {
             if let Some(rest) = url.strip_prefix(&prod_prefix) {
                 Ok(format!("{origin}/{rest}"))
