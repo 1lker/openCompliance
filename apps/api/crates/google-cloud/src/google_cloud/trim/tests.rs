@@ -2194,9 +2194,10 @@ fn backupdr_vault_iam_falls_back_to_zero_unapproved_when_one_cannot_fit_or_starv
     let e8 = full_e8_settings();
     let rule = rules::BACKUPDR_VAULT_IAM_CONTROLS;
 
-    // 1. Giant approved allowlist (500 principals serialized in both settings and judged) plus a
-    //    large unapproved principal (18 KiB) that cannot fit even when keep_unapproved = 1:
-    //    falls back cleanly to keep_unapproved = 0, preserving Outcome::Failed and the gap.
+    // 1. Giant approved allowlist (300 principals serialized in settings, setting observation, and
+    //    judged -> ~48 KiB) plus a large unapproved principal (25 KiB) that cannot fit even when
+    //    keep_unapproved = 1: falls back cleanly to keep_unapproved = 0, preserving Outcome::Failed
+    //    and the gap.
     {
         let mut snap = empty_snapshot();
         snap.backup_vaults.items.push(json!({
@@ -2205,13 +2206,13 @@ fn backupdr_vault_iam_falls_back_to_zero_unapproved_when_one_cannot_fit_or_starv
             "accessRestriction": "WITHIN_ORGANIZATION"
         }));
         snap.backup_vaults.gaps.push(SourceError::PartialListing);
-        let approved: Vec<String> = (0..500)
+        let approved: Vec<String> = (0..300)
             .map(|i| format!("user:approved-{i:04}@northwind-large-org.example"))
             .collect();
         let approved_refs: Vec<&str> = approved.iter().map(String::as_str).collect();
         let large_e8 = e8.clone().with_approved_backup_admins(&approved_refs);
         let mut members = approved;
-        members.push(format!("user:{}@northwind.example", "u".repeat(18_000)));
+        members.push(format!("user:{}@northwind.example", "u".repeat(25_000)));
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
         }));
@@ -2225,7 +2226,7 @@ fn backupdr_vault_iam_falls_back_to_zero_unapproved_when_one_cannot_fit_or_starv
                 .as_array()
                 .expect("restrictedPrincipals must be an array")
                 .len(),
-            500
+            300
         );
         assert!(has_label(&res, "Not read"));
         assert_eq!(count_omitted_rows(&res), 1);
