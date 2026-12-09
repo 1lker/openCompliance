@@ -1113,10 +1113,16 @@ test("an Approver opens each approval queue item from My work and approves polic
     route.fulfill({ json: {
       access: approverPreset,
       links: [{
-        id: "1", policyId: "17", policyRevision: 1, controlId: "12", controlTitle: "Review privileged access",
+        id: "1",
+        policy: {
+          policyId: "17", title: currentPolicy.title, state: currentPolicy.currentState,
+          currentRevision: 1, inForceRevision: null, nextReviewOn: null, reviewDue: false,
+        },
+        policyRevision: 1, controlId: "12", controlRevision: 1, controlTitle: "Review privileged access",
         requirements: [], linkedAt: "2026-12-01T08:30:00Z", linkedByMemberId: "priya", linkedBy: priya,
-        unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null,
+        unlinkedAt: null, unlinkedByMemberId: null, unlinkedBy: null, current: true,
       }],
+      nextBefore: null,
     } }));
   await page.route(/\/api\/program\/policies\/17\/distribution(?:\?|$)/, (route) =>
     route.fulfill({ json: {
@@ -1152,7 +1158,7 @@ test("an Approver opens each approval queue item from My work and approves polic
         ...exceptionRecord, state: "approved",
         decision: {
           decision: "approved", reason: "Acceptable for current release.", decidedAt: "2026-12-03T10:05:00Z",
-          decidedByMemberId: "alex", decidedBy: alex, decidedAs: "approver", singleOperator: false,
+          decidedByMemberId: "alex", decidedBy: alex, decidedAs: "operator", singleOperator: false,
         },
       };
       return route.fulfill({ json: {
@@ -1226,15 +1232,16 @@ test("an Approver opens each approval queue item from My work and approves polic
   for (const absent of ["New draft revision", "Assign", "More policy actions"]) {
     await expect(page.getByRole("button", { name: absent, exact: true }), absent).toHaveCount(0);
   }
-  await page.getByRole("tab", { name: "Controls", exact: true }).click();
+  await page.getByRole("button", { name: "Controls", exact: true }).click();
   await expect(page.getByText("Review privileged access", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Review privileged access" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Link controls" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await expect(page.getByText("No distribution rounds yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send reminders" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start renewal round" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More acknowledgement actions" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Revision", exact: true }).click();
+  await page.getByRole("button", { name: "Revision", exact: true }).click();
   await page.getByRole("button", { name: "Review revision", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review revision" });
   await reviewDrawer.getByRole("radio", { name: /^Approve/ }).check();
