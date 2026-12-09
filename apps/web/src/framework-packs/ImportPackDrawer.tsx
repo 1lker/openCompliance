@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -9,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Rows } from "../ui/layout";
+import { DividerRows, InlineFacts, ItemLines } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
@@ -49,6 +48,28 @@ export const problemText: Record<PackProblem["code"], string> = {
   unknown_requirement: "No active framework has this requirement",
   ambiguous_requirement: "More than one active framework has this requirement",
 };
+
+const policyProblemCodes: ReadonlySet<PackProblem["code"]> = new Set<PackProblem["code"]>([
+  "unknown_policy_need",
+  "duplicate_policy",
+  "unknown_starter_control",
+  "unknown_policy_requirement",
+  "policy_names_section",
+]);
+
+function isPolicyProblem(problem: PackProblem) {
+  return policyProblemCodes.has(problem.code)
+    || Boolean(problem.field?.startsWith("requiredPolicies."))
+    || (problem.field === "requiredPolicies" && problem.code === "invalid_field");
+}
+
+// A JSON pack's problems count requirements or required policies; only an unreadable file points at a line.
+function problemPlaceParts(problem: PackProblem, format: "csv" | "json") {
+  const position = !problem.line ? ""
+    : format !== "json" || problem.code === "malformed_file" ? `Line ${problem.line}`
+    : isPolicyProblem(problem) ? `Policy ${problem.line}` : `Requirement ${problem.line}`;
+  return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean);
+}
 
 export default function ImportPackDrawer({ access, isOpen, onClose, onImported, onScopeFailure }: {
   access: WorkspaceAccess;
@@ -118,13 +139,6 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
-  // A JSON pack's problems count requirements; only an unreadable file points at a line.
-  function problemPlace(problem: PackProblem) {
-    const position = !problem.line ? ""
-      : format === "json" && problem.code !== "malformed_file" ? `Requirement ${problem.line}` : `Line ${problem.line}`;
-    return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean).join(" · ");
-  }
-
   const missing = !file ? "Choose a file to check." : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
     ? "Fill in the framework details." : "";
   const valid = preview && preview.problems.length === 0;
@@ -162,11 +176,18 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
         <Banner status="error" role="alert"
           title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
           collapsible={false}>
-          <Rows aria-label="Problems">
-            {preview.problems.map((problem, index) => (
-              <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem)} />
-            ))}
-          </Rows>
+          <DividerRows kind="log" aria-label="Problems">
+            {preview.problems.map((problem, index) => {
+              const place = problemPlaceParts(problem, format);
+              return (
+                <ItemLines
+                  key={index}
+                  lead={<Text>{problemText[problem.code]}</Text>}
+                  supporting={place.length > 0 ? <InlineFacts items={place} /> : undefined}
+                />
+              );
+            })}
+          </DividerRows>
         </Banner>
       )}
       {valid && (
