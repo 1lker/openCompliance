@@ -584,16 +584,6 @@
               }
             }
           },
-          "422": {
-            "description": "The selected statement exceeds 250 entries",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Engagement could not be recorded, or selected evidence could not be read",
             "content": {
@@ -1052,7 +1042,7 @@
             }
           },
           "422": {
-            "description": "The selected statement exceeds 250 entries or the engagement exceeds 50 selections",
+            "description": "The engagement exceeds 50 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -1246,16 +1236,6 @@
           },
           "404": {
             "description": "Engagement or selected statement unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The selected statement exceeds 250 entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -40693,7 +40673,7 @@
             }
           },
           "400": {
-            "description": "Invalid statement, entry limits or repeated control",
+            "description": "Invalid statement, missing entries or repeated control",
             "content": {
               "application/json": {
                 "schema": {
@@ -40944,7 +40924,7 @@
             }
           },
           "422": {
-            "description": "Statement exceeds 250 entries or 8 MiB of serialized JSON",
+            "description": "Statement exceeds 8 MiB of serialized JSON",
             "content": {
               "application/json": {
                 "schema": {
@@ -47586,7 +47566,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current definition, status and in-scope periods of one entry",
+            "description": "Current definition, status, in-scope periods and first-day corrections of one entry",
             "content": {
               "application/json": {
                 "schema": {
@@ -47739,6 +47719,118 @@
           },
           "500": {
             "description": "Scope coverage could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/scope/{id}/first-day": {
+      "post": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "correctProgramScopeFirstDay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectScopeFirstDay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original correction for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "First in-scope day corrected; the previous day and reason stay recorded on the entry and in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing reason, invalid date, unchanged first day, or a first day after the first period's retirement day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The first period changed or the request ID belongs to a different correction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The correction could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -58613,6 +58705,14 @@
           "id": {
             "type": "string"
           },
+          "inScopeFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The corrected first in-scope UTC day."
+          },
           "incidentId": {
             "type": [
               "string",
@@ -58708,6 +58808,14 @@
             ],
             "format": "date",
             "description": "The due date an evidence request had before a due date change."
+          },
+          "previousInScopeFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first in-scope UTC day before a first-day correction."
           },
           "previousMember": {
             "oneOf": [
@@ -58826,6 +58934,26 @@
                 "$ref": "#/components/schemas/Role"
               }
             ]
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Program scope entry ID and current name when the event concerns a scope entry."
+          },
+          "scopeEntryName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeFirstDayReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The written reason recorded with a scope entry first-day correction."
           },
           "signInThrottle": {
             "oneOf": [
@@ -70188,6 +70316,51 @@
         },
         "additionalProperties": false
       },
+      "CorrectScopeFirstDay": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "periodId",
+          "expectedInScopeFrom",
+          "inScopeFrom",
+          "reason"
+        ],
+        "properties": {
+          "expectedInScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "The first period's current `inScopeFrom` day as observed before the correction."
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "Corrected first UTC day in scope. Must differ from the current first day, and when the\nfirst period is retired must be on or before its retirement day."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "periodId": {
+            "type": "string",
+            "description": "The entry's first in-scope period ID."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CoverageFreshness": {
         "type": "string",
         "enum": [
@@ -70474,7 +70647,6 @@
               "$ref": "#/components/schemas/ApplicabilityEntryInput"
             },
             "description": "Explicit selection of one revision per control.",
-            "maxItems": 250,
             "minItems": 1
           },
           "memberId": {
@@ -81983,7 +82155,9 @@
           "identity_linked",
           "identity_sign_in_failed",
           "import_too_large",
+          "in_scope_from_after_retirement",
           "in_scope_from_before_retirement",
+          "in_scope_from_unchanged",
           "incident_already_closed",
           "incident_closed",
           "incidents_unavailable",
@@ -82317,7 +82491,6 @@
           "source_window_limit",
           "stale_revision",
           "statement_entries_required",
-          "statement_too_many_entries",
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
@@ -123674,7 +123847,9 @@
         "required": [
           "access",
           "entry",
-          "periods"
+          "periods",
+          "firstPeriod",
+          "firstDayCorrections"
         ],
         "properties": {
           "access": {
@@ -123682,6 +123857,17 @@
           },
           "entry": {
             "$ref": "#/components/schemas/ScopeRegisterEntry"
+          },
+          "firstDayCorrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeFirstDayCorrection"
+            },
+            "description": "Up to 30 corrections to the entry's first in-scope day, newest first."
+          },
+          "firstPeriod": {
+            "$ref": "#/components/schemas/ScopePeriod",
+            "description": "The entry's first in-scope period, even when more than 30 periods exist."
           },
           "periods": {
             "type": "array",
@@ -123923,6 +124109,48 @@
             "type": "integer",
             "format": "int64",
             "description": "Current applicable controls whose evidence on the current revision is stale."
+          }
+        }
+      },
+      "ScopeFirstDayCorrection": {
+        "type": "object",
+        "required": [
+          "id",
+          "periodId",
+          "previousInScopeFrom",
+          "inScopeFrom",
+          "reason",
+          "correctedAt",
+          "correctedByMemberId",
+          "correctedBy"
+        ],
+        "properties": {
+          "correctedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correctedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "correctedByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodId": {
+            "type": "string"
+          },
+          "previousInScopeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
