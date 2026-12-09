@@ -19,9 +19,11 @@ export type Overview = OverviewResponse;
 export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
 export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
+export type CheckDetail = CheckDetailResponse;
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type CheckPage = CheckPageResponse;
 export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]>;
+export type Capability = components["schemas"]["Capability"];
 export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
@@ -56,7 +58,7 @@ const validPresets = new Set<string>([
   "administrator", "compliance_manager", "control_owner", "contributor",
 ] satisfies components["schemas"]["Preset"][]);
 const validCapabilities = new Set<string>([
-  "workspace_administration", "program_management", "contribution", "approval", "test_settings", "privacy",
+  "workspace_administration", "program_management", "contribution", "approval", "test_settings", "privacy", "legal_hold",
 ] satisfies Grant["capability"][]);
 const validReaches = new Set<string>(["assigned_work", "own_controls", "workspace"] satisfies Grant["reach"][]);
 
@@ -113,6 +115,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     || (value.provider !== undefined
       && value.provider !== null
       && !isConnectorProvider(value.provider))
+    || (value.retentionDueAt !== undefined
+      && value.retentionDueAt !== null
+      && !isTimestamp(value.retentionDueAt))
   ) {
     throw new Error("Invalid check summary payload");
   }
@@ -124,6 +129,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
     ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
+    ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(value.selfReported !== undefined && value.selfReported !== null
       ? { selfReported: decodeSelfReported(value.selfReported) }
       : {}),
@@ -371,14 +377,22 @@ export function decodeCheckPage(value: unknown): CheckPage {
   };
 }
 
-function decodeCheckDetail(value: unknown): { check: Check; access?: WorkspaceAccess | null } {
-  if (!isRecord(value)) throw new Error("Invalid check detail payload");
+function decodeCheckDetail(value: unknown): CheckDetail {
+  if (
+    !isRecord(value)
+    || (value.retentionDueAt !== undefined
+      && value.retentionDueAt !== null
+      && !isTimestamp(value.retentionDueAt))
+  ) {
+    throw new Error("Invalid check detail payload");
+  }
 
   const access = decodeOptionalAccess(value.access);
 
   return {
     check: decodeCheck(value.check),
     ...(access !== undefined ? { access } : {}),
+    ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
   };
 }
 
@@ -415,7 +429,7 @@ export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSig
 export async function loadCheckDetail(
   id: string,
   signal?: AbortSignal,
-): Promise<{ check: Check; access?: WorkspaceAccess | null }> {
+): Promise<CheckDetail> {
   const response = await fetch(`/api/checks/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);

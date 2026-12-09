@@ -410,10 +410,15 @@ const SHARED_LIMIT_VALUES = new Set<number>(
 
 // Verified non-API cap collisions in limit-enforcement positions (each distinct from src/shared/limits.ts).
 const ALLOWED_LIMIT_COLLISIONS: Readonly<Record<string, string>> = {
+  "src/activity/filters.ts:compare:256": "Activity target ID length cap (not RETENTION_RECORD_ID_MAX)",
+  "src/audit-engagements/githubWindowTransport.ts:compare:256": "GitHub window check ID length cap (not RETENTION_RECORD_ID_MAX)",
   "src/azure-devops-connection/model.ts:compare:64": "RFC 5321 email local-part length cap (not ID_MAX)",
+  "src/bitbucket-connection/transport.ts:compare:256": "Bitbucket branch name length cap (not RETENTION_RECORD_ID_MAX)",
+  "src/controls/prowlerEvidenceTransport.ts:const:WIRE_IDENTIFIER_MAX": "Prowler wire metadata identifier cap in chars (not RETENTION_RECORD_ID_MAX)",
   "src/controls/prowlerEvidenceTransport.ts:const:WIRE_NOTE_MAX": "Prowler wire metadata note cap in chars (not BODY_LIMIT_1K)",
   "src/gitlab-connection/transport.ts:compare:255": "GitLab provider username max length (not OIDC_SUBJECT_MAX_BYTES)",
   "src/google-workspace/transport.ts:const:MAX_ID_LENGTH": "Google Directory entity ID cap (not CUSTOM_RULE_ID_MAX)",
+  "src/mongodb-atlas-connection/catalog.ts:compare:256": "MongoDB Atlas client_id RFC 7617 length cap (not RETENTION_RECORD_ID_MAX)",
   "src/render-connection/rules.ts:compare:128": "Render provider owner/org identifier cap (not CUSTOM_RULE_ID_MAX)",
 };
 
@@ -762,6 +767,7 @@ test.describe("shared web helpers structural and contract guards", () => {
       [sharedLimits.CUSTOM_RULE_ID_MAX, "apps/api/crates/controls/src/custom_rules.rs", "RULE_ID_MAX"],
       [sharedLimits.DOMAIN_MAX, "apps/api/crates/email-domain/src/email_domain/records.rs", "DOMAIN_MAX"],
       [sharedLimits.REGISTER_PAGE_SIZE, "apps/api/crates/controls/src/evidence_documents.rs", "PAGE_SIZE"],
+      [sharedLimits.RETENTION_RECORD_ID_MAX, "apps/api/crates/audit/src/evidence_retention/types.rs", "MAX_RECORD_ID_LEN"],
     ];
     for (const [expected, relativePath, constName, aliases] of rustLimits) {
       expect(expected, `${relativePath}:${constName}`).toBe(parseRustUsizeConst(repoRoot, relativePath, constName, aliases));

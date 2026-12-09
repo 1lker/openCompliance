@@ -613,6 +613,24 @@ test("opens an Intune evidence check cleanly and names its source as a Microsoft
   await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({
     json: { draft: null, earlier: [], drafting: "not_configured" },
   }));
+  await page.route("**/api/retention/records/connector_receipts/*/status", (route) => route.fulfill({
+    json: {
+      access: operator,
+      evidenceClass: "connector_receipts",
+      recordId: intuneCheck.id,
+      retentionDueAt: null,
+      tombstonedAt: null,
+      blockers: [],
+    } satisfies components["schemas"]["RecordRetentionStatusResponse"],
+  }));
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      originalDigest: `sha256:${"a".repeat(64)}`,
+      redactions: [],
+      nextBefore: null,
+    } satisfies components["schemas"]["CheckRedactionListResponse"],
+  }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto(`/evidence?check=${intuneCheck.id}`);

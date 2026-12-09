@@ -61,6 +61,7 @@ export default function EvidenceScreen() {
         nextCursor={session.nextCursor}
         result={evidenceRoute.result}
         check={session.selected}
+        retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
         followUpId={evidenceRoute.followUpId}
         access={access}

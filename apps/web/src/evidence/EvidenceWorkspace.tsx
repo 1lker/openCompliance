@@ -20,6 +20,7 @@ export default function EvidenceWorkspace({
   nextCursor,
   result = null,
   check,
+  retentionDueAt,
   openingId,
   followUpId,
   access,
@@ -42,6 +43,8 @@ export default function EvidenceWorkspace({
   result?: CheckStatus | null;
   /** The opened check; absent while the detail of `openingId` is being read. */
   check?: Check;
+  /** Scheduled deletion date for the opened check under the connector_receipts retention rule. */
+  retentionDueAt?: string | null;
   /** The check the URL names while its detail is read; the list stays and the detail shows a placeholder. */
   openingId?: string;
   /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
@@ -111,8 +114,10 @@ export default function EvidenceWorkspace({
         )}
         detail={check ? (
           <CheckDetail
+            key={check.id}
             check={check}
             checks={checks}
+            retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
             access={access}
             followUpId={followUpId}
             confirmedReview404={confirmedReview404}

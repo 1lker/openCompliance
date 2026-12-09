@@ -50,7 +50,9 @@ fn items(status: &str) -> String {
          FROM checks recorded
          LEFT JOIN connector_check_records record
            ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
-         WHERE recorded.workspace_id=$1 AND recorded.status='{status}'
+         WHERE recorded.workspace_id=$1
+           AND recorded.tombstoned_at IS NULL
+           AND recorded.status='{status}'
            AND {current_record}
            AND NOT EXISTS (
                SELECT 1 FROM connector_check_records later_record
@@ -73,7 +75,8 @@ fn items(status: &str) -> String {
                SELECT 1 FROM remediation_tasks task
                WHERE task.workspace_id=$1
                  AND ({TASK_OPEN} OR (task.source_kind IN ('connector_check','github_scheduled_check')
-                      AND task.closure_note IS NOT NULL AND task.verified_at IS NOT NULL
+                      AND (task.closure_note IS NOT NULL OR task.proof_check_id IS NOT NULL)
+                      AND task.verified_at IS NOT NULL
                       AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))
                  AND {follows}
                  AND {current_task}

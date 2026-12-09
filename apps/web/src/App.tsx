@@ -222,6 +222,7 @@ function WorkspaceApp({
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "prowler-scans" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "evidence-retention" && access?.role === "operator" && access.workspaceId !== "demo")
       ))
       || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
     );

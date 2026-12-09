@@ -4,6 +4,8 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { restrictedExportClassLabel } from "../audit-engagements/helpers";
+import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -15,10 +17,23 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import type { EngagementStateAtExport, HandoffExport } from "./transport";
 import { useHandoffExports } from "./useHandoffExports";
 
 const TITLE = "Export handoff package";
+
+function formatMissingRedaction(
+  item: MissingRedaction,
+  recordTitles?: ReadonlyMap<string, string>,
+): string {
+  const title = recordTitles?.get(`${item.targetKind}:${item.recordId}`);
+  if (title) return title;
+  const shortId = truncateMiddle(item.recordId);
+  if (item.targetKind === "document_version") return `Document ${shortId}`;
+  if (item.targetKind === "check_receipt") return `Check ${shortId}`;
+  return `${item.targetKind} ${shortId}`;
+}
 
 function ExportRow({ item }: { item: HandoffExport }) {
   return (
@@ -47,16 +62,27 @@ function ExportRow({ item }: { item: HandoffExport }) {
  * The engagement's handoff package: what it holds, the key that signs it, the export action and
  * every package exported so far.
  */
-export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMissing, onAuthFailure }: {
+export function HandoffExportPanel({
+  access,
+  engagementId,
+  restrictedExportClasses,
+  recordTitles,
+  isOpen,
+  onClose,
+  onMissing,
+  onAuthFailure,
+}: {
   access: WorkspaceAccess;
   engagementId: string;
+  restrictedExportClasses?: readonly RestrictedExportClass[];
+  recordTitles?: ReadonlyMap<string, string>;
   isOpen: boolean;
   onClose: () => void;
   onMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const { history, status, busy, error, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
+  const { history, status, busy, error, missingRedactions, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
     access,
     engagementId,
     isOpen,
@@ -64,7 +90,9 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
     onMissing,
     onAuthFailure,
   });
+
   const notSetUp = history?.signingConfigured === false;
+  const restricted = restrictedExportClasses ?? [];
 
   return (
     <InfoDrawer
@@ -86,13 +114,31 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
         </>
       )}
     >
-      {error && <Banner status="error" title={error} collapsible={false} />}
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title={error}
+          description={missingRedactions.length > 0
+            ? `Prepare redacted derivatives for these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
+            : undefined}
+          collapsible={false}
+        />
+      )}
       {notSetUp && (
         <Banner
           status="warning"
           title="Signing is not set up"
           description="No package can be exported until the administrator of the server that runs Open Compliance sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE and restarts it."
         />
+      )}
+      {restricted.length > 0 && (
+        <PeekBlock title="Restricted export">
+          <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>
+          <Text color="secondary">
+            Only redacted derivatives are included for restricted record types. Exporting is refused until every non-withdrawn selected record in those classes has a redacted copy.
+          </Text>
+        </PeekBlock>
       )}
       <PeekBlock title="What the package holds">
         <Text>
@@ -101,7 +147,7 @@ export function HandoffExportPanel({ access, engagementId, isOpen, onClose, onMi
         </Text>
         <Text color="secondary">
           It records what the audit team was shown. It contains no certification decision and no audit opinion.
-          Populations and sampling, the request list and redaction are not in it yet; its manifest says so.
+          Populations and sampling and the request list are not in it yet; its manifest says so.
         </Text>
       </PeekBlock>
       <PeekBlock title="Signing key">

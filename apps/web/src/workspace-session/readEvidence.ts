@@ -32,6 +32,7 @@ export async function readEvidence(
   }
   const openedId = route.checkId ?? page.checks[0]?.id ?? null;
   let selected: Check | undefined;
+  let selectedRetentionDueAt: string | null | undefined;
   let access = page.access;
   if (openedId !== null) {
     try {
@@ -40,6 +41,7 @@ export async function readEvidence(
         throw new Error("The workspace session changed while a check was opening");
       }
       selected = detail.check;
+      selectedRetentionDueAt = detail.retentionDueAt;
       access = detail.access ?? access;
     } catch (failure) {
       if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
@@ -48,6 +50,13 @@ export async function readEvidence(
   return {
     kind: "read",
     page,
-    evidence: { checks: page.checks, nextCursor: page.nextCursor, openedId, selected, access },
+    evidence: {
+      checks: page.checks,
+      nextCursor: page.nextCursor,
+      openedId,
+      selected,
+      ...(selectedRetentionDueAt !== undefined ? { selectedRetentionDueAt } : {}),
+      access,
+    },
   };
 }

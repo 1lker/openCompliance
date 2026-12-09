@@ -5,6 +5,7 @@ import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { truncateMiddle } from "../truncate";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -42,6 +43,21 @@ export function MachineText({
     <Text type={type} color={color} as={as} className="oc-machine-text">
       {title ? <span title={title}>{children}</span> : children}
     </Text>
+  );
+}
+
+/** Middle-truncated supporting monospace value with a full-value tooltip when truncated. */
+export function TruncatedMachineValue({ value, as }: { value: string; as?: "span" }) {
+  const display = truncateMiddle(value);
+  return (
+    <MachineText
+      as={as}
+      type="supporting"
+      color="secondary"
+      title={display !== value ? value : undefined}
+    >
+      {display}
+    </MachineText>
   );
 }
 

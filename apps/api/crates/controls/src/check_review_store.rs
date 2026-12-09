@@ -21,6 +21,7 @@ pub enum Error {
     Storage(sqlx::Error),
     InputWrite(sqlx::Error),
     NotFound,
+    Tombstoned,
     Conflict(ErrorCode),
     InvalidObservation,
 }
@@ -260,10 +261,19 @@ pub(crate) async fn read(
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Receipt {
-    pub(crate) evidence_revision_digest: String,
+    pub evidence_revision_digest: String,
     #[sqlx(json)]
     pub evidence: Value,
     pub capture_digest: Option<String>,
+}
+
+#[derive(FromRow)]
+struct StoredReceipt {
+    evidence_revision_digest: String,
+    #[sqlx(json)]
+    evidence: Value,
+    capture_digest: Option<String>,
+    tombstoned_at: Option<DateTime<Utc>>,
 }
 
 pub async fn save_receipt(
@@ -303,8 +313,8 @@ pub async fn receipt(
     check_id: &str,
     digest: &str,
 ) -> Result<Receipt, Error> {
-    let receipt: Receipt = sqlx::query_as(
-        "SELECT evidence_revision_digest, evidence, capture_digest
+    let stored: StoredReceipt = sqlx::query_as(
+        "SELECT evidence_revision_digest, evidence, capture_digest, tombstoned_at
          FROM review_evidence_receipts
          WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
     )
@@ -314,6 +324,14 @@ pub async fn receipt(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    if stored.tombstoned_at.is_some() {
+        return Err(Error::Tombstoned);
+    }
+    let receipt = Receipt {
+        evidence_revision_digest: stored.evidence_revision_digest,
+        evidence: stored.evidence,
+        capture_digest: stored.capture_digest,
+    };
     let actual = revision_digest(
         &member.workspace_id,
         &receipt.evidence,

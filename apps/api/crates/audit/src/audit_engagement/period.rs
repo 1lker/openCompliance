@@ -591,6 +591,16 @@ pub async fn preview(
     }) else {
         return Err(invalid());
     };
+    let check_ids: Vec<String> = input
+        .records
+        .iter()
+        .filter_map(|record| match record {
+            PeriodRecord::Check { check_id, .. } => Some(check_id.clone()),
+            _ => None,
+        })
+        .collect();
+    super::prelock_checks_for_share(&mut tx, &member.workspace_id, &check_ids, None, &[], None)
+        .await?;
     let mut records = Vec::with_capacity(input.records.len());
     for record in input.records {
         records.push(assess(&state, &mut tx, &member, record, window).await?);
