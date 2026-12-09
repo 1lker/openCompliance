@@ -878,6 +878,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -2615,6 +2616,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3969,6 +3971,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        onepassword: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4023,5 +4026,182 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ProbeId::MicrosoftDefenderEndpointWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo_policy =
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, true).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_path = directory.path().join("onepassword-secret");
+    let secret_file = secret_path.to_str().unwrap();
+
+    let disabled = onepassword::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &onepassword::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = onepassword::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&demo, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = onepassword::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    for (settings, expected_code) in [
+        (
+            vec![(
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            )],
+            "workspace_missing",
+        ),
+        (
+            vec![("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")],
+            "base_url_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+            ],
+            "account_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+            ],
+            "client_id_missing",
+        ),
+        (
+            vec![
+                ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                    "https://api.1password.com",
+                ),
+                (
+                    "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                    "WX52YXL2MVEPBK43P3R4XMWKXI",
+                ),
+                ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            ],
+            "client_secret_file_missing",
+        ),
+    ] {
+        let setup = onepassword::load_with(&policy, true, lookup(&settings));
+        assert_probe(
+            &onepassword::probes(&setup, Scope::Installation).await[0],
+            ProbeId::OnepasswordConnection,
+            Status::Failed,
+            expected_code,
+        );
+    }
+
+    let other_invalid = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &onepassword::probes(&other_invalid, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = onepassword::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE", secret_file),
+        ]),
+    );
+
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "  \n").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+    std::fs::write(&secret_path, "line1\nline2").unwrap();
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let secret_sentinel = "onepassword-live-probe-secret-sentinel";
+    std::fs::write(&secret_path, format!("{secret_sentinel}\n")).unwrap();
+    let ready = onepassword::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::OnepasswordConnection,
+        Status::Ok,
+        "configured",
+    );
+    assert!(
+        ready[0]
+            .hint
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE")
+    );
+    assert!(!serde_json::to_string(&ready).unwrap().contains(secret_sentinel));
+    assert_probe(
+        &onepassword::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::OnepasswordConnection,
+        Status::Skipped,
+        "not_enabled",
     );
 }

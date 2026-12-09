@@ -23,7 +23,7 @@ use crate::{
     gitlab,
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
@@ -289,6 +289,28 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
+        // 1Password reads the deployment's account. With none set for this workspace, or while the
+        // latest run for that account and base URL did not reach a decided outcome under current
+        // settings, no result counts.
+        let mut onepassword_scopes = BTreeSet::new();
+        if let Some(config) =
+            onepassword::routes::configured_for(&platforms.onepassword, workspace)
+        {
+            let settings =
+                test_settings::resolve(connection, workspace, &onepassword::PARAMETERS).await?;
+            if onepassword::latest_run_decided(
+                connection,
+                workspace,
+                config.account_id(),
+                config.base_url(),
+                &settings,
+            )
+            .await?
+            {
+                onepassword_scopes.insert(config.account_id().to_owned());
+            }
+        }
+        listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

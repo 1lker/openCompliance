@@ -15762,6 +15762,62 @@
       ]
     },
     {
+      "rule": "onepassword-enrolment-and-leavers",
+      "source": {
+        "file": "tests-onepassword.json",
+        "test": "onepassword-enrolment-and-leavers"
+      },
+      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account and every leaver past the operator's grace period is SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). For the EU and UK packs, matching active workforce enrolment and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "render-admin-count",
       "source": {
         "file": "tests-render.json",

@@ -22,7 +22,7 @@ use crate::{
     control_register::starter_controls::library,
     crowdstrike_falcon, digitalocean_connector, errors, github_inventory as github, gitlab,
     google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
@@ -63,6 +63,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
+pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -83,6 +84,7 @@ pub struct PlatformConfigs {
     pub gitlab: GitlabConfig,
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
+    pub onepassword: OnepasswordConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -163,6 +165,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             microsoft_defender_endpoint: parts
                 .extensions
                 .get::<Arc<microsoft_defender_endpoint::Config>>()
+                .cloned()
+                .map(Extension),
+            onepassword: parts
+                .extensions
+                .get::<Arc<onepassword::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -830,6 +837,36 @@ pub(crate) async fn sources(
         } else {
             None
         };
+    // 1Password is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let onepassword_configured =
+        onepassword::routes::configured_for(&platforms.onepassword, workspace).is_some();
+    let onepassword = if onepassword_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Onepassword, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Onepassword)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let onepassword_interval_hours = if onepassword != HealthState::NotConfigured {
+        onepassword::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -861,6 +898,7 @@ pub(crate) async fn sources(
                 Provider::MicrosoftDefenderEndpoint,
                 microsoft_defender_endpoint,
             ),
+            (Provider::Onepassword, onepassword),
         ],
         github_installation,
         github_interval_hours,
@@ -887,6 +925,7 @@ pub(crate) async fn sources(
         gitlab_interval_hours,
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
+        onepassword_interval_hours,
     })
 }
 

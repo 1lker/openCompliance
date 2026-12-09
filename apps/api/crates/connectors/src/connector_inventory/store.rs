@@ -565,6 +565,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM microsoft_defender_endpoint_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Onepassword => {
+            "SELECT
+                (SELECT max(finished_at) FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM onepassword_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
@@ -577,7 +590,8 @@ pub(crate) async fn run_times(
         | Provider::Intune
         | Provider::JamfPro
         | Provider::CrowdstrikeFalcon
-        | Provider::MicrosoftDefenderEndpoint => query.bind(resources),
+        | Provider::MicrosoftDefenderEndpoint
+        | Provider::Onepassword => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)
