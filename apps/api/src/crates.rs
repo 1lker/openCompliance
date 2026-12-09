@@ -21,6 +21,6 @@ pub(crate) use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 pub(crate) use open_compliance_views::test_catalog_view;
 pub(crate) use open_compliance_views::{
-    connector_inventory_routes, iso27001_isms, needs_attention, policy_reminders,
+    check_routes, connector_inventory_routes, iso27001_isms, needs_attention, policy_reminders,
     test_catalog_routes, test_settings_routes,
 };

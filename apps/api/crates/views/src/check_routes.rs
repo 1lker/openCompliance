@@ -1,0 +1,316 @@
+//! Workspace overview, check summaries, check detail, and check/bundle export HTTP handlers.
+
+use axum::{
+    Json,
+    extract::{
+        Path as RoutePath, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, HeaderValue, header},
+};
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use sqlx::{Postgres, Transaction};
+
+use crate::{
+    ApiError, AppError, AppState, ErrorCode, access,
+    checks::{
+        self, Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
+        export::{ExportRequest, finish_export, scoped_export},
+    },
+    errors, github_store, portable_bundle,
+};
+
+#[utoipa::path(
+    get,
+    path = "/api/overview",
+    operation_id = "getWorkspaceOverview",
+    responses(
+        (status = 200, description = "Totals for all authorized checks and up to five recent check summaries", body = Overview),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "Overview could not be read", body = ApiError)
+    )
+)]
+pub async fn workspace_overview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Overview>, AppError> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let mut overview = checks::overview(&mut tx, member.as_ref())
+        .await
+        .map_err(errors::database_unavailable)?;
+    finish_checks_read(tx, member.as_ref(), None).await?;
+    overview.access = member;
+    Ok(Json(overview))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckSummaryQuery {
+    limit: Option<u16>,
+    after_checked_at: Option<DateTime<Utc>>,
+    after_id: Option<String>,
+    search: Option<String>,
+    result: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
+    params(
+        ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
+        ("search" = Option<String>, Query, description = "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace"),
+        ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
+        ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
+        ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
+    ),
+    responses(
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
+        (status = 400, description = "Invalid page size, result or exclusive cursor", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "Check summaries could not be read", body = ApiError)
+    )
+)]
+pub async fn list_check_summaries(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<CheckSummaryQuery>, QueryRejection>,
+) -> Result<Json<CheckSummaries>, AppError> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let limit = query.limit.unwrap_or(checks::DEFAULT_PAGE_SIZE);
+    if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
+        return Err(errors::invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|search| search.contains('\0')) {
+        return Err(errors::invalid());
+    }
+    let results = query
+        .result
+        .as_deref()
+        .map(|list| {
+            list.split(',')
+                .map(|result| {
+                    serde_json::from_value::<checks::CheckStatus>(serde_json::Value::from(result))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()
+        .map_err(|_| errors::invalid())?;
+    let cursor = match (query.after_checked_at, query.after_id) {
+        (None, None) => None,
+        (Some(checked_at), Some(id))
+            if checked_at.timestamp_subsec_nanos().is_multiple_of(1_000) && !id.contains('\0') =>
+        {
+            Some(CheckCursor { checked_at, id })
+        }
+        _ => return Err(errors::invalid()),
+    };
+    // Later pages, searches and filters are reads inside one visit; only opening the list leaves an event.
+    let opens_list = cursor.is_none() && search.is_none() && results.is_none();
+    let mut summaries = checks::summaries(
+        &mut tx,
+        member.as_ref(),
+        limit,
+        cursor,
+        search,
+        results.as_deref(),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    if opens_list {
+        finish_checks_read(tx, member.as_ref(), None).await?;
+    } else {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+    }
+    summaries.access = member;
+    Ok(Json(summaries))
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}", operation_id = "getCheckDetail",
+    params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    responses(
+        (status = 200, description = "Authorized check with its recorded observations", body = CheckDetail),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Check access was withdrawn (`audit_record_withdrawn`) or restricted to redacted derivatives only (`unredacted_export_restricted`) for this reviewer", body = ApiError),
+        (status = 404, description = "Check is unavailable in this scope", body = ApiError),
+        (status = 500, description = "Check could not be read", body = ApiError)
+    )
+)]
+pub async fn check_detail(
+    State(state): State<AppState>,
+    RoutePath(id): RoutePath<String>,
+    headers: HeaderMap,
+) -> Result<Json<CheckDetail>, AppError> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    if id.contains('\0') {
+        return Err(errors::not_found());
+    }
+    if let Some(ref member) = member {
+        tx = checks::reviewer_guard::enforce_reviewer_check_access(tx, member, &id).await?;
+    }
+    let check = checks::read(&mut tx, member.as_ref(), &id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .pop()
+        .ok_or_else(errors::not_found)?;
+    let retention_due_at = checks::read_retention_due_at(&mut tx, member.as_ref(), &id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
+    Ok(Json(CheckDetail {
+        check,
+        access: member,
+        retention_due_at,
+    }))
+}
+
+async fn begin_checks_read(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Option<access::Member>), AppError> {
+    if state.access.public_demo {
+        let tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        return Ok((tx, None));
+    }
+    let (tx, member) = access::guard(state, headers).await?;
+    Ok((tx, Some(member)))
+}
+
+async fn finish_checks_read(
+    mut tx: Transaction<'_, Postgres>,
+    member: Option<&access::Member>,
+    check_id: Option<&str>,
+) -> Result<(), AppError> {
+    if let Some(member) = member {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "evidence_read",
+            check_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/export",
+    params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    request_body = ExportRequest,
+    responses(
+        (status = 200, description = "Authorized check with its recorded observations", body = Check),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Check is unavailable in the session scope", body = ApiError),
+        (status = 500, description = "Export could not be prepared", body = ApiError)
+    )
+)]
+pub async fn export_check(
+    State(state): State<AppState>,
+    RoutePath(id): RoutePath<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ExportRequest>, JsonRejection>,
+) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), AppError> {
+    let (tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
+    finish_export(tx, &member, &id).await?;
+    Ok((
+        [(
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_static("attachment; filename=evidence.json"),
+        )],
+        Json(check),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/bundle",
+    params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    request_body = ExportRequest,
+    responses(
+        (status = 200, description = "Portable verification archive", body = Vec<u8>, content_type = "application/x-tar"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "A portable bundle is unavailable in the session scope", body = ApiError),
+        (status = 500, description = "Bundle could not be prepared", body = ApiError)
+    )
+)]
+pub async fn export_bundle(
+    State(state): State<AppState>,
+    RoutePath(id): RoutePath<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ExportRequest>, JsonRejection>,
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
+    let (mut tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
+    #[derive(sqlx::FromRow)]
+    struct BundleInput {
+        #[sqlx(flatten)]
+        capture: github_store::CaptureLocation,
+        window_from: Option<chrono::DateTime<chrono::Utc>>,
+        window_until: Option<chrono::DateTime<chrono::Utc>>,
+        window_complete: Option<bool>,
+    }
+    let input: BundleInput = sqlx::query_as(
+        "SELECT capture.record, capture.artifact_digest,
+                linked.window_from, linked.window_until, linked.window_complete
+         FROM github_change_captures capture
+         LEFT JOIN LATERAL (
+             SELECT window_from, window_until, failure IS NULL AS window_complete
+             FROM github_collection_runs
+             WHERE workspace_id = capture.workspace_id AND capture.check_id = ANY(check_ids)
+             ORDER BY id DESC LIMIT 1
+         ) linked ON TRUE
+         WHERE capture.workspace_id = $1 AND capture.check_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let window = match (input.window_from, input.window_until, input.window_complete) {
+        (Some(from), Some(until), Some(complete)) => Some(portable_bundle::CollectionWindow {
+            from,
+            until,
+            complete,
+        }),
+        _ => None,
+    };
+    let failure = || AppError::internal(ErrorCode::BundleUnavailable);
+    let capture = input
+        .capture
+        .read(state.evidence_store.as_ref())
+        .await
+        .map_err(|_| failure())?;
+    let archive = portable_bundle::build(&check, &member.workspace_id, &capture, window)
+        .map_err(|_| failure())?;
+    finish_export(tx, &member, &id).await?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-tar"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=evidence-bundle.tar"),
+            ),
+        ],
+        archive,
+    ))
+}
