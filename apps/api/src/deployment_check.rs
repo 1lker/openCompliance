@@ -1433,9 +1433,8 @@ mod tests {
                 datadog_app_key.to_str().unwrap(),
             ),
         ];
-        let load_datadog = || {
-            crate::datadog::Config::from_settings(&policy, true, lookup(&datadog_entries))
-        };
+        let load_datadog =
+            || crate::datadog::Config::from_settings(&policy, true, lookup(&datadog_entries));
         assert_eq!(
             OptionalConfiguration::datadog(load_datadog()).await,
             OptionalConfiguration::Invalid

@@ -37,7 +37,11 @@ pub const OFFICIAL_SITES: [(&str, &str, &str); 9] = [
     ("ap2.datadoghq.com", "AP2", "https://api.ap2.datadoghq.com"),
     ("uk1.datadoghq.com", "UK1", "https://api.uk1.datadoghq.com"),
     ("ddog-gov.com", "US1-FED", "https://api.ddog-gov.com"),
-    ("us2.ddog-gov.com", "US2-FED", "https://api.us2.ddog-gov.com"),
+    (
+        "us2.ddog-gov.com",
+        "US2-FED",
+        "https://api.us2.ddog-gov.com",
+    ),
 ];
 
 const HEADER_API_KEY: &str = "DD-API-KEY";
@@ -455,7 +459,11 @@ fn extract_severities(
             }
         }
     }
-    unique.sort_by(|a, b| severity_rank(a).cmp(&severity_rank(b)).then_with(|| a.cmp(b)));
+    unique.sort_by(|a, b| {
+        severity_rank(a)
+            .cmp(&severity_rank(b))
+            .then_with(|| a.cmp(b))
+    });
     unique
 }
 

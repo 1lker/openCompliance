@@ -324,7 +324,10 @@ pub async fn observe(
         (Some(api_key), Some(app_key)) => {
             match config.datadog.validate_api_key(&api_key, deadline).await {
                 Ok(()) => {
-                    let indexes = config.datadog.list_indexes(&api_key, &app_key, deadline).await;
+                    let indexes = config
+                        .datadog
+                        .list_indexes(&api_key, &app_key, deadline)
+                        .await;
                     let archives = config
                         .datadog
                         .list_archives(&api_key, &app_key, deadline)

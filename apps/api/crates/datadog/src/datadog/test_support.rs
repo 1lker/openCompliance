@@ -326,7 +326,13 @@ impl FakeDatadog {
         self.set(
             MONITORS_FIRST_PAGE,
             vec![Page::ok(json!([
-                monitor(101, "Production error spike", "log alert", Some(2), json!({})),
+                monitor(
+                    101,
+                    "Production error spike",
+                    "log alert",
+                    Some(2),
+                    json!({})
+                ),
                 monitor(102, "Host CPU alert", "metric alert", Some(3), json!({}))
             ]))],
         );
@@ -398,9 +404,13 @@ impl FakeDatadog {
         );
         self.set(
             MONITORS_FIRST_PAGE,
-            vec![Page::ok(json!([
-                monitor(201, "Host CPU alert", "metric alert", Some(3), json!({}))
-            ]))],
+            vec![Page::ok(json!([monitor(
+                201,
+                "Host CPU alert",
+                "metric alert",
+                Some(3),
+                json!({})
+            )]))],
         );
     }
 
@@ -476,8 +486,7 @@ async fn handle(
             inner.validate_saw_app_key = true;
         }
         if !inner.validate_pages.is_empty() {
-            let page =
-                inner.validate_pages[(hit - 1).min(inner.validate_pages.len() - 1)].clone();
+            let page = inner.validate_pages[(hit - 1).min(inner.validate_pages.len() - 1)].clone();
             return page.into_response();
         }
         if inner.refuse_api_key || api_key.as_deref() != Some(API_KEY) {

@@ -595,7 +595,10 @@ impl JudgedInputs {
                 return false;
             }
             let with_retention = self.indexes_total - self.indexes_without_retention;
-            match (with_retention > 0, self.min_positive_effective_retention_days) {
+            match (
+                with_retention > 0,
+                self.min_positive_effective_retention_days,
+            ) {
                 (true, Some(days)) if days > 0 => {}
                 (false, None) => {}
                 _ => return false,
@@ -798,8 +801,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                             }
                             Some(_) => {
                                 retention_failed = true;
-                                indexes_short_retention =
-                                    indexes_short_retention.saturating_add(1);
+                                indexes_short_retention = indexes_short_retention.saturating_add(1);
                                 IndexStanding::ShortRetention
                             }
                             None => IndexStanding::UnsetThreshold,
@@ -1111,9 +1113,9 @@ fn source_error_detail(endpoint: &str, permission: &str, error: SourceError) -> 
         SourceError::PlanNotIncluded => format!(
             "Datadog returned not found or an entitlement refusal for {endpoint}; this product may not be enabled on the organization's plan."
         ),
-        SourceError::RateLimited => format!(
-            "Datadog returned HTTP 429 beyond the retry budget while reading {endpoint}."
-        ),
+        SourceError::RateLimited => {
+            format!("Datadog returned HTTP 429 beyond the retry budget while reading {endpoint}.")
+        }
         SourceError::PaginationGap => format!(
             "The Datadog listing for {endpoint} stopped before its final page or returned an inconsistent count."
         ),
@@ -1214,10 +1216,7 @@ fn detail_observation(item: &DetailItem<'_>, observed_at: DateTime<Utc>) -> Obse
                     ("monitor", format!("{SOURCE}, GET /api/v1/monitor"))
                 }
             };
-            let severity = rule
-                .highest_severity
-                .as_deref()
-                .unwrap_or("unspecified");
+            let severity = rule.highest_severity.as_deref().unwrap_or("unspecified");
             Observation {
                 key: format!("rule-{source_tag}-{}", rule.id),
                 label: format!("Detection rule {}", rule.name),

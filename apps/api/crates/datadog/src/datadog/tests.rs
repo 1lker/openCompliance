@@ -18,13 +18,14 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     Config, Failure,
     client::{ApiKey, AppKey, Datadog, OFFICIAL_SITES, parse_site, retry_after, site_label},
-    observe, run_complete,
+    observe,
     rules::{
         ArchiveState, IndexStanding, Inputs, JUDGE, JudgedInputs, LogArchive, LogIndex,
         MIN_LOG_RETENTION_DAYS, Monitor, Outcome, PERM_LOGS_READ_ARCHIVES, PERM_LOGS_READ_CONFIG,
         PERM_MONITORS_READ, PERM_SECURITY_RULES_READ, Parameters, RULE, RULE_VERSION, Receipt,
         SecurityRule, SourceError, assess, result,
     },
+    run_complete,
     test_support::{
         API_KEY, APP_KEY, ARCHIVES_PATH, FakeDatadog, INDEXES_PATH, MONITORS_FIRST_PAGE, Page,
         SECURITY_RULES_FIRST_PAGE, key_files, key_files_with, log_archive, log_index, monitor,
@@ -58,8 +59,7 @@ fn portable_bundle(check_result: &crate::connector_contract::CheckResult) -> por
     let bundle = portable::export(WORKSPACE, check_result).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
     let expected = digest(&bytes);
-    let verified =
-        portable::verify_judged(bytes.as_slice(), &expected, [RULE], &[JUDGE]).unwrap();
+    let verified = portable::verify_judged(bytes.as_slice(), &expected, [RULE], &[JUDGE]).unwrap();
     assert_eq!(verified.outcome, check_result.outcome());
     bundle
 }
@@ -250,7 +250,10 @@ async fn fixture_2_short_retention_fails_and_fixture_2b_flex_logs_total_semantic
         short.receipt.assessment.indexes[0].standing,
         IndexStanding::ShortRetention
     );
-    assert_eq!(short.receipt.replay(&settings_with(Some(15))).outcome, Outcome::Passed);
+    assert_eq!(
+        short.receipt.replay(&settings_with(Some(15))).outcome,
+        Outcome::Passed
+    );
 
     // Flex Logs total retention (Standard 15d, Flex 360d -> effective 360d, NOT 375d).
     server.serve_flex_logs_retention();
@@ -674,7 +677,14 @@ async fn pagination_rate_limits_body_cap_and_error_precedence() {
         })
         .collect();
     let page1_rules = vec![
-        security_rule("rule-100", "Rule 100", true, false, "log_detection", "critical"),
+        security_rule(
+            "rule-100",
+            "Rule 100",
+            true,
+            false,
+            "log_detection",
+            "critical",
+        ),
         security_rule("rule-101", "Rule 101", true, false, "log_detection", "low"),
     ];
     let sec_page_1 = "/api/v2/security_monitoring/rules?page%5Bsize%5D=100&page%5Bnumber%5D=1";
@@ -697,7 +707,15 @@ async fn pagination_rate_limits_body_cap_and_error_precedence() {
 
     // Multi-page monitors: page 0 has 100 monitors, page 1 has 1 log monitor.
     let page0_monitors: Vec<Value> = (1..=100)
-        .map(|id| monitor(id, &format!("Metric {id}"), "metric alert", Some(4), json!({})))
+        .map(|id| {
+            monitor(
+                id,
+                &format!("Metric {id}"),
+                "metric alert",
+                Some(4),
+                json!({}),
+            )
+        })
         .collect();
     let page1_monitors = vec![monitor(
         101,
@@ -776,8 +794,11 @@ async fn pagination_rate_limits_body_cap_and_error_precedence() {
     // 429 retry recovers cleanly on 2nd attempt (including validate_api_key).
     server.serve_passing();
     server.set_validate_pages(vec![
-        Page::json_status(StatusCode::TOO_MANY_REQUESTS, json!({ "errors": ["limit"] }))
-            .header("Retry-After", "0"),
+        Page::json_status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({ "errors": ["limit"] }),
+        )
+        .header("Retry-After", "0"),
         Page::ok(json!({ "valid": true })),
     ]);
     let recovered = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
