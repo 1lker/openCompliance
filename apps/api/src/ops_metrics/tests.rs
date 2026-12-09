@@ -669,6 +669,27 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
     assert_eq!(
         metric(
             &baseline,
+            "open_compliance_scheduler_lag_seconds{connector=\"knowbe4\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &baseline,
+            "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"knowbe4\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &baseline,
+            "open_compliance_connector_failed_runs_total{connector=\"knowbe4\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &baseline,
             "open_compliance_scheduler_lag_seconds{connector=\"onepassword\"}"
         ),
         0.0
@@ -749,6 +770,36 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
     sqlx::query(
         "INSERT INTO connector_inventory (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
          VALUES ($1, 'okta', ARRAY['org.example.invalid'], 'ops', statement_timestamp(), 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    // Overdue enabled KnowBe4 schedule (connected) with a complete run followed by a failed run.
+    sqlx::query(
+        "INSERT INTO knowbe4_check_schedules (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, 1, true, statement_timestamp() - interval '15 minutes', 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+    let knowbe4_complete_epoch: f64 = sqlx::query_scalar(
+        "INSERT INTO knowbe4_runs
+             (workspace_id, base_url, trigger, requested_by_member_id, started_at, finished_at, outcome, complete, failure, check_id, receipt)
+         VALUES
+             ($1, 'https://us.api.knowbe4.com', 'scheduled', NULL, statement_timestamp() - interval '2 hours 5 minutes', statement_timestamp() - interval '2 hours', 'passed', true, NULL, 'knowbe4-ops-metrics-complete', '{}'::jsonb)
+         RETURNING EXTRACT(EPOCH FROM finished_at)::double precision",
+    )
+    .bind(&workspace)
+    .fetch_one(&scratch.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO knowbe4_runs
+             (workspace_id, base_url, trigger, requested_by_member_id, started_at, finished_at, outcome, complete, failure, check_id, receipt)
+         VALUES
+             ($1, 'https://us.api.knowbe4.com', 'scheduled', NULL, statement_timestamp() - interval '25 minutes', statement_timestamp() - interval '24 minutes', 'insufficient_evidence', false, NULL, 'knowbe4-ops-metrics-failed', '{}'::jsonb)",
     )
     .bind(&workspace)
     .execute(&scratch.pool)
@@ -835,7 +886,7 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
             &updated,
             "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
         ),
-        2.0
+        3.0
     );
     assert!(
         metric(
@@ -849,6 +900,25 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
             "open_compliance_scheduler_lag_seconds{connector=\"okta\"}"
         ),
         0.0
+    );
+    assert!(
+        metric(
+            &updated,
+            "open_compliance_scheduler_lag_seconds{connector=\"knowbe4\"}"
+        ) >= 1400.0
+    );
+    let knowbe4_last_complete = metric(
+        &updated,
+        "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"knowbe4\"}",
+    );
+    assert!(knowbe4_last_complete > 0.0);
+    assert!((knowbe4_last_complete - knowbe4_complete_epoch).abs() < 1.0);
+    assert_eq!(
+        metric(
+            &updated,
+            "open_compliance_connector_failed_runs_total{connector=\"knowbe4\"}"
+        ),
+        1.0
     );
     assert!(
         metric(
@@ -893,6 +963,46 @@ async fn dedicated_loopback_listener_serves_live_db_pool_evidence_store_notifica
     assert_eq!(
         metric(&token_metrics, "open_compliance_evidence_store_bytes"),
         expected_bytes
+    );
+
+    // 5. Disconnecting KnowBe4 clears lag and due schedules while keeping run history.
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
+         VALUES ($1, 'knowbe4', ARRAY['https://us.api.knowbe4.com'], 'ops', statement_timestamp(), 'ops')",
+    )
+    .bind(&workspace)
+    .execute(&scratch.pool)
+    .await
+    .unwrap();
+
+    let disconnected_text = scrape_open().await;
+    let disconnected = parse_metrics(&disconnected_text);
+    assert_eq!(
+        metric(
+            &disconnected,
+            "open_compliance_scheduler_lag_seconds{connector=\"knowbe4\"}"
+        ),
+        0.0
+    );
+    assert_eq!(
+        metric(
+            &disconnected,
+            "open_compliance_due_work_queue{kind=\"connector_schedules\"}"
+        ),
+        2.0
+    );
+    let disconnected_last_complete = metric(
+        &disconnected,
+        "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"knowbe4\"}",
+    );
+    assert!(disconnected_last_complete > 0.0);
+    assert!((disconnected_last_complete - knowbe4_complete_epoch).abs() < 1.0);
+    assert_eq!(
+        metric(
+            &disconnected,
+            "open_compliance_connector_failed_runs_total{connector=\"knowbe4\"}"
+        ),
+        1.0
     );
 
     open_server.shutdown().await;

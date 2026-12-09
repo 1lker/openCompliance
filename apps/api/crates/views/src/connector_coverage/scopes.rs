@@ -19,11 +19,11 @@ use crate::{
     azure, azure_devops, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, datadog, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -171,6 +171,8 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Gitlab => ScopeKind::Project,
         Provider::CrowdstrikeFalcon => ScopeKind::Tenant,
         Provider::MicrosoftDefenderEndpoint => ScopeKind::Tenant,
+        Provider::Datadog => ScopeKind::Organization,
+        Provider::Knowbe4 => ScopeKind::Account,
         Provider::Onepassword => ScopeKind::Account,
     }
 }
@@ -178,7 +180,8 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, and 1Password track decidedness separately so partial or
+/// Microsoft Defender for Endpoint, Datadog, KnowBe4, and 1Password track decidedness separately so
+/// partial or
 /// unset-setting runs still report unread scopes, partial reasons, unset settings, and earlier
 /// complete run times.
 pub(super) struct Configured {
@@ -189,6 +192,8 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
     defender_decided: bool,
+    datadog_decided: bool,
+    knowbe4_decided: bool,
     onepassword_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
@@ -435,6 +440,44 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
+        // Datadog reads the deployment's official Datadog site. Keeping that target in scope
+        // preserves unread scopes, partial reasons, and earlier complete run times while
+        // `datadog_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut datadog_scopes = BTreeSet::new();
+        let mut datadog_decided = false;
+        if let Some(config) = datadog::routes::configured_for(&platforms.datadog, workspace) {
+            datadog_scopes.insert(config.site().to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &datadog::PARAMETERS).await?;
+            datadog_decided =
+                datadog::latest_run_decided(connection, workspace, config.site(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
+        // KnowBe4 reads the deployment's regional base URL. Keeping that target in scope preserves
+        // unread scopes, partial reasons, unset settings, and earlier complete run times while
+        // `knowbe4_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut knowbe4_scopes = BTreeSet::new();
+        let mut knowbe4_decided = false;
+        if let Some(config) = knowbe4::routes::configured_for(&platforms.knowbe4, workspace) {
+            names.insert(
+                (
+                    Provider::Knowbe4.as_str(),
+                    ScopeKind::Account,
+                    config.base_url().to_owned(),
+                ),
+                config.target_name(),
+            );
+            knowbe4_scopes.insert(config.base_url().to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &knowbe4::PARAMETERS).await?;
+            knowbe4_decided =
+                knowbe4::latest_run_decided(connection, workspace, config.base_url(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
         // 1Password reads the deployment's account. Keeping that target in scope preserves unread
         // scopes, partial reasons, unset settings, and earlier complete run times while
         // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided
@@ -630,6 +673,8 @@ impl Configured {
             jamf_pro_decided,
             crowdstrike_decided,
             defender_decided,
+            datadog_decided,
+            knowbe4_decided,
             onepassword_decided,
             sending_domains,
             parked_domains,
@@ -669,6 +714,8 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            Provider::Datadog => self.datadog_decided,
+            Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Onepassword => self.onepassword_decided,
             _ => true,
         }

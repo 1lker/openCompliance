@@ -62,6 +62,8 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   gitlab: "gitlab",
   crowdstrike: "crowdstrike_falcon",
   "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
+  datadog: "datadog",
+  knowbe4: "knowbe4",
   "1password": "onepassword",
 };
 

@@ -2424,6 +2424,112 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
 
+## Datadog setup
+
+The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared OIDC sign-in or in public demo mode.
+
+### Create a read-only service account and keys
+
+1. Sign in to Datadog as an administrator and open **Organization Settings > Service Accounts > + New Service Account** (for example `open-compliance-read-only`).
+2. Create and assign a custom read-only role granting **only** the four permissions in [Datadog permissions](#datadog-permissions) below, **or** if you assign the built-in **`Datadog Read Only Role`**, you **must** scope the Application Key in step 3 to only those four permissions. By default, **`Datadog Read Only Role`** grants `logs_read_data` and `logs_read_index_data` (raw log read access), so never use it with an unscoped Application Key; Open Compliance reads only index configuration, archive metadata, detection rule metadata, and monitor metadata, and never reads raw log payloads.
+3. Open **Organization Settings > Application Keys** (or the service account's **Application Keys** tab), create a new Application Key owned by the service account, and scope it strictly to only the four permissions in [Datadog permissions](#datadog-permissions) below (mandatory whenever using `Datadog Read Only Role` so `logs_read_data` and `logs_read_index_data` stay inaccessible).
+4. Open **Organization Settings > API Keys** and create or select an Organization API Key for Open Compliance.
+5. Save each key alone in its own private regular file on the server readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Open Compliance never accepts Datadog keys in a browser or HTTP request body, reads both files fresh at run time (so rotating either key requires no server restart), and never persists or logs key contents.
+
+### Datadog settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | The private workspace that owns the Datadog connector (`demo` is refused). |
+| `OPEN_COMPLIANCE_DATADOG_SITE` | One of Datadog's nine official site parameters (see table below); Open Compliance maps it deterministically to `https://api.<site>`. |
+| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). |
+| `OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE` | Server-side path to a regular file holding only the Datadog service-account Application Key (`DD-APPLICATION-KEY`). |
+
+### Supported Datadog sites
+
+| Site label | `OPEN_COMPLIANCE_DATADOG_SITE` | API origin |
+| --- | --- | --- |
+| `US1` | `datadoghq.com` | `https://api.datadoghq.com` |
+| `US3` | `us3.datadoghq.com` | `https://api.us3.datadoghq.com` |
+| `US5` | `us5.datadoghq.com` | `https://api.us5.datadoghq.com` |
+| `EU1` | `datadoghq.eu` | `https://api.datadoghq.eu` |
+| `AP1` | `ap1.datadoghq.com` | `https://api.ap1.datadoghq.com` |
+| `AP2` | `ap2.datadoghq.com` | `https://api.ap2.datadoghq.com` |
+| `UK1` | `uk1.datadoghq.com` | `https://api.uk1.datadoghq.com` |
+| `US1-FED` | `ddog-gov.com` | `https://api.ddog-gov.com` |
+| `US2-FED` | `us2.ddog-gov.com` | `https://api.us2.ddog-gov.com` |
+
+### Datadog permissions
+
+| Permission | Endpoint | What it lets the connector read | When missing |
+| --- | --- | --- | --- |
+| `logs_read_config` | `GET /api/v1/logs/config/indexes` | Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_config`; connection health becomes degraded. |
+| `logs_read_archives` | `GET /api/v2/logs/config/archives` | Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (`WORKING`, `FAILING`, `UNKNOWN`). Archive `integration` credentials are dropped during decoding and never stored. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_archives`; connection health becomes degraded. |
+| `security_monitoring_rules_read` | `GET /api/v2/security_monitoring/rules` | List Cloud SIEM security detection rules, enabled states, rule types, and case severities. | Check records `insufficient_evidence` (`missing_permission`) naming `security_monitoring_rules_read`; connection health becomes degraded. |
+| `monitors_read` | `GET /api/v1/monitor` | List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state. | Check records `insufficient_evidence` (`missing_permission`) naming `monitors_read`; connection health becomes degraded. |
+
+Raw log read permissions (`logs_read_data`, `logs_read_index_data`) are never requested by Open Compliance. Because Datadog's built-in **`Datadog Read Only Role`** grants both `logs_read_data` and `logs_read_index_data` by default, use a custom role with only the four permissions above or scope the Application Key strictly to those four permissions so raw log events stay unreadable.
+
+### Test settings, schedule, troubleshooting and disconnect
+
+- **Required log retention period (`min_log_retention_days`):** Set this parameter on the **Datadog log retention, archives and detection rules** test's **Settings** page under **Tests**. It starts unset with no invented default; while unset (and no definitive failure such as missing archives or zero detection rules is observed), the check records `insufficient_evidence` (`setting_not_set`) without degrading connection health. Per Datadog's Logs Indexes schema, `num_flex_logs_retention_days` is the **total** retention across Standard and Flex tiers (not additive with `num_retention_days`), so Open Compliance evaluates each index's effective retention as `max(num_retention_days, num_flex_logs_retention_days)`.
+- **Unlicensed Cloud SIEM vs Log Management (`HTTP 404` / entitlement `403`):** If the organization does not have Cloud SIEM provisioned and page 0 of `GET /api/v2/security_monitoring/rules` returns HTTP `404` or an entitlement `403`, Open Compliance treats Cloud SIEM detection rules as empty (`0`) without recording `out_of_licence` or degrading connection health, and lets readable log, audit, or event alert monitors decide (`passed` when at least one is active, `failed` when none are active, or `insufficient_evidence` if monitors could not be read). A mid-pagination `404` on page `> 0` still records `pagination_gap`. Unlicensed Log Management indexes or archives (`GET /api/v1/logs/config/indexes` or `GET /api/v2/logs/config/archives` returning `404` or entitlement `403`) continue to record `insufficient_evidence` (`out_of_licence`) and degraded health.
+- **Revoked or invalid keys vs missing permissions:** Each run first validates `DD-API-KEY` with `GET /api/v1/validate`. HTTP `401` or auth-failure `403` records `Revoked` health (`credentials_refused`) without reporting false missing RBAC permissions. Because `GET /api/v1/validate` verifies only `DD-API-KEY`, if all four resource endpoints return bare `403 {"errors": ["Forbidden"]}` with no permission text, Open Compliance conservatively classifies the run as `Revoked` (`credentials_refused`) rather than assuming missing RBAC scopes; check both the Application Key's active status and its role/key scopes if this occurs.
+- **Rate limits and pagination:** On HTTP `429`, the client honors `X-RateLimit-Reset` first, then `Retry-After`, falling back to bounded exponential backoff within the run's lease deadline. Mid-pagination errors, duplicate IDs, or truncated pages record `insufficient_evidence` (`pagination_gap`), never `passed`.
+- **Schedule, disconnect and offline replay:** Start a manual run via `POST /api/connectors/datadog/runs` or configure a 1–168 hour recurring schedule via `POST /api/connectors/datadog/schedule`. Disconnecting `datadog` on **Connectors** (`POST /api/connectors/inventory/datadog/disconnect`) stops manual runs, schedule enablement, and scheduled runs immediately while preserving historical checks and receipts; reconnecting restores collection. Every run records a full receipt and portable connector check (`POST /api/checks/{id}/connector-record`) that replays deterministically offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.
+
+## KnowBe4 setup
+
+The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training within the required window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Subscription requirement and Reporting API token
+
+1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
+2. In the KnowBe4 KSAT console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**, enable Reporting API access, and copy the **Reporting API** Bearer token.
+3. **Never use a User Event API key.** KnowBe4 issues a separate write-capable User Event API key (`POST /v1/events`); Open Compliance only authenticates with the read-only Reporting API Bearer token and issues strictly `GET` requests:
+
+   | Endpoint | What it lets the connector read |
+   | --- | --- |
+   | `GET /v1/account` | Console name, subscription level, and account metadata. |
+   | `GET /v1/users?cursor=0&per_page=500` | Active and archived KnowBe4 users (`id`, `email`, `aliases`, `status`, `department`) so active accounts match HR work emails and archived accounts never cause false duplicates. |
+   | `GET /v1/training/campaigns?exclude_percentages=true&cursor=0&per_page=500` | Training campaigns (`campaign_id`, `name`, `status`) so `Cancelled` campaigns are ignored. |
+   | `GET /v1/training/enrollments?exclude_archived_users=true&include_campaign_id=true&include_store_purchase_id=true&include_employee_number=true&cursor=0&per_page=500` | Training enrolment records (`enrollment_id`, `user`, `campaign_id`, `campaign_name`, `module_name`, `status`, `enrollment_date`, `completion_date`) for non-archived users. |
+
+The Reporting API Bearer token stays in memory for each run only. It is never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks, and redirects are disabled (`reqwest::redirect::Policy::none()`) so the `Authorization` header can never be forwarded elsewhere.
+
+### Connect the server
+
+Store only the Reporting API Bearer token in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the token by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
+| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. |
+
+An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
+
+### HR roster prerequisite and test settings
+
+This connector reads no HR system directly. Each run reads the latest people roster recorded for the same workspace by an HR connector (such as Rippling; see [Rippling setup](#rippling-setup)). Without a recorded roster, when the latest roster is incomplete, or when no active people exist on the roster, the run records `insufficient_evidence` naming why.
+
+Active HR people are matched case-insensitively by work email against active KnowBe4 users (`email` and `aliases`), falling back to non-cancelled enrolment emails when a user is absent from `/v1/users`. `Cancelled` campaigns are ignored. Any `Past Due` non-cancelled enrolment fails the person regardless of other completions; unrecognized enrolment statuses, expired completions alongside undated completions, missing work emails, collisions across multiple active people/users, or anonymized KnowBe4 consoles stay undecided (`insufficient_evidence`) rather than passing. Onboarding grace applies only to newly hired people with zero completions yet and never excuses `Past Due` or expired completions. Unmatched active HR people and unmatched active KnowBe4 users (with their HR status when known) are reported separately on the KnowBe4 screen.
+
+Configure the three parameters for `knowbe4-training-completion@1` on the test's **Settings** page under **Tests**. Because no single compliance framework mandates one universal training window or onboarding grace period, all three start unset:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Training completion window | `trainingWindowDays` (`training_window_days`) | Maximum whole days (`>= 1`) since a person's most recent qualifying training completion for it to count as current. | None (unset until an operator sets it) |
+| Onboarding grace period | `onboardingGraceDays` (`onboarding_grace_days`) | Whole days (`>= 0`) after an active person's HR start date before an uncompleted hire fails; `0` means due the day after their start date. | None (unset until an operator sets it) |
+| Excluded work emails | `excludedEmails` (`excluded_emails`) | Work email addresses of active people approved as exempt or out of scope for training. | None (unset until an operator sets it or confirms none) |
+
+### Pagination, rate limits, health and replay
+
+- Every list endpoint uses KnowBe4 cursor pagination (`cursor=0&per_page=500`, never legacy `page=` offset pagination) and follows next-cursor headers, same-origin `Link: rel="next"`, or JSON envelope cursors until complete. Repeated cursors, cross-origin or wrong-path `Link` URLs, full 500-item pages omitting a next cursor, and mid-pagination errors fail closed as `insufficient_evidence` (`pagination_gap`), never a pass.
+- KnowBe4 publishes Reporting API limits of up to **4 requests per second**, **2,000 requests per day**, and a burst limit of 50 requests per minute. On HTTP `429`, Open Compliance retries up to its backoff budget honoring `Retry-After` when present and records `insufficient_evidence` (`rate_limit`) if throttling persists.
+- HTTP `401` marks connection health `revoked` without reporting a missing permission. HTTP `403` indicating an excluded plan/subscription records `out_of_licence`; any other HTTP `403` records `missing_permission`.
+- Each run stores a full receipt (including the HR roster snapshot read when the run started) and records a portable connector check mapped to the **Security awareness training** (`awareness-training`) starter control. Both replay deterministically offline within the 64 KiB portable check export budget (see [Replay a connector check](#replay-a-connector-check)).
+
 ## 1Password setup
 
 The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs the **1Password workforce enrolment and leaver suspension** check (`onepassword-enrolment-and-leavers@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.

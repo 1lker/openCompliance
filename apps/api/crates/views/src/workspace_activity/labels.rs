@@ -539,6 +539,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "microsoft_defender_endpoint_schedule_configured",
         "Microsoft Defender for Endpoint schedule updated",
     ),
+    ("datadog_collected", "Datadog check run"),
+    ("datadog_schedule_configured", "Datadog schedule updated"),
+    ("knowbe4_collected", "KnowBe4 check run"),
+    ("knowbe4_schedule_configured", "KnowBe4 schedule updated"),
     ("onepassword_collected", "1Password check run"),
     (
         "onepassword_schedule_configured",

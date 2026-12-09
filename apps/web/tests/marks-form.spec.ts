@@ -102,10 +102,10 @@ test("every connector has the glyph for what it reads, only email_domain stays a
     github: "code", azure_devops: "code", bitbucket: "code", gitlab: "code",
     google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", jumpcloud: "directory",
     intune: "directory", jamf_pro: "directory",
-    crowdstrike_falcon: "directory", microsoft_defender_endpoint: "directory", onepassword: "directory",
+    crowdstrike_falcon: "directory", microsoft_defender_endpoint: "directory", knowbe4: "directory", onepassword: "directory",
     google_cloud: "cloud", azure: "cloud", aws: "cloud",
     supabase: "cloud", vercel: "cloud", cloudflare: "cloud", netlify: "cloud",
-    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud",
+    heroku: "cloud", render: "cloud", digitalocean: "cloud", mongodb_atlas: "cloud", datadog: "cloud",
     slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual([...connectorProviders].sort());

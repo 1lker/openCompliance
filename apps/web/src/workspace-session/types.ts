@@ -58,6 +58,8 @@ export type WorkspaceView =
   | "gitlab"
   | "crowdstrike-falcon"
   | "microsoft-defender-endpoint"
+  | "datadog"
+  | "knowbe4"
   | "onepassword"
   | "setup-check"
   | "migrations"

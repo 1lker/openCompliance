@@ -27,6 +27,7 @@ pub(crate) mod bitbucket;
 pub(crate) mod cloudflare;
 pub(crate) mod crowdstrike_falcon;
 mod database;
+pub(crate) mod datadog;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
@@ -38,6 +39,7 @@ pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jumpcloud;
+pub(crate) mod knowbe4;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
@@ -118,6 +120,10 @@ pub(crate) enum ProbeId {
     CrowdstrikeFalconWorkspace,
     MicrosoftDefenderEndpointConnection,
     MicrosoftDefenderEndpointWorkspace,
+    DatadogConnection,
+    DatadogWorkspace,
+    Knowbe4Connection,
+    Knowbe4Workspace,
     OnepasswordConnection,
     OnepasswordWorkspace,
     TlsCertificate,
@@ -328,6 +334,8 @@ pub(crate) struct Target {
         Arc<crate::microsoft_defender_endpoint::Config>,
         microsoft_defender_endpoint::Issue,
     >,
+    pub(crate) datadog: ConnectorSetup<Arc<crate::datadog::Config>, datadog::Issue>,
+    pub(crate) knowbe4: ConnectorSetup<Arc<crate::knowbe4::Config>, knowbe4::Issue>,
     pub(crate) onepassword: ConnectorSetup<Arc<crate::onepassword::Config>, onepassword::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
@@ -369,6 +377,8 @@ impl Target {
             gitlab: gitlab::load(policy, shared_oidc),
             crowdstrike_falcon: crowdstrike_falcon::load(policy, shared_oidc),
             microsoft_defender_endpoint: microsoft_defender_endpoint::load(policy, shared_oidc),
+            datadog: datadog::load(policy, shared_oidc),
+            knowbe4: knowbe4::load(policy, shared_oidc),
             onepassword: onepassword::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
@@ -427,6 +437,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        datadog,
+        knowbe4,
         onepassword,
         tls,
         evidence,
@@ -469,6 +481,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         gitlab::probes(&target.gitlab, scope),
         crowdstrike_falcon::probes(&target.crowdstrike_falcon, scope),
         microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
+        datadog::probes(&target.datadog, scope),
+        knowbe4::probes(&target.knowbe4, scope),
         onepassword::probes(&target.onepassword, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
@@ -506,6 +520,8 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(gitlab);
     probes.extend(crowdstrike_falcon);
     probes.extend(microsoft_defender_endpoint);
+    probes.extend(datadog);
+    probes.extend(knowbe4);
     probes.extend(onepassword);
     probes.extend(workspaces);
     probes.push(evidence);

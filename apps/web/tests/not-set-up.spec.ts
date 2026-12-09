@@ -211,6 +211,40 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Datadog",
+    path: viewPaths.datadog,
+    apiPath: "**/api/connectors/datadog",
+    payload: {
+      access: operator, configured: false, site: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: null },
+        { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: null },
+        { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: null },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: null },
+      ],
+      parameters: { minLogRetentionDays: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "KnowBe4",
+    path: viewPaths.knowbe4,
+    apiPath: "**/api/connectors/knowbe4",
+    payload: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "1Password",
     path: viewPaths.onepassword,
     apiPath: "**/api/connectors/onepassword",

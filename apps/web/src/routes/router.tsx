@@ -405,6 +405,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const datadogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.datadog,
+    validateSearch: searchParams(),
+    ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
+  });
+  const knowBe4Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.knowbe4,
+    validateSearch: searchParams(),
+    ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
+  });
   const onePasswordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.onepassword,
@@ -612,6 +624,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      datadogRoute,
+      knowBe4Route,
       onePasswordRoute,
       setupCheckRoute,
       migrationsRoute,

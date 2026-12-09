@@ -42,6 +42,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
         "microsoft_defender_endpoint",
         "Microsoft Defender for Endpoint",
     ),
+    ("datadog", "Datadog"),
+    ("knowbe4", "KnowBe4"),
     ("onepassword", "1Password"),
 ];
 

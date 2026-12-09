@@ -155,6 +155,20 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  datadog: {
+    label: "Datadog",
+    resources: "Site",
+    setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
+  },
+  knowbe4: {
+    label: "KnowBe4",
+    resources: "Account",
+    setup: {
+      href: workspaceHref("knowbe4"),
+      label: "Open KnowBe4",
+      guideAnchor: "knowbe4-setup",
+    },
+  },
   onepassword: {
     label: "1Password",
     resources: "Account",

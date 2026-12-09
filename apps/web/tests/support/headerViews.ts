@@ -410,6 +410,86 @@ export const connections = {
       },
     },
   },
+  datadog: {
+    path: "**/api/connectors/datadog",
+    notSetUp: {
+      access: operator, configured: false, site: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: null },
+        { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: null },
+        { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: null },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: null },
+      ],
+      parameters: { minLogRetentionDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, site: "datadoghq.com", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      permissions: [
+        { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: true },
+        { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: true },
+        { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: true },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: true },
+      ],
+      parameters: { minLogRetentionDays: 90 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-datadog-1",
+        endpointStatus: { indexes: "readable", archives: "readable", securityRules: "readable", monitors: "readable" },
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          requiredRetentionDays: 90,
+          indexesTotal: 1, indexesMeetingRetention: 1, indexesShortRetention: 0, indexesWithoutRetention: 0,
+          workingArchives: 1, failingArchives: 0, unknownArchives: 0,
+          enabledSecurityRules: 1, activeLogMonitors: 0, activeMonitorsTotal: 1, enabledDetectionRulesTotal: 1,
+          severityCounts: { critical: 0, high: 1, medium: 0, low: 0, info: 0, other: 0 },
+          indexes: [{ name: "main", standardRetentionDays: 90, flexRetentionDays: null, effectiveRetentionDays: 90, filterQuery: "*", isRateLimited: false, standing: "meets_retention" }],
+          archives: [{ id: "arch-1", name: "Primary S3 Archive", destinationType: "s3", destinationTarget: "s3://corp-logs/datadog", query: "*", state: "working" }],
+          detectionRules: [{ id: "rule-1", name: "Unauthorized IAM modification", ruleType: "log_detection", source: "security_monitoring", highestSeverity: "high", severities: ["high"] }],
+          sourcesWithoutRetention: [], sourcesWithoutArchive: [], missingPermissions: [],
+        },
+      },
+    },
+  },
+  knowbe4: {
+    path: "**/api/connectors/knowbe4",
+    notSetUp: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, baseUrl: "https://us.api.knowbe4.com", regionLabel: "us", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: true },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: true },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: true },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: true },
+      ],
+      parameters: { trainingWindowDays: 365, onboardingGraceDays: 30, excludedEmails: [] },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-knowbe4-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          sourceError: null, anonymizedConsole: false, accountName: "Northwind Trading", subscriptionLevel: "Diamond",
+          rosterSource: "Rippling", rosterComplete: true, campaignsObserved: 1, cancelledCampaignsIgnored: 0,
+          inScope: 1, completed: 1, withinOnboardingGrace: 0, overdue: 0, incomplete: 0, notEnrolled: 0, undecided: 0, excluded: 0,
+          people: [], unmatchedRosterPeople: [], unmatchedKnowbe4Users: [],
+        },
+      },
+    },
+  },
   onepassword: {
     path: "**/api/connectors/onepassword",
     notSetUp: {
@@ -1167,6 +1247,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.gitlab.path), connections.gitlab.notSetUp);
   ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
   ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
+  ok(connPath(connections.datadog.path), connections.datadog.notSetUp);
+  ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
   ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
