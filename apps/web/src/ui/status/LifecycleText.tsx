@@ -264,6 +264,7 @@ export const LIFECYCLES = {
     open_acknowledged: progress("Acknowledged"),
     open_unacknowledged: progress("Triggered"),
     missing_lifecycle_timestamps: attention("Missing timestamps"),
+    not_evaluated: plain("Not evaluated"),
   },
   pagerduty_review: {
     completed: done("Completed"),
@@ -273,6 +274,7 @@ export const LIFECYCLES = {
     not_major: plain("Not required"),
     not_resolved: plain("Open incident"),
     plan_gated: attention("Not on this plan"),
+    not_evaluated: plain("Not evaluated"),
   },
   pagerduty_scope: {
     granted: on("Granted"),

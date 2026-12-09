@@ -413,6 +413,13 @@ test("reports plan-gated post-incident reviews and audit trail as not on this pl
         planGated: true,
         summary: "Audit trail is not on this PagerDuty plan.",
       },
+      incidents: completed.latestRun!.incidents.map((row) => ({
+        ...row,
+        reviewStatus: null,
+        reviewCompletedAt: null,
+        actionItemsTotal: 0,
+        actionItemsCompleted: 0,
+      })),
     },
   });
 
@@ -432,6 +439,11 @@ test("reports plan-gated post-incident reviews and audit trail as not on this pl
   await expect(auditRow).toContainText("Insufficient evidence");
   await expect(auditRow).toContainText(/not on this plan/i);
   await expect(auditRow).not.toContainText("Passed");
+
+  const incidentsTable = page.getByRole("table", { name: "PagerDuty incidents" });
+  await expect(incidentsTable).toContainText("Not on this plan");
+  await expect(incidentsTable).not.toContainText("Missing review");
+  await expect(incidentsTable).not.toContainText("No review");
 
   const auditRegion = page.getByRole("region", { name: "Audit trail" });
   await expect(auditRegion).toContainText(/not on this PagerDuty plan/i);
@@ -504,6 +516,16 @@ test("starts a manual run with workspaceId/memberId only and handles 202, 409 co
   await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforePaused);
   await expect(notifications(page)).toContainText(/paused/i);
   await expect(notifications(page)).not.toContainText("collection_paused");
+  await dismissToasts(page);
+
+  // Not found: connector no longer configured refreshes state without Retry.
+  const readsBeforeNotFound = connectionReads;
+  nextStatus = 404;
+  nextError = "not_found";
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeNotFound);
+  await expect(notifications(page)).toContainText(/not configured/i);
+  await expect(notifications(page).getByRole("button", { name: /retry/i })).toHaveCount(0);
   await dismissToasts(page);
 
   // Transient server error offers Retry.
@@ -637,4 +659,167 @@ test("enforces 401 session expiry, 403 refusal, and hides the page from non-oper
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     expect(reads, roleAccess.memberId).toBe(0);
   }
+});
+
+test("handles configured-before-first-run, running, disconnected, and malformed API payloads gracefully", async ({ page }) => {
+  await mockSession(page, operator);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  let payload: unknown = baseConnection();
+  await page.route(connectionPath, (route) => route.fulfill({ json: payload }));
+
+  // 1. Configured before first run (latestRun: null).
+  await page.goto("/pagerduty");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeEnabled();
+  const testsTable = page.getByRole("table", { name: "PagerDuty tests" });
+  await expect(testsTable.getByRole("row")).toHaveCount(5);
+  await expect(testsTable).toContainText("Not run yet");
+  await expect(page.getByRole("region", { name: "Services and on-call coverage" })).toContainText("No run yet");
+  await expect(page.getByRole("region", { name: "Incidents and post-incident reviews" })).toContainText("No run yet");
+  await expect(page.getByRole("region", { name: "Audit trail" })).toContainText("Not run yet");
+
+  // 2. Active run in progress (running: true, latestRun: null).
+  payload = baseConnection({ running: true });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expect(page.getByRole("main")).toContainText("Run in progress");
+
+  // 3. Disconnected state disables manual runs and schedule enabling.
+  payload = baseConnection({ disconnected: true });
+  await page.reload();
+  await expect(page.getByRole("main")).toContainText("PagerDuty is disconnected");
+  await expect(page.getByRole("main")).toContainText("Stopped");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+
+  // 4. Malformed API JSON payloads fail closed to the error banner with zero uncaught TypeErrors.
+  for (const malformed of [
+    {},
+    { ...baseConnection(), scopes: null },
+    { ...baseConnection(), latestRun: { trigger: "unknown", tests: null } },
+    { ...baseConnection(), health: "unknown_health_state" },
+  ]) {
+    payload = malformed;
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText("Could not load the PagerDuty connection");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  }
+  expect(pageErrors).toEqual([]);
+});
+
+test("renders un-evaluated reviews and nullable timings honestly and prioritizes source_unavailable over plan-gated notices", async ({ page }) => {
+  await mockSession(page, operator);
+  const completed = completedConnection();
+
+  // 1. Non-plan-gated PIR failure (missing_permission, reviewStatus: null) renders "Not evaluated", never "Missing review" / "No review".
+  let state: PagerdutyConnection = completedConnection({
+    health: "degraded",
+    healthReason: "missing_permission",
+    scopes: grantedScopes.map((item) =>
+      item.scope === "incident_reviews.read"
+        ? { ...item, granted: false, state: "missing" as const }
+        : item),
+    latestRun: {
+      ...completed.latestRun!,
+      postIncidentReviews: {
+        ...completed.latestRun!.postIncidentReviews,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["missing_permission"],
+        planGated: false,
+      },
+      incidents: completed.latestRun!.incidents.map((row) => ({
+        ...row,
+        reviewStatus: null,
+        reviewCompletedAt: null,
+        actionItemsTotal: 0,
+        actionItemsCompleted: 0,
+      })),
+    },
+  });
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/pagerduty");
+  const incidentsTable = page.getByRole("table", { name: "PagerDuty incidents" });
+  const unEvaluatedRow = incidentsTable.getByRole("row").filter({ hasText: "#401 Database failover in EU cluster" });
+  await expect(unEvaluatedRow).toContainText("Not evaluated");
+  await expect(unEvaluatedRow).not.toContainText("Missing review");
+  await expect(unEvaluatedRow).not.toContainText("No review");
+
+  // 2. Rule-3-only incident row (timingStatus: null, reviewStatus: "missing_review") renders "Not evaluated" timing alongside "Missing review".
+  state = completedConnection({
+    latestRun: {
+      ...completed.latestRun!,
+      incidents: [
+        ...completed.latestRun!.incidents,
+        {
+          incidentId: "PINC3",
+          incidentNumber: 389,
+          title: "Legacy database failover",
+          serviceName: "Payments API",
+          status: "resolved",
+          urgency: "high",
+          priorityName: "P1",
+          majorIncident: true,
+          createdAt: "2026-10-15T10:00:00Z",
+          acknowledgedAt: null,
+          resolvedAt: "2026-10-15T11:00:00Z",
+          timeToAcknowledgeSeconds: null,
+          timeToResolveSeconds: 3600,
+          timingStatus: null,
+          reviewStatus: "missing_review",
+          reviewCompletedAt: null,
+          actionItemsTotal: 0,
+          actionItemsCompleted: 0,
+          reason: "No post-incident review recorded for resolved major incident.",
+        },
+      ],
+    },
+  });
+  await page.reload();
+  const rule3OnlyRow = incidentsTable.getByRole("row").filter({ hasText: "#389 Legacy database failover" });
+  await expect(rule3OnlyRow).toContainText("Not evaluated");
+  await expect(rule3OnlyRow).toContainText("Missing review");
+  await expect(rule3OnlyRow).toContainText("No review");
+
+  // 3. source_unavailable banner wins over planGated when both are present.
+  state = completedConnection({
+    health: "degraded",
+    healthReason: "source_unavailable",
+    scopes: grantedScopes.map((item) =>
+      item.planGated
+        ? { ...item, granted: null, state: "plan_gated" as const }
+        : item),
+    latestRun: {
+      ...completed.latestRun!,
+      serviceCoverage: {
+        ...completed.latestRun!.serviceCoverage,
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["source_unavailable"],
+        services: [],
+      },
+      postIncidentReviews: {
+        ...completed.latestRun!.postIncidentReviews,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["out_of_licence"],
+        planGated: true,
+      },
+      auditTrail: {
+        outcome: "insufficient_evidence",
+        coverage: "unknown",
+        coverageReasons: ["out_of_licence"],
+        recordCount: 0,
+        latestExecutionTime: null,
+        planGated: true,
+        summary: "Audit trail is not on this PagerDuty plan.",
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "PagerDuty could not be read completely" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /not on this plan/i })).toHaveCount(0);
 });

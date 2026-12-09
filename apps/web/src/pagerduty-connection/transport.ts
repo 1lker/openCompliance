@@ -11,8 +11,19 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 
-export type PagerdutyConnection = components["schemas"]["PagerdutyConnection"];
-export type PagerdutyRun = components["schemas"]["PagerdutyRun"];
+export type PagerdutyIncidentTimingStatus = components["schemas"]["PagerdutyIncidentTimingStatus"];
+export type PagerdutyIncidentOverviewRow = Omit<
+  components["schemas"]["PagerdutyIncidentOverviewRow"],
+  "timingStatus"
+> & {
+  timingStatus: PagerdutyIncidentTimingStatus | null;
+};
+export type PagerdutyRun = Omit<components["schemas"]["PagerdutyRun"], "incidents"> & {
+  incidents: PagerdutyIncidentOverviewRow[];
+};
+export type PagerdutyConnection = Omit<components["schemas"]["PagerdutyConnection"], "latestRun"> & {
+  latestRun: PagerdutyRun | null;
+};
 export type PagerdutySchedule = components["schemas"]["PagerdutySchedule"];
 export type PagerdutyScope = components["schemas"]["PagerdutyScope"];
 export type PagerdutyScopeState = components["schemas"]["PagerdutyScopeState"];
@@ -27,12 +38,10 @@ export type PagerdutyServiceCoverageRow = components["schemas"]["PagerdutyServic
 export type PagerdutyServiceCoverageStatus = components["schemas"]["PagerdutyServiceCoverageStatus"];
 export type PagerdutyIncidentTimingsAssessment = components["schemas"]["PagerdutyIncidentTimingsAssessment"];
 export type PagerdutyIncidentTimingRow = components["schemas"]["PagerdutyIncidentTimingRow"];
-export type PagerdutyIncidentTimingStatus = components["schemas"]["PagerdutyIncidentTimingStatus"];
 export type PagerdutyPostIncidentReviewsAssessment = components["schemas"]["PagerdutyPostIncidentReviewsAssessment"];
 export type PagerdutyPostIncidentReviewRow = components["schemas"]["PagerdutyPostIncidentReviewRow"];
 export type PagerdutyReviewCheckStatus = components["schemas"]["PagerdutyReviewCheckStatus"];
 export type PagerdutyAuditTrailAssessment = components["schemas"]["PagerdutyAuditTrailAssessment"];
-export type PagerdutyIncidentOverviewRow = components["schemas"]["PagerdutyIncidentOverviewRow"];
 
 export const PAGERDUTY_PATH = "/api/connectors/pagerduty";
 
@@ -225,7 +234,7 @@ function isIncidentOverviewRow(value: unknown): value is PagerdutyIncidentOvervi
     && isNullableTimestamp(value.resolvedAt)
     && isNullableCount(value.timeToAcknowledgeSeconds)
     && isNullableCount(value.timeToResolveSeconds)
-    && typeof value.timingStatus === "string" && timingStatuses.has(value.timingStatus)
+    && (value.timingStatus === null || (typeof value.timingStatus === "string" && timingStatuses.has(value.timingStatus)))
     && (value.reviewStatus === null || (typeof value.reviewStatus === "string" && reviewStatuses.has(value.reviewStatus)))
     && isNullableTimestamp(value.reviewCompletedAt)
     && isNonNegativeSafeInteger(value.actionItemsTotal)

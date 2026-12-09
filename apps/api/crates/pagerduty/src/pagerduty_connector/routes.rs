@@ -458,6 +458,7 @@ async fn read_connection(
                 &incident_timings,
                 &post_incident_reviews,
                 &receipt.parameters,
+                &receipt.inputs,
             );
             let tests = vec![
                 TestSummary {

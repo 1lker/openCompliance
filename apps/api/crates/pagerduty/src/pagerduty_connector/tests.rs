@@ -9,10 +9,14 @@ use super::{
     POST_INCIDENT_REVIEWS, RULES,
     auth::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID as ENV_CLIENT_ID, CLIENT_SECRET_FILE,
-        CORE_OAUTH_SCOPES, REGION, Region, SCOPE_AUDIT_RECORDS, SCOPE_ONCALLS, SUBDOMAIN,
-        SecretValue, TokenFailure, WORKSPACE, build_oauth_scope, valid_subdomain,
+        CORE_OAUTH_SCOPES, REGION, Region, SCOPE_AUDIT_RECORDS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
+        SCOPE_SERVICES, SUBDOMAIN, SecretValue, TokenFailure, WORKSPACE, build_oauth_scope,
+        valid_subdomain,
     },
-    client::{CLASSIC_PAGINATION_MAX_RECORDS, CursorPage, PagerdutyClient, classify_http_error},
+    client::{
+        CLASSIC_PAGINATION_MAX_RECORDS, ClassicPage, CursorPage, PagerdutyClient,
+        classify_http_error,
+    },
     observe,
     rules::{
         ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget,
@@ -21,8 +25,8 @@ use super::{
         Outcome, POST_INCIDENT_REVIEWS_PARAMETERS, RULE, Receipt, ReviewCheckStatus, RuleSettings,
         Schedule, Service, ServiceCoverageStatus, SourceError, User, audit_trail_result,
         evaluate_audit_trail, evaluate_incident_timings, evaluate_post_incident_reviews,
-        evaluate_service_coverage, incident_timings_result, normalize_priority_names,
-        post_incident_reviews_result, service_coverage_result,
+        evaluate_service_coverage, incident_overview_rows, incident_timings_result,
+        normalize_priority_names, post_incident_reviews_result, service_coverage_result,
     },
     run_complete,
     test_support::{
@@ -37,7 +41,8 @@ use super::{
 use crate::{
     access::AccessPolicy,
     connector_contract::{
-        CoverageReason, CoverageState, Outcome as ContractOutcome, health::HealthState, portable,
+        CheckResult, CoverageReason, CoverageState, Outcome as ContractOutcome,
+        health::HealthState, portable,
     },
     test_settings::{Settings, State as SettingState, Value as ParamValue},
 };
@@ -2483,4 +2488,1393 @@ fn large_incidents_and_reviews_trim_within_portable_max_bytes_and_replay_offline
     assert!(RULES.iter().any(|r| r.id == INCIDENT_TIMINGS.id));
     assert!(RULES.iter().any(|r| r.id == POST_INCIDENT_REVIEWS.id));
     assert!(RULES.iter().any(|r| r.id == AUDIT_TRAIL.id));
+}
+
+fn readdressed_bundle(check: &CheckResult, edit: impl FnOnce(&mut Value)) -> portable::Bundle {
+    let mut bundle = portable::export("northwind", check).unwrap();
+    edit(&mut bundle.record);
+    bundle.record.sort_all_objects();
+    let encoded = serde_json::to_vec(&bundle.record).unwrap();
+    let digest = open_compliance_google_workspace::portable::digest(&encoded);
+    let hex = digest.strip_prefix("sha256:").unwrap();
+    bundle.check_id = format!("{}-{hex}", check.collection().rule.check_prefix);
+    bundle
+}
+
+#[tokio::test]
+async fn pagination_boundaries_and_path_segment_validation() {
+    let fake = FakePagerduty::start().await;
+    let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
+
+    #[derive(serde::Deserialize)]
+    struct SyntheticClassicPage {
+        start: usize,
+        count: usize,
+        more: bool,
+        #[serde(default)]
+        total: Option<u64>,
+    }
+
+    let parse_classic = |bytes: &[u8]| -> Option<ClassicPage<usize>> {
+        let page: SyntheticClassicPage = serde_json::from_slice(bytes).ok()?;
+        let items = (page.start..page.start + page.count).collect();
+        Some(ClassicPage {
+            items,
+            more: page.more,
+            total: page.total,
+        })
+    };
+
+    // 1. Exact 10,000-record classic ceiling (`total == 10_000`, `offset == 9900`,
+    //    `page_len == 100`, `more == false`) succeeds cleanly.
+    fake.set(
+        "/services?limit=100&offset=0&total=true",
+        vec![Page::ok(json!({
+            "start": 0,
+            "count": 9900,
+            "more": true,
+            "total": CLASSIC_PAGINATION_MAX_RECORDS,
+        }))],
+    );
+    fake.set(
+        "/services?limit=100&offset=9900&total=true",
+        vec![Page::ok(json!({
+            "start": 9900,
+            "count": 100,
+            "more": false,
+            "total": CLASSIC_PAGINATION_MAX_RECORDS,
+        }))],
+    );
+    let exact_ceiling = client
+        .paginate_classic(
+            "/services",
+            &[],
+            &auth,
+            deadline_in(10),
+            parse_classic,
+            |item| Some(item.to_string()),
+        )
+        .await;
+    assert_eq!(exact_ceiling.error, None);
+    assert_eq!(
+        exact_ceiling.items.len(),
+        CLASSIC_PAGINATION_MAX_RECORDS as usize
+    );
+
+    // 2. `offset == 9900` + `page_len == 100` with `more == true` -> `next_offset == 10_000` ->
+    //    `PaginationGap`.
+    fake.set(
+        "/services?limit=100&offset=9900&total=true",
+        vec![Page::ok(json!({
+            "start": 9900,
+            "count": 100,
+            "more": true,
+            "total": CLASSIC_PAGINATION_MAX_RECORDS,
+        }))],
+    );
+    let past_ceiling = client
+        .paginate_classic(
+            "/services",
+            &[],
+            &auth,
+            deadline_in(10),
+            parse_classic,
+            |item| Some(item.to_string()),
+        )
+        .await;
+    assert_eq!(past_ceiling.error, Some(SourceError::PaginationGap));
+
+    // 3. Duplicate overlap across pages where `raw_count == total` (`2 + 2 == 4`) yet
+    //    `deduped.len() == 3 < total` fails closed as `PaginationGap`.
+    fake.set(
+        "/services?limit=100&offset=0&total=true",
+        vec![Page::ok(classic_page(
+            "services",
+            vec![
+                service_json("S1", "Alpha", "active", Some("P1")),
+                service_json("S2", "Beta", "active", Some("P1")),
+            ],
+            true,
+            Some(4),
+        ))],
+    );
+    fake.set(
+        "/services?limit=100&offset=2&total=true",
+        vec![Page::ok(classic_page(
+            "services",
+            vec![
+                service_json("S2", "Beta", "active", Some("P1")),
+                service_json("S3", "Gamma", "active", Some("P1")),
+            ],
+            false,
+            Some(4),
+        ))],
+    );
+    let dup_short = client.services(&auth, deadline_in(10)).await;
+    assert_eq!(dup_short.error, Some(SourceError::PaginationGap));
+    assert_eq!(dup_short.items.len(), 3);
+
+    // 4. Cursor pagination: whitespace-only cursor and 3-step cycle (`c1 -> c2 -> c1`) both fail
+    //    closed as `PaginationGap`.
+    #[derive(serde::Deserialize)]
+    struct CursorEnvelope {
+        items: Vec<Value>,
+        #[serde(default)]
+        more: Option<bool>,
+        #[serde(default)]
+        next_cursor: Option<String>,
+    }
+
+    let parse_cursor = |bytes: &[u8]| -> Option<CursorPage<String>> {
+        let env: CursorEnvelope = serde_json::from_slice(bytes).ok()?;
+        let items = env
+            .items
+            .into_iter()
+            .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        Some(CursorPage {
+            items,
+            more: env.more,
+            next_cursor: env.next_cursor,
+        })
+    };
+
+    fake.set(
+        "/incidents/reviews?limit=100",
+        vec![Page::ok(cursor_page(
+            "items",
+            vec![json!({"id": "R1"})],
+            Some(true),
+            Some("   "),
+        ))],
+    );
+    let whitespace_cursor = client
+        .paginate_cursor(
+            "/incidents/reviews",
+            &[],
+            &auth,
+            deadline_in(10),
+            parse_cursor,
+            |id| Some(id.clone()),
+        )
+        .await;
+    assert_eq!(whitespace_cursor.error, Some(SourceError::PaginationGap));
+
+    fake.set(
+        "/incidents/reviews?limit=100",
+        vec![Page::ok(cursor_page(
+            "items",
+            vec![json!({"id": "R1"})],
+            Some(true),
+            Some("c1"),
+        ))],
+    );
+    fake.set(
+        "/incidents/reviews?limit=100&cursor=c1",
+        vec![Page::ok(cursor_page(
+            "items",
+            vec![json!({"id": "R2"})],
+            Some(true),
+            Some("c2"),
+        ))],
+    );
+    fake.set(
+        "/incidents/reviews?limit=100&cursor=c2",
+        vec![Page::ok(cursor_page(
+            "items",
+            vec![json!({"id": "R3"})],
+            Some(true),
+            Some("c1"),
+        ))],
+    );
+    let three_step_cycle = client
+        .paginate_cursor(
+            "/incidents/reviews",
+            &[],
+            &auth,
+            deadline_in(10),
+            parse_cursor,
+            |id| Some(id.clone()),
+        )
+        .await;
+    assert_eq!(three_step_cycle.error, Some(SourceError::PaginationGap));
+
+    // 5. Path-segment validation rejects traversal, query, fragment, encoding, and whitespace
+    //    characters without issuing any HTTP request.
+    let requests_before = fake.requests().len();
+    for unsafe_id in [
+        "",
+        ".",
+        "..",
+        "../users",
+        "foo/bar",
+        "foo\\bar",
+        "foo?bar",
+        "foo#baz",
+        "foo%2fbar",
+        "foo bar",
+        "foo\nbar",
+    ] {
+        let listing = client
+            .incident_log_entries(&auth, unsafe_id, deadline_in(5))
+            .await;
+        assert_eq!(
+            listing.error,
+            Some(SourceError::InvalidResponse),
+            "unsafe incident id {unsafe_id:?} must be refused"
+        );
+    }
+    assert_eq!(fake.requests().len(), requests_before);
+}
+
+#[test]
+fn rule1_exact_oncall_boundaries_multilevel_v3_failure_whitespace_and_direct_user() {
+    let now = sample_time();
+
+    // Exact boundary: `start == observed_at` is ACTIVE; `end == observed_at` is NOT active.
+    let mut boundary_inputs = Inputs::empty(now);
+    boundary_inputs.services = vec![
+        Service {
+            id: "SVC-START-EQ".to_owned(),
+            name: Some("Start Inclusive Service".to_owned()),
+            summary: None,
+            status: "maintenance".to_owned(),
+            escalation_policy_id: Some("EP-START".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-END-EQ".to_owned(),
+            name: Some("End Exclusive Service".to_owned()),
+            summary: None,
+            status: "critical".to_owned(),
+            escalation_policy_id: Some("EP-END".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-MULTILEVEL".to_owned(),
+            name: Some("Multi-Level Policy Service".to_owned()),
+            summary: None,
+            status: "active".to_owned(),
+            escalation_policy_id: Some("EP-MULTI".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-V3-EMPTY".to_owned(),
+            name: Some("Unstaffed V3 Shift Service".to_owned()),
+            summary: None,
+            status: "active".to_owned(),
+            escalation_policy_id: Some("EP-V3-EMPTY".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-DIRECT-ONLY-ONCALL".to_owned(),
+            name: Some("Direct User Oncall Only Service".to_owned()),
+            summary: None,
+            status: "active".to_owned(),
+            escalation_policy_id: Some("EP-DIRECT-AND-EMPTY-SCHED".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-BLANK-EP".to_owned(),
+            name: Some("Blank Policy Ref Service".to_owned()),
+            summary: None,
+            status: "active".to_owned(),
+            escalation_policy_id: Some("   ".to_owned()),
+            escalation_policy_summary: None,
+        },
+        Service {
+            id: "SVC-DISABLED-CASE".to_owned(),
+            name: Some("Disabled Mixed Case".to_owned()),
+            summary: None,
+            status: " Disabled ".to_owned(),
+            escalation_policy_id: None,
+            escalation_policy_summary: None,
+        },
+    ];
+    boundary_inputs.escalation_policies = vec![
+        EscalationPolicy {
+            id: "EP-START".to_owned(),
+            name: Some("Start Policy".to_owned()),
+            summary: None,
+            escalation_rules: vec![EscalationRule {
+                id: None,
+                escalation_delay_in_minutes: Some(15),
+                targets: vec![EscalationTarget {
+                    id: "SCH-START".to_owned(),
+                    kind: "schedule_reference".to_owned(),
+                    summary: None,
+                }],
+            }],
+        },
+        EscalationPolicy {
+            id: "EP-END".to_owned(),
+            name: Some("End Policy".to_owned()),
+            summary: None,
+            escalation_rules: vec![EscalationRule {
+                id: None,
+                escalation_delay_in_minutes: Some(15),
+                targets: vec![EscalationTarget {
+                    id: "SCH-END".to_owned(),
+                    kind: "schedule_reference".to_owned(),
+                    summary: None,
+                }],
+            }],
+        },
+        // Level 1 pages direct user only; Level 2 targets a valid schedule with active on-call.
+        EscalationPolicy {
+            id: "EP-MULTI".to_owned(),
+            name: Some("Multi-Level Policy".to_owned()),
+            summary: None,
+            escalation_rules: vec![
+                EscalationRule {
+                    id: Some("L1".to_owned()),
+                    escalation_delay_in_minutes: Some(10),
+                    targets: vec![EscalationTarget {
+                        id: "U1".to_owned(),
+                        kind: "user_reference".to_owned(),
+                        summary: Some("Direct User".to_owned()),
+                    }],
+                },
+                EscalationRule {
+                    id: Some("L2".to_owned()),
+                    escalation_delay_in_minutes: Some(15),
+                    targets: vec![EscalationTarget {
+                        id: "SCH-MULTI".to_owned(),
+                        kind: "schedule_reference".to_owned(),
+                        summary: Some("Level 2 Schedule".to_owned()),
+                    }],
+                },
+            ],
+        },
+        // V3 shift-based schedule with NO active oncall MUST fail as NoActiveOncall.
+        EscalationPolicy {
+            id: "EP-V3-EMPTY".to_owned(),
+            name: Some("Empty V3 Policy".to_owned()),
+            summary: None,
+            escalation_rules: vec![EscalationRule {
+                id: None,
+                escalation_delay_in_minutes: Some(15),
+                targets: vec![EscalationTarget {
+                    id: "SCH-V3-EMPTY".to_owned(),
+                    kind: "schedule_v3_reference".to_owned(),
+                    summary: Some("Unstaffed V3 Shifts".to_owned()),
+                }],
+            }],
+        },
+        // Policy has a valid v2 schedule (unstaffed) AND a direct user target with an active
+        // direct-user oncall (`schedule: None`): MUST still fail as NoActiveOncall.
+        EscalationPolicy {
+            id: "EP-DIRECT-AND-EMPTY-SCHED".to_owned(),
+            name: Some("Mixed Policy".to_owned()),
+            summary: None,
+            escalation_rules: vec![EscalationRule {
+                id: None,
+                escalation_delay_in_minutes: Some(15),
+                targets: vec![
+                    EscalationTarget {
+                        id: "U1".to_owned(),
+                        kind: "user_reference".to_owned(),
+                        summary: None,
+                    },
+                    EscalationTarget {
+                        id: "SCH-UNSTAFFED".to_owned(),
+                        kind: "schedule_reference".to_owned(),
+                        summary: None,
+                    },
+                ],
+            }],
+        },
+    ];
+    boundary_inputs.schedules = vec![
+        Schedule {
+            id: "SCH-START".to_owned(),
+            name: Some("Start Schedule".to_owned()),
+            summary: None,
+            time_zone: Some("UTC".to_owned()),
+            users: Vec::new(),
+        },
+        Schedule {
+            id: "SCH-END".to_owned(),
+            name: Some("End Schedule".to_owned()),
+            summary: None,
+            time_zone: Some("UTC".to_owned()),
+            users: Vec::new(),
+        },
+        Schedule {
+            id: "SCH-MULTI".to_owned(),
+            name: Some("Level 2 Schedule".to_owned()),
+            summary: None,
+            time_zone: Some("UTC".to_owned()),
+            users: Vec::new(),
+        },
+        Schedule {
+            id: "SCH-UNSTAFFED".to_owned(),
+            name: Some("Unstaffed Schedule".to_owned()),
+            summary: None,
+            time_zone: Some("UTC".to_owned()),
+            users: Vec::new(),
+        },
+    ];
+    boundary_inputs.oncalls = vec![
+        Oncall {
+            escalation_policy_id: Some("EP-START".to_owned()),
+            escalation_policy_summary: None,
+            escalation_level: Some(1),
+            schedule_id: Some("SCH-START".to_owned()),
+            schedule_kind: Some("schedule_reference".to_owned()),
+            schedule_summary: None,
+            user_id: Some("U1".to_owned()),
+            user_summary: Some("Priya".to_owned()),
+            start: Some(now),
+            end: Some(now + ChronoDuration::hours(1)),
+        },
+        Oncall {
+            escalation_policy_id: Some("EP-END".to_owned()),
+            escalation_policy_summary: None,
+            escalation_level: Some(1),
+            schedule_id: Some("SCH-END".to_owned()),
+            schedule_kind: Some("schedule_reference".to_owned()),
+            schedule_summary: None,
+            user_id: Some("U1".to_owned()),
+            user_summary: Some("Priya".to_owned()),
+            start: Some(now - ChronoDuration::hours(1)),
+            end: Some(now),
+        },
+        Oncall {
+            escalation_policy_id: Some("EP-MULTI".to_owned()),
+            escalation_policy_summary: None,
+            escalation_level: Some(2),
+            schedule_id: Some("SCH-MULTI".to_owned()),
+            schedule_kind: Some("schedule_reference".to_owned()),
+            schedule_summary: None,
+            user_id: Some("U2".to_owned()),
+            user_summary: Some("Samira".to_owned()),
+            start: Some(now - ChronoDuration::minutes(30)),
+            end: Some(now + ChronoDuration::hours(2)),
+        },
+        // Direct user oncall (`schedule_id: None`) MUST NOT satisfy schedule coverage.
+        Oncall {
+            escalation_policy_id: Some("EP-DIRECT-AND-EMPTY-SCHED".to_owned()),
+            escalation_policy_summary: None,
+            escalation_level: Some(1),
+            schedule_id: None,
+            schedule_kind: None,
+            schedule_summary: None,
+            user_id: Some("U1".to_owned()),
+            user_summary: Some("Priya".to_owned()),
+            start: None,
+            end: None,
+        },
+    ];
+
+    let (assessment, _) = evaluate_service_coverage(&boundary_inputs);
+    assert_eq!(assessment.outcome, Outcome::Failed);
+    assert_eq!(assessment.total_services, 7);
+    assert_eq!(assessment.disabled_services, 1);
+    assert_eq!(assessment.enabled_services, 6);
+    assert_eq!(assessment.covered_services, 2);
+    assert_eq!(assessment.missing_escalation_policy_services, 1);
+    assert_eq!(assessment.no_schedule_services, 0);
+    assert_eq!(assessment.no_active_oncall_services, 3);
+
+    let status_of = |service_id: &str| {
+        assessment
+            .services
+            .iter()
+            .find(|row| row.service_id == service_id)
+            .unwrap()
+            .status
+    };
+    assert_eq!(status_of("SVC-START-EQ"), ServiceCoverageStatus::Covered);
+    assert_eq!(
+        status_of("SVC-END-EQ"),
+        ServiceCoverageStatus::NoActiveOncall
+    );
+    assert_eq!(status_of("SVC-MULTILEVEL"), ServiceCoverageStatus::Covered);
+    assert_eq!(
+        status_of("SVC-V3-EMPTY"),
+        ServiceCoverageStatus::NoActiveOncall
+    );
+    assert_eq!(
+        status_of("SVC-DIRECT-ONLY-ONCALL"),
+        ServiceCoverageStatus::NoActiveOncall
+    );
+    assert_eq!(
+        status_of("SVC-BLANK-EP"),
+        ServiceCoverageStatus::MissingEscalationPolicy
+    );
+}
+
+#[test]
+fn rules_2_and_3_independent_lookback_windows_custom_priority_and_action_item_edge_cases() {
+    let now = sample_time();
+
+    // 1. Different lookback windows on Rule 2 (7d) vs Rule 3 (30d): each rule filters incidents
+    //    strictly to its own `[observed_at - lookback_days, observed_at]` window.
+    let mut window_inputs = Inputs::empty(now);
+    window_inputs.window_from = Some(now - ChronoDuration::days(30));
+    let inc_2d = sample_incident(
+        "INC-2D",
+        "resolved",
+        "high",
+        now - ChronoDuration::days(2),
+        Some(now - ChronoDuration::days(2) + ChronoDuration::minutes(5)),
+        Some(now - ChronoDuration::days(2) + ChronoDuration::minutes(30)),
+    );
+    let inc_7d_exact = sample_incident(
+        "INC-7D-EXACT",
+        "resolved",
+        "high",
+        now - ChronoDuration::days(7),
+        Some(now - ChronoDuration::days(7) + ChronoDuration::minutes(5)),
+        Some(now - ChronoDuration::days(7) + ChronoDuration::minutes(30)),
+    );
+    let inc_15d = sample_incident(
+        "INC-15D",
+        "resolved",
+        "high",
+        now - ChronoDuration::days(15),
+        None, // Missing ack: MUST NOT fail Rule 2 because 15d > Rule 2's 7d window!
+        Some(now - ChronoDuration::days(15) + ChronoDuration::minutes(30)),
+    );
+    let inc_31d = sample_incident(
+        "INC-31D",
+        "resolved",
+        "high",
+        now - ChronoDuration::days(31),
+        None,
+        Some(now - ChronoDuration::days(31) + ChronoDuration::minutes(30)),
+    );
+    window_inputs.incidents = vec![inc_2d, inc_7d_exact, inc_15d, inc_31d];
+
+    let rule2_7d = Settings::defaults(INCIDENT_TIMINGS_PARAMETERS.parameters).with_for(
+        INCIDENT_TIMINGS_PARAMETERS.parameters,
+        INCIDENT_LOOKBACK_DAYS.key,
+        ParamValue::Days { days: 7 },
+    );
+    let rule3_30d = Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters).with_for(
+        POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+        INCIDENT_LOOKBACK_DAYS.key,
+        ParamValue::Days { days: 30 },
+    );
+
+    let (timings, _) = evaluate_incident_timings(&window_inputs, &rule2_7d);
+    assert_eq!(timings.outcome, Outcome::Passed);
+    assert_eq!(timings.total_incidents, 2);
+    let timing_ids: Vec<&str> = timings
+        .incidents
+        .iter()
+        .map(|row| row.incident_id.as_str())
+        .collect();
+    assert_eq!(timing_ids, vec!["INC-7D-EXACT", "INC-2D"]);
+
+    let (reviews, _) = evaluate_post_incident_reviews(&window_inputs, &rule3_30d);
+    assert_eq!(reviews.outcome, Outcome::Failed);
+    assert_eq!(reviews.major_incidents, 3);
+    assert_eq!(reviews.missing_reviews, 3);
+    let review_ids: Vec<&str> = reviews
+        .incidents
+        .iter()
+        .map(|row| row.incident_id.as_str())
+        .collect();
+    assert_eq!(review_ids, vec!["INC-15D", "INC-7D-EXACT", "INC-2D"]);
+
+    // 2. Custom `major_incident_priorities`: an incident with `priority: None` and
+    //    `urgency: "high"` is NOT a major incident, whereas blank `priority.name` falls back to
+    //    trimmed `priority.summary`.
+    let t0 = now - ChronoDuration::hours(4);
+    let mut prio_inputs = Inputs::empty(now);
+    prio_inputs.window_from = Some(now - ChronoDuration::days(30));
+    let high_no_prio = sample_incident(
+        "INC-HIGH-NOPRIO",
+        "resolved",
+        "high",
+        t0,
+        Some(t0 + ChronoDuration::minutes(2)),
+        Some(t0 + ChronoDuration::minutes(20)),
+    );
+    let mut blank_name_sev1 = sample_incident(
+        "INC-BLANK-NAME",
+        "resolved",
+        "low",
+        t0 + ChronoDuration::minutes(1),
+        Some(t0 + ChronoDuration::minutes(3)),
+        Some(t0 + ChronoDuration::minutes(25)),
+    );
+    blank_name_sev1.priority_id = Some("PRIO-1".to_owned());
+    blank_name_sev1.priority_name = Some("   ".to_owned());
+    blank_name_sev1.priority_summary = Some(" sev1 ".to_owned());
+    prio_inputs.incidents = vec![high_no_prio, blank_name_sev1];
+
+    let custom_prios = Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters).with_for(
+        POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+        MAJOR_INCIDENT_PRIORITIES.key,
+        ParamValue::Names {
+            names: vec![" P1 ".to_owned(), "SEV1".to_owned(), "p1".to_owned()],
+        },
+    );
+    let (prio_eval, _) = evaluate_post_incident_reviews(&prio_inputs, &custom_prios);
+    assert_eq!(prio_eval.outcome, Outcome::Failed);
+    assert_eq!(prio_eval.major_incidents, 1);
+    assert_eq!(prio_eval.incidents[0].incident_id, "INC-BLANK-NAME");
+
+    // 3. Action items follow-up traps:
+    //    - `action_item_count: 1, completed_action_item_count: 1` with listed item having
+    //      `completed_at: None` MUST fail as `FollowUpsIncomplete`.
+    //    - `action_item_count: 2, completed_action_item_count: 1` with 0 listed items MUST fail
+    //      as `FollowUpsIncomplete`.
+    let mut followup_inputs = Inputs::empty(now);
+    followup_inputs.window_from = Some(now - ChronoDuration::days(30));
+    followup_inputs.incidents = vec![
+        sample_incident(
+            "INC-NULL-COMPLETED-AT",
+            "resolved",
+            "high",
+            t0,
+            Some(t0 + ChronoDuration::minutes(2)),
+            Some(t0 + ChronoDuration::minutes(20)),
+        ),
+        sample_incident(
+            "INC-COUNT-GAP-ZERO-LISTED",
+            "resolved",
+            "high",
+            t0 + ChronoDuration::minutes(5),
+            Some(t0 + ChronoDuration::minutes(7)),
+            Some(t0 + ChronoDuration::minutes(25)),
+        ),
+    ];
+    followup_inputs.incident_reviews = vec![
+        IncidentReview {
+            id: "REV-A".to_owned(),
+            incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
+            title: Some("Review A".to_owned()),
+            status: "completed".to_owned(),
+            created_at: t0 + ChronoDuration::hours(1),
+            updated_at: Some(t0 + ChronoDuration::hours(2)),
+            completed_at: Some(t0 + ChronoDuration::hours(2)),
+            action_item_count: 1,
+            completed_action_item_count: 1,
+        },
+        IncidentReview {
+            id: "REV-B".to_owned(),
+            incident_id: "INC-COUNT-GAP-ZERO-LISTED".to_owned(),
+            title: Some("Review B".to_owned()),
+            status: "completed".to_owned(),
+            created_at: t0 + ChronoDuration::hours(1),
+            updated_at: Some(t0 + ChronoDuration::hours(2)),
+            completed_at: Some(t0 + ChronoDuration::hours(2)),
+            action_item_count: 2,
+            completed_action_item_count: 1,
+        },
+    ];
+    followup_inputs.action_items = vec![ActionItem {
+        id: "AI-NULL-TS".to_owned(),
+        incident_id: "INC-NULL-COMPLETED-AT".to_owned(),
+        name: "Close alert threshold gap".to_owned(),
+        status: "completed".to_owned(),
+        priority: Some("high".to_owned()),
+        assignee: Some("Priya".to_owned()),
+        due_at: None,
+        completed_at: None,
+        created_at: t0 + ChronoDuration::hours(1),
+    }];
+    let (followup_eval, _) = evaluate_post_incident_reviews(&followup_inputs, &rule3_30d);
+    assert_eq!(followup_eval.outcome, Outcome::Failed);
+    assert_eq!(followup_eval.incomplete_follow_ups, 2);
+    assert!(
+        followup_eval
+            .incidents
+            .iter()
+            .all(|row| row.status == ReviewCheckStatus::FollowUpsIncomplete)
+    );
+}
+
+#[test]
+fn portable_replay_judges_reject_readdressed_tampering_across_all_four_rules() {
+    let now = sample_time();
+    let t0 = now - ChronoDuration::hours(3);
+    let settings = RuleSettings::defaults();
+
+    // Build checks for all 4 rules (Rules 1-3 Failing, Rule 4 Passing).
+    let mut inputs = Inputs::empty(now);
+    inputs.window_from = Some(now - ChronoDuration::days(30));
+    inputs.services = vec![Service {
+        id: "SVC-1".to_owned(),
+        name: Some("Orphan Service".to_owned()),
+        summary: None,
+        status: "active".to_owned(),
+        escalation_policy_id: None,
+        escalation_policy_summary: None,
+    }];
+    inputs.incidents = vec![sample_incident(
+        "INC-1",
+        "resolved",
+        "high",
+        t0,
+        None,
+        Some(t0 + ChronoDuration::minutes(20)),
+    )];
+    inputs.audit_records = vec![AuditRecord {
+        id: "AUD-1".to_owned(),
+        execution_time: now - ChronoDuration::minutes(10),
+        action: "service.update".to_owned(),
+        root_resource_id: Some("SVC-1".to_owned()),
+        root_resource_kind: Some("service".to_owned()),
+        root_resource_summary: Some("Orphan Service".to_owned()),
+    }];
+
+    let (svc_eval, _) = evaluate_service_coverage(&inputs);
+    let svc_check = service_coverage_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &inputs,
+        &svc_eval,
+        now,
+    );
+    let (timings_eval, _) = evaluate_incident_timings(&inputs, &settings.incident_timings);
+    let timings_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &inputs,
+        &timings_eval,
+        &settings.incident_timings,
+        now,
+    );
+    let (reviews_eval, _) =
+        evaluate_post_incident_reviews(&inputs, &settings.post_incident_reviews);
+    let reviews_check = post_incident_reviews_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &inputs,
+        &reviews_eval,
+        &settings.post_incident_reviews,
+        now,
+    );
+    let (audit_eval, _) = evaluate_audit_trail(&inputs);
+    let audit_check = audit_trail_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &inputs,
+        &audit_eval,
+        now,
+    );
+
+    // Sanity check: unmodified readdressed bundles verify through both replay_judged and
+    // verify_judged; a mismatched digest is rejected.
+    for (check, expected) in [
+        (&svc_check, ContractOutcome::Failed),
+        (&timings_check, ContractOutcome::Failed),
+        (&reviews_check, ContractOutcome::Failed),
+        (&audit_check, ContractOutcome::Passed),
+    ] {
+        let bundle = readdressed_bundle(check, |_| {});
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        let digest = open_compliance_google_workspace::portable::digest(&bytes);
+        assert_eq!(
+            portable::verify_judged(bytes.as_slice(), &digest, RULES, &JUDGES)
+                .unwrap()
+                .outcome,
+            expected
+        );
+        assert!(portable::verify_judged(bytes.as_slice(), "sha256:0000", RULES, &JUDGES).is_err());
+    }
+
+    // Rule 1 judge tampering (even after readdressing check_id):
+    assert!(
+        readdressed_bundle(&svc_check, |doc| {
+            doc["outcome"] = json!("passed");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&svc_check, |doc| {
+            doc["judged"]["coveredServices"] = json!(1);
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&svc_check, |doc| {
+            doc["judged"]["extraField"] = json!(true);
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&svc_check, |doc| {
+            doc["coverage"] = json!({"state": "partial", "reasons": ["rate_limit"]});
+            doc["outcome"] = json!("passed");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+
+    // Rule 2 judge tampering (even after readdressing check_id):
+    assert!(
+        readdressed_bundle(&timings_check, |doc| {
+            doc["outcome"] = json!("passed");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&timings_check, |doc| {
+            doc["judged"]["totalIncidents"] = json!(99);
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&timings_check, |doc| {
+            doc["settings"][0] = json!({
+                "key": INCIDENT_LOOKBACK_DAYS.key,
+                "label": INCIDENT_LOOKBACK_DAYS.label,
+                "state": "operator",
+                "value": {"kind": "days", "days": 181},
+            });
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+
+    // Rule 3 judge tampering (even after readdressing check_id):
+    assert!(
+        readdressed_bundle(&reviews_check, |doc| {
+            doc["outcome"] = json!("passed");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&reviews_check, |doc| {
+            doc["judged"]["majorIncidents"] = json!(5);
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&reviews_check, |doc| {
+            doc["settings"][1] = json!({
+                "key": MAJOR_INCIDENT_PRIORITIES.key,
+                "label": MAJOR_INCIDENT_PRIORITIES.label,
+                "state": "operator",
+                "value": {"kind": "names", "names": ["SEV1"]},
+            });
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+
+    // Rule 4 judge tampering (even after readdressing check_id):
+    assert!(
+        readdressed_bundle(&audit_check, |doc| {
+            doc["outcome"] = json!("failed");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&audit_check, |doc| {
+            doc["judged"] = json!({"complete": false, "recordCount": 1});
+            doc["outcome"] = json!("insufficient_evidence");
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+    assert!(
+        readdressed_bundle(&audit_check, |doc| {
+            doc["settings"] = json!([{
+                "key": "unexpected",
+                "label": "Unexpected",
+                "state": "unset",
+            }]);
+        })
+        .replay_judged(RULES, &JUDGES)
+        .is_err()
+    );
+}
+
+#[test]
+fn incident_overview_rows_unions_review_only_incidents_with_null_timing_status() {
+    let now = sample_time();
+
+    // (a) review_lookback_days (30d) > incident_lookback_days (7d) with a failing older major
+    //     incident outside Rule 2's window: Rule 3's incident must still appear in the overview
+    //     table, sorted failing-first, with timing_status = None and metadata hydrated from inputs.
+    let mut wider_review_inputs = Inputs::empty(now);
+    wider_review_inputs.window_from = Some(now - ChronoDuration::days(30));
+    wider_review_inputs.services = vec![Service {
+        id: "PSVC1".to_owned(),
+        name: Some("Checkout API Service".to_owned()),
+        summary: None,
+        status: "active".to_owned(),
+        escalation_policy_id: Some("PEPOL1".to_owned()),
+        escalation_policy_summary: None,
+    }];
+    let recent_created = now - ChronoDuration::days(1);
+    let recent_ack = recent_created + ChronoDuration::minutes(2);
+    let recent_res = recent_created + ChronoDuration::minutes(15);
+    let mut recent = sample_incident(
+        "PINC-RECENT",
+        "resolved",
+        "low",
+        recent_created,
+        Some(recent_ack),
+        Some(recent_res),
+    );
+    recent.incident_number = Some(101);
+
+    let older_created = now - ChronoDuration::days(15);
+    let older_ack = older_created + ChronoDuration::minutes(5);
+    let older_res = older_created + ChronoDuration::minutes(40);
+    let mut older_major = sample_incident(
+        "PINC-OLDER-MAJOR",
+        "resolved",
+        "high",
+        older_created,
+        Some(older_ack),
+        Some(older_res),
+    );
+    older_major.incident_number = Some(99);
+    older_major.priority_name = Some("P1".to_owned());
+    wider_review_inputs.incidents = vec![recent, older_major];
+
+    let split_window_settings = RuleSettings {
+        incident_timings: Settings::defaults(INCIDENT_TIMINGS_PARAMETERS.parameters).with_for(
+            INCIDENT_TIMINGS_PARAMETERS.parameters,
+            INCIDENT_LOOKBACK_DAYS.key,
+            ParamValue::Days { days: 7 },
+        ),
+        post_incident_reviews: Settings::defaults(POST_INCIDENT_REVIEWS_PARAMETERS.parameters)
+            .with_for(
+                POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+                INCIDENT_LOOKBACK_DAYS.key,
+                ParamValue::Days { days: 30 },
+            ),
+    };
+    let (timings, _) = evaluate_incident_timings(
+        &wider_review_inputs,
+        &split_window_settings.incident_timings,
+    );
+    let (reviews, _) = evaluate_post_incident_reviews(
+        &wider_review_inputs,
+        &split_window_settings.post_incident_reviews,
+    );
+    assert_eq!(timings.incidents.len(), 1);
+    assert_eq!(reviews.incidents.len(), 1);
+
+    let rows = incident_overview_rows(
+        &timings,
+        &reviews,
+        &split_window_settings.parameters(),
+        &wider_review_inputs,
+    );
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].incident_id, "PINC-OLDER-MAJOR");
+    assert_eq!(rows[0].incident_number, Some(99));
+    assert_eq!(rows[0].title, "Incident PINC-OLDER-MAJOR");
+    assert_eq!(rows[0].status, "resolved");
+    assert_eq!(rows[0].urgency, "high");
+    assert_eq!(rows[0].priority_name.as_deref(), Some("P1"));
+    assert_eq!(
+        rows[0].service_name.as_deref(),
+        Some("Checkout API Service")
+    );
+    assert!(rows[0].major_incident);
+    assert_eq!(rows[0].created_at, older_created);
+    assert_eq!(rows[0].acknowledged_at, Some(older_ack));
+    assert_eq!(rows[0].resolved_at, Some(older_res));
+    assert_eq!(rows[0].time_to_acknowledge_seconds, Some(300));
+    assert_eq!(rows[0].time_to_resolve_seconds, Some(2400));
+    assert_eq!(rows[0].timing_status, None);
+    assert_eq!(
+        rows[0].review_status,
+        Some(ReviewCheckStatus::MissingReview)
+    );
+    assert_eq!(
+        serde_json::to_value(&rows[0]).unwrap()["timingStatus"],
+        Value::Null
+    );
+
+    assert_eq!(rows[1].incident_id, "PINC-RECENT");
+    assert_eq!(rows[1].timing_status, Some(IncidentTimingStatus::Recorded));
+    assert_eq!(rows[1].review_status, None);
+
+    // (b) incident_logs_error fails Rule 2 (InsufficientEvidence, 0 timing rows) while Rule 3
+    //     completes: Rule 3's major incident must appear in incident_overview_rows with
+    //     timing_status = None and hydrated metadata from receipt inputs.
+    let mut logs_failed_inputs = Inputs::empty(now);
+    logs_failed_inputs.window_from = Some(now - ChronoDuration::days(30));
+    logs_failed_inputs.incident_logs_error = Some(SourceError::Unavailable);
+    let inc_created = now - ChronoDuration::hours(5);
+    let inc_res = inc_created + ChronoDuration::minutes(30);
+    let mut inc = sample_incident(
+        "PINC-LOGS-UNAVAIL",
+        "resolved",
+        "high",
+        inc_created,
+        None,
+        Some(inc_res),
+    );
+    inc.incident_number = Some(205);
+    inc.priority_name = Some("SEV1".to_owned());
+    logs_failed_inputs.incidents = vec![inc];
+    logs_failed_inputs.incident_reviews = vec![IncidentReview {
+        id: "PRVW-205".to_owned(),
+        incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
+        title: Some("Database failover review".to_owned()),
+        status: "completed".to_owned(),
+        created_at: inc_res + ChronoDuration::minutes(10),
+        updated_at: Some(inc_res + ChronoDuration::hours(1)),
+        completed_at: Some(inc_res + ChronoDuration::hours(1)),
+        action_item_count: 2,
+        completed_action_item_count: 1,
+    }];
+    logs_failed_inputs.action_items = vec![
+        ActionItem {
+            id: "PAI-1".to_owned(),
+            incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
+            name: "Document runbook".to_owned(),
+            status: "completed".to_owned(),
+            priority: None,
+            assignee: None,
+            due_at: None,
+            completed_at: Some(inc_res + ChronoDuration::minutes(45)),
+            created_at: inc_res + ChronoDuration::minutes(15),
+        },
+        ActionItem {
+            id: "PAI-2".to_owned(),
+            incident_id: "PINC-LOGS-UNAVAIL".to_owned(),
+            name: "Automate failover drill".to_owned(),
+            status: "incomplete".to_owned(),
+            priority: None,
+            assignee: None,
+            due_at: None,
+            completed_at: None,
+            created_at: inc_res + ChronoDuration::minutes(15),
+        },
+    ];
+
+    let default_settings = RuleSettings::defaults();
+    let (failed_timings, _) =
+        evaluate_incident_timings(&logs_failed_inputs, &default_settings.incident_timings);
+    let (completed_reviews, _) = evaluate_post_incident_reviews(
+        &logs_failed_inputs,
+        &default_settings.post_incident_reviews,
+    );
+    assert_eq!(failed_timings.outcome, Outcome::InsufficientEvidence);
+    assert!(failed_timings.incidents.is_empty());
+    assert_eq!(completed_reviews.outcome, Outcome::Failed);
+    assert_eq!(completed_reviews.incidents.len(), 1);
+
+    let rows = incident_overview_rows(
+        &failed_timings,
+        &completed_reviews,
+        &default_settings.parameters(),
+        &logs_failed_inputs,
+    );
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].incident_id, "PINC-LOGS-UNAVAIL");
+    assert_eq!(rows[0].incident_number, Some(205));
+    assert_eq!(rows[0].status, "resolved");
+    assert_eq!(rows[0].urgency, "high");
+    assert_eq!(rows[0].priority_name.as_deref(), Some("SEV1"));
+    assert_eq!(rows[0].service_name.as_deref(), Some("Checkout API"));
+    assert!(rows[0].major_incident);
+    assert_eq!(rows[0].acknowledged_at, None);
+    assert_eq!(rows[0].resolved_at, Some(inc_res));
+    assert_eq!(rows[0].time_to_acknowledge_seconds, None);
+    assert_eq!(rows[0].time_to_resolve_seconds, Some(1800));
+    assert_eq!(rows[0].timing_status, None);
+    assert_eq!(
+        rows[0].review_status,
+        Some(ReviewCheckStatus::FollowUpsIncomplete)
+    );
+    assert_eq!(rows[0].action_items_completed, 1);
+    assert_eq!(rows[0].action_items_total, 2);
+    assert!(rows[0].reason.contains("follow-up action items"));
+}
+
+#[test]
+fn services_scope_denied_does_not_attach_scope_not_granted_to_complete_rule_2_check() {
+    let now = sample_time();
+    let settings = RuleSettings::defaults();
+    let created = now - ChronoDuration::hours(4);
+    let ack = created + ChronoDuration::minutes(3);
+    let resolved = created + ChronoDuration::minutes(25);
+
+    let mut inputs = Inputs::empty(now);
+    inputs.window_from = Some(now - ChronoDuration::days(30));
+    inputs.services_error = Some(SourceError::ScopeDenied);
+    inputs.missing_scopes.push(SCOPE_SERVICES.to_owned());
+    inputs.incidents = vec![sample_incident(
+        "PINC-SVC-DENIED",
+        "resolved",
+        "low",
+        created,
+        Some(ack),
+        Some(resolved),
+    )];
+
+    let (assessment, judged) = evaluate_incident_timings(&inputs, &settings.incident_timings);
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.coverage, CoverageState::Complete);
+    assert!(judged.complete);
+    assert_eq!(
+        assessment.incidents[0].service_name.as_deref(),
+        Some("Checkout API")
+    );
+
+    let check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &inputs,
+        &assessment,
+        &settings.incident_timings,
+        now,
+    );
+    assert_eq!(check.outcome(), ContractOutcome::Passed);
+    assert_eq!(check.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        !check
+            .observations()
+            .iter()
+            .any(|obs| obs.label == "Scope not granted" || obs.key.starts_with("scope-")),
+        "complete Rule 2 check must not carry a contradictory Scope not granted observation"
+    );
+    assert_eq!(
+        portable::export("northwind", &check)
+            .unwrap()
+            .replay_judged(RULES, &JUDGES)
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    // When incidents.read itself is denied alongside services.read, Rule 2 is incomplete and
+    // reports only incidents.read (not services.read).
+    let mut incidents_denied = inputs.clone();
+    incidents_denied.incidents_error = Some(SourceError::ScopeDenied);
+    incidents_denied
+        .missing_scopes
+        .push(SCOPE_INCIDENTS.to_owned());
+    let (denied_eval, _) = evaluate_incident_timings(&incidents_denied, &settings.incident_timings);
+    let denied_check = incident_timings_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &incidents_denied,
+        &denied_eval,
+        &settings.incident_timings,
+        now,
+    );
+    assert_eq!(
+        denied_check.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    let scope_keys: Vec<&str> = denied_check
+        .observations()
+        .iter()
+        .filter(|obs| obs.label == "Scope not granted")
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(scope_keys, vec!["scope-incidents.read"]);
+
+    // Sibling guard on Rule 3: if log_entries returned 403 (adding incidents.read to
+    // missing_scopes) while /incidents, /incidents/reviews, and /action_items all succeeded, a
+    // complete Rule 3 check must not attach a contradictory Scope not granted observation.
+    let mut logs_denied = Inputs::empty(now);
+    logs_denied.window_from = Some(now - ChronoDuration::days(30));
+    logs_denied.incident_logs_error = Some(SourceError::ScopeDenied);
+    logs_denied.missing_scopes.push(SCOPE_INCIDENTS.to_owned());
+    let (pir_eval, _) =
+        evaluate_post_incident_reviews(&logs_denied, &settings.post_incident_reviews);
+    assert_eq!(pir_eval.outcome, Outcome::Passed);
+    assert_eq!(pir_eval.coverage, CoverageState::Complete);
+    let pir_check = post_incident_reviews_result(
+        "northwind",
+        "https://northwind.pagerduty.com",
+        "PagerDuty (northwind, US)",
+        &logs_denied,
+        &pir_eval,
+        &settings.post_incident_reviews,
+        now,
+    );
+    assert!(
+        !pir_check
+            .observations()
+            .iter()
+            .any(|obs| obs.label == "Scope not granted" || obs.key.starts_with("scope-"))
+    );
+}
+
+#[tokio::test]
+async fn classic_pagination_clamps_limit_to_remaining_ceiling() {
+    let fake = FakePagerduty::start().await;
+    let client = PagerdutyClient::new(fake.origin.clone(), fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(5));
+    let auth = AuthHeader::from_api_key(&SecretValue::new(API_KEY).unwrap()).unwrap();
+
+    #[derive(serde::Deserialize)]
+    struct SyntheticClassicPage {
+        start: usize,
+        count: usize,
+        more: bool,
+        #[serde(default)]
+        total: Option<u64>,
+    }
+
+    let parse_classic = |bytes: &[u8]| -> Option<ClassicPage<usize>> {
+        let page: SyntheticClassicPage = serde_json::from_slice(bytes).ok()?;
+        let items = (page.start..page.start + page.count).collect();
+        Some(ClassicPage {
+            items,
+            more: page.more,
+            total: page.total,
+        })
+    };
+
+    // Intermediate short page ends at offset 9950 (50 records remaining below the 10,000 classic
+    // ceiling): the next request MUST clamp limit to 50 rather than sending offset=9950&limit=100.
+    fake.set(
+        "/services?limit=100&offset=0&total=true",
+        vec![Page::ok(json!({
+            "start": 0,
+            "count": 9950,
+            "more": true,
+            "total": CLASSIC_PAGINATION_MAX_RECORDS,
+        }))],
+    );
+    fake.set(
+        "/services?limit=50&offset=9950&total=true",
+        vec![Page::ok(json!({
+            "start": 9950,
+            "count": 50,
+            "more": false,
+            "total": CLASSIC_PAGINATION_MAX_RECORDS,
+        }))],
+    );
+
+    let listing = client
+        .paginate_classic(
+            "/services",
+            &[],
+            &auth,
+            deadline_in(10),
+            parse_classic,
+            |item| Some(item.to_string()),
+        )
+        .await;
+    assert_eq!(listing.error, None);
+    assert_eq!(listing.items.len(), CLASSIC_PAGINATION_MAX_RECORDS as usize);
+    assert_eq!(fake.hits("/services?limit=50&offset=9950&total=true"), 1);
+    assert_eq!(fake.hits("/services?limit=100&offset=9950&total=true"), 0);
+}
+
+#[tokio::test]
+async fn observe_anchors_observed_at_to_started_at_across_delayed_log_fanout() {
+    let now = Utc::now();
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(now);
+
+    // Delay /incidents/PINC1/log_entries so wall-clock time visibly advances during the fan-out.
+    let inc1_created = now - ChronoDuration::hours(6);
+    let inc1_ack = inc1_created + ChronoDuration::minutes(4);
+    let inc1_resolved = now - ChronoDuration::hours(5);
+    fake.set(
+        &log_entries_first_page("PINC1"),
+        vec![
+            Page::ok(classic_page(
+                "log_entries",
+                vec![
+                    log_entry_json("PLOG1", "trigger_log_entry", inc1_created),
+                    log_entry_json("PLOG2", "acknowledge_log_entry", inc1_ack),
+                    log_entry_json("PLOG3", "resolve_log_entry", inc1_resolved),
+                ],
+                false,
+                Some(3),
+            ))
+            .with_delay(Duration::from_millis(200)),
+        ],
+    );
+
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        "northwind",
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let settings = RuleSettings::defaults();
+    let collected = observe(&config, &settings, deadline_in(10)).await;
+
+    // inputs.observed_at must remain anchored to started_at (matching GET /incidents `until` and
+    // the GET /oncalls observation instant), while collected.finished_at tracks wall completion.
+    assert_eq!(collected.receipt.inputs.observed_at, collected.started_at);
+    assert!(
+        collected.finished_at >= collected.started_at + ChronoDuration::milliseconds(150),
+        "expected delayed log_entries fan-out to advance finished_at past started_at"
+    );
+    let expected_window_from = collected.started_at - ChronoDuration::days(30);
+    assert_eq!(
+        collected.receipt.inputs.window_from,
+        Some(expected_window_from)
+    );
+    assert_eq!(
+        collected.receipt.assessments.incident_timings.window_from,
+        Some(expected_window_from)
+    );
+    assert_eq!(
+        collected
+            .receipt
+            .assessments
+            .post_incident_reviews
+            .window_from,
+        Some(expected_window_from)
+    );
+
+    let incidents_path = fake
+        .requests()
+        .into_iter()
+        .find_map(|(path, _)| path.starts_with("/incidents?").then_some(path))
+        .expect("GET /incidents request recorded");
+    let query = incidents_path.split_once('?').unwrap().1;
+    let until_param = url::form_urlencoded::parse(query.as_bytes())
+        .find_map(|(k, v)| (k == "until").then(|| v.into_owned()))
+        .expect("until query param present");
+    assert_eq!(
+        until_param,
+        collected
+            .started_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    );
+
+    // An on-call shift ending between started_at and finished_at was active at observed_at
+    // (started_at) and must evaluate Covered rather than racing with the delayed log fan-out.
+    let mut boundary_inputs = collected.receipt.inputs.clone();
+    for oncall in &mut boundary_inputs.oncalls {
+        oncall.end = Some(collected.started_at + ChronoDuration::milliseconds(100));
+    }
+    let (at_started, _) = evaluate_service_coverage(&boundary_inputs);
+    assert_eq!(at_started.outcome, Outcome::Passed);
+    assert!(
+        at_started
+            .services
+            .iter()
+            .all(|row| row.status == ServiceCoverageStatus::Covered)
+    );
+    boundary_inputs.observed_at = collected.finished_at;
+    let (at_finished, _) = evaluate_service_coverage(&boundary_inputs);
+    assert_eq!(at_finished.outcome, Outcome::Failed);
 }

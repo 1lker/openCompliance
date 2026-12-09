@@ -1550,20 +1550,22 @@ pub fn service_coverage_result(
         observed_at: finished_at,
     }];
 
-    let missing_scopes: BTreeSet<&str> = inputs
-        .missing_scopes
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| SERVICE_ONCALL_SCOPES.contains(scope))
-        .collect();
-    for scope in missing_scopes {
-        facts.push(Observation {
-            key: format!("scope-{scope}"),
-            label: "Scope not granted".to_owned(),
-            detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
-            source: SOURCE.to_owned(),
-            observed_at: finished_at,
-        });
+    if !judged_inputs.complete {
+        let missing_scopes: BTreeSet<&str> = inputs
+            .missing_scopes
+            .iter()
+            .map(String::as_str)
+            .filter(|scope| SERVICE_ONCALL_SCOPES.contains(scope))
+            .collect();
+        for scope in missing_scopes {
+            facts.push(Observation {
+                key: format!("scope-{scope}"),
+                label: "Scope not granted".to_owned(),
+                detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
     }
 
     let mut listed: Vec<&ServiceCoverageRow> = assessment.services.iter().collect();
@@ -2350,20 +2352,22 @@ pub fn incident_timings_result(
         observed_at: finished_at,
     }];
 
-    let missing_scopes: BTreeSet<&str> = inputs
-        .missing_scopes
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| INCIDENT_TIMINGS_SCOPES.contains(scope))
-        .collect();
-    for scope in missing_scopes {
-        facts.push(Observation {
-            key: format!("scope-{scope}"),
-            label: "Scope not granted".to_owned(),
-            detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
-            source: SOURCE.to_owned(),
-            observed_at: finished_at,
-        });
+    if !judged_inputs.complete {
+        let missing_scopes: BTreeSet<&str> = inputs
+            .missing_scopes
+            .iter()
+            .map(String::as_str)
+            .filter(|scope| *scope == SCOPE_INCIDENTS)
+            .collect();
+        for scope in missing_scopes {
+            facts.push(Observation {
+                key: format!("scope-{scope}"),
+                label: "Scope not granted".to_owned(),
+                detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
     }
 
     let mut listed: Vec<&IncidentTimingRow> = assessment.incidents.iter().collect();
@@ -3101,20 +3105,22 @@ pub fn post_incident_reviews_result(
         observed_at: finished_at,
     }];
 
-    let missing_scopes: BTreeSet<&str> = inputs
-        .missing_scopes
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| POST_INCIDENT_REVIEWS_SCOPES.contains(scope))
-        .collect();
-    for scope in missing_scopes {
-        facts.push(Observation {
-            key: format!("scope-{scope}"),
-            label: "Scope not granted".to_owned(),
-            detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
-            source: SOURCE.to_owned(),
-            observed_at: finished_at,
-        });
+    if !judged_inputs.complete {
+        let missing_scopes: BTreeSet<&str> = inputs
+            .missing_scopes
+            .iter()
+            .map(String::as_str)
+            .filter(|scope| POST_INCIDENT_REVIEWS_SCOPES.contains(scope))
+            .collect();
+        for scope in missing_scopes {
+            facts.push(Observation {
+                key: format!("scope-{scope}"),
+                label: "Scope not granted".to_owned(),
+                detail: format!("PagerDuty refused the listing that requires the {scope} scope."),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
     }
 
     let mut listed: Vec<&PostIncidentReviewRow> = assessment.incidents.iter().collect();
@@ -3410,10 +3416,11 @@ pub fn audit_trail_result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }];
-    if inputs
-        .missing_scopes
-        .iter()
-        .any(|scope| scope == SCOPE_AUDIT_RECORDS)
+    if !judged_inputs.complete
+        && inputs
+            .missing_scopes
+            .iter()
+            .any(|scope| scope == SCOPE_AUDIT_RECORDS)
     {
         observations.push(Observation {
             key: format!("scope-{SCOPE_AUDIT_RECORDS}"),
@@ -3487,7 +3494,8 @@ pub struct IncidentOverviewRow {
     pub time_to_acknowledge_seconds: Option<u64>,
     #[schema(required = true)]
     pub time_to_resolve_seconds: Option<u64>,
-    pub timing_status: IncidentTimingStatus,
+    #[schema(required = true)]
+    pub timing_status: Option<IncidentTimingStatus>,
     #[schema(required = true)]
     pub review_status: Option<ReviewCheckStatus>,
     #[schema(required = true)]
@@ -3499,15 +3507,30 @@ pub struct IncidentOverviewRow {
 
 /// Builds joined per-incident timing, review, and follow-up rows sorted failing-first and then
 /// newest-first for the connection screen.
+///
+/// Unions Rule 2 (`timings.incidents`) with any Rule 3 (`reviews.incidents`) entry not already
+/// evaluated by Rule 2 (for example when `review_lookback_days > incident_lookback_days` or when
+/// `incident_logs_error` failed Rule 2 while Rule 3 completed), setting `timing_status: None` on
+/// review-only rows and hydrating incident metadata from `inputs`.
 pub fn incident_overview_rows(
     timings: &IncidentTimingsAssessment,
     reviews: &PostIncidentReviewsAssessment,
     parameters: &Parameters,
+    inputs: &Inputs,
 ) -> Vec<IncidentOverviewRow> {
     let reviews_by_id: BTreeMap<&str, &PostIncidentReviewRow> = reviews
         .incidents
         .iter()
         .map(|row| (row.incident_id.as_str(), row))
+        .collect();
+    let incidents_by_id: BTreeMap<&str, &Incident> = dedup_incidents(&inputs.incidents)
+        .into_iter()
+        .map(|incident| (incident.id.as_str(), incident))
+        .collect();
+    let services_by_id: BTreeMap<&str, String> = inputs
+        .services
+        .iter()
+        .map(|service| (service.id.as_str(), service_display_name(service)))
         .collect();
     let major_priority_set: Option<BTreeSet<&str>> = parameters
         .major_incident_priorities
@@ -3515,48 +3538,110 @@ pub fn incident_overview_rows(
         .filter(|list| !list.is_empty())
         .map(|list| list.iter().map(String::as_str).collect());
 
-    let mut rows: Vec<IncidentOverviewRow> = timings
-        .incidents
-        .iter()
-        .map(|timing| {
-            let review = reviews_by_id.get(timing.incident_id.as_str()).copied();
-            let major_incident = review.is_some()
-                || match major_priority_set.as_ref() {
-                    Some(set) => timing.priority_name.as_deref().is_some_and(|name| {
-                        set.contains(name.trim().to_ascii_lowercase().as_str())
-                    }),
-                    None => timing.urgency.trim().eq_ignore_ascii_case("high"),
-                };
-            let reason = match review {
-                Some(rev) if rev.status != ReviewCheckStatus::Completed => rev.reason.clone(),
-                _ => timing.reason.clone(),
+    let mut seen_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut rows: Vec<IncidentOverviewRow> = Vec::with_capacity(
+        timings
+            .incidents
+            .len()
+            .saturating_add(reviews.incidents.len()),
+    );
+
+    for timing in &timings.incidents {
+        if !seen_ids.insert(timing.incident_id.as_str()) {
+            continue;
+        }
+        let review = reviews_by_id.get(timing.incident_id.as_str()).copied();
+        let major_incident = review.is_some()
+            || match major_priority_set.as_ref() {
+                Some(set) => timing
+                    .priority_name
+                    .as_deref()
+                    .is_some_and(|name| set.contains(name.trim().to_ascii_lowercase().as_str())),
+                None => timing.urgency.trim().eq_ignore_ascii_case("high"),
             };
-            IncidentOverviewRow {
-                incident_id: timing.incident_id.clone(),
-                incident_number: timing.incident_number,
-                title: timing.title.clone(),
-                status: timing.status.clone(),
-                urgency: timing.urgency.clone(),
-                priority_name: timing.priority_name.clone(),
-                service_name: timing.service_name.clone(),
-                major_incident,
-                created_at: timing.created_at,
-                acknowledged_at: timing.acknowledged_at,
-                resolved_at: timing.resolved_at,
-                time_to_acknowledge_seconds: timing.time_to_acknowledge_seconds,
-                time_to_resolve_seconds: timing.time_to_resolve_seconds,
-                timing_status: timing.timing_status,
-                review_status: review.map(|rev| rev.status),
-                review_completed_at: review.and_then(|rev| rev.review_completed_at),
-                action_items_completed: review.map_or(0, |rev| rev.action_items_completed),
-                action_items_total: review.map_or(0, |rev| rev.action_items_total),
-                reason,
-            }
-        })
-        .collect();
+        let reason = match review {
+            Some(rev) if rev.status != ReviewCheckStatus::Completed => rev.reason.clone(),
+            _ => timing.reason.clone(),
+        };
+        rows.push(IncidentOverviewRow {
+            incident_id: timing.incident_id.clone(),
+            incident_number: timing.incident_number,
+            title: timing.title.clone(),
+            status: timing.status.clone(),
+            urgency: timing.urgency.clone(),
+            priority_name: timing.priority_name.clone(),
+            service_name: timing.service_name.clone(),
+            major_incident,
+            created_at: timing.created_at,
+            acknowledged_at: timing.acknowledged_at,
+            resolved_at: timing.resolved_at,
+            time_to_acknowledge_seconds: timing.time_to_acknowledge_seconds,
+            time_to_resolve_seconds: timing.time_to_resolve_seconds,
+            timing_status: Some(timing.timing_status),
+            review_status: review.map(|rev| rev.status),
+            review_completed_at: review.and_then(|rev| rev.review_completed_at),
+            action_items_completed: review.map_or(0, |rev| rev.action_items_completed),
+            action_items_total: review.map_or(0, |rev| rev.action_items_total),
+            reason,
+        });
+    }
+
+    for review in &reviews.incidents {
+        if !seen_ids.insert(review.incident_id.as_str()) {
+            continue;
+        }
+        let raw = incidents_by_id.get(review.incident_id.as_str()).copied();
+        let created_at = raw.map_or(review.created_at, |inc| inc.created_at);
+        let acknowledged_at = raw.and_then(|inc| {
+            inc.log_acknowledged_at
+                .or_else(|| inc.acknowledgements.iter().map(|ack| ack.at).min())
+        });
+        let resolved_at = raw
+            .and_then(|inc| inc.resolved_at.or(inc.log_resolved_at))
+            .or(review.resolved_at);
+        let time_to_acknowledge_seconds = acknowledged_at
+            .filter(|&ack| ack >= created_at)
+            .and_then(|ack| u64::try_from((ack - created_at).num_seconds()).ok());
+        let time_to_resolve_seconds = resolved_at
+            .filter(|&res| res >= created_at && acknowledged_at.is_none_or(|ack| res >= ack))
+            .and_then(|res| u64::try_from((res - created_at).num_seconds()).ok());
+        let service_name = raw.and_then(|inc| {
+            inc.service_id
+                .as_deref()
+                .and_then(|id| services_by_id.get(id).cloned())
+                .or_else(|| non_blank(inc.service_summary.as_deref()).map(str::to_owned))
+                .or_else(|| non_blank(inc.service_id.as_deref()).map(str::to_owned))
+        });
+
+        rows.push(IncidentOverviewRow {
+            incident_id: review.incident_id.clone(),
+            incident_number: raw
+                .and_then(|inc| inc.incident_number)
+                .or(review.incident_number),
+            title: raw.map_or_else(|| review.title.clone(), incident_display_title),
+            status: raw.map_or_else(|| "resolved".to_owned(), |inc| inc.status.clone()),
+            urgency: raw.map_or_else(|| review.urgency.clone(), |inc| inc.urgency.clone()),
+            priority_name: raw
+                .and_then(incident_priority_label)
+                .or_else(|| review.priority_name.clone()),
+            service_name,
+            major_incident: true,
+            created_at,
+            acknowledged_at,
+            resolved_at,
+            time_to_acknowledge_seconds,
+            time_to_resolve_seconds,
+            timing_status: None,
+            review_status: Some(review.status),
+            review_completed_at: review.review_completed_at,
+            action_items_completed: review.action_items_completed,
+            action_items_total: review.action_items_total,
+            reason: review.reason.clone(),
+        });
+    }
 
     rows.sort_by(|a, b| {
-        let a_failing = a.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps
+        let a_failing = a.timing_status == Some(IncidentTimingStatus::MissingLifecycleTimestamps)
             || matches!(
                 a.review_status,
                 Some(
@@ -3565,7 +3650,7 @@ pub fn incident_overview_rows(
                         | ReviewCheckStatus::FollowUpsIncomplete
                 )
             );
-        let b_failing = b.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps
+        let b_failing = b.timing_status == Some(IncidentTimingStatus::MissingLifecycleTimestamps)
             || matches!(
                 b.review_status,
                 Some(

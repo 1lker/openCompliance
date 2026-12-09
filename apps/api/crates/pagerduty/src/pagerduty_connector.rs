@@ -412,6 +412,7 @@ pub struct RunSummary {
 /// What one run read from PagerDuty before storing to PostgreSQL.
 pub struct Collected {
     pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
     pub settings: RuleSettings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
@@ -725,11 +726,12 @@ pub async fn observe(
     };
 
     inputs.failure = failure;
-    inputs.observed_at = Utc::now().max(started_at);
+    let finished_at = Utc::now().max(started_at);
     let health = rules::run_health(&inputs);
     let receipt = Receipt::new(inputs, settings);
     Collected {
         started_at,
+        finished_at,
         settings: settings.clone(),
         receipt,
         failure,
@@ -887,7 +889,7 @@ pub async fn store_run(
     })
     .bind(member)
     .bind(collected.started_at)
-    .bind(receipt.inputs.observed_at)
+    .bind(collected.finished_at)
     .bind(complete)
     .bind(collected.failure.map(Failure::as_str))
     .bind(&service_coverage_check_id)

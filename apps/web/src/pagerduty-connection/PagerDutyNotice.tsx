@@ -64,7 +64,7 @@ function failureNotice(
 /**
  * The single prioritized notice shown above the facts strip (DESIGN.md Pattern 18):
  * refresh failure, disconnected state, credential/token failure, revoked credentials, missing scopes,
- * plan-gated features ("not on this plan"), rate-limit/pagination/availability gaps, or degraded health.
+ * rate-limit/pagination/availability gaps, plan-gated features ("not on this plan"), or degraded health.
  */
 export default function PagerDutyNotice({ connection, refreshFailure }: {
   connection: PagerdutyConnection;
@@ -167,6 +167,17 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
       );
     }
 
+    if (allReasons.has("source_unavailable")) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="PagerDuty could not be read completely"
+          description="One or more PagerDuty endpoints returned an error or incomplete data in the latest run and recorded insufficient evidence. Run again."
+        />
+      );
+    }
+
     const planGatedFeatures: string[] = [];
     if (run.postIncidentReviews.planGated) planGatedFeatures.push("Post-Incident Reviews");
     if (run.auditTrail.planGated) planGatedFeatures.push("Audit Trail");
@@ -179,17 +190,6 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
           role="status"
           title={`${joined} ${plural ? "are" : "is"} not on this plan`}
           description={`${joined} ${plural ? "are" : "is"} not on this PagerDuty plan, so ${plural ? "those checks record" : "that check records"} insufficient evidence and never pass by default.`}
-        />
-      );
-    }
-
-    if (allReasons.has("source_unavailable")) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title="PagerDuty could not be read completely"
-          description="One or more PagerDuty endpoints returned an error or incomplete data in the latest run and recorded insufficient evidence. Run again."
         />
       );
     }

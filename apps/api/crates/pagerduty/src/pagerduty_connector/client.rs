@@ -703,7 +703,8 @@ impl PagerdutyClient {
         loop {
             page_number += 1;
             let first = page_number == 1;
-            let limit_str = PAGE_LIMIT.to_string();
+            let page_limit = PAGE_LIMIT.min(CLASSIC_PAGINATION_MAX_RECORDS - offset);
+            let limit_str = page_limit.to_string();
             let offset_str = offset.to_string();
             let mut query: Vec<(&str, &str)> = Vec::with_capacity(extra_query.len() + 3);
             query.push(("limit", &limit_str));

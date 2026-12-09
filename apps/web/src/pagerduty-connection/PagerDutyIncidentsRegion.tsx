@@ -33,20 +33,31 @@ function incidentHeading(row: PagerdutyIncidentOverviewRow): string {
   return row.incidentNumber !== null ? `#${row.incidentNumber} ${row.title}` : row.title;
 }
 
+function timingStateFor(row: PagerdutyIncidentOverviewRow): LifecycleState<"pagerduty_timing"> {
+  return row.timingStatus ?? "not_evaluated";
+}
+
 function reviewStateFor(
   row: PagerdutyIncidentOverviewRow,
   planGated: boolean,
+  reviewsComplete: boolean,
 ): LifecycleState<"pagerduty_review"> {
   if (!row.majorIncident) return "not_major";
   if (row.status.toLowerCase() !== "resolved") return "not_resolved";
   if (planGated) return "plan_gated";
-  return row.reviewStatus ?? "missing_review";
+  if (!reviewsComplete || row.reviewStatus === null) return "not_evaluated";
+  return row.reviewStatus;
 }
 
-function followUpsText(row: PagerdutyIncidentOverviewRow, planGated: boolean): string | null {
+function followUpsText(
+  row: PagerdutyIncidentOverviewRow,
+  planGated: boolean,
+  reviewsComplete: boolean,
+): string | null {
   if (!row.majorIncident || row.status.toLowerCase() !== "resolved") return null;
   if (planGated) return "Not on this plan";
-  if (row.reviewStatus === null || row.reviewStatus === "missing_review") return "No review";
+  if (!reviewsComplete || row.reviewStatus === null) return "Not evaluated";
+  if (row.reviewStatus === "missing_review") return "No review";
   if (row.actionItemsTotal === 0) return "None";
   return `${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
 }
@@ -77,16 +88,18 @@ function notEvaluatedReason(connection: PagerdutyConnection): string {
 function IncidentsTable({
   incidents,
   planGated,
+  reviewsComplete,
 }: {
   incidents: readonly PagerdutyIncidentOverviewRow[];
   planGated: boolean;
+  reviewsComplete: boolean;
 }) {
   const narrowColumns: TableColumn<PagerdutyIncidentOverviewRow>[] = [{
     key: "incident",
     header: "Incident",
     width: proportional(1),
     renderCell: (row) => {
-      const followUps = followUpsText(row, planGated);
+      const followUps = followUpsText(row, planGated, reviewsComplete);
       return (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
@@ -99,8 +112,8 @@ function IncidentsTable({
             ]}
           />
           <InlineRow>
-            <LifecycleText kind="pagerduty_timing" state={row.timingStatus} size="supporting" />
-            <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated)} size="supporting" />
+            <LifecycleText kind="pagerduty_timing" state={timingStateFor(row)} size="supporting" />
+            <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated, reviewsComplete)} size="supporting" />
           </InlineRow>
         </TightStack>
       );
@@ -131,7 +144,7 @@ function IncidentsTable({
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <LifecycleText kind="pagerduty_timing" state={row.timingStatus} />
+          <LifecycleText kind="pagerduty_timing" state={timingStateFor(row)} />
           <InlineFacts
             items={[
               <>Created <DateText value={row.createdAt} withTime /></>,
@@ -146,16 +159,20 @@ function IncidentsTable({
       key: "review",
       header: "Post-incident review",
       width: proportional(1.0, { minWidth: 0 }),
-      renderCell: (row) => <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated)} />,
+      renderCell: (row) => <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated, reviewsComplete)} />,
     },
     {
       key: "followUps",
       header: "Follow-ups",
       width: proportional(0.8, { minWidth: 0 }),
       renderCell: (row) => {
-        const text = followUpsText(row, planGated);
+        const text = followUpsText(row, planGated, reviewsComplete);
         if (!text) return <Text color="secondary">Not required</Text>;
-        const isCounts = row.actionItemsTotal > 0 && !planGated && row.reviewStatus !== null && row.reviewStatus !== "missing_review";
+        const isCounts = row.actionItemsTotal > 0
+          && !planGated
+          && reviewsComplete
+          && row.reviewStatus !== null
+          && row.reviewStatus !== "missing_review";
         return isCounts
           ? <Text hasTabularNumbers>{text}</Text>
           : <Text color="secondary">{text}</Text>;
@@ -224,7 +241,7 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
       {!timingsComplete && incidents.length === 0 ? (
         <Text color="secondary">{notEvaluatedReason(connection)}</Text>
       ) : incidents.length > 0 ? (
-        <IncidentsTable incidents={incidents} planGated={planGated} />
+        <IncidentsTable incidents={incidents} planGated={planGated} reviewsComplete={reviewsComplete} />
       ) : (
         <Text color="secondary">No incidents occurred in the observed lookback window.</Text>
       )}
