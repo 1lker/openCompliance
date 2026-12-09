@@ -18,7 +18,7 @@ use crate::{
     azure, azure_devops, bitbucket, cloudflare,
     connector_contract::Provider,
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, datadog, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
@@ -289,6 +289,18 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
+        // Datadog reads the deployment's official Datadog site. With none set for this workspace,
+        // or while the latest run for that site did not reach a decided outcome under current
+        // settings, no result counts.
+        let mut datadog_scopes = BTreeSet::new();
+        if let Some(config) = datadog::routes::configured_for(&platforms.datadog, workspace) {
+            let settings =
+                test_settings::resolve(connection, workspace, &datadog::PARAMETERS).await?;
+            if datadog::latest_run_decided(connection, workspace, config.site(), &settings).await? {
+                datadog_scopes.insert(config.site().to_owned());
+            }
+        }
+        listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

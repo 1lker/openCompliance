@@ -2403,3 +2403,57 @@ Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/se
 - **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#self-inform)) and records a connector health warning whenever the token expires within the connection's `tokenExpiryWarningDays` setting (`0..=400`, bounded by GitLab's documented maximum access-token lifetime) or before the next scheduled run, without changing check outcomes.
 - **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following consecutive `x-next-page` / `Link` `rel="next"` headers ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. On HTTP 429 or HTTP 401, Open Compliance stops the read immediately and records `insufficient_evidence` (`rate_limit` / `authentication`, never passing partial listings).
 - **Operator parameters and retrospective approvals:** `emergency_label`, `retrospective_approval_days`, and `required_approvals` start unset with no defaults; leaving `required_approvals` unset causes `gitlab-approval-rule-on-production-branch` to record `insufficient_evidence` naming `required_approvals`. On save, `required_approvals` enforces GitLab's documented range of `1..=100` required approvals (`min >= 1`, `max <= 100`, `min <= max`). Retrospective approvals for emergency merge requests require a well-formed GitLab username read for that project that is not the MR author, can be replaced by a later valid approval, and fail `gitlab-merged-mr-approved` (`failed`) if still missing when `retrospective_approval_days` passes. (`tokenExpiryWarningDays` is a connection/schedule setting rather than a test parameter.)
+
+## Datadog setup
+
+The Datadog connector reads one Datadog organization over HTTPS using an Organization API Key (`DD-API-KEY`) and a service-account Application Key (`DD-APPLICATION-KEY`) stored in regular files on the server, and runs **Datadog log retention, archives and detection rules** (`datadog-log-retention-archives-and-detection-rules@1`). It issues strictly HTTP `GET` requests, disables redirects so credentials can never cross origins, refuses untrusted hosts outside Datadog's nine official sites, and writes nothing to Datadog. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared OIDC sign-in or in public demo mode.
+
+### Create a read-only service account and keys
+
+1. Sign in to Datadog as an administrator and open **Organization Settings > Service Accounts > + New Service Account** (for example `open-compliance-read-only`).
+2. Assign either the built-in **`Datadog Read Only Role`** or a narrower custom read-only role granting **only** the four permissions in [Datadog permissions](#datadog-permissions) below. Do **not** grant `logs_read_data` or `logs_read_index_data`: Open Compliance reads only index configuration, archive metadata, detection rule metadata, and monitor metadata, and never reads raw log payloads.
+3. Open **Organization Settings > Application Keys** (or the service account's **Application Keys** tab), create a new Application Key owned by the service account, and scope it to the four permissions below.
+4. Open **Organization Settings > API Keys** and create or select an Organization API Key for Open Compliance.
+5. Save each key alone in its own private regular file on the server readable only by the app container's UID 10001 (mode `0400` or `0600`), for example `/secure/open-compliance/datadog-api-key` and `/secure/open-compliance/datadog-app-key`. Open Compliance never accepts Datadog keys in a browser or HTTP request body, reads both files fresh at run time (so rotating either key requires no server restart), and never persists or logs key contents.
+
+### Datadog settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | The private workspace that owns the Datadog connector (`demo` is refused). |
+| `OPEN_COMPLIANCE_DATADOG_SITE` | One of Datadog's nine official site parameters (see table below); Open Compliance maps it deterministically to `https://api.<site>`. |
+| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). |
+| `OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE` | Server-side path to a regular file holding only the Datadog service-account Application Key (`DD-APPLICATION-KEY`). |
+
+### Supported Datadog sites
+
+| Site label | `OPEN_COMPLIANCE_DATADOG_SITE` | API origin |
+| --- | --- | --- |
+| `US1` | `datadoghq.com` | `https://api.datadoghq.com` |
+| `US3` | `us3.datadoghq.com` | `https://api.us3.datadoghq.com` |
+| `US5` | `us5.datadoghq.com` | `https://api.us5.datadoghq.com` |
+| `EU1` | `datadoghq.eu` | `https://api.datadoghq.eu` |
+| `AP1` | `ap1.datadoghq.com` | `https://api.ap1.datadoghq.com` |
+| `AP2` | `ap2.datadoghq.com` | `https://api.ap2.datadoghq.com` |
+| `UK1` | `uk1.datadoghq.com` | `https://api.uk1.datadoghq.com` |
+| `US1-FED` | `ddog-gov.com` | `https://api.ddog-gov.com` |
+| `US2-FED` | `us2.ddog-gov.com` | `https://api.us2.ddog-gov.com` |
+
+### Datadog permissions
+
+| Permission | Endpoint | What it lets the connector read | When missing |
+| --- | --- | --- | --- |
+| `logs_read_config` | `GET /api/v1/logs/config/indexes` | Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_config`; connection health becomes degraded. |
+| `logs_read_archives` | `GET /api/v2/logs/config/archives` | Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (`WORKING`, `FAILING`, `UNKNOWN`). Archive `integration` credentials are dropped during decoding and never stored. | Check records `insufficient_evidence` (`missing_permission`) naming `logs_read_archives`; connection health becomes degraded. |
+| `security_monitoring_rules_read` | `GET /api/v2/security_monitoring/rules` | List Cloud SIEM security detection rules, enabled states, rule types, and case severities. | Check records `insufficient_evidence` (`missing_permission`) naming `security_monitoring_rules_read`; connection health becomes degraded. |
+| `monitors_read` | `GET /api/v1/monitor` | List Datadog alerting monitors (including log, audit, and SIEM alert monitors), active/muted status, and overall alert state. | Check records `insufficient_evidence` (`missing_permission`) naming `monitors_read`; connection health becomes degraded. |
+
+Raw log read permissions (`logs_read_data`, `logs_read_index_data`) are explicitly **not** requested so raw log events are never accessible to Open Compliance.
+
+### Test settings, schedule, troubleshooting and disconnect
+
+- **Required log retention period (`min_log_retention_days`):** Set this parameter on the **Datadog log retention, archives and detection rules** test's **Settings** page under **Tests**. It starts unset with no invented default; while unset (and no definitive failure such as missing archives or zero detection rules is observed), the check records `insufficient_evidence` (`setting_not_set`) without degrading connection health. Per Datadog's Logs Indexes schema, `num_flex_logs_retention_days` is the **total** retention across Standard and Flex tiers (not additive with `num_retention_days`), so Open Compliance evaluates each index's effective retention as `max(num_retention_days, num_flex_logs_retention_days)`.
+- **Unlicensed Cloud SIEM (`HTTP 404`):** If the organization does not have Cloud SIEM provisioned and `GET /api/v2/security_monitoring/rules` returns HTTP `404` or an entitlement `403`, Open Compliance records `insufficient_evidence` (`out_of_licence`), never `passed` and never `missing_permission`.
+- **Revoked or invalid keys vs missing permissions:** Each run first validates `DD-API-KEY` with `GET /api/v1/validate`. HTTP `401` or auth-failure `403` records `Revoked` health (`credentials_refused`) without reporting false missing RBAC permissions. Because `GET /api/v1/validate` verifies only `DD-API-KEY`, if all four resource endpoints return bare `403 {"errors": ["Forbidden"]}` with no permission text, Open Compliance conservatively classifies the run as `Revoked` (`credentials_refused`) rather than assuming missing RBAC scopes; check both the Application Key's active status and its role/key scopes if this occurs.
+- **Rate limits and pagination:** On HTTP `429`, the client honors `X-RateLimit-Reset` first, then `Retry-After`, falling back to bounded exponential backoff within the run's lease deadline. Mid-pagination errors, duplicate IDs, or truncated pages record `insufficient_evidence` (`pagination_gap`), never `passed`.
+- **Schedule, disconnect and offline replay:** Start a manual run via `POST /api/connectors/datadog/runs` or configure a 1–168 hour recurring schedule via `POST /api/connectors/datadog/schedule`. Disconnecting `datadog` on **Connectors** (`POST /api/connectors/inventory/datadog/disconnect`) stops manual runs, schedule enablement, and scheduled runs immediately while preserving historical checks and receipts; reconnecting restores collection. Every run records a full receipt and portable connector check (`POST /api/checks/{id}/connector-record`) that replays deterministically offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.

@@ -37,6 +37,7 @@ open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
 open-compliance-crowdstrike-falcon.workspace = true
 open-compliance-microsoft-defender-endpoint.workspace = true
+open-compliance-datadog.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
