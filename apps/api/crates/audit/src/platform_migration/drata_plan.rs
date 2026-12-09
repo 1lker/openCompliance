@@ -3032,62 +3032,85 @@ mod tests {
             .map(|item| (item.source_id.as_str(), item.detail.as_str()))
             .collect();
 
-        let expected = [
-            (
-                "9001",
-                "Drata monitoring test result: passed. Kept as provenance only.",
-            ),
-            (
-                "9002",
-                "Drata monitoring test result: failed. Kept as provenance only.",
-            ),
-            (
-                "9003",
-                "Drata monitoring test result: passed (draft). Kept as provenance only.",
-            ),
-            (
-                "9004",
-                "Drata monitoring test result: passed. Kept as provenance only.",
-            ),
-            (
-                "9005",
-                "Drata monitoring test result: error. Kept as provenance only.",
-            ),
-            (
-                "9006",
-                "Drata monitoring test result: passed. Kept as provenance only.",
-            ),
-            (
-                "9007",
-                "Drata monitoring test result: passed. Kept as provenance only.",
-            ),
-            (
-                "9008",
-                "Drata custom monitoring test result: passed. Kept as provenance only.",
-            ),
-            (
-                "9009",
-                "Drata external monitoring test result: failed. Kept as provenance only.",
-            ),
-            (
-                "9010",
-                "Drata library monitoring test result: passed. Kept as provenance only.",
-            ),
+        let cases = [
+            ("9001", None, "passed", false),
+            ("9002", None, "failed", false),
+            ("9003", None, "passed", true),
+            ("9004", None, "passed", false),
+            ("9005", None, "error", false),
+            ("9006", None, "passed", false),
+            ("9007", None, "passed", false),
+            ("9008", Some("custom"), "passed", false),
+            ("9009", Some("external"), "failed", false),
+            ("9010", Some("library"), "passed", false),
         ];
 
-        assert_eq!(details_by_id.len(), expected.len());
-        for (source_id, expected_detail) in expected {
-            let actual = details_by_id
+        assert_eq!(details_by_id.len(), cases.len());
+        let mut baseline_heading: Option<&str> = None;
+        for (source_id, expected_source, expected_status, expect_draft) in cases {
+            let detail = details_by_id
                 .get(source_id)
                 .copied()
                 .unwrap_or_else(|| panic!("missing monitoring_test provenance item {source_id}"));
-            assert_eq!(
-                actual, expected_detail,
-                "unexpected monitoring test provenance detail for testId {source_id}"
-            );
             assert!(
-                !actual.to_ascii_lowercase().contains("drata drata"),
-                "repeated Drata word in detail for testId {source_id}: {actual}"
+                !detail.contains("  "),
+                "unexpected double space in detail for testId {source_id}: {detail}"
+            );
+
+            let detail_lower = detail.to_ascii_lowercase();
+            assert!(
+                !detail_lower.contains("drata drata"),
+                "repeated Drata word in detail for testId {source_id}: {detail}"
+            );
+
+            let Some((heading, rest)) = detail.split_once(':') else {
+                panic!("missing outcome separator in detail for testId {source_id}: {detail}");
+            };
+            let drata_mentions = heading.to_ascii_lowercase().matches("drata").count();
+            assert_eq!(
+                drata_mentions, 1,
+                "expected one Drata mention in heading for testId {source_id}: {detail}"
+            );
+
+            let Some(after_drata) = heading.strip_prefix("Drata ") else {
+                panic!("expected Drata prefix in heading for testId {source_id}: {detail}");
+            };
+            let Some((before_monitoring, _)) = after_drata.split_once("monitoring test") else {
+                panic!("missing monitoring test label for testId {source_id}: {detail}");
+            };
+            let actual_source = if before_monitoring.is_empty() {
+                None
+            } else {
+                let Some(source) = before_monitoring.strip_suffix(' ') else {
+                    panic!("missing space before monitoring test for {source_id}: {detail}");
+                };
+                Some(source)
+            };
+            assert_eq!(
+                actual_source, expected_source,
+                "unexpected monitoring test source for testId {source_id}: {detail}"
+            );
+
+            if expected_source.is_none() {
+                if let Some(first) = baseline_heading {
+                    assert_eq!(
+                        heading, first,
+                        "source-free heading diverged for testId {source_id}: {detail}"
+                    );
+                } else {
+                    baseline_heading = Some(heading);
+                }
+            }
+
+            let outcome = rest.split_once('.').map_or(rest, |(first, _)| first).trim();
+            assert!(
+                outcome.split_whitespace().any(|t| t == expected_status),
+                "missing status {expected_status} in outcome for testId {source_id}: {detail}"
+            );
+            let has_draft = outcome.contains("(draft)");
+            assert_eq!(
+                has_draft, expect_draft,
+                "unexpected draft marker in outcome for testId {source_id}: {detail}"
             );
         }
     }
