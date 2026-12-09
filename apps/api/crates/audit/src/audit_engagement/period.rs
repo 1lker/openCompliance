@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use super::{
     AuditSelection, MAX_SELECTIONS, assurance::ScopeEntryRef, check_digest, document_versions,
-    manual_evidence, pin_check, policies, prowler,
+    manual_evidence, pin_check, policies, policy_rosters, prowler,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -172,6 +172,22 @@ pub(crate) enum PeriodRecord {
         #[serde(rename = "policyId")]
         policy_id: String,
     },
+    /// A specific published policy revision, judged by whether it was in force during the window.
+    PolicyVersion {
+        #[serde(rename = "policyId")]
+        policy_id: String,
+        revision: i32,
+    },
+    /// A dated acknowledgement roster for a published policy revision, judged by its as-of date.
+    PolicyRoster {
+        #[serde(rename = "policyId")]
+        policy_id: String,
+        revision: i32,
+        #[serde(rename = "asOfOn")]
+        as_of_on: NaiveDate,
+        #[serde(default, rename = "roundId", skip_serializing_if = "Option::is_none")]
+        round_id: Option<String>,
+    },
 }
 
 impl From<&AuditSelection> for PeriodRecord {
@@ -219,6 +235,26 @@ impl From<&prowler::ProwlerEvidenceSelection> for PeriodRecord {
             control_id: selection.control_id.clone(),
             control_revision: selection.control_revision,
             prowler_evidence_id: selection.prowler_evidence_id.clone(),
+        }
+    }
+}
+
+impl From<&policies::PolicyVersionSelection> for PeriodRecord {
+    fn from(selection: &policies::PolicyVersionSelection) -> Self {
+        Self::PolicyVersion {
+            policy_id: selection.policy_id.clone(),
+            revision: selection.revision,
+        }
+    }
+}
+
+impl From<&policy_rosters::PolicyRosterSelection> for PeriodRecord {
+    fn from(selection: &policy_rosters::PolicyRosterSelection) -> Self {
+        Self::PolicyRoster {
+            policy_id: selection.policy_id.clone(),
+            revision: selection.revision,
+            as_of_on: selection.as_of_on,
+            round_id: selection.round_id.clone(),
         }
     }
 }
@@ -297,14 +333,10 @@ impl CreateConflict {
     }
 }
 
-fn answer(
-    record: PeriodRecord,
-    governing: Option<Governing>,
-    window: EvidenceWindow,
-) -> RecordPeriod {
-    match governing {
-        Some(governing) => RecordPeriod {
-            status: if governing.inside(window) {
+fn answer(record: PeriodRecord, evaluated: Option<(Governing, bool)>) -> RecordPeriod {
+    match evaluated {
+        Some((governing, in_period)) => RecordPeriod {
+            status: if in_period {
                 PeriodStatus::InPeriod
             } else {
                 PeriodStatus::OutsidePeriod
@@ -355,17 +387,33 @@ fn valid_record(record: &PeriodRecord) -> bool {
             positive_id(control_id).is_ok() && positive_id(pin_id).is_ok()
         }
         PeriodRecord::Policy { policy_id } => positive_id(policy_id).is_ok(),
+        PeriodRecord::PolicyVersion {
+            policy_id,
+            revision,
+        } => positive_id(policy_id).is_ok() && *revision > 0,
+        PeriodRecord::PolicyRoster {
+            policy_id,
+            revision,
+            round_id,
+            ..
+        } => {
+            positive_id(policy_id).is_ok()
+                && *revision > 0
+                && round_id.as_deref().is_none_or(|id| positive_id(id).is_ok())
+        }
     }
 }
 
-/// Resolve the governing date of one record in the member's workspace. Anything the member cannot read, or that cannot be judged, resolves to `None`.
-async fn governing(
+/// Resolve the governing date and in-period verdict of one record in the member's workspace.
+/// Anything the member cannot read, or that cannot be judged, resolves to `None`.
+async fn evaluate(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     record: &mut PeriodRecord,
     window: EvidenceWindow,
-) -> Result<Option<Governing>, AppError> {
+) -> Result<Option<(Governing, bool)>, AppError> {
+    let by_date = |governing: Option<Governing>| governing.map(|g| (g, g.inside(window)));
     Ok(match record {
         PeriodRecord::Check {
             check_id,
@@ -381,26 +429,26 @@ async fn governing(
             let resolved = pin_check(state, tx, member, check_id, &digest).await;
             *evidence_revision_digest = Some(digest);
             match resolved {
-                Ok(governing) => Some(governing),
-                Err(failure) => return lookup_failure(failure),
+                Ok(governing) => by_date(Some(governing)),
+                Err(failure) => return lookup_failure(failure).map(by_date),
             }
         }
         PeriodRecord::Report {
             finding_id,
             report_id,
-        } => report_governing(tx, &member.workspace_id, finding_id, report_id).await?,
+        } => by_date(report_governing(tx, &member.workspace_id, finding_id, report_id).await?),
         PeriodRecord::ManualEvidence {
             control_id,
             manual_evidence_id,
-        } => {
+        } => by_date(
             manual_evidence::governing(tx, &member.workspace_id, control_id, manual_evidence_id)
-                .await?
-        }
+                .await?,
+        ),
         PeriodRecord::Prowler {
             control_id,
             control_revision,
             prowler_evidence_id,
-        } => {
+        } => by_date(
             prowler::governing(
                 tx,
                 &member.workspace_id,
@@ -408,13 +456,38 @@ async fn governing(
                 *control_revision,
                 prowler_evidence_id,
             )
-            .await?
-        }
-        PeriodRecord::DocumentVersion { control_id, pin_id } => {
-            document_versions::governing(tx, &member.workspace_id, control_id, pin_id).await?
-        }
+            .await?,
+        ),
+        PeriodRecord::DocumentVersion { control_id, pin_id } => by_date(
+            document_versions::governing(tx, &member.workspace_id, control_id, pin_id).await?,
+        ),
         PeriodRecord::Policy { policy_id } => {
-            policies::governing(tx, &member.workspace_id, policy_id, window).await?
+            by_date(policies::governing(tx, &member.workspace_id, policy_id, window).await?)
+        }
+        PeriodRecord::PolicyVersion {
+            policy_id,
+            revision,
+        } => {
+            policies::assess_version(tx, &member.workspace_id, policy_id, *revision, window).await?
+        }
+        PeriodRecord::PolicyRoster {
+            policy_id,
+            revision,
+            as_of_on,
+            round_id,
+        } => {
+            policy_rosters::assess_roster(
+                tx,
+                &member.workspace_id,
+                policy_rosters::RosterTarget {
+                    policy_id,
+                    revision: *revision,
+                    as_of_on: *as_of_on,
+                    round_id: round_id.as_deref(),
+                },
+                window,
+            )
+            .await?
         }
     })
 }
@@ -456,8 +529,8 @@ async fn assess(
     mut record: PeriodRecord,
     window: EvidenceWindow,
 ) -> Result<RecordPeriod, AppError> {
-    let governing = governing(state, tx, member, &mut record, window).await?;
-    Ok(answer(record, governing, window))
+    let evaluated = evaluate(state, tx, member, &mut record, window).await?;
+    Ok(answer(record, evaluated))
 }
 
 /// Judge every selected record of a create request and list those that cannot be included.

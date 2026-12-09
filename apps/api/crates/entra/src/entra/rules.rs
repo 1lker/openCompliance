@@ -31,7 +31,12 @@ const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
 const SOURCE: &str = "Microsoft Graph";
 
 pub use super::constants::{
-    BACKUP_CONFIGURATION, BACKUP_CONTROL, BACKUP_RESTORE, DEVICES, M365_BACKUP_LICENCE,
+    AUDIT_LOG_QUERIES_URL, AUDIT_LOGS_QUERY_ENTRA, AUDIT_LOGS_QUERY_EXCHANGE,
+    AUDIT_LOGS_QUERY_ONEDRIVE, AUDIT_LOGS_QUERY_SHAREPOINT, BACKUP_CONFIGURATION, BACKUP_CONTROL,
+    BACKUP_RESTORE, DEFENDER_XDR_LICENCE, DEVICES, M365_BACKUP_LICENCE, PURVIEW_AUDIT_LICENCE,
+    SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORE_LICENCE, SECURE_SCORES_LATEST_URL,
+    SECURITY_ALERT_READ, SECURITY_ALERTS_V2_URL, SECURITY_EVENTS_READ, SHAREPOINT_ONLINE_LICENCE,
+    SHAREPOINT_SETTINGS_URL, SHAREPOINT_TENANT_SETTINGS,
 };
 pub use super::essential_eight::{
     BACKUP_ROLE_ASSIGNMENT_CONTROLS, CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
@@ -41,6 +46,13 @@ pub use super::essential_eight::{
     ESSENTIAL_EIGHT_RULES, EssentialEightSettings, HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES,
     M365_BACKUP_POLICIES, M365_BACKUP_RESTORE_SESSIONS, PARAMETER_INPUTS, PARAMETERS,
     results as essential_eight_results,
+};
+pub use super::m365::{
+    CATALOG_M365_AUDIT_LOG_ACTIVITY, CATALOG_M365_SECURE_SCORE_CONTROLS,
+    CATALOG_M365_SECURITY_ALERTS_TRIAGE, CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING,
+    M365_AUDIT_LOG_ACTIVITY, M365_CATALOG, M365_JUDGES, M365_PARAMETER_INPUTS, M365_PARAMETERS,
+    M365_RULES, M365_SECURE_SCORE_CONTROLS, M365_SECURITY_ALERTS_TRIAGE,
+    M365_SHAREPOINT_EXTERNAL_SHARING, M365Settings, results as m365_results,
 };
 
 pub const ROLE_MANAGEMENT: &str = "RoleManagement.Read.Directory";
@@ -74,7 +86,7 @@ pub struct Permission {
     pub licence: Option<&'static str>,
 }
 
-pub const PERMISSIONS: [Permission; 10] = [
+pub const PERMISSIONS: [Permission; 17] = [
     Permission {
         permission: ROLE_MANAGEMENT,
         unlocks: "Active directory role assignments and role names",
@@ -125,26 +137,70 @@ pub const PERMISSIONS: [Permission; 10] = [
         unlocks: "Microsoft 365 Backup restore sessions and artifact outcomes",
         licence: Some(M365_BACKUP_LICENCE),
     },
+    Permission {
+        permission: SHAREPOINT_TENANT_SETTINGS,
+        unlocks: "SharePoint and OneDrive tenant external sharing capability, domain restrictions, and legacy protocol settings",
+        licence: Some(SHAREPOINT_ONLINE_LICENCE),
+    },
+    Permission {
+        permission: SECURITY_ALERT_READ,
+        unlocks: "Active Microsoft 365 and Defender XDR security alerts",
+        licence: Some(DEFENDER_XDR_LICENCE),
+    },
+    Permission {
+        permission: SECURITY_EVENTS_READ,
+        unlocks: "Microsoft Secure Score snapshots and control profiles",
+        licence: Some(SECURE_SCORE_LICENCE),
+    },
+    Permission {
+        permission: AUDIT_LOGS_QUERY_EXCHANGE,
+        unlocks: "Purview Unified Audit Log search queries and Exchange Online audit records",
+        licence: Some(PURVIEW_AUDIT_LICENCE),
+    },
+    Permission {
+        permission: AUDIT_LOGS_QUERY_SHAREPOINT,
+        unlocks: "Purview Unified Audit Log search queries and SharePoint Online audit records",
+        licence: Some(PURVIEW_AUDIT_LICENCE),
+    },
+    Permission {
+        permission: AUDIT_LOGS_QUERY_ONEDRIVE,
+        unlocks: "Purview Unified Audit Log search queries and OneDrive for Business audit records",
+        licence: Some(PURVIEW_AUDIT_LICENCE),
+    },
+    Permission {
+        permission: AUDIT_LOGS_QUERY_ENTRA,
+        unlocks: "Purview Unified Audit Log search queries and Microsoft Entra ID audit records",
+        licence: Some(PURVIEW_AUDIT_LICENCE),
+    },
 ];
 
-/// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight rules.
-pub const RULES: [RuleIdentity; 6] = [
+/// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight
+/// rules and the shipped Microsoft 365 rules.
+pub const RULES: [RuleIdentity; 10] = [
     RULE,
     BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     DEVICE_OS_VERSION_INVENTORY,
     DEVICE_OS_RELEASE_CURRENCY,
     M365_BACKUP_POLICIES,
     M365_BACKUP_RESTORE_SESSIONS,
+    M365_SHAREPOINT_EXTERNAL_SHARING,
+    M365_SECURITY_ALERTS_TRIAGE,
+    M365_SECURE_SCORE_CONTROLS,
+    M365_AUDIT_LOG_ACTIVITY,
 ];
 
 /// Every shipped Microsoft Entra ID catalog entry.
-pub const CATALOG_ALL: [CatalogRule; 6] = [
+pub const CATALOG_ALL: [CatalogRule; 10] = [
     CATALOG,
     CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     CATALOG_DEVICE_OS_VERSION_INVENTORY,
     CATALOG_DEVICE_OS_RELEASE_CURRENCY,
     CATALOG_M365_BACKUP_POLICIES,
     CATALOG_M365_BACKUP_RESTORE_SESSIONS,
+    CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING,
+    CATALOG_M365_SECURITY_ALERTS_TRIAGE,
+    CATALOG_M365_SECURE_SCORE_CONTROLS,
+    CATALOG_M365_AUDIT_LOG_ACTIVITY,
 ];
 
 pub const RULE: RuleIdentity = RuleIdentity {

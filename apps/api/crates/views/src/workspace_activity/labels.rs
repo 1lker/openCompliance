@@ -22,6 +22,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_internal_audit_read",
     "audit_management_review_read",
     "audit_nonconformity_read",
+    "audit_policy_read",
+    "audit_policy_roster_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -162,6 +164,33 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy acknowledgement assigned",
     ),
     ("policy_acknowledged", "Policy acknowledged"),
+    (
+        "policy_distribution_settings_updated",
+        "Policy distribution settings updated",
+    ),
+    (
+        "policy_distribution_round_created",
+        "Policy distribution round created",
+    ),
+    (
+        "policy_acknowledgement_reassigned",
+        "Policy acknowledgement reassigned",
+    ),
+    (
+        "policy_acknowledgement_reminded",
+        "Policy acknowledgement reminder sent",
+    ),
+    (
+        "policy_audience_group_updated",
+        "Policy audience group updated",
+    ),
+    (
+        "policy_directory_exclusion_recorded",
+        "Policy directory exclusion recorded",
+    ),
+    ("audit_policy_read", "Pinned policy viewed"),
+    ("audit_policy_roster_read", "Pinned policy roster viewed"),
+    ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
     ("document_uploaded", "Document uploaded"),
@@ -556,7 +585,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0172_datadog_connector.sql");
+        let migration = include_str!("../../../../migrations/0170_datadog_connector.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
