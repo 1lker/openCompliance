@@ -23,7 +23,15 @@
 //!   - `S`: `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
 //!     `place_hold(AL)`, `platform_migration::execute(UD)`, `google_routes`/`google_schedule`(CR, PR).
 //!   - Any transaction that writes `access_events` (`L3(S, AL)`) MUST acquire all `CR`/`UD`/`PR`
-//!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events`.
+//!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events` (including
+//!     `audit_engagement::create` completing `github_window_sample::pin` before
+//!     `iso27001_soa::attach` / `risk_snapshots::attach_many`).
+//!   - Workspace serialization locks (`workspaces` row locks in transactions that also write
+//!     `access_events` or retention-guarded tables, including `access::lock_workspace`,
+//!     `starter_controls::lock_workspace`, `platform_migration::execute`,
+//!     `iso27001_soa::store::lock_workspace`, and `program_risks::method::update`) MUST use
+//!     `FOR NO KEY UPDATE` (never `FOR UPDATE`) so they do not conflict with implicit FK
+//!     `FOR KEY SHARE` locks on `workspaces` taken by retention writes under `L2`/`L3`.
 //! - **L4(class, table, pk)** — Row locks on retention-guarded tables, strictly by `class_rank` ->
 //!   `table_rank` -> ascending primary-key tuple with `COLLATE "C" ASC` on every `text` PK column
 //!   (matching Rust `str::cmp` across all PostgreSQL locales):
