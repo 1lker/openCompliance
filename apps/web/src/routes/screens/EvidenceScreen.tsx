@@ -6,7 +6,7 @@ import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
-import { parseEvidenceRoute } from "../../evidence/route";
+import { evidencePageSearch, parseEvidenceRoute } from "../../evidence/route";
 import { Page } from "../../ui/layout";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
@@ -52,13 +52,14 @@ export default function EvidenceScreen() {
       </Page>
     );
   }
-  if (session.selected || session.openingId !== null) {
-    const evidenceRoute = parseEvidenceRoute(search);
+  const evidenceRoute = parseEvidenceRoute(search);
+  if (session.selected || session.openingId !== null || evidenceRoute.result !== null || evidenceRoute.cursor !== null) {
     return (
       <EvidenceWorkspace
         checks={session.checks}
         cursor={evidenceRoute.cursor}
         nextCursor={session.nextCursor}
+        result={evidenceRoute.result}
         check={session.selected}
         retentionDueAt={session.selectedRetentionDueAt}
         openingId={session.openingId ?? undefined}
@@ -73,13 +74,20 @@ export default function EvidenceScreen() {
         onReviewNotFound={session.handleReviewNotFound}
         onAccessChange={onAccessChange}
         onSelect={session.selectCheck}
+        onResultChange={(nextResult) => onNavigateSearch(evidencePageSearch(null, nextResult))}
       />
     );
   }
   if (documentsAvailable || !session.overview) {
     return (
       <Page type="register" tabs={checksTabs}>
-        <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
+        <EmptyState
+          title="No checks yet"
+          description={access?.role === "reviewer"
+            ? "Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+            : "Recorded check results will appear here."}
+          headingLevel={2}
+        />
       </Page>
     );
   }
