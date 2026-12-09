@@ -2227,17 +2227,16 @@ pub async fn reassign_dsr_system_task(
     task_id: i64,
     owner_member_id: &str,
 ) -> Result<ReassignDsrTaskResult, sqlx::Error> {
-    let Some((current_owner, fixed, closed)) =
-        sqlx::query_as::<_, (Option<String>, bool, bool)>(
-            "SELECT owner_member_id, fixed_at IS NOT NULL, verified_at IS NOT NULL
+    let Some((current_owner, fixed, closed)) = sqlx::query_as::<_, (Option<String>, bool, bool)>(
+        "SELECT owner_member_id, fixed_at IS NOT NULL, verified_at IS NOT NULL
              FROM remediation_tasks
              WHERE workspace_id = $1 AND id = $2 AND source_kind = 'data_subject_request'
              FOR UPDATE",
-        )
-        .bind(workspace)
-        .bind(task_id)
-        .fetch_optional(&mut *connection)
-        .await?
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .fetch_optional(&mut *connection)
+    .await?
     else {
         return Ok(ReassignDsrTaskResult::NotFound);
     };

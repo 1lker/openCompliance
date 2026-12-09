@@ -2613,7 +2613,11 @@ async fn upload_dsr_fix_document(
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-async fn my_work_remediation_items(app: &Router, cookie: &str, task_id: &str) -> Vec<(String, Value)> {
+async fn my_work_remediation_items(
+    app: &Router,
+    cookie: &str,
+    task_id: &str,
+) -> Vec<(String, Value)> {
     let (status, work) = send_json(app, Method::GET, "/api/my-work", Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
     ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
@@ -2649,7 +2653,7 @@ fn assert_no_requester_pii(value: &Value, context: &str) {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_closed_and_isolates_pii()
-{
+ {
     let pool = setup_pool().await;
     let (app, _store_dir) = router_with_store(&pool);
     let workspace = access::random_token().unwrap();
@@ -2682,8 +2686,15 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     )
     .await;
 
-    let scope_crm =
-        create_scope_system(&app, &priya, &workspace, "priya", "scope-crm", "Customer CRM").await;
+    let scope_crm = create_scope_system(
+        &app,
+        &priya,
+        &workspace,
+        "priya",
+        "scope-crm",
+        "Customer CRM",
+    )
+    .await;
     let scope_billing = create_scope_system(
         &app,
         &priya,
@@ -2749,7 +2760,10 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         .unwrap();
     assert_eq!(crm_sys["executionStatus"], "pending");
     assert_eq!(billing_sys["executionStatus"], "pending");
-    let crm_task_id = crm_sys["remediationTask"]["id"].as_str().unwrap().to_owned();
+    let crm_task_id = crm_sys["remediationTask"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let billing_task_id = billing_sys["remediationTask"]["id"]
         .as_str()
         .unwrap()
@@ -3174,8 +3188,15 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     )
     .await;
 
-    let scope_crm =
-        create_scope_system(&app, &priya, &workspace, "priya", "scope-crm", "Customer CRM").await;
+    let scope_crm = create_scope_system(
+        &app,
+        &priya,
+        &workspace,
+        "priya",
+        "scope-crm",
+        "Customer CRM",
+    )
+    .await;
     let scope_unlinked = create_scope_system(
         &app,
         &priya,
@@ -3191,7 +3212,8 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     access_body["requestTypes"] = json!(["access", "portability"]);
     access_body["identityVerificationStatus"] = json!("verified");
     access_body["affectedSystemIds"] = json!([scope_crm]);
-    let (st, access_dsr) = send_json(&app, Method::POST, BASE, Some(&priya), Some(access_body)).await;
+    let (st, access_dsr) =
+        send_json(&app, Method::POST, BASE, Some(&priya), Some(access_body)).await;
     assert_eq!(st, StatusCode::CREATED, "{access_dsr}");
     let access_id = access_dsr["request"]["id"].as_str().unwrap().to_owned();
     let (st, err) = send_json(
@@ -3214,8 +3236,14 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     unverified_body["requestTypes"] = json!(["erasure"]);
     unverified_body["identityVerificationStatus"] = json!("pending");
     unverified_body["affectedSystemIds"] = json!([scope_crm]);
-    let (st, unverified_dsr) =
-        send_json(&app, Method::POST, BASE, Some(&priya), Some(unverified_body)).await;
+    let (st, unverified_dsr) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&priya),
+        Some(unverified_body),
+    )
+    .await;
     assert_eq!(st, StatusCode::CREATED, "{unverified_dsr}");
     let unverified_id = unverified_dsr["request"]["id"].as_str().unwrap().to_owned();
     let (st, err) = send_json(
@@ -3267,7 +3295,8 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     no_sys_body["requestTypes"] = json!(["restriction"]);
     no_sys_body["identityVerificationStatus"] = json!("not_needed");
     no_sys_body["affectedSystemIds"] = json!([]);
-    let (st, no_sys_dsr) = send_json(&app, Method::POST, BASE, Some(&priya), Some(no_sys_body)).await;
+    let (st, no_sys_dsr) =
+        send_json(&app, Method::POST, BASE, Some(&priya), Some(no_sys_body)).await;
     assert_eq!(st, StatusCode::CREATED, "{no_sys_dsr}");
     let no_sys_id = no_sys_dsr["request"]["id"].as_str().unwrap().to_owned();
     let (st, err) = send_json(
@@ -3325,7 +3354,8 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
     admin_owned["ownerMemberId"] = json!("admin");
     admin_owned["identityVerificationStatus"] = json!("not_needed");
     admin_owned["affectedSystemIds"] = json!([scope_crm]);
-    let (st, admin_dsr) = send_json(&app, Method::POST, BASE, Some(&priya), Some(admin_owned)).await;
+    let (st, admin_dsr) =
+        send_json(&app, Method::POST, BASE, Some(&priya), Some(admin_owned)).await;
     assert_eq!(st, StatusCode::CREATED, "{admin_dsr}");
     let admin_dsr_id = admin_dsr["request"]["id"].as_str().unwrap().to_owned();
 
@@ -3453,7 +3483,7 @@ async fn accept_enforces_preconditions_permissions_and_cross_workspace_isolation
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_and_owner_reassignment()
-{
+ {
     let pool = setup_pool().await;
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
@@ -3496,8 +3526,15 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
     )
     .await;
 
-    let scope_crm =
-        create_scope_system(&app, &priya, &workspace, "priya", "scope-crm", "Customer CRM").await;
+    let scope_crm = create_scope_system(
+        &app,
+        &priya,
+        &workspace,
+        "priya",
+        "scope-crm",
+        "Customer CRM",
+    )
+    .await;
     let scope_billing = create_scope_system(
         &app,
         &priya,
@@ -3759,7 +3796,11 @@ async fn accepted_dsr_post_acceptance_invariants_update_workflow_deadline_sync_a
         .find(|s| s["scopeEntryId"] == scope_crm)
         .unwrap();
     assert_eq!(re_crm["remediationTask"]["owner"]["id"], "priya");
-    assert!(my_work_remediation_items(&app, &cara, &crm_task_id).await.is_empty());
+    assert!(
+        my_work_remediation_items(&app, &cara, &crm_task_id)
+            .await
+            .is_empty()
+    );
     assert_eq!(
         my_work_remediation_items(&app, &priya, &crm_task_id)
             .await

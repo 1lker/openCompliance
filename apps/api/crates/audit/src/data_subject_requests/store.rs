@@ -2235,9 +2235,11 @@ pub async fn accept(
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
-    if !locked.request_types.iter().any(|right| {
-        DsrRightType::parse(right).is_some_and(DsrRightType::requires_system_tasks)
-    }) {
+    if !locked
+        .request_types
+        .iter()
+        .any(|right| DsrRightType::parse(right).is_some_and(DsrRightType::requires_system_tasks))
+    {
         return Err(conflict(ErrorCode::DsrNotActionable));
     }
     if active_pause(connection, &member.workspace_id, dsr_id)
