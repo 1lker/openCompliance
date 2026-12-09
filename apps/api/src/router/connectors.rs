@@ -1,0 +1,94 @@
+//! Connector route assembly (Azure, Entra, and Google Cloud routes remain here while their
+//! crates are off-limits).
+
+use axum::extract::DefaultBodyLimit;
+
+use crate::azure;
+use crate::entra;
+use crate::google_cloud;
+use crate::limits;
+use crate::route_guard::Requirement::Members;
+use crate::route_guard::{self, ADMINISTER, ApiRoutes};
+
+pub(super) fn routes() -> ApiRoutes {
+    ApiRoutes::new()
+        .merge(open_compliance_aws::routes())
+        .merge(open_compliance_azure_devops::routes())
+        .merge(open_compliance_bitbucket::routes())
+        .merge(open_compliance_cloudflare::routes())
+        .merge(open_compliance_crowdstrike_falcon::routes())
+        .merge(open_compliance_datadog::routes())
+        .merge(open_compliance_digitalocean::routes())
+        .merge(open_compliance_email_domain::routes())
+        .merge(open_compliance_github::routes())
+        .merge(open_compliance_gitlab::routes())
+        .merge(open_compliance_google::routes())
+        .merge(open_compliance_heroku::routes())
+        .merge(open_compliance_hr::routes())
+        .merge(open_compliance_intune::routes())
+        .merge(open_compliance_jamf_pro::routes())
+        .merge(open_compliance_jira::routes())
+        .merge(open_compliance_jumpcloud::routes())
+        .merge(open_compliance_kandji::routes())
+        .merge(open_compliance_knowbe4::routes())
+        .merge(open_compliance_linear::routes())
+        .merge(open_compliance_microsoft_defender_endpoint::routes())
+        .merge(open_compliance_mongodb_atlas::routes())
+        .merge(open_compliance_netlify::routes())
+        .merge(open_compliance_okta::routes())
+        .merge(open_compliance_onepassword::routes())
+        .merge(open_compliance_pagerduty::routes())
+        .merge(open_compliance_render::routes())
+        .merge(open_compliance_slack::routes())
+        .merge(open_compliance_supabase::routes())
+        .merge(open_compliance_vercel::routes())
+        .route(
+            "/connectors/google-cloud",
+            route_guard::get(Members(ADMINISTER), google_cloud::routes::read),
+        )
+        .route(
+            "/connectors/google-cloud/verify",
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::verify),
+        )
+        .route(
+            "/connectors/google-cloud/runs",
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::run_now),
+        )
+        .route(
+            "/connectors/google-cloud/schedule",
+            route_guard::put(
+                Members(ADMINISTER),
+                google_cloud::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/azure",
+            route_guard::get(Members(ADMINISTER), azure::routes::read),
+        )
+        .route(
+            "/connectors/azure/verify",
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::verify),
+        )
+        .route(
+            "/connectors/azure/runs",
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::run_now),
+        )
+        .route(
+            "/connectors/azure/schedule",
+            route_guard::put(Members(ADMINISTER), azure::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/connectors/entra",
+            route_guard::get(Members(ADMINISTER), entra::routes::read),
+        )
+        .route(
+            "/connectors/entra/runs",
+            route_guard::post_collecting(Members(ADMINISTER), entra::routes::run_now),
+        )
+        .route(
+            "/connectors/entra/schedule",
+            route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+}

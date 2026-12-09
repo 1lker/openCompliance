@@ -3,7 +3,7 @@
 use axum::{
     Json,
     extract::{
-        Path as RoutePath, Query, State,
+        DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, header},
@@ -13,13 +13,59 @@ use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
 
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access,
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Role},
     checks::{
         self, Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
         export::{ExportRequest, finish_export, scoped_export},
     },
-    errors, github_store, portable_bundle,
+    errors, github_store, limits, portable_bundle,
+    route_guard::{
+        self, ASSIGNED_WORK, ApiRoutes, OWN_CONTROLS,
+        Requirement::{Members, MembersOrPublicDemo},
+    },
 };
+
+pub fn routes() -> ApiRoutes {
+    ApiRoutes::new()
+        .route(
+            "/overview",
+            route_guard::get(
+                MembersOrPublicDemo(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
+                workspace_overview,
+            ),
+        )
+        .route(
+            "/check-summaries",
+            route_guard::get(
+                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                list_check_summaries,
+            ),
+        )
+        .route(
+            "/checks/{id}",
+            route_guard::get(
+                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
+                check_detail,
+            ),
+        )
+        .route(
+            "/checks/{id}/export",
+            route_guard::post(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
+                export_check,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/checks/{id}/bundle",
+            route_guard::post(
+                Members(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
+                export_bundle,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+}
 
 #[utoipa::path(
     get,

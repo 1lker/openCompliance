@@ -549,7 +549,7 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
         violations.extend(limit_violations);
 
         for (line_no, line) in prod_lines {
-            if rel == "src/lib.rs" && line.contains("pub(crate) fn api_routes(") {
+            if rel == "src/router.rs" && line.contains("pub(crate) fn api_routes(") {
                 lib_saw_api_routes = true;
             }
             let trimmed = line.trim();
@@ -602,7 +602,7 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
     );
     assert!(
         lib_saw_api_routes,
-        "non_test_lines must scan apps/api/src/lib.rs production code"
+        "non_test_lines must scan apps/api/src/router.rs production code"
     );
     for required in [
         "src/approval_example/switch.rs",
@@ -619,7 +619,8 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
         );
     }
     assert!(
-        body_limit_files.contains("src/lib.rs")
+        body_limit_files.contains("src/router/system.rs")
+            && body_limit_files.contains("crates/controls/src/routes/controls.rs")
             && body_limit_files.contains("src/approval_example/switch.rs"),
         "DefaultBodyLimit::max scan must cover every file (saw {body_limit_files:?})"
     );

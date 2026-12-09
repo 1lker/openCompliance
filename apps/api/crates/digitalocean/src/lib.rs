@@ -3,9 +3,12 @@
 //! It uses `core` and `connectors` only.
 
 pub mod digitalocean_connector;
+mod routes;
 
 use open_compliance_connectors::{connector_contract, connector_inventory};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_provider, people,
     server_secret, valid_id,
 };
+
+pub use routes::routes;

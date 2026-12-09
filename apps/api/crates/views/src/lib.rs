@@ -15,6 +15,7 @@ pub mod needs_attention;
 pub mod notifications;
 pub mod ops_metrics;
 pub mod policy_reminders;
+mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
@@ -67,3 +68,5 @@ use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;
+
+pub use routes::routes;

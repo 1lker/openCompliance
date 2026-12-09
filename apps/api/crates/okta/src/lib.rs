@@ -2,8 +2,11 @@
 //! operator-confirmed roster, and its schedule. It uses `core` and `connectors`.
 
 pub mod okta_connector;
+mod routes;
 
 use open_compliance_connectors::{connector_contract, connector_inventory};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, people, valid_id,
 };
+
+pub use routes::routes;
