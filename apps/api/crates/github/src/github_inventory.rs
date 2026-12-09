@@ -503,7 +503,7 @@ pub(crate) fn partial_source_health(errors: &[SourceError]) -> HealthChange {
 /// authentication, permission, rate-limit, pagination, or transport failures from the run, and
 /// `reached` reports whether any GitHub read succeeded or received a documented per-repository
 /// answer.
-pub fn settings_run_health(
+pub(crate) fn settings_run_health(
     installation_error: Option<SourceError>,
     reasons: &[CoverageReason],
     reached: bool,
@@ -553,7 +553,7 @@ pub async fn record_health(
 
 /// Records connection health for an interactive `Run tests` execution inside the caller's write
 /// transaction.
-pub async fn record_settings_run_health(
+pub(crate) async fn record_settings_run_health(
     database: &mut PgConnection,
     workspace: &str,
     installation_error: Option<SourceError>,

@@ -1,6 +1,7 @@
 use std::{collections::HashMap, fmt, num::NonZeroU64};
 
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::{sha256_hex, sha256_prefixed};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json};
@@ -186,7 +187,7 @@ async fn capture_at(
     record.sort_all_objects();
     let bytes = serde_json::to_vec(&record).map_err(|_| StoreError::Serialization)?;
     Ok(Some(ReviewCapture {
-        digest: format!("sha256:{:x}", Sha256::digest(bytes)),
+        digest: sha256_prefixed(&bytes),
         merged_on,
         change_approval_outcome,
         synthetic_example,
@@ -443,7 +444,7 @@ pub(crate) async fn store_prepared(
                 // Hold the shared object advisory lock across EvidenceStore::write and transaction
                 // commit so retention's post-commit blob cleanup never unlinks an uncommitted blob.
                 let bytes = encoded.into_bytes();
-                let digest = format!("{:x}", Sha256::digest(&bytes));
+                let digest = sha256_hex(&bytes);
                 sqlx::query(
                     "SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))",
                 )

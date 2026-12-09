@@ -3,7 +3,8 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
+pub use open_compliance_core::canonical_json::sha256_hex;
 
 use super::format::{FINGERPRINT_GROUP, SECTIONS};
 
@@ -81,10 +82,10 @@ pub struct FileEntry {
 
 /// The fingerprint of a raw public key: its SHA-256 in lowercase hexadecimal groups.
 pub fn fingerprint(public_key: &[u8]) -> String {
-    let hex = format!("{:x}", Sha256::digest(public_key));
+    let hex = sha256_hex(public_key);
     hex.as_bytes()
         .chunks(FINGERPRINT_GROUP)
-        .map(|group| String::from_utf8_lossy(group).into_owned())
+        .map(|group| std::str::from_utf8(group).expect("hex digest is valid ASCII"))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -101,11 +102,6 @@ pub(crate) fn normalized_fingerprint(value: &str) -> String {
         .filter(|character| !character.is_whitespace() && *character != ':')
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-/// Lowercase hexadecimal SHA-256.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
 }
 
 /// A path the package may hold: relative, forward slashes, no control character, no empty, `.`

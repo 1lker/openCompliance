@@ -6,9 +6,10 @@ use std::{
 };
 
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
-use open_compliance_core::{AppError, ErrorCode, errors::unprocessable};
+use open_compliance_core::{
+    AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
+};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use super::{
     ActivityEvent,
@@ -316,18 +317,12 @@ impl<'a> ActivityExportEncoder<'a> {
             }
         };
 
-        let digest = Sha256::digest(&bytes);
-        let mut hex = String::with_capacity(7 + 64);
-        hex.push_str("sha256:");
-        for byte in digest {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{byte:02x}");
-        }
+        let content_digest = sha256_prefixed(&bytes);
 
         let filename = export_filename(self.format, self.filters);
         Ok(RenderedActivityExport {
             bytes,
-            content_digest: hex,
+            content_digest,
             filename,
         })
     }
@@ -684,6 +679,7 @@ mod tests {
     use axum::http::StatusCode;
     use chrono::{TimeZone, Utc};
     use open_compliance_core::people::PersonRef;
+    use sha2::{Digest, Sha256};
 
     use super::super::filters::RawActivityFilterParams;
     use super::*;

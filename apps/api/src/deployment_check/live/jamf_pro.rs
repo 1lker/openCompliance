@@ -8,7 +8,10 @@ use crate::{
     jamf_pro::{Config, SETTINGS, client::ClientSecret},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    has_setting_prefix, text_file_parses,
+};
 
 const WORKSPACE: &str = SETTINGS[0];
 const SERVER_URL: &str = SETTINGS[1];
@@ -44,12 +47,6 @@ pub(crate) fn load_with(
             issue: classify(policy, shared_oidc, &error.to_string()),
         },
     }
-}
-
-fn has_setting_prefix(message: &str, key: &str) -> bool {
-    message
-        .strip_prefix(key)
-        .is_some_and(|rest| rest.starts_with(' '))
 }
 
 fn classify(policy: &AccessPolicy, shared_oidc: bool, message: &str) -> Issue {
@@ -101,11 +98,7 @@ pub(super) async fn probes(
 /// Checks that the API client secret file is readable and holds a usable secret, without printing
 /// or logging its contents.
 pub(crate) async fn secret_readable(path: &Path) -> bool {
-    tokio::fs::read_to_string(path)
-        .await
-        .ok()
-        .and_then(|value| ClientSecret::new(&value))
-        .is_some()
+    text_file_parses(path, ClientSecret::new).await
 }
 
 async fn check(config: &Config) -> Probe {

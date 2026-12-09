@@ -19,13 +19,13 @@ pub const DEFAULT_MEDIUM_DAYS: i32 = crate::limits::REMEDIATION_DUE_DAYS_MEDIUM 
 pub const DEFAULT_LOW_DAYS: i32 = crate::limits::REMEDIATION_DUE_DAYS_LOW as i32;
 
 /// Default severity scale: FIRST CVSS v3.1 Specification.
-pub const DEFAULT_SEVERITY_SCALE: SeverityScale = SeverityScale::CvssV3;
+pub(crate) const DEFAULT_SEVERITY_SCALE: SeverityScale = SeverityScale::CvssV3;
 
 /// Human-readable source citation exposed by `GET /api/vulnerabilities/policy`.
-pub const DEFAULT_SOURCE_CITATION: &str = "FedRAMP Plan of Action and Milestones (Critical 30d, High 30d, Moderate/Medium 90d, Low 180d; https://www.fedramp.gov/legacy/playbook/csp/authorization/poam/); FIRST CVSS v3.1 Specification";
+pub(crate) const DEFAULT_SOURCE_CITATION: &str = "FedRAMP Plan of Action and Milestones (Critical 30d, High 30d, Moderate/Medium 90d, Low 180d; https://www.fedramp.gov/legacy/playbook/csp/authorization/poam/); FIRST CVSS v3.1 Specification";
 
 /// Minimum configurable fix-by days per severity.
-pub const MIN_DEADLINE_DAYS: i32 = 1;
+pub(crate) const MIN_DEADLINE_DAYS: i32 = 1;
 
 /// Largest JSON body accepted by non-import vulnerability write routes.
 pub const BODY_LIMIT: usize = crate::control_register::BODY_LIMIT;
@@ -34,15 +34,15 @@ pub const PAGE_SIZE: usize = crate::control_register::PAGE_SIZE;
 
 /// Maximum lengths of text fields, in Unicode scalar values.
 pub const TITLE_MAX: usize = crate::control_register::TITLE_MAX;
-pub const DESCRIPTION_MAX: usize = crate::control_register::TEXT_MAX;
-pub const REASON_MAX: usize = crate::control_register::TEXT_MAX;
-pub const EVIDENCE_NOTE_MAX: usize = crate::control_register::TEXT_MAX;
-pub const EVIDENCE_REFERENCE_MAX: usize =
+pub(crate) const DESCRIPTION_MAX: usize = crate::control_register::TEXT_MAX;
+pub(crate) const REASON_MAX: usize = crate::control_register::TEXT_MAX;
+pub(crate) const EVIDENCE_NOTE_MAX: usize = crate::control_register::TEXT_MAX;
+pub(crate) const EVIDENCE_REFERENCE_MAX: usize =
     crate::control_register::manual_evidence::DOCUMENT_REFERENCE_MAX;
-pub const CVSS_VECTOR_MAX: usize = crate::control_register::TEXT_MAX;
-pub const SCANNER_NAME_MAX: usize = crate::control_register::program_scope::NAME_LIMIT;
-pub const EXTERNAL_KEY_MAX: usize = crate::control_register::TITLE_MAX;
-pub const REFERENCE_MAX: usize = crate::control_register::TEXT_MAX;
-pub const MAX_REFERENCES: usize =
+pub(crate) const CVSS_VECTOR_MAX: usize = crate::control_register::TEXT_MAX;
+pub(crate) const SCANNER_NAME_MAX: usize = crate::control_register::program_scope::NAME_LIMIT;
+pub(crate) const EXTERNAL_KEY_MAX: usize = crate::control_register::TITLE_MAX;
+pub(crate) const REFERENCE_MAX: usize = crate::control_register::TEXT_MAX;
+pub(crate) const MAX_REFERENCES: usize =
     crate::control_register::applicability_statements::MAX_CITATIONS_PER_ENTRY as usize;
-pub const SEARCH_MAX: usize = crate::control_register::TITLE_MAX;
+pub(crate) const SEARCH_MAX: usize = crate::control_register::TITLE_MAX;

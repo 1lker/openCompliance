@@ -598,15 +598,18 @@ pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     }
 }
 
-pub fn optional_bounded_text(value: Option<&str>, max: usize) -> Result<Option<String>, AppError> {
+pub(crate) fn optional_bounded_text(
+    value: Option<&str>,
+    max: usize,
+) -> Result<Option<String>, AppError> {
     optional_text(value, max)
 }
 
-pub fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, AppError> {
+pub(crate) fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, AppError> {
     Ok(optional_bounded_text(value, max)?.unwrap_or_default())
 }
 
-pub fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, AppError> {
+pub(crate) fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, AppError> {
     match value {
         None => Ok(vec![false; CHECKLIST_LEN]),
         Some(steps) if steps.len() == CHECKLIST_LEN => Ok(steps),
@@ -614,15 +617,16 @@ pub fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, AppErro
     }
 }
 
-pub fn parse_optional_record_id(value: Option<&str>) -> Result<Option<i64>, AppError> {
-    match value.map(str::trim).filter(|s| !s.is_empty()) {
-        None => Ok(None),
-        Some(raw) => Ok(Some(positive_id(raw)?)),
-    }
+pub(crate) fn parse_optional_record_id(value: Option<&str>) -> Result<Option<i64>, AppError> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(positive_id)
+        .transpose()
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn validate_change_fields(
+pub(crate) fn validate_change_fields(
     title: &str,
     description: &str,
     system_scope_entry_id: Option<&str>,
@@ -659,7 +663,7 @@ pub fn validate_change_fields(
     })
 }
 
-pub fn validate_request_id(request_id: &str) -> Result<String, AppError> {
+pub(crate) fn validate_request_id(request_id: &str) -> Result<String, AppError> {
     if valid_id(request_id) {
         Ok(request_id.to_owned())
     } else {
@@ -669,7 +673,7 @@ pub fn validate_request_id(request_id: &str) -> Result<String, AppError> {
 
 /// Computes the post-implementation approval deadline for an emergency change using checked
 /// arithmetic against the workspace's configured window.
-pub fn emergency_due_at(
+pub(crate) fn emergency_due_at(
     actual_at: DateTime<Utc>,
     window_hours: i32,
 ) -> Result<DateTime<Utc>, AppError> {
@@ -681,7 +685,7 @@ pub fn emergency_due_at(
     valid_timestamp(due)
 }
 
-pub fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, AppError> {
+pub(crate) fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, AppError> {
     let mut parsed = Vec::with_capacity(ids.len());
     for raw in ids {
         parsed.push(positive_id(raw)?);

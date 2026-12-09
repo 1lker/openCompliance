@@ -285,12 +285,8 @@ pub(super) async fn assess_roster(
     if revision <= 0 {
         return Ok(None);
     }
-    let round_id = match target.round_id {
-        Some(raw) => match positive_id(raw) {
-            Ok(id) => Some(id),
-            Err(_) => return Ok(None),
-        },
-        None => None,
+    let Ok(round_id) = target.round_id.map(positive_id).transpose() else {
+        return Ok(None);
     };
     let Some((from, until)) = super::policies::days(window) else {
         return Ok(None);
@@ -391,7 +387,7 @@ pub(super) async fn attach(
     if as_of_on > today_utc || !engagement.window().contains(as_of_on) {
         return Err(selection_unavailable());
     }
-    let snapshot = match snapshot_as_of(
+    let snapshot = snapshot_as_of(
         &mut *connection,
         &engagement.workspace_id,
         policy_id,
@@ -400,11 +396,13 @@ pub(super) async fn attach(
         round_id,
     )
     .await
-    {
-        Ok(snapshot) => snapshot,
-        Err(error) if error.status().is_server_error() => return Err(error),
-        Err(_) => return Err(selection_unavailable()),
-    };
+    .map_err(|error| {
+        if error.status().is_server_error() {
+            error
+        } else {
+            selection_unavailable()
+        }
+    })?;
     let version_in_window =
         snapshot.effective_from < until && snapshot.superseded_on.is_none_or(|end| end > from);
     let date_in_revision = as_of_on >= snapshot.effective_from

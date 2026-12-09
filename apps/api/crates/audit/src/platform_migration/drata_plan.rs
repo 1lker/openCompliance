@@ -1585,7 +1585,6 @@ pub(crate) fn plan_drata_with_snapshot(
                 content_digest: verified.digest,
                 bytes: bytes.clone(),
                 governing_date,
-                existing_version,
                 source_metadata: json!({
                     "evidenceId": ev.id,
                     "artifactId": artifact.id,

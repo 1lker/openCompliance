@@ -8,7 +8,10 @@ use crate::{
     supabase::{Config, client::Token},
 };
 
-use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};
+use super::{
+    ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace,
+    text_file_parses,
+};
 
 /// Why the deployment's Supabase settings were refused before reading the token file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,11 +90,7 @@ pub(super) async fn probes(
 /// Checks that the Scoped Personal Access Token file is readable and holds a usable bearer token,
 /// without printing or logging its contents.
 pub(crate) async fn token_readable(path: &Path) -> bool {
-    tokio::fs::read_to_string(path)
-        .await
-        .ok()
-        .and_then(|value| Token::new(&value))
-        .is_some()
+    text_file_parses(path, Token::new).await
 }
 
 async fn check(config: &Config) -> Probe {

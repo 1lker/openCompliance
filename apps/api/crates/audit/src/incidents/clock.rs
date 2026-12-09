@@ -10,7 +10,7 @@ use super::{
 
 /// Computes the exact UTC supervisory authority notification deadline: `aware_at + 72 hours`
 /// (GDPR Regulation (EU) 2016/679, Article 33(1)).
-pub fn notification_deadline(aware_at: DateTime<Utc>) -> DateTime<Utc> {
+pub(crate) fn notification_deadline(aware_at: DateTime<Utc>) -> DateTime<Utc> {
     aware_at + Duration::hours(GDPR_AUTHORITY_DEADLINE_HOURS)
 }
 
@@ -24,7 +24,7 @@ pub fn notification_deadline(aware_at: DateTime<Utc>) -> DateTime<Utc> {
 /// - Unnotified + `now > deadline` -> `PastDeadline`.
 /// - Unnotified + `due_soon_hours` set and `now >= deadline - due_soon_hours` -> `DueSoon`.
 /// - Otherwise -> `Pending`.
-pub fn compute_clock_state(
+pub(crate) fn compute_clock_state(
     aware_at: Option<DateTime<Utc>>,
     authority_decision: NotificationDecision,
     authority_notified_at: Option<DateTime<Utc>>,

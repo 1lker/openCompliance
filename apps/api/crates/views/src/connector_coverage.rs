@@ -330,7 +330,7 @@ fn state_of(progress: &[Progress], provider: Provider) -> ConnectorState {
 
 /// Each connector the catalog's rules name, in catalog order, with where it stands: the same
 /// state the coverage view gives it.
-pub fn connector_states(
+pub(crate) fn connector_states(
     rules: &[CatalogRule],
     progress: &[Progress],
 ) -> Vec<(Provider, ConnectorState)> {

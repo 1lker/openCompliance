@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
@@ -923,7 +924,7 @@ pub async fn commit(
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
     let source_name = text(&input.source_name, SOURCE_NAME_MAX)?;
-    let csv_digest = hex(&Sha256::digest(input.csv_text.as_bytes()));
+    let csv_digest = sha256_hex(input.csv_text.as_bytes());
 
     if let Some(saved) = read_saved_batch(
         &mut tx,

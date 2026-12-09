@@ -396,7 +396,7 @@ pub async fn collect(
 
 /// Same as [`collect`], accepting the full [`hr_roster::Latest`] state so multi-HR conflicts fail
 /// closed.
-pub async fn collect_latest(
+pub(crate) async fn collect_latest(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
