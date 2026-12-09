@@ -117,6 +117,15 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/datadog/schedule", "POST /api/connectors/datadog/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.datadog?.requires);
   }
+  for (const route of ["POST /api/connectors/knowbe4/schedule", "POST /api/connectors/knowbe4/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.knowbe4?.requires);
+  }
+  for (const route of ["POST /api/connectors/onepassword/schedule", "POST /api/connectors/onepassword/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.onepassword?.requires);
+  }
+  for (const route of ["POST /api/connectors/pagerduty/schedule", "POST /api/connectors/pagerduty/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.pagerduty?.requires);
+  }
   for (const route of [
     "GET /api/connectors/bamboohr/joiners-and-leavers",
     "POST /api/connectors/bamboohr/schedule",
@@ -177,6 +186,9 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "crowdstrike-falcon")).toBe(true);
   expect(lacksViewCapability(controlOwner, "microsoft-defender-endpoint")).toBe(true);
   expect(lacksViewCapability(controlOwner, "datadog")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "knowbe4")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "onepassword")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "pagerduty")).toBe(true);
   expect(lacksViewCapability(controlOwner, "bamboohr")).toBe(true);
   expect(lacksViewCapability(controlOwner, "deel")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);

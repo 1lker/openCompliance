@@ -911,6 +911,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         assert_eq!(
@@ -1228,6 +1229,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         assert_eq!(
@@ -1282,6 +1284,7 @@ mod tests {
             "DORA-ART-8(4)-(6)",
             "DORA-ART-10",
             "DORA-ART-12(1)-(3)",
+            "DORA-ART-13",
             "RTS-1774-ART-6",
             "RTS-1774-ART-7",
             "RTS-1774-ART-10",
@@ -1412,6 +1415,10 @@ mod tests {
                 "mongodb-atlas-backup-pitr-and-retention",
                 "mongodb-atlas-backup-restore-tested",
             ])
+        );
+        assert_eq!(
+            rules_with("eu-dora", "DORA-ART-13"),
+            rule_set(&["pagerduty-post-incident-reviews-completed"])
         );
         assert!(
             !codes_in("aws-backup-recovery-points-encrypted", "eu-dora")
@@ -1550,6 +1557,7 @@ mod tests {
                 "heroku-leavers-removed",
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
+                "onepassword-enrolment-and-leavers",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
@@ -2182,6 +2190,37 @@ mod tests {
                     "{rule} review note must cite {code}: {review}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn knowbe4_training_completion_maps_strictly_direct_training_requirements() {
+        let rule = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == "knowbe4-training-completion")
+            .expect("knowbe4-training-completion missing from SHIPPED");
+        assert_eq!(
+            direct_codes(rule.rule.id),
+            codes(&[
+                ("aicpa-soc2-security", "CC1.4"),
+                ("iso-iec-27001", "A.6.3"),
+                ("tr-big-rehberi", "3.5.2.1"),
+            ])
+        );
+        for omitted in [
+            ("aicpa-soc2-security", "CC2.2"),
+            ("iso-iec-27001", "7"),
+            ("eu-gdpr", "ART-39"),
+        ] {
+            let pair = (omitted.0.to_owned(), omitted.1.to_owned());
+            assert!(
+                inherited(rule).contains(&pair),
+                "expected awareness-training starter control to inherit {pair:?}"
+            );
+            assert!(
+                !direct_codes(rule.rule.id).contains(&pair),
+                "knowbe4-training-completion must not inherit {pair:?}"
+            );
         }
     }
 }

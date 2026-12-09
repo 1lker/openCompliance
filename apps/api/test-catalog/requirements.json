@@ -13334,6 +13334,37 @@
       ]
     },
     {
+      "rule": "knowbe4-training-completion",
+      "source": {
+        "file": "tests-knowbe4.json",
+        "test": "knowbe4-training-completion"
+      },
+      "review": "Evidences that every active person on the workspace's HR roster (excluding approved work emails and new hires within onboarding grace) has a Completed or Passed KnowBe4 security awareness training enrolment within the configured window and no Past Due enrolment. Directly supports personnel security awareness competence and training delivery (CC1.4, A.6.3, 3.5.2.1) while omitting broader communication, support, or learning-and-evolving clauses (CC2.2, 7, DORA-ART-13), DPO-specific duties (ART-39), management-only ICT risk training (DORA-ART-5(4)), special-category-data and topic-specific staff training measures (KK-2018-10-2), and US-pack direct mappings deferred to the dedicated US-pack follow-up.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.3"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.5.2.1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-defender-endpoint-sensor-coverage",
       "source": {
         "file": "tests-microsoft-defender-endpoint.json",
@@ -15939,6 +15970,136 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "onepassword-enrolment-and-leavers",
+      "source": {
+        "file": "tests-onepassword.json",
+        "test": "onepassword-enrolment-and-leavers"
+      },
+      "review": "Evidences that every active person on the workspace's HR people roster holds an ACTIVE 1Password vault account and every leaver past the operator's grace period is SUSPENDED or absent, supported by complete 1Password user and 120-day MFA and sign-in audit event metadata (without reading or storing vault item contents or secrets). Unmatched 1Password accounts and MFA-disable audit events are recorded as supporting metadata for visibility only and do not change pass/fail in @1. For the EU and UK packs, matching active workforce enrolment and revoking leavers' vault accounts promptly directly evidences NIS2 access lifecycle and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "pagerduty-audit-trail-available",
+      "source": {
+        "file": "tests-pagerduty.json",
+        "test": "pagerduty-audit-trail-available"
+      },
+      "review": "Evidences directly that the connected PagerDuty account's plan-gated Admin Audit Records API (GET /audit/records) is enabled and readable. Keeps mappings empty because checking audit endpoint availability alone does not verify full audit-log retention, integrity protection, or SIEM monitoring.",
+      "mappings": []
+    },
+    {
+      "rule": "pagerduty-incident-acknowledgement-and-resolution",
+      "source": {
+        "file": "tests-pagerduty.json",
+        "test": "pagerduty-incident-acknowledgement-and-resolution"
+      },
+      "review": "Evidences directly that every resolved PagerDuty incident in the lookback window records both acknowledgement and resolution timestamps (including overview log entries) and every acknowledged incident records an acknowledgement timestamp with consistent timestamp ordering. Maps directly to AICPA SOC 2 CC7.4 (responding to security incidents).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "pagerduty-post-incident-reviews-completed",
+      "source": {
+        "file": "tests-pagerduty.json",
+        "test": "pagerduty-post-incident-reviews-completed"
+      },
+      "review": "Evidences directly that every resolved major PagerDuty incident in the lookback window has a completed Post-Incident Review (GET /incidents/reviews) with all follow-up action items completed (GET /incidents/reviews/action_items). Maps directly to AICPA SOC 2 CC7.5 (recovering from identified security incidents), Regulation (EU) 2022/2554 (DORA) Article 13(2) (DORA-ART-13, post-incident reviews after major ICT-related incidents), and ISO/IEC 27001 A.5.27 (learning from information security incidents).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.27"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-13"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "pagerduty-service-oncall-coverage",
+      "source": {
+        "file": "tests-pagerduty.json",
+        "test": "pagerduty-service-oncall-coverage"
+      },
+      "review": "Evidences directly that every enabled PagerDuty service resolves to an escalation policy targeting an on-call schedule (v2 schedule or v3 shift-based schedule) with at least one active responder currently on call. Maps directly to AICPA SOC 2 CC7.4 (responding to security incidents). Omits ISO/IEC 27001 A.5.24 (full incident management planning) and A.5.26 (full incident response procedure), which require broader documented procedures beyond live on-call routing.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.4"
           ]
         }
       ]

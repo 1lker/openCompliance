@@ -228,6 +228,68 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "KnowBe4",
+    path: viewPaths.knowbe4,
+    apiPath: "**/api/connectors/knowbe4",
+    payload: {
+      access: operator, configured: false, baseUrl: null, regionLabel: null,
+      health: "not_configured", disconnected: false, schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "GET /v1/account", purpose: "Read KnowBe4 console metadata and subscription plan tier.", granted: null },
+        { scope: "GET /v1/users", purpose: "List active and archived KnowBe4 users to match against HR work emails.", granted: null },
+        { scope: "GET /v1/training/campaigns", purpose: "List training campaigns so cancelled campaigns are excluded.", granted: null },
+        { scope: "GET /v1/training/enrollments", purpose: "List non-archived user training enrolments and completion timestamps.", granted: null },
+      ],
+      parameters: { trainingWindowDays: null, onboardingGraceDays: null, excludedEmails: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "1Password",
+    path: viewPaths.onepassword,
+    apiPath: "**/api/connectors/onepassword",
+    payload: {
+      access: operator, configured: false, accountId: null, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: null,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: null,
+        },
+      ],
+      parameters: { leaverGraceDays: null },
+      latestRun: null,
+    },
+  },
+  {
+    name: "PagerDuty",
+    path: viewPaths.pagerduty,
+    apiPath: "**/api/connectors/pagerduty",
+    payload: {
+      access: operator, configured: false, region: null, subdomain: null, authMode: null, targetId: null,
+      credentialSource: null, health: "not_configured", healthReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: null, state: "unchecked", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: null, state: "unchecked", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "BambooHR",
     path: viewPaths.bamboohr,
     apiPath: "**/api/connectors/bamboohr",

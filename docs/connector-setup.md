@@ -2586,3 +2586,178 @@ Raw log read permissions (`logs_read_data`, `logs_read_index_data`) are never re
 - **Revoked or invalid keys vs missing permissions:** Each run first validates `DD-API-KEY` with `GET /api/v1/validate`. HTTP `401` or auth-failure `403` records `Revoked` health (`credentials_refused`) without reporting false missing RBAC permissions. Because `GET /api/v1/validate` verifies only `DD-API-KEY`, if all four resource endpoints return bare `403 {"errors": ["Forbidden"]}` with no permission text, Open Compliance conservatively classifies the run as `Revoked` (`credentials_refused`) rather than assuming missing RBAC scopes; check both the Application Key's active status and its role/key scopes if this occurs.
 - **Rate limits and pagination:** On HTTP `429`, the client honors `X-RateLimit-Reset` first, then `Retry-After`, falling back to bounded exponential backoff within the run's lease deadline. Mid-pagination errors, duplicate IDs, or truncated pages record `insufficient_evidence` (`pagination_gap`), never `passed`.
 - **Schedule, disconnect and offline replay:** Start a manual run via `POST /api/connectors/datadog/runs` or configure a 1–168 hour recurring schedule via `POST /api/connectors/datadog/schedule`. Disconnecting `datadog` on **Connectors** (`POST /api/connectors/inventory/datadog/disconnect`) stops manual runs, schedule enablement, and scheduled runs immediately while preserving historical checks and receipts; reconnecting restores collection. Every run records a full receipt and portable connector check (`POST /api/checks/{id}/connector-record`) that replays deterministically offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`.
+
+## KnowBe4 setup
+
+The KnowBe4 connector reads one KnowBe4 KSAT console over HTTPS using the read-only **KnowBe4 Reporting API**, joins non-archived training enrolments against the workspace's latest recorded HR people roster, and runs the **Every active person completed security awareness training within the required window** check (`knowbe4-training-completion@1`). All 24 endpoints on the KnowBe4 Reporting API are `GET`-only; Open Compliance never writes to KnowBe4. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Subscription requirement and Reporting API token
+
+1. Confirm your KnowBe4 KSAT subscription is on **Platinum**, **Diamond**, **SAT Foundation**, or **SAT Advanced**. The KnowBe4 Reporting API is only included on those plans; lower plans refuse Reporting API requests with HTTP `403`, which records `insufficient_evidence` (`out_of_licence`).
+2. In the KnowBe4 KSAT console, go to **Account Settings** > **Account Integrations** > **API** > **Reporting API**, enable Reporting API access, and copy the **Reporting API** Bearer token.
+3. **Never use a User Event API key.** KnowBe4 issues a separate write-capable User Event API key (`POST /v1/events`); Open Compliance only authenticates with the read-only Reporting API Bearer token and issues strictly `GET` requests:
+
+   | Endpoint | What it lets the connector read |
+   | --- | --- |
+   | `GET /v1/account` | Console name, subscription level, and account metadata. |
+   | `GET /v1/users?cursor=0&per_page=500` | Active and archived KnowBe4 users (`id`, `email`, `aliases`, `status`, `department`) so active accounts match HR work emails and archived accounts never cause false duplicates. |
+   | `GET /v1/training/campaigns?exclude_percentages=true&cursor=0&per_page=500` | Training campaigns (`campaign_id`, `name`, `status`) so `Cancelled` campaigns are ignored. |
+   | `GET /v1/training/enrollments?exclude_archived_users=true&include_campaign_id=true&include_store_purchase_id=true&include_employee_number=true&cursor=0&per_page=500` | Training enrolment records (`enrollment_id`, `user`, `campaign_id`, `campaign_name`, `module_name`, `status`, `enrollment_date`, `completion_date`) for non-archived users. |
+
+The Reporting API Bearer token stays in memory for each run only. It is never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks, and redirects are disabled (`reqwest::redirect::Policy::none()`) so the `Authorization` header can never be forwarded elsewhere.
+
+### Connect the server
+
+Store only the Reporting API Bearer token in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the token by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
+| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. |
+
+An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
+
+### HR roster prerequisite and test settings
+
+This connector reads no HR system directly. Each run reads the latest people roster recorded for the same workspace by an HR connector (such as Rippling; see [Rippling setup](#rippling-setup)). Without a recorded roster, when the latest roster is incomplete, or when no active people exist on the roster, the run records `insufficient_evidence` naming why.
+
+Active HR people are matched case-insensitively by work email against active KnowBe4 users (`email` and `aliases`), falling back to non-cancelled enrolment emails when a user is absent from `/v1/users`. `Cancelled` campaigns are ignored. Any `Past Due` non-cancelled enrolment fails the person regardless of other completions; unrecognized enrolment statuses, expired completions alongside undated completions, missing work emails, collisions across multiple active people/users, or anonymized KnowBe4 consoles stay undecided (`insufficient_evidence`) rather than passing. Onboarding grace applies only to newly hired people with zero completions yet and never excuses `Past Due` or expired completions. Unmatched active HR people and unmatched active KnowBe4 users (with their HR status when known) are reported separately on the KnowBe4 screen.
+
+Configure the three parameters for `knowbe4-training-completion@1` on the test's **Settings** page under **Tests**. Because no single compliance framework mandates one universal training window or onboarding grace period, all three start unset:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Training completion window | `trainingWindowDays` (`training_window_days`) | Maximum whole days (`>= 1`) since a person's most recent qualifying training completion for it to count as current. | None (unset until an operator sets it) |
+| Onboarding grace period | `onboardingGraceDays` (`onboarding_grace_days`) | Whole days (`>= 0`) after an active person's HR start date before an uncompleted hire fails; `0` means due the day after their start date. | None (unset until an operator sets it) |
+| Excluded work emails | `excludedEmails` (`excluded_emails`) | Work email addresses of active people approved as exempt or out of scope for training. | None (unset until an operator sets it or confirms none) |
+
+### Pagination, rate limits, health and replay
+
+- Every list endpoint uses KnowBe4 cursor pagination (`cursor=0&per_page=500`, never legacy `page=` offset pagination) and follows next-cursor headers, same-origin `Link: rel="next"`, or JSON envelope cursors until complete. Repeated cursors, cross-origin or wrong-path `Link` URLs, full 500-item pages omitting a next cursor, and mid-pagination errors fail closed as `insufficient_evidence` (`pagination_gap`), never a pass.
+- KnowBe4 publishes Reporting API limits of up to **4 requests per second**, **2,000 requests per day**, and a burst limit of 50 requests per minute. On HTTP `429`, Open Compliance retries up to its backoff budget honoring `Retry-After` when present and records `insufficient_evidence` (`rate_limit`) if throttling persists.
+- HTTP `401` marks connection health `revoked` without reporting a missing permission. HTTP `403` indicating an excluded plan/subscription records `out_of_licence`; any other HTTP `403` records `missing_permission`.
+- Each run stores a full receipt (including the HR roster snapshot read when the run started) and records a portable connector check mapped to the **Security awareness training** (`awareness-training`) starter control. Both replay deterministically offline within the 64 KiB portable check export budget (see [Replay a connector check](#replay-a-connector-check)).
+
+## 1Password setup
+
+The 1Password connector lists active and suspended 1Password users and 120-day MFA and sign-in audit event metadata through a read-only OAuth 2.0 API client, joins them against the workspace's latest recorded HR people roster, and runs the **1Password workforce enrolment and leaver suspension** check (`onepassword-enrolment-and-leavers@1`). It requires **1Password Business** or **1Password Enterprise Password Manager** (not 1Password Teams), calls only read endpoints (`POST /v1/oauth/token`, `GET /v1/accounts/{account}/users`, and `GET /v3/accounts/{account}/audit-events`), and writes nothing to 1Password. **No vault item contents, concealed fields, or secrets are ever requested, read, or stored.** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create the OAuth 2.0 API client
+
+1. In your 1Password Business or Enterprise admin console, create a dedicated OAuth 2.0 client-credentials app for Open Compliance and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.
+2. Grant only the following two read-only scopes:
+
+   | Scope | UI label | What it lets the connector read |
+   | --- | --- | --- |
+   | `users.view` | View users | Lists active and suspended 1Password users (`GET /v1/accounts/{account}/users`) to match active workforce enrolment and confirm leaver suspension against the HR people roster. |
+   | `audit-events.view` | View audit events | Reads 1Password audit events (`GET /v3/accounts/{account}/audit-events`, 120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored. |
+
+   Never grant any user-management, group-management, or vault-item write or read scope.
+
+Each run exchanges the client ID and client secret at `POST {base_url}/v1/oauth/token` using HTTP Basic authentication only (`grant_type=client_credentials`) for a short-lived bearer token (15-minute lifetime, `900` seconds). Tokens stay in memory for that run only. Neither the client secret nor any bearer access token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+
+### Connect the server
+
+Store only the client secret in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run so rotating the secret by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL` | One of the four official 1Password regional HTTPS origins, with no path: `https://api.1password.com` (`1Password.com (US)`), `https://api.1password.ca` (`1Password.ca (CA)`), `https://api.1password.eu` (`1Password.eu (EU)`), or `https://api.ent.1password.com` (`ent.1password.com (Enterprise)`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID` | Your 26-character uppercase alphanumeric 1Password Account ID (`A-Z0-9`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID` | The 1Password OAuth client ID (no whitespace or `:`). |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. |
+
+An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
+
+### HR people roster prerequisite, SCIM caveat, and test settings
+
+This connector reads no HR system directly. Each run reads the latest HR people roster recorded for the same workspace by an HR connector such as Rippling (see [Rippling setup](#rippling-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why while leaving 1Password connection health `verified`.
+
+- **SCIM automated provisioning caveat:** 1Password does not support the Users API (`GET /v1/accounts/{account}/users`) on accounts that use SCIM automated provisioning. When 1Password returns a SCIM/precondition refusal (`failed_precondition`, `unimplemented`, or a provisioning error), Open Compliance records `insufficient_evidence` explaining the SCIM limitation rather than passing or failing.
+- **Unmatched 1Password accounts and MFA-disable events:** 1Password accounts whose normalized email matches no HR roster entry and MFA-disable audit events are recorded transparently in the run receipt, check observations, and the 1Password connection screen for visibility only and do not change `@1` pass/fail.
+
+Configure the operator parameter for `onepassword-enrolment-and-leavers@1` on the test's **Settings** page under **Tests**:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Leaver grace days | `leaverGraceDays` (`leaver_grace_days`) | Whole number of days after a leaver's HR end date before an active 1Password account fails this check. | None (unset until an operator sets it) |
+
+### Errors, health and replay
+
+- Missing `users.view` or `audit-events.view` records insufficient evidence naming the missing scope and marks connection health degraded (`missing_permission`).
+- Invalid, expired, or revoked client credentials (HTTP `401`, OAuth `unauthorized_client`, or an empty-body HTTP `403` from Events API v3) mark connection health revoked and never report a missing permission.
+- HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, repeated cursors, or empty `{}` user listings record insufficient evidence, never a pass.
+- Each run keeps a full receipt (including the HR people roster snapshot read when the run started and 120-day MFA and sign-in event metadata) and records a portable connector check mapped to the **Access removal for leavers and movers** (`leavers-and-movers`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
+
+## PagerDuty setup
+
+The PagerDuty connector reads one PagerDuty account over HTTPS (supporting both **US** and **EU** service regions) and runs four automated checks:
+
+- **PagerDuty services have active on-call schedules and escalation policies** (`pagerduty-service-oncall-coverage@1`)
+- **PagerDuty incidents record acknowledgement and resolution times** (`pagerduty-incident-acknowledgement-and-resolution@1`)
+- **PagerDuty major incidents have completed post-incident reviews and follow-ups** (`pagerduty-post-incident-reviews-completed@1`)
+- **PagerDuty account audit trail is enabled and readable** (`pagerduty-audit-trail-available@1`)
+
+It sends only read-only `GET` requests to the PagerDuty REST API v2 and writes nothing to PagerDuty. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Authentication modes and server configuration
+
+Open Compliance supports two mutually exclusive server-side credential modes (setting both is refused at startup). Credentials are read fresh from server secret files at the start of each run so key rotation requires no restart. Secrets, API keys, OAuth client secrets, and bearer tokens stay in memory only and are **never** accepted in browser payloads or HTTP request bodies, and are **never** written to logs, error messages, database receipts, exported checks, or setup probes.
+
+| Setting | Mode | Value |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | Both | Private workspace ID that owns the PagerDuty connector (required; never `demo`). |
+| `OPEN_COMPLIANCE_PAGERDUTY_REGION` | Both | Optional PagerDuty service region: `us` (default, `https://api.pagerduty.com`) or `eu` (`https://api.eu.pagerduty.com`). See [PagerDuty Service Regions](https://docs.pagerduty.com/get-started/service-regions). |
+| `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN` | Required for OAuth; optional label for API key | PagerDuty account subdomain (`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`, forming `https://<subdomain>.pagerduty.com` in US or `https://<subdomain>.eu.pagerduty.com` in EU). |
+| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID` | Mode B: Scoped OAuth 2.0 Private App | Client ID of a PagerDuty Scoped OAuth (`client_credentials`) Private App. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. |
+
+#### Mode A — Read-only General Access REST API key
+
+1. In PagerDuty, go to **Integrations** > **API Access Keys** and choose **Create New API Key** ([PagerDuty API Access Keys](https://docs.pagerduty.com/account-admin/api-access-keys)).
+2. Check **Read-only API Key** (never create a full-access key for Open Compliance).
+3. Place the key in a file outside the repository readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, optional `OPEN_COMPLIANCE_PAGERDUTY_REGION` / `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, and `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE`.
+
+#### Mode B — Scoped OAuth 2.0 Private App (`client_credentials`)
+
+1. In PagerDuty, go to **Integrations** > **App Registration** and create a **Private App** with **OAuth 2.0** (`client_credentials`) ([PagerDuty Private Apps](https://docs.pagerduty.com/developer/private-apps)).
+2. Grant only the read-only scopes listed in the table below (never grant `.write` scopes).
+3. Each run requests a short-lived bearer token from `POST https://identity.pagerduty.com/oauth/token` (shared by both US and EU regions) using `scope=as_account-<region>.<subdomain>` plus the six core read-only scopes (`services.read`, `escalation_policies.read`, `schedules.read`, `oncalls.read`, `users.read`, `incidents.read`), and makes **separate, isolated** token requests for the optional plan-gated `incident_reviews.read` and `audit_records.read` scopes so a plan or app lacking either scope never blocks other PagerDuty checks. Returned OAuth token `scope` fields are verified before calling PagerDuty endpoints.
+4. Store the client secret in a server secret file readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, `OPEN_COMPLIANCE_PAGERDUTY_REGION`, `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID`, and `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE`.
+
+### Read-only scopes and why each is needed
+
+| Scope | Required or optional | Endpoint(s) read | Why Open Compliance needs it |
+| --- | --- | --- | --- |
+| `services.read` | Core | `GET /services` | List all enabled services and their assigned escalation policies for service on-call coverage. |
+| `escalation_policies.read` | Core | `GET /escalation_policies` | Verify every enabled service's escalation policy targets an on-call schedule (v2 `schedule_reference` or v3 `schedule_v3_reference`) rather than only direct users. |
+| `schedules.read` | Core | `GET /schedules` | Verify v2 on-call schedules referenced by escalation policies exist in the account. |
+| `oncalls.read` | Core | `GET /oncalls` | Confirm at least one responder is actively on call at the observation time for each service's escalation policy and schedule. |
+| `users.read` | Core | `GET /users` | Resolve responder names for active on-call assignments. |
+| `incidents.read` | Core | `GET /incidents`, `GET /incidents/{id}/log_entries?is_overview=true` | List incidents in the configured lookback window and read overview log entries (`acknowledge_log_entry` and `resolve_log_entry`) to verify acknowledgement and resolution timestamps. |
+| `incident_reviews.read` | Optional (plan-gated) | `GET /incidents/reviews`, `GET /incidents/reviews/action_items` | Verify every resolved major incident has a completed Post-Incident Review and all follow-up action items closed. |
+| `audit_records.read` | Optional (plan-gated) | `GET /audit/records` | Verify whether PagerDuty's Admin Audit Records API is included on the account's plan and readable. |
+
+### Plan availability and Post-Incident Reviews EOL notice
+
+- **REST API v2 core endpoints** (`/services`, `/escalation_policies`, `/schedules`, `/oncalls`, `/users`, `/incidents`, `/incidents/{id}/log_entries`): available on all PagerDuty plans.
+- **Post-Incident Reviews** (`/incidents/reviews`, `/incidents/reviews/action_items`): included on PagerDuty **Professional, Business, and Enterprise Incident Management** plans, and on **PD Reliability Platform** plans (not included on Free). Legacy PagerDuty Postmortems reached end-of-life on **31 October 2026** and the standalone Jeli UI reaches end-of-life on **22 December 2026** ([Post-Incident Reviews and Postmortems](https://docs.pagerduty.com/incident-management/incidents/post-incident-reviews-and-postmortems)); Open Compliance reads exclusively from `/incidents/reviews` and `/incidents/reviews/action_items`. When the connected PagerDuty plan does not include Post-Incident Reviews (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-post-incident-reviews-completed@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Post-incident reviews are not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `incident_reviews.read`, Check 3 records **`insufficient_evidence`** (`missing_permission`) while Checks 1, 2, and 4 still complete normally.
+- **Audit Trail** (`/audit/records`): included on PagerDuty **Business, Enterprise for Incident Management, and legacy Digital Operations** plans (not included on Free or Professional plans) ([Audit Records API](https://docs.pagerduty.com/developer/audit-records-api)). When the connected plan does not include Audit Trail (HTTP `402`, error code `2014`, or plan-gating `403`), `pagerduty-audit-trail-available@1` records **`insufficient_evidence`** (`out_of_licence`) stating `"Audit trail is not on this PagerDuty plan."` — never a pass. If an OAuth app omits optional `audit_records.read`, Check 4 records **`insufficient_evidence`** (`missing_permission`) while Checks 1–3 still complete normally.
+
+### Operator test settings
+
+Configure PagerDuty rule parameters on each test's **Settings** page under **Tests** (never as deployment environment variables):
+
+| Rule | Setting key | Meaning and documented bounds | Default |
+| --- | --- | --- | --- |
+| `pagerduty-incident-acknowledgement-and-resolution`, `pagerduty-post-incident-reviews-completed` | `incident_lookback_days` | Whole number of days of incidents and reviews examined in each run (`1` to `180` days). | **30 days**, from PagerDuty's [REST API v2 `GET /incidents` reference](https://docs.pagerduty.com/developer/api/reference) (1-month default range; 6-month maximum). |
+| `pagerduty-post-incident-reviews-completed` | `major_incident_priorities` | PagerDuty priority names (for example `P1`, `SEV1`, matched case-insensitively against `priority.name` falling back to `priority.summary`) classifying resolved incidents as major incidents. | None: unset or confirmed empty uses PagerDuty's built-in `urgency == "high"`. |
+
+### Scheduling, pagination, rate limits, and offline replay
+
+- **Scheduling and on-demand runs:** Nothing runs on a schedule until an operator enables it on the **PagerDuty** screen (`POST /api/connectors/pagerduty/schedule`, 1 to 168 hours). Choose **Run now** (`POST /api/connectors/pagerduty/runs`) for an on-demand run.
+- **Pagination and rate limits:** Classic offset endpoints send `limit=100`, `offset`, and `total=true`; exceeding PagerDuty's 10,000-record classic ceiling, truncating below `total`, or returning an empty page with `more: true` fails closed as `insufficient_evidence` (`pagination_gap`). Cursor endpoints (`/incidents/reviews`, `/incidents/reviews/action_items`, `/audit/records`) guard against repeated/blank cursors and `more: true` with no cursor. On HTTP `429` (PagerDuty documents 960 requests/min per token/key), the connector waits using `ratelimit-reset` or `Retry-After` (or exponential backoff) within the run deadline and fails closed as `rate_limit` if throttling persists.
+- **Offline replay and secret hygiene:** Every run saves a complete receipt in PostgreSQL with all normalized inputs (no keys, client secrets, or bearer tokens) and records four portable checks with compact judged inputs that stay within the 64 KiB export limit and verify offline (see [Replay a connector check](#replay-a-connector-check)). Open **Setup check** as a workspace operator to verify **PagerDuty connection** and **PagerDuty workspace** without exposing secret contents.
