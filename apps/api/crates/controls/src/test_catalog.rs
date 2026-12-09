@@ -22,7 +22,7 @@ use crate::{
     cloudflare::rules as cloudflare,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, datadog, digitalocean_connector,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
@@ -582,6 +582,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     gitlab::CATALOG[3],
     crowdstrike_falcon::CATALOG,
     microsoft_defender_endpoint::CATALOG,
+    datadog::CATALOG,
     pagerduty_connector::CATALOG[0],
     pagerduty_connector::CATALOG[1],
     pagerduty_connector::CATALOG[2],
@@ -627,6 +628,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([
         crate::crowdstrike_falcon::RULE,
         crate::microsoft_defender_endpoint::RULE,
+        crate::datadog::RULE,
     ])
     .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
@@ -666,6 +668,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::rippling::rules::PARAMETERS,
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
+            crate::datadog::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
@@ -703,6 +706,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(entra::PARAMETER_INPUTS)
         .chain(entra::M365_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
+        .chain(datadog::PARAMETER_INPUTS)
         .chain(pagerduty_connector::PARAMETER_INPUTS)
         .copied()
 }
@@ -726,6 +730,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,
+            crate::datadog::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)

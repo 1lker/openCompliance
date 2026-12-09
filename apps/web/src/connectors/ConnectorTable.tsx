@@ -85,6 +85,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
   crowdstrike_falcon: ({ resources }) => count(resources.length, "tenant", "tenants"),
   microsoft_defender_endpoint: ({ resources }) => count(resources.length, "tenant", "tenants"),
+  datadog: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.datadog.resources),
   pagerduty: ({ resources }) => count(resources.length, "account", "accounts"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),

@@ -838,6 +838,7 @@ const KNOWN_FILES: [&str; 38] = [
     "crates/controls/src/control_register.rs",
     "crates/core/src/access.rs",
     "crates/crowdstrike-falcon/src/crowdstrike_falcon.rs",
+    "crates/datadog/src/datadog.rs",
     "crates/digitalocean/src/digitalocean_connector.rs",
     "crates/email-domain/src/email_domain.rs",
     "crates/entra/src/entra.rs",

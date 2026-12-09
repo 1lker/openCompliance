@@ -260,6 +260,18 @@ export const LIFECYCLES = {
     excluded: plain("Excluded"),
     out_of_scope: plain("Out of scope"),
   },
+  datadog_index: {
+    meets_retention: on("Meets retention"),
+    short_retention: attention("Short retention"),
+    no_retention: attention("No retention"),
+    unset_threshold: plain("Threshold not set"),
+  },
+  datadog_archive: {
+    working: on("Working"),
+    working_auth_legacy: on("Working (legacy auth)"),
+    failing: failure("Failing"),
+    unknown: attention("Unknown"),
+  },
   pagerduty_service: {
     covered: on("Covered"),
     missing_escalation_policy: attention("No escalation policy"),

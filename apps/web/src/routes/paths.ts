@@ -51,6 +51,7 @@ export const viewPaths = {
   gitlab: "/gitlab",
   "crowdstrike-falcon": "/crowdstrike-falcon",
   "microsoft-defender-endpoint": "/microsoft-defender-endpoint",
+  datadog: "/datadog",
   pagerduty: "/pagerduty",
   "setup-check": "/setup-check",
   migrations: "/migrations",

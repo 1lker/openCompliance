@@ -255,6 +255,11 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
   {
+    name: "Datadog, connected", path: viewPaths.datadog, title: "Datadog",
+    actions: ["Run again", "Datadog connection actions"],
+    mock: (page) => page.route(connections.datadog.path, (route) => route.fulfill({ json: connections.datadog.connected })),
+  },
+  {
     name: "PagerDuty, connected", path: viewPaths.pagerduty, title: "PagerDuty",
     actions: ["Run again", "PagerDuty connection actions"],
     mock: (page) => page.route(connections.pagerduty.path, (route) => route.fulfill({ json: connections.pagerduty.connected })),

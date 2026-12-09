@@ -1183,6 +1183,12 @@ impl TestHarness {
                 ),
             ),
         ))
+        .layer(Extension(crate::datadog::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+            secret_path.clone(),
+        )))
         .layer(Extension(
             crate::pagerduty_connector::Config::fixture_api_key(
                 &workspace,
@@ -2227,7 +2233,28 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 28g. pagerduty / pagerduty_connector
+    // 28g. datadog
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "datadog",
+            table: "datadog_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/datadog/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28h. pagerduty / pagerduty_connector
     assert_check_constraint_returns_400(
         pool,
         workspace,
@@ -3297,6 +3324,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/microsoft-defender-endpoint/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "datadog_claim_now",
+            table: "datadog_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/datadog/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,

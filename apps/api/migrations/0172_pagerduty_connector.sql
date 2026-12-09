@@ -8,7 +8,7 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
         'pagerduty'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
@@ -20,7 +20,7 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
         'pagerduty'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
@@ -31,7 +31,7 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog',
         'pagerduty'
     ));
 
@@ -175,5 +175,6 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK (kind IN
     'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
     'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
     'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
+    'datadog_collected', 'datadog_schedule_configured',
     'pagerduty_collected', 'pagerduty_schedule_configured'
 ));

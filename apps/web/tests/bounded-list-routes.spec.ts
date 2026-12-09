@@ -53,6 +53,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/jamf-pro": "the privileges are the fixed shipped Jamf Pro set; the latest run lists the server's managed Macs, which every run reads in full",
   "/api/connectors/crowdstrike-falcon": "the scopes are the fixed shipped CrowdStrike Falcon set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Falcon hosts, which every run reads in full",
   "/api/connectors/microsoft-defender-endpoint": "the permissions are the fixed shipped Microsoft Defender for Endpoint set; the latest run lists the managed computers evaluated against the workspace's device roster and any unmatched Defender machines, which every run reads in full",
+  "/api/connectors/datadog": "the permissions are the fixed shipped Datadog set; the latest run lists the connected site's log indexes, log archives and active detection rules, which every run reads in full",
   "/api/connectors/pagerduty": "the scopes are the fixed shipped PagerDuty set; the latest run lists the account's services, lookback-window incidents, post-incident reviews and audit trail summary, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",

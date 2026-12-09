@@ -271,6 +271,12 @@ mod microsoft_defender_endpoint {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
+mod datadog {
+    pub(crate) use open_compliance_datadog::datadog::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_pagerduty::pagerduty_connector`, with the PagerDuty tests that drive the
 /// router.
 mod pagerduty_connector {
@@ -1033,6 +1039,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         microsoft_defender_endpoint::routes::read,
         microsoft_defender_endpoint::routes::run_now,
         microsoft_defender_endpoint::routes::configure_schedule,
+        datadog::routes::read,
+        datadog::routes::run_now,
+        datadog::routes::configure_schedule,
         pagerduty_connector::routes::read,
         pagerduty_connector::routes::run_now,
         pagerduty_connector::routes::configure_schedule,
@@ -1648,6 +1657,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
+    let datadog = datadog::Config::load(&state.access, state.oidc.is_some())?;
+    let datadog_schedule = datadog
+        .clone()
+        .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
     let pagerduty = pagerduty_connector::Config::load(&state.access, state.oidc.is_some())?;
     let pagerduty_schedule = pagerduty
         .clone()
@@ -1776,6 +1789,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = defender {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = datadog {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = pagerduty {
         router = router.layer(Extension(config));
     }
@@ -1895,6 +1911,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = defender_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = datadog_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2703,6 +2723,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER),
                 microsoft_defender_endpoint::routes::configure_schedule,
             ),
+        )
+        .route(
+            "/connectors/datadog",
+            route_guard::get(Members(ADMINISTER), datadog::routes::read),
+        )
+        .route(
+            "/connectors/datadog/runs",
+            route_guard::post_collecting(Members(ADMINISTER), datadog::routes::run_now),
+        )
+        .route(
+            "/connectors/datadog/schedule",
+            route_guard::post(Members(ADMINISTER), datadog::routes::configure_schedule),
         )
         .route(
             "/connectors/pagerduty",

@@ -6336,6 +6336,54 @@
       ]
     },
     {
+      "rule": "datadog-log-retention-archives-and-detection-rules",
+      "source": {
+        "file": "tests-datadog.json",
+        "test": "datadog-log-retention-archives-and-detection-rules"
+      },
+      "review": "Evidences directly that every Datadog log index retains logs for at least the operator's required retention period (effective retention = max(num_retention_days, num_flex_logs_retention_days)), at least one working Datadog log archive exists (WORKING or WORKING_AUTH_LEGACY), and at least one enabled Cloud SIEM security monitoring rule or active log, audit, or event alert monitor is configured. Maps directly to anomaly/event monitoring and log recording/retention requirements (CC7.2, A.8.15, A.8.16, 3.1.8.1, 3.1.8.6, CIR-3.2.1, RTS-1774-ART-12, RTS-1774-ART-34). Excludes 3.1.8.8 (regular SIEM configuration review is not proven by checking that at least one rule is enabled), bucket immutability and disposal controls (A.5.33, CC6.5, CIR-3.2.5 — archive destinations do not prove WORM/Object Lock or deletion workflows), and US framework packs (nydfs-500, fedramp, nist-sp-800-53, cmmc) which remain unmapped pending pack-wide direct-mapping review.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15",
+            "A.8.16"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "3.1.8.6"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-3.2.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-34"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "digitalocean-app-platform-secrets-encrypted",
       "source": {
         "file": "tests-digitalocean.json",

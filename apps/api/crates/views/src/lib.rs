@@ -32,6 +32,7 @@ use open_compliance_core::{
     limits, oidc_provider, page_cursor, people, route_guard, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
+use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};

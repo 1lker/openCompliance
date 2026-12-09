@@ -58,6 +58,7 @@ export type WorkspaceView =
   | "gitlab"
   | "crowdstrike-falcon"
   | "microsoft-defender-endpoint"
+  | "datadog"
   | "pagerduty"
   | "setup-check"
   | "migrations"
