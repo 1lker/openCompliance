@@ -88,6 +88,7 @@ const SURFACE_KEYS_BY_VIEW: Partial<Record<WorkspaceView, readonly string[]>> = 
   "data-subject-requests": ["request"],
   "internal-audits": ["audit", "review", "nonconformity"],
   "assigned-policies": ["assignment"],
+  migrations: ["import", "new"],
 };
 
 function trimTrailingSlash(pathname: string): string {
