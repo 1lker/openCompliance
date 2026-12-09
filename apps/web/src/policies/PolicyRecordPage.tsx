@@ -138,6 +138,8 @@ export default function PolicyRecordPage({
     );
   }
 
+  if (state.kind !== "ready") return null;
+
   return (
     <PolicyRecord
       key={`${state.detail.policy.id}:${state.detail.policy.currentRevision}`}

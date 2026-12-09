@@ -9,13 +9,14 @@ export default function PoliciesScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   if (verifyingNavigation) return <WorkspacePending view="policies" />;
+  const scopeKey = sessionKey ?? `${access.workspaceId}:${access.memberId}:${access.role}`;
   const route = parsePoliciesRoute(search);
   if (route.kind === "record") {
     return (
       <PolicyRecordPage
-        key={`${sessionKey}:${route.target.policyId ?? "missing"}`}
+        key={`${scopeKey}:${route.target.policyId ?? "missing"}`}
         access={access}
-        sessionKey={sessionKey}
+        sessionKey={scopeKey}
         target={route.target}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
@@ -24,9 +25,9 @@ export default function PoliciesScreen() {
   }
   return (
     <PolicyLibrary
-      key={sessionKey}
+      key={scopeKey}
       access={access}
-      sessionKey={sessionKey}
+      sessionKey={scopeKey}
       search={search}
       onNavigateSearch={onNavigateSearch}
       onAccessChange={onAccessChange}
