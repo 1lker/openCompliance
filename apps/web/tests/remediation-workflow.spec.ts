@@ -548,12 +548,12 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   const timelineItems = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
   await expect(timelineItems).toHaveCount(4);
-  await expect(timelineItems.nth(0)).toContainText("Failed scheduled run recorded");
-  await expect(timelineItems.nth(1)).toContainText("Remediation opened and owner assigned");
-  await expect(timelineItems.nth(1)).toContainText("Priya Shah");
-  await expect(timelineItems.nth(2)).toContainText("Remediation owner assigned");
-  await expect(timelineItems.nth(2)).toContainText("Marco Alvarez");
-  await expect(timelineItems.nth(3)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(0)).toContainText("Later passing verification proof attached");
+  await expect(timelineItems.nth(1)).toContainText("Remediation owner assigned");
+  await expect(timelineItems.nth(1)).toContainText("Marco Alvarez");
+  await expect(timelineItems.nth(2)).toContainText("Remediation opened and owner assigned");
+  await expect(timelineItems.nth(2)).toContainText("Priya Shah");
+  await expect(timelineItems.nth(3)).toContainText("Failed scheduled run recorded");
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -696,6 +696,12 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
+  const truncatedTimeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const truncatedItems = truncatedTimeline.getByRole("listitem");
+  await expect(truncatedItems).toHaveCount(31);
+  await expect(truncatedItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(truncatedItems.nth(30)).toContainText("25 Nov 2026, 01:03 UTC");
+  await expect(truncatedTimeline).not.toContainText(/opened/i);
 
   const proofLink = remediation.getByRole("group", { name: "Failure and verification comparison" })
     .getByRole("link", { name: laterPassedCheckId });
@@ -2340,4 +2346,89 @@ test("the owner dialog asks for one field and marks nothing as required", async 
   const form = await openOwnerChange(page, page.getByRole("region", { name: "Remediation", exact: true }));
   await expect(form.getByRole("combobox", { name: /Remediation owner/ })).toBeVisible();
   await expect(form).not.toContainText("Required");
+});
+
+test("reads a remediation task's timeline newest first across three history entries", async ({ page }) => {
+  const firstAssignedAt = "2026-11-25T02:15:00Z";
+  const reassignedAt = "2026-11-25T14:30:00Z";
+  const verifiedAt = "2026-11-26T09:10:00Z";
+  const priya = named("operator-1");
+  const marco = named("operator-2");
+  const dana = named("former-operator");
+  const task: RemediationTask = {
+    id: "129",
+    failureRunId: failedRun.id,
+    failureCheckId: failedCheckId,
+    observedAt: failedAt,
+    openedAt: firstAssignedAt,
+    assignedAt: reassignedAt,
+    ownerMemberId: marco.id,
+    owner: marco,
+    proof: {
+      runId: laterPassedRun.id,
+      checkId: laterPassedCheckId,
+      observedAt: laterPassedAt,
+      verifiedAt,
+      verifiedBy: dana.id,
+      verifiedByPerson: dana,
+    },
+    // Backend returns newest-first (`ORDER BY entry.id DESC`).
+    history: [
+      {
+        kind: "verified",
+        taskId: "129",
+        actorMemberId: dana.id,
+        actor: dana,
+        ownerMemberId: null,
+        owner: null,
+        proofRunId: laterPassedRun.id,
+        proofCheckId: laterPassedCheckId,
+        recordedAt: verifiedAt,
+      },
+      {
+        kind: "assigned",
+        taskId: "129",
+        actorMemberId: priya.id,
+        actor: priya,
+        ownerMemberId: marco.id,
+        owner: marco,
+        proofRunId: null,
+        proofCheckId: null,
+        recordedAt: reassignedAt,
+      },
+      {
+        kind: "assigned",
+        taskId: "129",
+        actorMemberId: priya.id,
+        actor: priya,
+        ownerMemberId: priya.id,
+        owner: priya,
+        proofRunId: null,
+        proofCheckId: null,
+        recordedAt: firstAssignedAt,
+      },
+    ],
+    historyTruncated: false,
+  };
+
+  await routeOperatorRemediation(page, [task]);
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+
+  const timelineItems = page
+    .getByRole("region", { name: "Remediation", exact: true })
+    .getByRole("list", { name: "Remediation timeline" })
+    .getByRole("listitem");
+
+  await expect(timelineItems).toHaveCount(4);
+  await expect(timelineItems.nth(0)).toContainText("26 Nov 2026, 09:10 UTC");
+  await expect(timelineItems.nth(0)).toContainText("Dana Okafor");
+  await expect(timelineItems.nth(0)).toContainText("Verified");
+  await expect(timelineItems.nth(1)).toContainText("25 Nov 2026, 14:30 UTC");
+  await expect(timelineItems.nth(1)).toContainText("Marco Alvarez");
+  await expect(timelineItems.nth(1)).not.toContainText(/opened/i);
+  await expect(timelineItems.nth(2)).toContainText("25 Nov 2026, 02:15 UTC");
+  await expect(timelineItems.nth(2)).toContainText("Priya Shah");
+  await expect(timelineItems.nth(2)).toContainText(/opened/i);
+  await expect(timelineItems.nth(3)).toContainText("25 Nov 2026, 01:03 UTC");
+  await expect(timelineItems.nth(3)).toContainText("Failed");
 });
