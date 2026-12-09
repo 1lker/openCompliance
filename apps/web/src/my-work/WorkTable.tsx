@@ -259,7 +259,7 @@ function OwnerCell({ item, inline = false, size = "body" }: {
   size?: "body" | "supporting";
 }) {
   if (item.owner !== undefined && item.owner !== null) {
-    return <Person person={item.owner} operator={item.ownerActive} inline={inline} size={size} />;
+    return <Person person={item.owner} operator={item.ownerActive ?? undefined} inline={inline} size={size} />;
   }
   if (item.ownerActive === false) {
     return <Person person={null} inline={inline} size={size} />;

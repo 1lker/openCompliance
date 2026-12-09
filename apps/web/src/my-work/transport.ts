@@ -18,52 +18,29 @@ import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { sameMemberScope } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
-import type { PersonRecord } from "../ui/Person";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
 
 type Schemas = components["schemas"];
-export const workScopes = ["mine", "everyone", "no_owner"] as const;
-export type WorkScope = (typeof workScopes)[number];
+export type WorkScope = Schemas["WorkScope"];
+export const workScopes: readonly WorkScope[] = ["mine", "everyone", "no_owner"];
 export type WorkKind = Schemas["WorkKind"];
 export type WorkAction = Schemas["WorkAction"];
-export type WorkGroupKey = keyof Schemas["WorkGroups"];
-export type WorkItem = Omit<
-  Schemas["WorkItem"],
-  "owner" | "ownerActive" | "canAssignOwner" | "canMoveDueDate"
-> & {
-  owner?: PersonRecord | null;
-  ownerActive?: boolean;
-  canAssignOwner?: boolean;
-  canMoveDueDate?: boolean;
-};
-export type WorkGroup = Omit<Schemas["WorkGroup"], "items"> & { items: WorkItem[] };
-export type WorkGroups = Record<WorkGroupKey, WorkGroup>;
-export type MyWork = Omit<Schemas["MyWork"], "groups" | "scope"> & {
-  groups: WorkGroups;
-  scope?: WorkScope;
-};
-export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group" | "scope"> & {
-  group: WorkGroup;
-  scope?: WorkScope;
-};
+export type WorkGroup = Schemas["WorkGroup"];
+export type WorkGroups = Schemas["WorkGroups"];
+export type WorkGroupKey = keyof WorkGroups;
+export type WorkItem = Schemas["WorkItem"];
+export type MyWork = Schemas["MyWork"];
+export type MyWorkPage = Schemas["MyWorkPage"];
 export type MyWorkFilter = {
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
 };
-export type WorkItemKey = {
-  kind: WorkKind;
-  id: string;
-  parentId?: string | null;
-};
-export const bulkWorkSkipReasons = ["not_open", "unchanged", "not_movable"] as const;
-export type BulkWorkSkipReason = (typeof bulkWorkSkipReasons)[number];
-export type BulkWorkSkipped = WorkItemKey & { reason: BulkWorkSkipReason };
-export type BulkWorkOutcome = {
-  access: WorkspaceAccess;
-  updated: WorkItemKey[];
-  skipped: BulkWorkSkipped[];
-};
+export type WorkItemKey = Schemas["WorkItemKey"];
+export type BulkWorkSkipReason = Schemas["BulkSkipReason"];
+export const bulkWorkSkipReasons: readonly BulkWorkSkipReason[] = ["not_open", "unchanged", "not_movable"];
+export type BulkWorkSkipped = Schemas["SkippedWorkItem"];
+export type BulkWorkOutcome = Schemas["BulkWorkOutcome"];
 type ConnectorProvider = Schemas["ConnectorProvider"];
 
 const myWorkPath = "/api/my-work";
@@ -192,7 +169,7 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
   return value === null || test(value);
 }
 
-function decodeOwner(value: unknown): PersonRecord | null | undefined {
+function decodeOwner(value: unknown): Schemas["PersonRef"] | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
   if (!isRecord(value)) throw new MyWorkScopeError();
@@ -225,7 +202,7 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isNonNegativeSafeInteger(count) || count === 0
     || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
     || !(selfReported === undefined || selfReported === true)
-    || (ownerActive !== undefined && typeof ownerActive !== "boolean")
+    || (ownerActive !== undefined && ownerActive !== null && typeof ownerActive !== "boolean")
     || (canAssignOwner !== undefined && typeof canAssignOwner !== "boolean")
     || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
@@ -235,7 +212,7 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
-    ...(ownerActive !== undefined ? { ownerActive } : {}),
+    ...(typeof ownerActive === "boolean" ? { ownerActive } : {}),
     ...(canAssignOwner !== undefined ? { canAssignOwner } : {}),
     ...(canMoveDueDate !== undefined ? { canMoveDueDate } : {}),
   };
@@ -389,9 +366,7 @@ function decodeBulkWorkOutcome(
 async function postBulkWork(
   path: string,
   access: WorkspaceAccess,
-  items: readonly WorkItemKey[],
-  fields: Record<string, unknown>,
-  requestId: string,
+  body: Schemas["BulkAssignWorkOwner"] | Schemas["BulkMoveWorkDueDate"],
   signal: AbortSignal,
 ): Promise<BulkWorkOutcome> {
   const response = await fetch(path, {
@@ -399,18 +374,12 @@ async function postBulkWork(
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
     signal,
-    body: JSON.stringify({
-      workspaceId: access.workspaceId,
-      memberId: access.memberId,
-      requestId,
-      items,
-      ...fields,
-    }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw await readApiError(response);
   if (response.status !== 200 && response.status !== 201) throw new MyWorkScopeError();
   const payload: unknown = await response.json().catch(() => undefined);
-  return decodeBulkWorkOutcome(payload, access, items);
+  return decodeBulkWorkOutcome(payload, access, body.items);
 }
 
 /** Assigns one owner across up to 30 selected work items in one request. */
@@ -422,14 +391,15 @@ export function bulkAssignWorkOwner(
   requestId: string,
   signal: AbortSignal,
 ): Promise<BulkWorkOutcome> {
-  return postBulkWork(
-    myWorkBulkAssignOwnerPath,
-    access,
-    items,
-    { ownerMemberId, ...(reason ? { reason } : {}) },
+  const body: Schemas["BulkAssignWorkOwner"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
     requestId,
-    signal,
-  );
+    items: [...items],
+    ownerMemberId,
+    ...(reason ? { reason } : {}),
+  };
+  return postBulkWork(myWorkBulkAssignOwnerPath, access, body, signal);
 }
 
 /** Moves the due date of up to 30 selected work items in one request. */
@@ -441,14 +411,15 @@ export function bulkMoveWorkDueDate(
   requestId: string,
   signal: AbortSignal,
 ): Promise<BulkWorkOutcome> {
-  return postBulkWork(
-    myWorkBulkDueDatePath,
-    access,
-    items,
-    { dueOn, reason },
+  const body: Schemas["BulkMoveWorkDueDate"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
     requestId,
-    signal,
-  );
+    items: [...items],
+    dueOn,
+    reason,
+  };
+  return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
 }
 
 /** The queue with the next page of one group added. Items the group already holds are not added twice. */
