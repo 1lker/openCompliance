@@ -381,7 +381,7 @@ fn permission_refusal_unset_rules_rate_limit_and_invalid_response_are_insufficie
             result.collection().coverage.reasons(),
             [CoverageReason::SettingNotSet]
         );
-        assert_eq!(result.blocking_settings(), &[REQUIRED_ALERT_RULES.key]);
+        assert_eq!(result.blocking_settings(), [REQUIRED_ALERT_RULES.key]);
         assert_eq!(replay(&result), Outcome::InsufficientEvidence);
     }
 }

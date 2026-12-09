@@ -189,16 +189,12 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
         }
     };
 
-    let mut alert_center_status = AlertCenterStatus::Unknown("missing".to_owned());
-    let mut alert_center_severity = None;
-    let mut recipients = None;
-
-    match value.get("action") {
+    let (alert_center_status, alert_center_severity, recipients) = match value.get("action") {
         Some(serde_json::Value::Object(action)) => match action.get("alertCenterAction") {
             Some(serde_json::Value::Object(alert_center_action)) => {
-                match alert_center_action.get("alertCenterConfig") {
+                let (status, severity) = match alert_center_action.get("alertCenterConfig") {
                     Some(serde_json::Value::Object(config)) => {
-                        alert_center_status = match config.get("status") {
+                        let status = match config.get("status") {
                             Some(serde_json::Value::String(text)) => match text.trim() {
                                 "ENABLED" => AlertCenterStatus::Enabled,
                                 "DISABLED" => AlertCenterStatus::Disabled,
@@ -220,7 +216,7 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
                                 AlertCenterStatus::Unknown("malformed".to_owned())
                             }
                         };
-                        alert_center_severity = match config.get("severity") {
+                        let severity = match config.get("severity") {
                             Some(serde_json::Value::String(text)) => {
                                 let trimmed = text.trim();
                                 (!trimmed.is_empty()).then(|| trimmed.to_owned())
@@ -231,21 +227,20 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
                                 None
                             }
                         };
+                        (status, severity)
                     }
                     None | Some(serde_json::Value::Null) => {
                         unreadable = true;
-                        alert_center_status = AlertCenterStatus::Unknown("missing".to_owned());
+                        (AlertCenterStatus::Unknown("missing".to_owned()), None)
                     }
                     Some(_) => {
                         unreadable = true;
-                        alert_center_status = AlertCenterStatus::Unknown("malformed".to_owned());
+                        (AlertCenterStatus::Unknown("malformed".to_owned()), None)
                     }
-                }
-                match alert_center_action.get("recipients") {
+                };
+                let recipients = match alert_center_action.get("recipients") {
                     // Proto3 JSON frequently omits empty repeated fields.
-                    None | Some(serde_json::Value::Null) => {
-                        recipients = Some(Vec::new());
-                    }
+                    None | Some(serde_json::Value::Null) => Some(Vec::new()),
                     Some(serde_json::Value::Array(items)) => {
                         let mut parsed = BTreeSet::new();
                         let mut malformed = false;
@@ -264,35 +259,44 @@ pub fn decode_policy(policy: &Policy) -> SystemAlertPolicy {
                         }
                         if malformed {
                             unreadable = true;
-                            recipients = None;
+                            None
                         } else {
-                            recipients = Some(parsed.into_iter().collect());
+                            Some(parsed.into_iter().collect())
                         }
                     }
                     Some(_) => {
                         unreadable = true;
-                        recipients = None;
+                        None
                     }
-                }
+                };
+                (status, severity, recipients)
             }
             None | Some(serde_json::Value::Null) => {
                 unreadable = true;
-                alert_center_status = AlertCenterStatus::Unknown("missing".to_owned());
+                (AlertCenterStatus::Unknown("missing".to_owned()), None, None)
             }
             Some(_) => {
                 unreadable = true;
-                alert_center_status = AlertCenterStatus::Unknown("malformed".to_owned());
+                (
+                    AlertCenterStatus::Unknown("malformed".to_owned()),
+                    None,
+                    None,
+                )
             }
         },
         None | Some(serde_json::Value::Null) => {
             unreadable = true;
-            alert_center_status = AlertCenterStatus::Unknown("missing".to_owned());
+            (AlertCenterStatus::Unknown("missing".to_owned()), None, None)
         }
         Some(_) => {
             unreadable = true;
-            alert_center_status = AlertCenterStatus::Unknown("malformed".to_owned());
+            (
+                AlertCenterStatus::Unknown("malformed".to_owned()),
+                None,
+                None,
+            )
         }
-    }
+    };
 
     SystemAlertPolicy {
         name: policy.name.clone(),
