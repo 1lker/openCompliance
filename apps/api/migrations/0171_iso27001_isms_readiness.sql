@@ -222,14 +222,16 @@ CREATE TABLE audit_engagement_risk_snapshots (
 );
 
 -- H. Extend audit_engagement_feedback to support reviewer dispositions & follow-ups on selected
--- ISO 27001 SoA versions and frozen risk snapshots (preserving manual_evidence_id exclusion).
+-- ISO 27001 SoA versions and frozen risk snapshots (preserving manual_evidence_id, policy_id,
+-- and policy_roster_id mutual exclusion from 0169_policy_distribution_and_audit_evidence).
 ALTER TABLE audit_engagement_feedback
-    DROP CONSTRAINT audit_engagement_feedback_check2,
+    DROP CONSTRAINT audit_engagement_feedback_target_exactly_one,
     ADD COLUMN iso27001_soa_version_id bigint,
     ADD COLUMN risk_snapshot_id bigint,
-    ADD CONSTRAINT audit_engagement_feedback_target_check
+    ADD CONSTRAINT audit_engagement_feedback_target_exactly_one
         CHECK (num_nonnulls(
-            check_id, finding_id, manual_evidence_id, iso27001_soa_version_id, risk_snapshot_id
+            check_id, finding_id, manual_evidence_id, policy_id, policy_roster_id,
+            iso27001_soa_version_id, risk_snapshot_id
         ) = 1),
     ADD FOREIGN KEY (workspace_id, engagement_id, iso27001_soa_version_id)
         REFERENCES audit_engagement_iso27001_soa (workspace_id, engagement_id, soa_version_id),
@@ -341,6 +343,11 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured',
+    'policy_distribution_settings_updated', 'policy_distribution_round_created',
+    'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
+    'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
+    'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
+    'datadog_collected', 'datadog_schedule_configured',
     'iso27001_soa_draft_created', 'iso27001_soa_draft_updated',
     'iso27001_soa_approved', 'iso27001_soa_exported',
     'risk_method_updated', 'risk_treatment_item_created', 'risk_treatment_item_updated',

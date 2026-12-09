@@ -40,13 +40,17 @@ macro_rules! event_columns {
         jsonb_build_object('kind', 'check', 'checkId', check_id, 'evidenceRevisionDigest', evidence_revision_digest)
     WHEN finding_id IS NOT NULL THEN
         jsonb_build_object('kind', 'report', 'findingId', finding_id, 'reportId', report_id)
-    WHEN iso27001_soa_version_id IS NOT NULL THEN
-        jsonb_build_object('kind', 'iso27001_soa', 'soaVersionId', iso27001_soa_version_id::text)
-    WHEN risk_snapshot_id IS NOT NULL THEN
-        jsonb_build_object('kind', 'risk_snapshot', 'snapshotId', risk_snapshot_id::text)
-    ELSE
+    WHEN manual_evidence_id IS NOT NULL THEN
         jsonb_build_object('kind','manual_evidence','controlId',control_id::text,'manualEvidenceId',manual_evidence_id::text,
             'controlRevision',manual_control_revision,'documentDigest',manual_document_digest)
+    WHEN policy_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'policy_version', 'policyId', policy_id::text, 'revision', policy_revision)
+    WHEN policy_roster_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'policy_roster', 'policyRosterId', policy_roster_id::text)
+    WHEN iso27001_soa_version_id IS NOT NULL THEN
+        jsonb_build_object('kind', 'iso27001_soa', 'soaVersionId', iso27001_soa_version_id::text)
+    ELSE
+        jsonb_build_object('kind', 'risk_snapshot', 'snapshotId', risk_snapshot_id::text)
     END AS selection"
     };
 }
@@ -103,10 +107,32 @@ impl Iso27001FeedbackTarget {
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum PolicyFeedbackTarget {
+    #[serde(rename_all = "camelCase")]
+    PolicyVersion { policy_id: String, revision: i32 },
+    #[serde(rename_all = "camelCase")]
+    PolicyRoster { policy_roster_id: String },
+}
+
+impl PolicyFeedbackTarget {
+    fn valid(&self) -> bool {
+        match self {
+            Self::PolicyVersion {
+                policy_id,
+                revision,
+            } => positive_id(policy_id).is_ok() && *revision > 0,
+            Self::PolicyRoster { policy_roster_id } => positive_id(policy_roster_id).is_ok(),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(untagged)]
 enum DispositionSelection {
     Existing(AuditSelection),
     Iso27001(Iso27001FeedbackTarget),
+    Policy(PolicyFeedbackTarget),
 }
 
 impl DispositionSelection {
@@ -114,6 +140,7 @@ impl DispositionSelection {
         match self {
             Self::Existing(selection) => selection.valid(),
             Self::Iso27001(target) => target.valid(),
+            Self::Policy(target) => target.valid(),
         }
     }
 }
@@ -123,6 +150,7 @@ impl From<DispositionSelection> for FeedbackSelection {
         match selection {
             DispositionSelection::Existing(existing) => Self::Existing(existing),
             DispositionSelection::Iso27001(target) => Self::Iso27001(target),
+            DispositionSelection::Policy(target) => Self::Policy(target),
         }
     }
 }
@@ -133,6 +161,7 @@ enum FeedbackSelection {
     Existing(AuditSelection),
     Manual(ManualFeedbackTarget),
     Iso27001(Iso27001FeedbackTarget),
+    Policy(PolicyFeedbackTarget),
 }
 
 impl FeedbackSelection {
@@ -151,6 +180,7 @@ impl FeedbackSelection {
                     && crate::check_review::valid_revision(document_digest)
             }
             Self::Iso27001(target) => target.valid(),
+            Self::Policy(target) => target.valid(),
         }
     }
 }
@@ -462,14 +492,17 @@ pub async fn record(
         r#"INSERT INTO audit_engagement_feedback
             (workspace_id, engagement_id, check_id, evidence_revision_digest, finding_id, report_id,
              control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
+             policy_id, policy_revision, policy_roster_id,
              iso27001_soa_version_id, risk_snapshot_id,
              follow_up_id, kind, disposition, message, author_member_id, author_role, request_id, request_digest)
            SELECT $1, $2, "checkId", "evidenceRevisionDigest", "findingId", "reportId",
                   "controlId", "manualEvidenceId", "controlRevision", "documentDigest",
+                  "policyId", "revision", "policyRosterId",
                   "soaVersionId", "snapshotId",
                   $4, $5, $6, $7, $8, $9, $10, $11
            FROM jsonb_to_record($3) AS target("checkId" text, "evidenceRevisionDigest" text, "findingId" text, "reportId" text,
                   "controlId" bigint, "manualEvidenceId" bigint, "controlRevision" integer, "documentDigest" text,
+                  "policyId" bigint, "revision" integer, "policyRosterId" bigint,
                   "soaVersionId" bigint, "snapshotId" bigint)
            RETURNING {EVENT_FIELDS}"#
     );
@@ -659,6 +692,24 @@ async fn verify_selection(
         FeedbackSelection::Iso27001(Iso27001FeedbackTarget::RiskSnapshot { snapshot_id }) => {
             let snap_id = positive_id(snapshot_id)?;
             super::risk_snapshots::verify_selected(tx, engagement, snap_id).await?;
+        }
+        FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyVersion {
+            policy_id,
+            revision,
+        }) => {
+            let policy_id = positive_id(policy_id)?;
+            if super::policies::find_selected(tx, engagement, policy_id, *revision)
+                .await?
+                .is_none()
+            {
+                return Err(not_found());
+            }
+        }
+        FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyRoster { policy_roster_id }) => {
+            let roster_id = positive_id(policy_roster_id)?;
+            if !super::policy_rosters::exists(tx, engagement, roster_id).await? {
+                return Err(not_found());
+            }
         }
     }
     Ok(())

@@ -3,7 +3,14 @@ import { sameMemberScope } from "../shared/access";
 import { isRecord, isTimestamp } from "../shared/decoders";
 import { isAuditEngagement, isEngagementReviewer, isMember } from "./helpers";
 import { fetchJson, parseErrorResponse } from "./transport";
-import type { AuditEngagement, EngagementReviewer, InvitedPerson, InvitedReviewer } from "./types";
+import type {
+  AuditEngagement,
+  EngagementReviewer,
+  InvitedPerson,
+  InvitedReviewer,
+  PolicyRosterSelection,
+  PolicyVersionSelection,
+} from "./types";
 
 type EngagementCommand = "release" | "complete" | "reopen" | "access";
 
@@ -78,14 +85,17 @@ export async function removeReviewer(
 }
 
 /**
- * Adds published policies, risks, governance records and pinned document versions to the engagement; it answers the
- * engagement as it now stands. `added` is false when the engagement already held every item (200), so nothing changed.
+ * Adds published policies, frozen policy versions, dated policy acknowledgement rosters, risks,
+ * governance records and pinned document versions to the engagement; it answers the engagement as
+ * it now stands. `added` is false when the engagement already held every item (200), so nothing changed.
  */
 export async function addEngagementEvidence(
   access: WorkspaceAccess,
   engagementId: string,
   input: {
     policyIds: string[];
+    policyVersionSelections?: PolicyVersionSelection[];
+    policyRosterSelections?: PolicyRosterSelection[];
     riskIds?: string[];
     internalAuditIds?: string[];
     managementReviewIds?: string[];

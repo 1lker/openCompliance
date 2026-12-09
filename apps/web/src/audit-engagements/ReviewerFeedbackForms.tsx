@@ -13,12 +13,17 @@ import { Region } from "../ui/Region";
 import { feedbackSelectionKey, isValidFeedbackText } from "./helpers";
 import { invalidateIso27001ReadinessForEngagement } from "./queries";
 import { recordAuditEngagementFeedback } from "./transport";
-import { EngagementApiError, type DispositionSelection, type RecordedDisposition } from "./types";
+import {
+  EngagementApiError,
+  type AuditSelection,
+  type DispositionSelection,
+  type RecordedDisposition,
+} from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 
-type FeedbackDrawer = "disposition" | "follow_up" | null;
+export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
-type SharedProps = {
+type SharedFeedbackProps = {
   access: WorkspaceAccess;
   engagementId: string;
   selection: DispositionSelection;
@@ -27,18 +32,28 @@ type SharedProps = {
   onAuthFailure: (error?: ApiError) => void;
 };
 
-function useReviewerFeedbackController({
+/**
+ * Controlled sibling `FormDrawer`s for recording a reviewer disposition or opening a follow-up
+ * question on a pinned check, external report, policy version, dated acknowledgement roster,
+ * ISO 27001 Statement of Applicability, or frozen risk assessment snapshot.
+ */
+export function ReviewerFeedbackDrawers({
   access,
   engagementId,
   selection,
+  selectionLabel,
+  activeDrawer,
+  onClose,
   onCommitted,
   onEngagementMissing,
   onAuthFailure,
-}: SharedProps) {
+}: SharedFeedbackProps & {
+  selectionLabel?: string;
+  activeDrawer: FeedbackDrawerKind;
+  onClose: () => void;
+}) {
   const toast = useActionToast();
   const queryClient = useQueryClient();
-  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawer>(null);
-
   const [disposition, setDisposition] = useState<RecordedDisposition>("accepted");
   const [rationale, setRationale] = useState("");
   const [dispositionBusy, setDispositionBusy] = useState(false);
@@ -55,7 +70,6 @@ function useReviewerFeedbackController({
   const item = feedbackSelectionKey(selection);
 
   useEffect(() => {
-    setActiveDrawer(null);
     setDisposition("accepted");
     setRationale("");
     setDispositionError("");
@@ -65,6 +79,11 @@ function useReviewerFeedbackController({
     controllerRef.current = controller;
     return () => controller.abort();
   }, [engagementId, item]);
+
+  useEffect(() => {
+    if (activeDrawer === "disposition") setDispositionError("");
+    if (activeDrawer === "follow_up") setFollowUpError("");
+  }, [activeDrawer]);
 
   const dispositionKey = useMemo(
     () =>
@@ -96,16 +115,16 @@ function useReviewerFeedbackController({
   const followUpToken = useStableRequestId(followUpKey);
 
   function closeDisposition() {
-    setActiveDrawer(null);
     setDisposition("accepted");
     setRationale("");
     setDispositionError("");
+    onClose();
   }
 
   function closeFollowUp() {
-    setActiveDrawer(null);
     setPrompt("");
     setFollowUpError("");
+    onClose();
   }
 
   async function submitDisposition() {
@@ -211,60 +230,44 @@ function useReviewerFeedbackController({
     }
   }
 
-  return {
-    activeDrawer,
-    setActiveDrawer,
-    disposition,
-    setDisposition,
-    rationale,
-    setRationale,
-    dispositionBusy,
-    dispositionError,
-    setDispositionError,
-    prompt,
-    setPrompt,
-    followUpBusy,
-    followUpError,
-    setFollowUpError,
-    closeDisposition,
-    closeFollowUp,
-    submitDisposition,
-    submitFollowUp,
-  };
-}
+  const isPolicyTarget = selection.kind === "policy_version" || selection.kind === "policy_roster";
+  const isIsoTarget = selection.kind === "iso27001_soa" || selection.kind === "risk_snapshot";
+  const dispositionSubtitle = isPolicyTarget
+    ? (selectionLabel ? `Bound to ${selectionLabel}.` : "Bound to this pinned policy record.")
+    : isIsoTarget
+      ? (selectionLabel
+          ? `Tracked separately from organisational status for ${selectionLabel}.`
+          : "Tracked separately from organisational status and bound to this selected record.")
+      : "Tracked separately from automated check outcomes and bound to this pinned revision.";
+  const followUpSubtitle = isPolicyTarget
+    ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this pinned policy record.")
+    : isIsoTarget
+      ? (selectionLabel ? `Ask the operator for clarification on ${selectionLabel}.` : "Ask the operator for clarification on this selected item.")
+      : "Ask the operator for clarification on this selected item.";
 
-function ReviewerFeedbackDrawers({
-  controller,
-  dispositionSubtitle,
-  followUpSubtitle,
-}: {
-  controller: ReturnType<typeof useReviewerFeedbackController>;
-  dispositionSubtitle: string;
-  followUpSubtitle: string;
-}) {
   return (
     <>
       <FormDrawer
         title="Record disposition"
         subtitle={dispositionSubtitle}
-        isOpen={controller.activeDrawer === "disposition"}
-        onClose={controller.closeDisposition}
-        onSubmit={() => void controller.submitDisposition()}
+        isOpen={activeDrawer === "disposition"}
+        onClose={closeDisposition}
+        onSubmit={() => void submitDisposition()}
         submitLabel="Record disposition"
-        isSubmitting={controller.dispositionBusy}
-        isDirty={controller.disposition !== "accepted" || controller.rationale.trim().length > 0}
-        disabledReason={!isValidFeedbackText(controller.rationale) ? "Add a rationale before recording a disposition." : undefined}
-        error={controller.dispositionError || undefined}
+        isSubmitting={dispositionBusy}
+        isDirty={disposition !== "accepted" || rationale.trim().length > 0}
+        disabledReason={!isValidFeedbackText(rationale) ? "Add a rationale before recording a disposition." : undefined}
+        error={dispositionError || undefined}
       >
         <RadioList
           label="Disposition"
-          value={controller.disposition}
+          value={disposition}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
-              controller.setDisposition(value);
+              setDisposition(value);
             }
           }}
-          isDisabled={controller.dispositionBusy}
+          isDisabled={dispositionBusy}
           isRequired
         >
           <RadioListItem label="Accepted" value="accepted" />
@@ -274,10 +277,10 @@ function ReviewerFeedbackDrawers({
         <TextArea
           label="Disposition rationale"
           description="Up to 2,000 characters."
-          value={controller.rationale}
-          onChange={controller.setRationale}
+          value={rationale}
+          onChange={setRationale}
           isRequired
-          isDisabled={controller.dispositionBusy}
+          isDisabled={dispositionBusy}
           rows={4}
         />
       </FormDrawer>
@@ -285,22 +288,22 @@ function ReviewerFeedbackDrawers({
       <FormDrawer
         title="Open follow-up question"
         subtitle={followUpSubtitle}
-        isOpen={controller.activeDrawer === "follow_up"}
-        onClose={controller.closeFollowUp}
-        onSubmit={() => void controller.submitFollowUp()}
+        isOpen={activeDrawer === "follow_up"}
+        onClose={closeFollowUp}
+        onSubmit={() => void submitFollowUp()}
         submitLabel="Open follow-up"
-        isSubmitting={controller.followUpBusy}
-        isDirty={controller.prompt.trim().length > 0}
-        disabledReason={!isValidFeedbackText(controller.prompt) ? "Enter a question before opening a follow-up." : undefined}
-        error={controller.followUpError || undefined}
+        isSubmitting={followUpBusy}
+        isDirty={prompt.trim().length > 0}
+        disabledReason={!isValidFeedbackText(prompt) ? "Enter a question before opening a follow-up." : undefined}
+        error={followUpError || undefined}
       >
         <TextArea
           label="Follow-up prompt"
           description="Request clarification from the operator on this selected item."
-          value={controller.prompt}
-          onChange={controller.setPrompt}
+          value={prompt}
+          onChange={setPrompt}
           isRequired
-          isDisabled={controller.followUpBusy}
+          isDisabled={followUpBusy}
           hasAutoFocus
           rows={4}
         />
@@ -314,20 +317,24 @@ function ReviewerFeedbackDrawers({
  * versions and frozen Risk Assessment Snapshots, without duplicating the page-level reviewer feedback heading.
  */
 export function ReviewerFeedbackActions({
+  access,
+  engagementId,
+  selection,
   subjectLabel,
   buttonVariant = "secondary",
-  ...props
-}: SharedProps & {
+  onCommitted,
+  onEngagementMissing,
+  onAuthFailure,
+}: SharedFeedbackProps & {
   subjectLabel?: string;
   buttonVariant?: "secondary" | "ghost";
 }) {
-  const controller = useReviewerFeedbackController(props);
-  const dispositionSubtitle = subjectLabel
-    ? `Tracked separately from organisational status for ${subjectLabel}.`
-    : "Tracked separately from organisational status and bound to this selected record.";
-  const followUpSubtitle = subjectLabel
-    ? `Ask the operator for clarification on ${subjectLabel}.`
-    : "Ask the operator for clarification on this selected item.";
+  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
+  const item = feedbackSelectionKey(selection);
+
+  useEffect(() => {
+    setActiveDrawer(null);
+  }, [engagementId, item]);
 
   return (
     <>
@@ -335,57 +342,65 @@ export function ReviewerFeedbackActions({
         label="Record disposition"
         aria-label={subjectLabel ? `Record disposition for ${subjectLabel}` : undefined}
         variant={buttonVariant}
-        onClick={() => {
-          controller.setDispositionError("");
-          controller.setActiveDrawer("disposition");
-        }}
+        onClick={() => setActiveDrawer("disposition")}
       />
       <Button
         label="Open follow-up"
         aria-label={subjectLabel ? `Open follow-up for ${subjectLabel}` : undefined}
         variant={buttonVariant}
-        onClick={() => {
-          controller.setFollowUpError("");
-          controller.setActiveDrawer("follow_up");
-        }}
+        onClick={() => setActiveDrawer("follow_up")}
       />
       <ReviewerFeedbackDrawers
-        controller={controller}
-        dispositionSubtitle={dispositionSubtitle}
-        followUpSubtitle={followUpSubtitle}
+        access={access}
+        engagementId={engagementId}
+        selection={selection}
+        selectionLabel={subjectLabel}
+        activeDrawer={activeDrawer}
+        onClose={() => setActiveDrawer(null)}
+        onCommitted={onCommitted}
+        onEngagementMissing={onEngagementMissing}
+        onAuthFailure={onAuthFailure}
       />
     </>
   );
 }
 
 export function ReviewerFeedbackForms({
+  access,
+  engagementId,
+  selection,
   headingLevel = 3,
-  ...props
-}: SharedProps & {
+  closeSignal,
+  onOpenDrawer,
+  onCommitted,
+  onEngagementMissing,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  selection: AuditSelection;
   headingLevel?: 2 | 3;
+  closeSignal?: number;
+  onOpenDrawer?: () => void;
+  onCommitted: () => void;
+  onEngagementMissing: () => void;
+  onAuthFailure: (error?: ApiError) => void;
 }) {
-  const controller = useReviewerFeedbackController(props);
+  const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
+  const item = feedbackSelectionKey(selection);
 
-  const recordButton = (
-    <Button
-      label="Record disposition"
-      variant="secondary"
-      onClick={() => {
-        controller.setDispositionError("");
-        controller.setActiveDrawer("disposition");
-      }}
-    />
-  );
-  const followUpButton = (
-    <Button
-      label="Open follow-up"
-      variant="secondary"
-      onClick={() => {
-        controller.setFollowUpError("");
-        controller.setActiveDrawer("follow_up");
-      }}
-    />
-  );
+  useEffect(() => {
+    setActiveDrawer(null);
+  }, [engagementId, item]);
+
+  useEffect(() => {
+    if (closeSignal) setActiveDrawer(null);
+  }, [closeSignal]);
+
+  function openDrawer(kind: Exclude<FeedbackDrawerKind, null>) {
+    onOpenDrawer?.();
+    setActiveDrawer(kind);
+  }
 
   return (
     <Region
@@ -395,15 +410,28 @@ export function ReviewerFeedbackForms({
       description="Record a disposition or open a follow-up question on the selected item."
       actions={(
         <Actions stretchBelow="narrow">
-          {recordButton}
-          {followUpButton}
+          <Button
+            label="Record disposition"
+            variant="secondary"
+            onClick={() => openDrawer("disposition")}
+          />
+          <Button
+            label="Open follow-up"
+            variant="secondary"
+            onClick={() => openDrawer("follow_up")}
+          />
         </Actions>
       )}
     >
       <ReviewerFeedbackDrawers
-        controller={controller}
-        dispositionSubtitle="Tracked separately from automated check outcomes and bound to this pinned revision."
-        followUpSubtitle="Ask the operator for clarification on this selected item."
+        access={access}
+        engagementId={engagementId}
+        selection={selection}
+        activeDrawer={activeDrawer}
+        onClose={() => setActiveDrawer(null)}
+        onCommitted={onCommitted}
+        onEngagementMissing={onEngagementMissing}
+        onAuthFailure={onAuthFailure}
       />
     </Region>
   );

@@ -22,6 +22,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_internal_audit_read",
     "audit_management_review_read",
     "audit_nonconformity_read",
+    "audit_policy_read",
+    "audit_policy_roster_read",
     "audit_iso27001_soa_read",
     "audit_risk_snapshot_read",
 ];
@@ -164,6 +166,33 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy acknowledgement assigned",
     ),
     ("policy_acknowledged", "Policy acknowledged"),
+    (
+        "policy_distribution_settings_updated",
+        "Policy distribution settings updated",
+    ),
+    (
+        "policy_distribution_round_created",
+        "Policy distribution round created",
+    ),
+    (
+        "policy_acknowledgement_reassigned",
+        "Policy acknowledgement reassigned",
+    ),
+    (
+        "policy_acknowledgement_reminded",
+        "Policy acknowledgement reminder sent",
+    ),
+    (
+        "policy_audience_group_updated",
+        "Policy audience group updated",
+    ),
+    (
+        "policy_directory_exclusion_recorded",
+        "Policy directory exclusion recorded",
+    ),
+    ("audit_policy_read", "Pinned policy viewed"),
+    ("audit_policy_roster_read", "Pinned policy roster viewed"),
+    ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
     ("document_uploaded", "Document uploaded"),
@@ -512,6 +541,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "microsoft_defender_endpoint_schedule_configured",
         "Microsoft Defender for Endpoint schedule updated",
     ),
+    ("datadog_collected", "Datadog check run"),
+    ("datadog_schedule_configured", "Datadog schedule updated"),
     (
         "iso27001_soa_draft_created",
         "ISO 27001 Statement of Applicability draft created",
@@ -611,7 +642,7 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0169_iso27001_isms_readiness.sql");
+        let migration = include_str!("../../../../migrations/0171_iso27001_isms_readiness.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

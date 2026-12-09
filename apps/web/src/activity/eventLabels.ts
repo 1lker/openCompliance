@@ -10,6 +10,7 @@ import {
   type ActivityRecordLink,
 } from "./recordLinks";
 import {
+  auditPolicyEventLabels,
   auditStatementRead,
   checkExceptionEventLabels,
   documentEventLabels,
@@ -31,6 +32,7 @@ const labels = new Map<string, string>([
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
   ...policyEventLabels,
+  ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
@@ -48,6 +50,7 @@ const labels = new Map<string, string>([
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
+  ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
@@ -128,6 +131,8 @@ const labels = new Map<string, string>([
   ["crowdstrike_falcon_schedule_configured", "CrowdStrike Falcon schedule updated"],
   ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],
   ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
+  ["datadog_collected", "Datadog check run"],
+  ["datadog_schedule_configured", "Datadog schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],
@@ -282,6 +287,8 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_feedback_read",
   "audit_manual_evidence_read",
   "audit_applicability_statement_read",
+  "audit_policy_read",
+  "audit_policy_roster_read",
   "audit_vendor_read",
   "audit_vendor_revisions_read",
   "audit_dsr_read",
@@ -630,6 +637,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     if (value === null || named.has(field)) return [];
     if (field === "auditItemId") {
       if (auditItemNamed) return [];
+      if (event.kind === "audit_policy_roster_read" && event.policyTitle !== null) return [];
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];

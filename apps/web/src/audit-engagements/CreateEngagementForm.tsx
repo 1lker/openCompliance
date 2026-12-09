@@ -33,12 +33,22 @@ import {
 } from "./EngagementEvidencePicker";
 import { RefusedMarker } from "./EngagementStates";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
+import PolicyRosterPicker, {
+  type SelectedPolicyRosterPin,
+  type SelectedPolicyVersionPin,
+} from "./PolicyRosterPicker";
 import {
+  canonicalizePolicyRosterSelections,
+  canonicalizePolicyVersionSelections,
   canonicalizeProwlerSelections,
   canonicalizeSelections,
   isValidIsoDate,
   isValidTitle,
   periodKey,
+  policyRosterRecord,
+  policyRosterSelectionKey,
+  policyVersionRecord,
+  policyVersionSelectionKey,
   selectionKey,
   selectionMatches,
   selectionRecord,
@@ -272,6 +282,8 @@ function CreateEngagementForm({
   const [accessStartsOn, setAccessStartsOn] = useState("");
   const [accessEndsOn, setAccessEndsOn] = useState("");
   const [pinned, setPinned] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
+  const [policyVersions, setPolicyVersions] = useState<SelectedPolicyVersionPin[]>([]);
+  const [policyRosters, setPolicyRosters] = useState<SelectedPolicyRosterPin[]>([]);
   const [windowSample, setWindowSample] = useState<WindowSample>();
   const [pendingCheckCount, setPendingCheckCount] = useState(0);
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
@@ -316,6 +328,8 @@ function CreateEngagementForm({
 
   const scopeCountRef = useRef(assurance.scopeEntries.length);
   scopeCountRef.current = assurance.scopeEntries.length;
+  const frozenPolicyCountRef = useRef(policyVersions.length + policyRosters.length);
+  frozenPolicyCountRef.current = policyVersions.length + policyRosters.length;
   const windowSampleRef = useRef(windowSample);
   windowSampleRef.current = windowSample;
   const pendingCheckCountRef = useRef(pendingCheckCount);
@@ -337,7 +351,9 @@ function CreateEngagementForm({
       if (
         prev.selections.some((entry) => selectionMatches(entry, selection))
         || countEvidenceSelections(next, windowSampleRef.current, isoSoaRef.current, riskSnapshotIdsRef.current)
-          + scopeCountRef.current > MAX_ENGAGEMENT_SELECTIONS
+          + frozenPolicyCountRef.current
+          + scopeCountRef.current
+          > MAX_ENGAGEMENT_SELECTIONS
       ) {
         return prev;
       }
@@ -382,6 +398,23 @@ function CreateEngagementForm({
       .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)),
     [pinned.documents],
   );
+  const canonicalPolicyVersionSelections = useMemo(
+    () => canonicalizePolicyVersionSelections(
+      policyVersions.map(({ policyId, revision }) => ({ policyId, revision })),
+    ),
+    [policyVersions],
+  );
+  const canonicalPolicyRosterSelections = useMemo(
+    () => canonicalizePolicyRosterSelections(
+      policyRosters.map(({ policyId, revision, asOfOn, roundId }) => ({
+        policyId,
+        revision,
+        asOfOn,
+        ...(roundId ? { roundId } : {}),
+      })),
+    ),
+    [policyRosters],
+  );
   const sortedScopeIds = useMemo(
     () => assurance.scopeEntries.map(({ id }) => id).sort(),
     [assurance.scopeEntries],
@@ -406,7 +439,6 @@ function CreateEngagementForm({
     () => [...riskSnapshotIds].sort(),
     [riskSnapshotIds],
   );
-
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -428,7 +460,9 @@ function CreateEngagementForm({
       }))
     : [];
   const titleValid = isValidTitle(normalizedTitle);
-  const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds);
+  const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
+    + policyVersions.length
+    + policyRosters.length;
   const committedCount = evidenceCount + assurance.scopeEntries.length;
   const effectiveCount = committedCount + pendingCheckCount;
 
@@ -454,8 +488,18 @@ function CreateEngagementForm({
         pinId: doc.pinId,
       })),
       ...pinned.policies.map((policy): PeriodRecord => ({ kind: "policy", policyId: policy.id })),
+      ...canonicalPolicyVersionSelections.map(policyVersionRecord),
+      ...canonicalPolicyRosterSelections.map(policyRosterRecord),
     ].map(periodKey)),
-    [canonicalSelections, pinned.documents, pinned.manualEvidence, pinned.policies, pinned.prowlerEvidence],
+    [
+      canonicalPolicyRosterSelections,
+      canonicalPolicyVersionSelections,
+      canonicalSelections,
+      pinned.documents,
+      pinned.manualEvidence,
+      pinned.policies,
+      pinned.prowlerEvidence,
+    ],
   );
   const refused = useMemo(
     () => refusal?.period === `${periodFrom}/${periodUntil}`
@@ -572,6 +616,8 @@ function CreateEngagementForm({
         frameworkPack: pack,
         scopeEntryIds: sortedScopeIds,
         policyIds: sortedPolicyIds,
+        policyVersionSelections: canonicalPolicyVersionSelections,
+        policyRosterSelections: canonicalPolicyRosterSelections,
         internalAuditIds: sortedInternalAuditIds,
         managementReviewIds: sortedManagementReviewIds,
         nonconformityIds: sortedNonconformityIds,
@@ -595,6 +641,8 @@ function CreateEngagementForm({
       assurance.type,
       canonicalDocumentSelections,
       canonicalManualSelections,
+      canonicalPolicyRosterSelections,
+      canonicalPolicyVersionSelections,
       canonicalProwlerSelections,
       canonicalSelections,
       canonicalWindow,
@@ -641,6 +689,8 @@ function CreateEngagementForm({
           ...(pack ? { frameworkPack: pack } : {}),
           ...(sortedScopeIds.length ? { scopeEntryIds: sortedScopeIds } : {}),
           ...(sortedPolicyIds.length ? { policyIds: sortedPolicyIds } : {}),
+          ...(canonicalPolicyVersionSelections.length ? { policyVersionSelections: canonicalPolicyVersionSelections } : {}),
+          ...(canonicalPolicyRosterSelections.length ? { policyRosterSelections: canonicalPolicyRosterSelections } : {}),
           ...(sortedInternalAuditIds.length ? { internalAuditIds: sortedInternalAuditIds } : {}),
           ...(sortedManagementReviewIds.length ? { managementReviewIds: sortedManagementReviewIds } : {}),
           ...(sortedNonconformityIds.length ? { nonconformityIds: sortedNonconformityIds } : {}),
@@ -862,6 +912,49 @@ function CreateEngagementForm({
 
         <Divider />
 
+        <PolicyRosterPicker
+          access={access}
+          periodFrom={periodFrom}
+          periodUntil={periodUntil}
+          selectedVersions={policyVersions}
+          selectedRosters={policyRosters}
+          remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - effectiveCount)}
+          atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+          disabled={submitting}
+          inDrawer
+          refusals={refusals}
+          onSelectVersion={(item) => setPolicyVersions((prev) => {
+            const key = policyVersionSelectionKey(item);
+            if (effectiveCount >= MAX_ENGAGEMENT_SELECTIONS
+              || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+            return [...prev, item];
+          })}
+          onSelectVersions={(items) => setPolicyVersions((prev) => {
+            const existing = new Set(prev.map(policyVersionSelectionKey));
+            const next = [...prev];
+            let count = effectiveCount;
+            for (const item of items) {
+              const key = policyVersionSelectionKey(item);
+              if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+              existing.add(key);
+              next.push(item);
+              count += 1;
+            }
+            return next.length === prev.length ? prev : next;
+          })}
+          onRemoveVersion={(item) => setPolicyVersions((prev) => prev.filter((entry) => entry !== item))}
+          onSelectRoster={(item) => setPolicyRosters((prev) => {
+            const key = policyRosterSelectionKey(item);
+            if (effectiveCount >= MAX_ENGAGEMENT_SELECTIONS
+              || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+            return [...prev, item];
+          })}
+          onRemoveRoster={(item) => setPolicyRosters((prev) => prev.filter((entry) => entry !== item))}
+          onAuthFailure={guardAccess}
+        />
+
+        <Divider />
+
         <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
           <InlineRow justify="between">
             <TightStack>
@@ -916,6 +1009,8 @@ function CreateEngagementForm({
             + pinned.prowlerEvidence.length
             + pinned.documents.length
             + pinned.policies.length
+            + policyVersions.length
+            + policyRosters.length
             + pinned.internalAudits.length
             + pinned.managementReviews.length
             + pinned.nonconformities.length
@@ -929,6 +1024,7 @@ function CreateEngagementForm({
             if (windowSample) return;
             if (
               countEvidenceSelections(pinned, sample, iso27001SoaVersionId, riskSnapshotIds)
+              + frozenPolicyCountRef.current
               + assurance.scopeEntries.length
               + pendingCheckCountRef.current
               > MAX_ENGAGEMENT_SELECTIONS
