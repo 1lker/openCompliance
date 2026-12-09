@@ -78,7 +78,8 @@ export default function SoaEntryDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const isEditable = version.status === "draft" && canManage;
+  const [openedDraft] = useState(() => version.status === "draft");
+  const isEditable = openedDraft && canManage;
 
   if (!isEditable) {
     return (
@@ -168,11 +169,18 @@ function DraftEntryFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  // Pin the opened draft version and entry on mount so TanStack Query background/focus refetches
+  // never bump expectedRevision behind the operator's back or overwrite what they are typing,
+  // while keeping SoaEntryDrawer's key free of revision so onSaved's unwindPeek never remounts.
+  const [opened] = useState(() => ({ version, entry }));
+  const openedVersion = opened.version;
+  const openedEntry = opened.entry;
+
   const initialRef = useRef({
-    applicable: entry.applicable,
-    justification: entry.justification ?? "",
-    implementationStatus: (entry.implementationStatus ?? "") as ImplementationStatus | "",
-    linkedControlIds: entry.linkedControls.map((ctrl) => ctrl.controlId),
+    applicable: openedEntry.applicable,
+    justification: openedEntry.justification ?? "",
+    implementationStatus: (openedEntry.implementationStatus ?? "") as ImplementationStatus | "",
+    linkedControlIds: openedEntry.linkedControls.map((ctrl) => ctrl.controlId),
     clearSuggestedExclusion: false,
   });
 
@@ -213,14 +221,14 @@ function DraftEntryFormDrawer({
 
   const controlOptions = useMemo(() => {
     const byId = new Map<string, string>();
-    for (const linked of entry.linkedControls) {
+    for (const linked of openedEntry.linkedControls) {
       byId.set(linked.controlId, linked.controlTitle);
     }
     for (const control of controlsQuery.data ?? []) {
       byId.set(control.id, control.title);
     }
     return [...byId.entries()].map(([value, label]) => ({ value, label }));
-  }, [controlsQuery.data, entry.linkedControls]);
+  }, [controlsQuery.data, openedEntry.linkedControls]);
 
   const trimmedJustification = trimProgramText(justification);
   const justificationMissing = !applicable && trimmedJustification.length === 0;
@@ -234,7 +242,7 @@ function DraftEntryFormDrawer({
     || !sameIdSet(linkedControlIds, initialRef.current.linkedControlIds);
 
   function handleConfirmSuggestedExclusion() {
-    if (!entry.suggestedExclusion) return;
+    if (!openedEntry.suggestedExclusion) return;
     setApplicable(false);
     setClearSuggestedExclusion(true);
     setError("");
@@ -262,12 +270,12 @@ function DraftEntryFormDrawer({
     try {
       const updated = await updateIso27001SoaDraft(
         access,
-        version.id,
-        version.revision,
+        openedVersion.id,
+        openedVersion.revision,
         {
           entries: [
             {
-              annexACode: entry.annexACode,
+              annexACode: openedEntry.annexACode,
               applicable,
               justification: trimmedJustification.length > 0 ? trimmedJustification : null,
               implementationStatus: implementationStatus === "" ? null : implementationStatus,
@@ -279,7 +287,7 @@ function DraftEntryFormDrawer({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      onSaved(updated, `${entry.annexACode} updated in draft v${updated.version.versionNumber}.`);
+      onSaved(updated, `${openedEntry.annexACode} updated in draft v${updated.version.versionNumber}.`);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -305,12 +313,12 @@ function DraftEntryFormDrawer({
     }
   }
 
-  const suggestion = entry.suggestedExclusion && !clearSuggestedExclusion ? entry.suggestedExclusion : null;
+  const suggestion = openedEntry.suggestedExclusion && !clearSuggestedExclusion ? openedEntry.suggestedExclusion : null;
 
   return (
     <FormDrawer
-      title={`${entry.annexACode} — ${entry.annexATitle}`}
-      subtitle={`Draft v${version.versionNumber} · Revision ${version.revision}`}
+      title={`${openedEntry.annexACode} — ${openedEntry.annexATitle}`}
+      subtitle={`Draft v${openedVersion.versionNumber} · Revision ${openedVersion.revision}`}
       size="wide"
       isOpen
       onClose={onClose}
@@ -350,11 +358,11 @@ function DraftEntryFormDrawer({
 
       <Facts placement="stack">
         <MetadataListItem label="Annex A code">
-          <MachineText>{entry.annexACode}</MachineText>
+          <MachineText>{openedEntry.annexACode}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label="Domain">{domainLabel(entry.domain)}</MetadataListItem>
+        <MetadataListItem label="Domain">{domainLabel(openedEntry.domain)}</MetadataListItem>
         <MetadataListItem label="Current linked controls">
-          <Text hasTabularNumbers>{entry.linkedControls.length}</Text>
+          <Text hasTabularNumbers>{openedEntry.linkedControls.length}</Text>
         </MetadataListItem>
       </Facts>
 
@@ -448,10 +456,10 @@ function DraftEntryFormDrawer({
         status={tooManyControls ? { type: "error", message: `Select at most ${LINKED_ITEMS_MAX} controls.` } : undefined}
       />
 
-      {entry.linkedControls.length > 0 && (
+      {openedEntry.linkedControls.length > 0 && (
         <PeekBlock title="Open linked controls">
           <DividerRows aria-label="Open linked controls">
-            {entry.linkedControls.map((ctrl) => (
+            {openedEntry.linkedControls.map((ctrl) => (
               <ItemLines
                 key={ctrl.controlId}
                 lead={(
