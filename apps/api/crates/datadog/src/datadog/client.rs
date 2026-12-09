@@ -99,6 +99,7 @@ pub(crate) fn parse_site(value: &str) -> Option<(&'static str, &'static str, Url
 
 /// Returns the human-readable Datadog site label (such as `US1` or `EU1`) for an official site
 /// parameter.
+#[cfg(test)]
 pub(crate) fn site_label(site: &str) -> Option<&'static str> {
     let trimmed = site.trim();
     OFFICIAL_SITES

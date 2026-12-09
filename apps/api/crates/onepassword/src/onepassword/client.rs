@@ -45,8 +45,6 @@ const TOKEN_PATH: &str = "/v1/oauth/token";
 pub(crate) const MAX_PAGE_SIZE: usize = 1000;
 /// Audit event lookback window in days (per 1Password Events API v3 conventions).
 pub const LOOKBACK_DAYS: i64 = 120;
-/// Documented lifetime of a 1Password OAuth 2.0 access token, in seconds (15 minutes).
-pub(crate) const TOKEN_LIFETIME_SECONDS: u32 = 900;
 
 /// Returns the 1Password region label if `origin` matches one of the four official HTTPS origins.
 pub fn region_label(origin: &Url) -> Option<&'static str> {

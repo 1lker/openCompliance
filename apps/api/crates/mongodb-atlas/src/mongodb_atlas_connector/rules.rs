@@ -2060,7 +2060,7 @@ impl Facts {
         };
         let label = non_empty(label.into(), "Observation");
         let detail = non_empty(detail.into(), "Observed during MongoDB Atlas collection.");
-        let source = non_empty(source.into(), SOURCE);
+        let source = non_empty(source.into(), catalog::SOURCE);
         self.items.push((
             kind,
             Observation {
@@ -2079,7 +2079,7 @@ impl Facts {
                 "summary",
                 "Summary",
                 "Evaluation completed with no additional observations.",
-                SOURCE,
+                catalog::SOURCE,
             );
         }
         self.items

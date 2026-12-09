@@ -33,8 +33,6 @@ const TOKEN_PATH: &str = "/oauth2/token";
 const HOSTS_PATH: &str = "/devices/combined/devices/v1";
 /// Maximum page size documented by CrowdStrike's Hosts collection (`limit` 1..=10000).
 pub(crate) const PAGE_LIMIT: usize = 10_000;
-/// Documented lifetime of a Falcon OAuth2 bearer token, in minutes (CrowdStrike reference).
-pub(crate) const TOKEN_LIFETIME_MINUTES: u32 = 30;
 
 /// Returns the CrowdStrike cloud label if `origin` matches one of the four official cloud base
 /// URLs.

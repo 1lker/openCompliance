@@ -67,8 +67,7 @@ pub const CATALOG: [CatalogRule; 1] = [FILEVAULT_CATALOG];
 pub(crate) const SOURCE: &str = "Kandji (Iru) Prism API";
 pub(crate) const COLLECTOR_VERSION: &str = "kandji-collector@1";
 
-/// Parameter names reported in API assessments when unset.
-pub(crate) const EXCLUDED_BLUEPRINTS_PARAMETER: &str = "excludedBlueprintIds";
+/// Parameter name reported in API assessments when unset.
 pub const CHECKIN_WINDOW_PARAMETER: &str = "maxDaysSinceLastCheckin";
 
 const MAX_BLUEPRINT_ID_LENGTH: usize = 128;

@@ -89,7 +89,6 @@ pub(crate) const SOURCE: &str = "Jamf Pro API v4 computers-inventory";
 pub(crate) const COLLECTOR_VERSION: &str = "jamf-pro-collector@1";
 
 /// Research parameter names reported when a required setting is unset.
-pub(crate) const EXCLUDED_GROUPS_PARAMETER: &str = "excludedComputerGroupIds";
 pub(crate) const INVENTORY_WINDOW_PARAMETER: &str = "maxDaysSinceInventoryReport";
 pub(crate) const APPROVED_APPS_PARAMETER: &str = "approvedAntimalwareApplications";
 
