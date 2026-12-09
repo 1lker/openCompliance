@@ -148,6 +148,106 @@ test("tells a reviewer to ask an operator when signing is not set up while keepi
   await expectAccessible(page);
 });
 
+test("keeps loaded past exports under a refresh banner when loading older exports fails, and recovers on Retry", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: [] });
+  await page.unroute(`**/api/audit-engagements/${engagement.id}/exports`);
+  let failOlder = true;
+  let olderAttempts = 0;
+  await page.route(new RegExp(`/api/audit-engagements/${engagement.id}/exports(?:\\?|$)`), (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "2") {
+      olderAttempts += 1;
+      if (failOlder) {
+        return route.fulfill({ status: 500, json: { error: "internal_error" } });
+      }
+      return route.fulfill({
+        json: {
+          access: operator,
+          signingConfigured: true,
+          signingFingerprint: activeFingerprint,
+          exports: [pastExports[1]!],
+          nextAfter: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        signingConfigured: true,
+        signingFingerprint: activeFingerprint,
+        exports: [pastExports[0]!],
+        nextAfter: "2",
+      },
+    });
+  });
+
+  const panel = await openPanel(page);
+  const pastSection = panel.getByRole("region", { name: "Past exports" });
+  const pastList = pastSection.getByRole("list", { name: "Past exports" });
+  await expect(pastList.getByRole("listitem")).toHaveCount(1);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+
+  await pastSection.getByRole("button", { name: "Show older exports", exact: true }).click();
+  const refreshBanner = pastSection.getByRole("status");
+  await expect(refreshBanner).toBeVisible();
+  await expect(refreshBanner.locator("time")).toHaveCount(1);
+  await expect(refreshBanner.locator("h3")).toHaveCount(0);
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastList.getByRole("listitem")).toHaveCount(1);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+  expect(olderAttempts).toBe(1);
+  await expectAccessible(page);
+
+  failOlder = false;
+  await pastSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(pastSection.getByRole("status")).toHaveCount(0);
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastList.getByRole("listitem")).toHaveCount(2);
+  await expect(pastList.getByRole("listitem").nth(1)).toContainText("Priya Shah");
+  await expect(pastSection.getByRole("button", { name: "Show older exports" })).toHaveCount(0);
+  expect(olderAttempts).toBe(2);
+});
+
+test("shows a load failure banner without a duplicate heading when initial past exports fail, and loads them on Retry", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: [] });
+  await page.unroute(`**/api/audit-engagements/${engagement.id}/exports`);
+  let failInitial = true;
+  let attempts = 0;
+  await page.route(new RegExp(`/api/audit-engagements/${engagement.id}/exports(?:\\?|$)`), (route) => {
+    attempts += 1;
+    if (failInitial) {
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        signingConfigured: true,
+        signingFingerprint: activeFingerprint,
+        exports: pastExports,
+        nextAfter: null,
+      },
+    });
+  });
+
+  const panel = await openPanel(page);
+  const pastSection = panel.getByRole("region", { name: "Past exports" });
+  const loadAlert = pastSection.getByRole("alert");
+  await expect(loadAlert).toBeVisible();
+  await expect(loadAlert.locator("h3")).toHaveCount(0);
+  await expect(pastSection.getByRole("status")).toHaveCount(0);
+  await expect(pastSection.getByRole("list", { name: "Past exports" })).toHaveCount(0);
+  await expectAccessible(page);
+
+  const attemptsBeforeRetry = attempts;
+  failInitial = false;
+  await pastSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  const pastList = pastSection.getByRole("list", { name: "Past exports" });
+  await expect(pastList.getByRole("listitem")).toHaveCount(2);
+  await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
+  expect(attempts).toBe(attemptsBeforeRetry + 1);
+});
+
 test("rotates the signing key after a confirmation, keeps the retired key listed and retries with the same request", { tag: "@narrow" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({

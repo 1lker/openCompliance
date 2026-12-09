@@ -587,6 +587,7 @@ export default function ControlProwlerEvidence({
               consequence="Single-check Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
               access={access}
               headingLevel={3}
+              inSetupCheck={false}
             />
           )}
 

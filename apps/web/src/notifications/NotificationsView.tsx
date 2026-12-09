@@ -399,7 +399,6 @@ export default function NotificationsView({ controller }: { controller: Notifica
           kind="denied"
           headingLevel={2}
           title="Notifications unavailable"
-          description="Only operators of a private workspace can see notifications."
         />
       </Page>
     );

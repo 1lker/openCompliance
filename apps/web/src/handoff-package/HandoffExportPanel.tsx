@@ -83,7 +83,9 @@ export function HandoffExportPanel({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const toast = useActionToast();
-  const { history, status, busy, error, missingRedactions, loadingMore, retry, loadMore, exportPackage } = useHandoffExports({
+  const {
+    history, loadedAt, status, busy, error, missingRedactions, loadingMore, retrying, retry, loadMore, exportPackage,
+  } = useHandoffExports({
     access,
     engagementId,
     isOpen,
@@ -174,11 +176,20 @@ export function HandoffExportPanel({
       {!(notSetUp && history && history.exports.length === 0 && status !== "error") && (
         <PeekBlock title="Past exports">
           {status === "loading" && !history && <RegionSkeleton label="Loading past exports" rows={2} />}
-          {status === "error" && (
+          {status === "error" && history && (
+            <PageFailure
+              kind="refresh"
+              title="Past exports could not be refreshed"
+              loadedAt={loadedAt ?? undefined}
+              isRetrying={retrying || loadingMore}
+              onRetry={() => void retry()}
+            />
+          )}
+          {status === "error" && !history && (
             <PageFailure
               kind="load"
-              headingLevel={3}
               title="Past exports could not be loaded"
+              isRetrying={retrying}
               onRetry={() => void retry()}
             />
           )}
@@ -196,7 +207,13 @@ export function HandoffExportPanel({
           )}
           {history?.nextAfter && (
             <Actions>
-              <Button label="Show older exports" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+              <Button
+                label="Show older exports"
+                variant="ghost"
+                isLoading={loadingMore}
+                isDisabled={retrying}
+                onClick={() => void loadMore()}
+              />
             </Actions>
           )}
         </PeekBlock>

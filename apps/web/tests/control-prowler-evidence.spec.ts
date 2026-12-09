@@ -613,7 +613,7 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   // 1. Unconfigured workspace still displays previously retained historical results read-only,
   // and filtering to an earlier revision keeps the disabled-import banner instead of falsely promising attachment on current revision
   const section = await openProwlerPanel(page);
-  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true });
+  await expectNotSetUp(section.getByRole("group", { name: "Prowler report import" }), { isOperator: true, inSetupCheck: false });
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
   await expect(section.getByText("Scanner reported: Fail")).toBeVisible();
   await expect(section.getByText("Freshness at import: Stale")).toBeVisible();

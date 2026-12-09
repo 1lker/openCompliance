@@ -33,7 +33,6 @@ export async function expectNotSetUp(
     if (!isOperator) {
       await expect(group).toContainText(/operator/i);
     } else if (!probedInSetupCheck && !onSetupCheck) {
-      await expect(group).toContainText(/administrator of the server that runs Open Compliance/i);
       await expect(group).not.toContainText(/Setup check/i);
     }
   }

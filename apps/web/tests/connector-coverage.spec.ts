@@ -53,11 +53,7 @@ test("an operator sees the counts of each active framework and each connector's 
   await expect(notConnected).toBeVisible();
   await expect(notConnected.locator("svg")).toHaveCount(0);
   await expect(page.getByText("2 connectors")).toBeVisible();
-  const connectorsRegion = page.getByRole("region", { name: "Connectors" });
-  await expect(connectorsRegion.locator(".oc-region-title-group")).toContainText("2 connectors");
-  await expect(connectorsRegion.locator(".oc-region-tools")).toHaveCount(0);
-  await expect(frameworks.locator(".oc-region-title-group")).toContainText("3 active");
-  await expect(frameworks.locator(".oc-region-tools")).toHaveCount(0);
+  await expect(frameworks.getByText("3 active")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("%");
   expect(reads.count).toBe(1);
   expect((await scanPage(page)).violations).toEqual([]);

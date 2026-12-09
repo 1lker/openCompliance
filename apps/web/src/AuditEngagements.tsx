@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
@@ -139,12 +140,12 @@ export default function AuditEngagements({
 
   if (access.role === "tester" || unavailableForRole) {
     return (
-      <Page type="register">
+      <Page type="register" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
           title="Audit engagements unavailable"
-          description="Audit engagements are not available for your current workspace role."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );
@@ -256,8 +257,10 @@ export default function AuditEngagements({
       )}
       {errorMessage && (
         <PageFailure
-          kind="load"
+          kind="refresh"
           title={errorMessage}
+          loadedAt={loadedAt}
+          isRetrying={loadingPage}
           onRetry={retryEngagements}
         />
       )}

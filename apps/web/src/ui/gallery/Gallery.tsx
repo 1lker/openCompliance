@@ -238,6 +238,15 @@ export default function Gallery() {
               onRetry={() => undefined}
             />
           </Specimen>
+          <Specimen id="page-failure-refresh-epoch-string" label="Refresh failed (epoch string timestamp)">
+            <PageFailure
+              kind="refresh"
+              title="Could not refresh controls"
+              description="The latest data could not be loaded."
+              loadedAt="1970-01-01T00:00:00.000Z"
+              onRetry={() => undefined}
+            />
+          </Specimen>
           <Specimen id="page-failure-load" label="Load failed">
             <VStack gap={2}>
               <PageFailure

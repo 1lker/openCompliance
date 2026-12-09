@@ -171,7 +171,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="register">
+      <Page type="register" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}

@@ -195,7 +195,6 @@ export default function GoogleWorkspaceConnector({
           kind="denied"
           headingLevel={2}
           title="Google Workspace is unavailable"
-          description="This workspace cannot run Google Workspace collections."
           action={(
             <Button
               label="Check again"

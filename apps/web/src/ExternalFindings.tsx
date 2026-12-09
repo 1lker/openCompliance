@@ -128,7 +128,7 @@ export default function ExternalFindings({
           kind="denied"
           headingLevel={2}
           title="External findings unavailable"
-          description="External findings are not available in your current workspace scope."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Page>
     );

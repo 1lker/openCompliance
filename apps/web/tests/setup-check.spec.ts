@@ -256,6 +256,7 @@ test("shows the unavailable state when the server refuses the operator", async (
   await page.route(setupCheckPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Setup check unavailable", level: 2 }) })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 });
 
@@ -265,6 +266,7 @@ test("refuses a result that belongs to another workspace", async ({ page }) => {
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence", other) }));
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
   await expect(page.getByText("contoso")).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 });

@@ -319,6 +319,7 @@ function Results({ result }: { result: SetupCheckResult }) {
 }
 
 export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; onRerun: () => void }) {
+  if (state.kind === "unavailable") return null;
   return <Button label="Run again" variant="primary" isLoading={state.kind === "loading"} onClick={onRerun} />;
 }
 
@@ -333,12 +334,11 @@ export default function SetupCheck({
 }) {
   if (state.kind === "unavailable") {
     return (
-      <Page type="settings">
+      <Page type="settings" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}
           title="Setup check unavailable"
-          description="Only operators of a private workspace can run the setup check."
         />
         {children}
       </Page>

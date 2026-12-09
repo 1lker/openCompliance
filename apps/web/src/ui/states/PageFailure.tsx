@@ -51,7 +51,9 @@ function normalizeLoadedAt(value: string | number | Date | undefined): string | 
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (!trimmed) return null;
-    return parseInstant(trimmed) ? trimmed : null;
+    const parsed = parseInstant(trimmed);
+    if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.getTime() <= 0) return null;
+    return trimmed;
   }
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value <= 0) return null;
@@ -60,6 +62,7 @@ function normalizeLoadedAt(value: string | number | Date | undefined): string | 
     const iso = date.toISOString();
     return parseInstant(iso) ? iso : null;
   }
+  if (!(value instanceof Date)) return null;
   const time = value.getTime();
   if (!Number.isFinite(time) || time <= 0) return null;
   const iso = value.toISOString();

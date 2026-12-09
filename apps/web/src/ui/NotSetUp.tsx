@@ -30,8 +30,7 @@ export type NotSetUpProps = {
   /**
    * Gives the capability a heading at level 2 or 3; omitted renders `<Text type="label">`.
    * Ignored when `labelledBy` is set.
-   * `@deprecated` value `4` is kept strictly for compile-time compatibility with parallel job W17-C
-   * (`FollowUpDraft.tsx:177`) and renders `<Text type="label">` at runtime (never `<h4>`).
+   * `@deprecated` level `4` renders `<Text type="label">` at runtime rather than `<h4>`.
    */
   headingLevel?: 2 | 3 | 4;
   /**

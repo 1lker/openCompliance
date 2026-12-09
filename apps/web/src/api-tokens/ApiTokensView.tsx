@@ -283,7 +283,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="register">
+      <Page type="register" actions={null}>
         <PageFailure
           kind="denied"
           headingLevel={2}

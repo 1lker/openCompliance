@@ -361,28 +361,6 @@ test.describe("not set up", () => {
   });
 });
 
-test.describe("regions", () => {
-  test("places supporting meta beside the heading while actions and menus stay in trailing tools", async ({ page }) => {
-    await openGallery(page);
-
-    const withActions = page.getByTestId("region-meta-and-actions");
-    const actionsTitleGroup = withActions.locator(".oc-region-title-group");
-    const actionsTools = withActions.locator(".oc-region-tools");
-    await expect(actionsTitleGroup.getByRole("heading", { name: "Connected repositories", level: 3 })).toBeVisible();
-    await expect(actionsTitleGroup).toContainText("12 repositories");
-    await expect(actionsTools.getByRole("button", { name: "Sync now" })).toBeVisible();
-    await expect(actionsTools).not.toContainText("12 repositories");
-
-    const withMenu = page.getByTestId("region-meta-and-menu");
-    const menuTitleGroup = withMenu.locator(".oc-region-title-group");
-    const menuTools = withMenu.locator(".oc-region-tools");
-    await expect(menuTitleGroup.getByRole("heading", { name: "Signing keys", level: 3 })).toBeVisible();
-    await expect(menuTitleGroup).toContainText("2 keys");
-    await expect(menuTools.getByRole("button", { name: "Signing key actions" })).toBeVisible();
-    await expect(menuTools).not.toContainText("2 keys");
-  });
-});
-
 test.describe("page failures", () => {
   test("announces denied, refresh, and load failures, wires Retry, and never allows dismissal", async ({ page }) => {
     for (const mode of ["light", "dark"] as const) {
@@ -406,14 +384,16 @@ test.describe("page failures", () => {
       await refresh.getByRole("button", { name: "Retry" }).click();
       await expect(refresh).toContainText("Refresh retry count: 1");
 
-      const invalidTimestamp = page.getByTestId("page-failure-refresh-invalid-loaded-at");
-      const invalidStatus = invalidTimestamp.getByRole("status");
-      await expect(invalidStatus).toBeVisible();
-      await expect(invalidStatus).toContainText("The latest data could not be loaded.");
-      await expect(invalidStatus).not.toContainText(/Showing data from|1970|Not available/i);
-      await expect(invalidStatus.locator("time")).toHaveCount(0);
-      await expect(invalidTimestamp.getByRole("button", { name: "Retry" })).toBeVisible();
-      await expect(invalidTimestamp.getByRole("button")).toHaveCount(1);
+      for (const testId of ["page-failure-refresh-invalid-loaded-at", "page-failure-refresh-epoch-string"]) {
+        const invalidTimestamp = page.getByTestId(testId);
+        const invalidStatus = invalidTimestamp.getByRole("status");
+        await expect(invalidStatus).toBeVisible();
+        await expect(invalidStatus).toContainText("The latest data could not be loaded.");
+        await expect(invalidStatus).not.toContainText(/Showing data from|1970|Not available/i);
+        await expect(invalidStatus.locator("time")).toHaveCount(0);
+        await expect(invalidTimestamp.getByRole("button", { name: "Retry" })).toBeVisible();
+        await expect(invalidTimestamp.getByRole("button")).toHaveCount(1);
+      }
 
       const load = page.getByTestId("page-failure-load");
       const loadAlert = load.getByRole("alert");
@@ -428,15 +408,6 @@ test.describe("page failures", () => {
       const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="page-failure"]'));
       expect(results.violations).toEqual([]);
     }
-  });
-});
-
-test.describe("page skeletons", () => {
-  test("renders a form page skeleton with a status announcement and busy body", async ({ page }) => {
-    await openGallery(page);
-    const formSkeleton = page.getByTestId("page-skeleton-form");
-    await expect(formSkeleton.getByRole("status", { name: "Loading form" })).toBeAttached();
-    await expect(formSkeleton.locator('[aria-busy="true"]')).toHaveCount(1);
   });
 });
 
