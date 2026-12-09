@@ -2614,8 +2614,8 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   // Direct URL with actor=system%3Aretention-scheduler is preserved and renders "actor: Retention scheduler".
   await page.goto("/activity?actor=system%3Aretention-scheduler&q=no-match-retention");
   await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
-  await expect(page.getByText(/actor: Retention scheduler/)).toBeVisible();
-  await expect(page.getByText("Unknown member")).toHaveCount(0);
+  await expect(page.getByRole("main").getByText(/actor: Retention scheduler/)).toBeVisible();
+  await expect(page.getByRole("main").getByText("Unknown member")).toHaveCount(0);
 
   // "Retention scheduler" stays selectable in the Actor dropdown even when page 1 has only human events.
   allEvents = [humanEvent];
