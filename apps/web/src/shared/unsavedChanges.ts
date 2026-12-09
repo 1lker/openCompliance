@@ -86,6 +86,10 @@ function captureBaseline(control: TrackedControl, form: HTMLFormElement, useDefa
 }
 
 function syncTouchedControl(control: TrackedControl) {
+  // React unmounts forms without a native `reset`, so controls that left the document are dropped on the next edit.
+  for (const touched of touchedControls) {
+    if (!touched.isConnected) touchedControls.delete(touched);
+  }
   const baseline = baselines.get(control);
   if (baseline !== undefined && readControlValue(control) !== baseline) {
     touchedControls.add(control);
