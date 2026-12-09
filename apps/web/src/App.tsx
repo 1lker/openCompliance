@@ -89,7 +89,6 @@ function WorkspaceApp({
     signedIn,
     endSession,
     navigate,
-    onNavigateSearch,
     onAccessChange,
   } = session;
   useRouteSessionAccess(access);
@@ -100,14 +99,38 @@ function WorkspaceApp({
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
   const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
-  const [controlCreateRequest, setControlCreateRequest] = useState(0);
+  const [controlCreateRequested, setControlCreateRequested] = useState(false);
+  const onControlCreateHandled = useCallback(() => setControlCreateRequested(false), []);
+  // A create request belongs to the controls catalogue it was raised on.
+  useEffect(() => {
+    if (notFound || view !== "controls" || parseControlsRoute(search).kind !== "catalogue") {
+      setControlCreateRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setControlCreateRequested(false);
+  }, [sessionKey]);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
   const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
   // A create request belongs to the engagements view it was raised on.
   useEffect(() => {
     if (notFound || view !== "engagements") setEngagementCreateRequested(false);
   }, [notFound, view]);
-  const [starterRequest, setStarterRequest] = useState(0);
+  const [packImportRequested, setPackImportRequested] = useState(false);
+  const onPackImportHandled = useCallback(() => setPackImportRequested(false), []);
+  const [starterRequested, setStarterRequested] = useState(false);
+  const onStarterHandled = useCallback(() => setStarterRequested(false), []);
+  // Header requests on Frameworks belong to the frameworks catalogue they were raised on.
+  useEffect(() => {
+    if (notFound || view !== "frameworks" || new URLSearchParams(search).has("pack")) {
+      setPackImportRequested(false);
+      setStarterRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setPackImportRequested(false);
+    setStarterRequested(false);
+  }, [sessionKey]);
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
@@ -130,10 +153,14 @@ function WorkspaceApp({
     memberAddRequest,
     apiTokenCreateRequest,
     onApiTokenCreateReady: setApiTokenCreateReady,
-    controlCreateRequest,
+    controlCreateRequested,
+    onControlCreateHandled,
     engagementCreateRequested,
     onEngagementCreateHandled,
-    starterRequest,
+    packImportRequested,
+    onPackImportHandled,
+    starterRequested,
+    onStarterHandled,
     setupCheck,
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
@@ -283,7 +310,7 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
-            onClick={() => setControlCreateRequest((count) => count + 1)} />
+            onClick={() => setControlCreateRequested(true)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
@@ -308,7 +335,10 @@ function WorkspaceApp({
             onEnd={endSession}
           />
         ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
-          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
+          ? frameworkHeaderAction(search, {
+            onImportPack: () => setPackImportRequested(true),
+            onAddStarter: () => setStarterRequested(true),
+          })
           : undefined}
       >
         <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
