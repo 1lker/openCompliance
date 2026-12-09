@@ -517,6 +517,55 @@ CREATE TRIGGER workspace_member_profiles_close_policy_leaver
     WHEN (NEW.deactivated_at IS NOT NULL)
     EXECUTE FUNCTION policy_directory_close_leaver_on_deactivate();
 
+-- 10b. Trigger: when a deactivated workspace member is reactivated in identity
+-- (deactivated_at cleared from NOT NULL to NULL), immediately reactivate their
+-- directory person and close their open departure interval so dated rosters,
+-- active-people pickers, and newly issued rounds see the re-joiner at once while
+-- leaving manual and HR leavers (whose deactivated_at was never set) untouched.
+CREATE FUNCTION policy_directory_reactivate_on_member_restore() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    target_person_id bigint;
+    effective_rejoined_at timestamptz;
+BEGIN
+    effective_rejoined_at := CASE
+        WHEN NEW.created_at IS NOT NULL
+         AND NEW.created_at IS DISTINCT FROM OLD.created_at
+         AND NEW.created_at >= OLD.deactivated_at
+        THEN NEW.created_at
+        ELSE statement_timestamp()
+    END;
+
+    UPDATE policy_directory_people
+    SET active = true,
+        left_on = NULL,
+        left_at = NULL,
+        display_name = left(COALESCE(NULLIF(btrim(NEW.display_name), ''), NEW.member_id), 160),
+        email = COALESCE(NEW.contact_email, email),
+        updated_at = effective_rejoined_at
+    WHERE workspace_id = NEW.workspace_id
+      AND member_id = NEW.member_id
+    RETURNING id
+    INTO target_person_id;
+
+    IF target_person_id IS NOT NULL THEN
+        UPDATE policy_directory_person_departures
+        SET rejoined_on = (GREATEST(left_at, effective_rejoined_at) AT TIME ZONE 'UTC')::date,
+            rejoined_at = GREATEST(left_at, effective_rejoined_at)
+        WHERE workspace_id = NEW.workspace_id
+          AND person_id = target_person_id
+          AND rejoined_at IS NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER workspace_member_profiles_reactivate_policy_person
+    AFTER UPDATE OF deactivated_at ON workspace_member_profiles
+    FOR EACH ROW
+    WHEN (OLD.deactivated_at IS NOT NULL AND NEW.deactivated_at IS NULL)
+    EXECUTE FUNCTION policy_directory_reactivate_on_member_restore();
+
 -- 11. Audit engagement explicit frozen-at-selection policy versions (IAN-110).
 CREATE TABLE audit_engagement_policy_versions (
     workspace_id text NOT NULL,

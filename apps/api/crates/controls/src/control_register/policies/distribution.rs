@@ -2290,7 +2290,8 @@ pub(crate) async fn reopen_leaver_recipient_in_tx(
 
 /// Re-enrolls every currently active directory person whose recipient row on an open active round
 /// was previously closed as a leaver (`closed_cause = 'leaver'`), leaving inactive leavers,
-/// acknowledged rows, excluded rows, and reassigned-away rows untouched.
+/// acknowledged rows, excluded rows, reassigned-away rows, and group-sourced rows whose person was
+/// removed from `source_group_id` or whose source group was archived untouched.
 pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -2327,6 +2328,24 @@ pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
            AND r.acknowledged_at IS NULL
            AND r.closed_state = 'not_required'
            AND r.closed_cause = 'leaver'
+           AND (
+               r.source_kind = 'direct'
+               OR (
+                   r.source_kind = 'group'
+                   AND r.source_group_id IS NOT NULL
+                   AND EXISTS (
+                       SELECT 1
+                       FROM policy_audience_groups g
+                       JOIN policy_audience_group_members gm
+                         ON (gm.workspace_id, gm.group_id) = (g.workspace_id, g.id)
+                       WHERE g.workspace_id = r.workspace_id
+                         AND g.id = r.source_group_id
+                         AND g.archived_at IS NULL
+                         AND gm.person_id = r.person_id
+                         AND gm.removed_at IS NULL
+                   )
+               )
+           )
          ORDER BY r.id
          FOR UPDATE OF r",
     )

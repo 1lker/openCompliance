@@ -593,6 +593,7 @@ async fn load_departures_at_cutoff_in_tx(
     workspace_id: &str,
     person_ids: &[i64],
     cutoff: DateTime<Utc>,
+    left_on_through: Option<NaiveDate>,
 ) -> Result<HashMap<i64, String>, AppError> {
     let mut departures = HashMap::new();
     if person_ids.is_empty() {
@@ -603,13 +604,17 @@ async fn load_departures_at_cutoff_in_tx(
          FROM policy_directory_person_departures
          WHERE workspace_id = $1
            AND person_id = ANY($2::bigint[])
-           AND (left_at < $3 OR left_on < ($3 AT TIME ZONE 'UTC')::date)
+           AND (
+               left_at < $3
+               OR ($4::date IS NOT NULL AND left_on <= $4)
+           )
            AND (rejoined_at IS NULL OR rejoined_at >= $3)
          ORDER BY left_on DESC, left_at DESC, id DESC",
     )
     .bind(workspace_id)
     .bind(person_ids)
     .bind(cutoff)
+    .bind(left_on_through)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -629,8 +634,10 @@ async fn load_departures_at_cutoff_in_tx(
 /// - Excludes joiners added on or after the evaluation cutoff, renders acknowledgements recorded
 ///   on or after the cutoff as not yet acknowledged (`pending`/`overdue`), caps closed-round
 ///   evaluation (`added_at`, acknowledgements, exclusions, departures, reopenings, and overdue)
-///   at `rd.closed_at` when `rd.closed_at < cutoff`, restores pre-reopen due dates and closure
-///   metadata from `policy_distribution_recipient_reopenings`, derives historical exclusions from
+///   at `rd.closed_at` when `rd.closed_at < cutoff` — evaluating closed-round departures strictly
+///   by `left_at < rd.closed_at` so post-closure backdated `left_on` entries never rewrite closed
+///   rounds — restores pre-reopen due dates and closure metadata from
+///   `policy_distribution_recipient_reopenings`, derives historical exclusions from
 ///   `policy_directory_exclusions` and historical departures from
 ///   `policy_directory_person_departures`, and includes legacy `round_id IS NULL` assignments only
 ///   when no distribution round governs `(policy_id, revision)` as of `as_of_on` (`round.is_none()`).
@@ -671,11 +678,11 @@ pub async fn snapshot_as_of(
     let mut rows = Vec::new();
 
     if let Some(ref rd) = round {
-        let (eval_cutoff, eval_as_of_on) = match rd.closed_at {
+        let (eval_cutoff, eval_as_of_on, departure_left_on_through) = match rd.closed_at {
             Some(closed_at) if closed_at < cutoff => {
-                (closed_at, as_of_on.min(closed_at.date_naive()))
+                (closed_at, as_of_on.min(closed_at.date_naive()), None)
             }
-            _ => (cutoff, as_of_on),
+            _ => (cutoff, as_of_on, Some(as_of_on)),
         };
         let recipients = sqlx::query_as::<_, RoundRecipientRecord>(
             "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
@@ -713,9 +720,14 @@ pub async fn snapshot_as_of(
             eval_cutoff,
         )
         .await?;
-        let departures =
-            load_departures_at_cutoff_in_tx(connection, workspace_id, &person_ids, eval_cutoff)
-                .await?;
+        let departures = load_departures_at_cutoff_in_tx(
+            connection,
+            workspace_id,
+            &person_ids,
+            eval_cutoff,
+            departure_left_on_through,
+        )
+        .await?;
 
         for r in recipients {
             let (state, acknowledged_at, ack_digest, reason) =
@@ -817,9 +829,14 @@ pub async fn snapshot_as_of(
             cutoff,
         )
         .await?;
-        let legacy_departures =
-            load_departures_at_cutoff_in_tx(connection, workspace_id, &legacy_person_ids, cutoff)
-                .await?;
+        let legacy_departures = load_departures_at_cutoff_in_tx(
+            connection,
+            workspace_id,
+            &legacy_person_ids,
+            cutoff,
+            Some(as_of_on),
+        )
+        .await?;
 
         for leg in legacy_rows {
             if !covered_members.insert(leg.recipient_member_id.clone()) {

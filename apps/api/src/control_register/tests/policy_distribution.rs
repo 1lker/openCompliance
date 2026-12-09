@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{Extension, http::Method};
-use chrono::Days;
+use chrono::{Days, TimeZone};
 use open_compliance_views::notifications::config::{
     Config as NotificationConfig, Smtp, SmtpSecurity,
 };
@@ -91,13 +91,7 @@ impl Fixture {
     }
 
     async fn with_notifications(notifications: Option<NotificationConfig>) -> Self {
-        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-            .await
-            .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
         let workspace = access::random_token().unwrap();
         let foreign_workspace = access::random_token().unwrap();
         let state = AppState {
@@ -426,6 +420,71 @@ impl Fixture {
             .expect("Access control rules required row")["policies"][0]
             .clone()
     }
+
+    async fn deactivate_member_via_api(&self, member_id: &str, req: &str) {
+        let (status, deactivated) = call(
+            &self.app,
+            &format!("/api/members/{member_id}/deactivate"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "operator",
+                "requestId": req,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{deactivated}");
+    }
+
+    async fn readd_participant_via_api(
+        &self,
+        member_id: &str,
+        display_name: &str,
+        email: &str,
+        req: &str,
+    ) -> String {
+        let (status, added) = call(
+            &self.app,
+            "/api/members",
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": "operator",
+                "newMemberId": member_id,
+                "displayName": display_name,
+                "contactEmail": email,
+                "role": "participant",
+                "requestId": req,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        let code = added["accessCode"]["code"].as_str().unwrap();
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post("/api/session")
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "code": code }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        response.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+fn utc_noon(day: NaiveDate) -> DateTime<Utc> {
+    Utc.from_utc_datetime(&day.and_hms_opt(12, 0, 0).unwrap())
 }
 
 fn find_recipient(detail: &Value, predicate: impl Fn(&Value) -> bool) -> &Value {
@@ -435,6 +494,15 @@ fn find_recipient(detail: &Value, predicate: impl Fn(&Value) -> bool) -> &Value 
         .iter()
         .find(|row| predicate(row))
         .expect("expected matching recipient row")
+}
+
+fn find_roster_row<'a>(roster: &'a Value, member_id: &str) -> &'a Value {
+    roster["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["memberId"] == member_id)
+        .expect("expected matching roster row")
 }
 
 #[tokio::test]
@@ -6160,6 +6228,19 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
         .unwrap();
     }
 
+    for member_id in ["bob", "alice"] {
+        let active: bool = sqlx::query_scalar(
+            "SELECT active FROM policy_directory_people
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(member_id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert!(active, "{member_id} should reactivate immediately");
+    }
+
     let (status, synced) = call(
         &f.app,
         &format!("{AUDIENCE}/people/sync"),
@@ -6172,7 +6253,7 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{synced}");
-    assert_eq!(synced["updatedCount"], 2, "{synced}");
+    assert_eq!(synced["updatedCount"], 0, "{synced}");
     assert_eq!(synced["joinersPropagatedCount"], 1, "{synced}");
 
     // 5a. Historical digests on Round 1 and Round 2 at `mid_day` MUST be bit-for-bit unchanged
@@ -6385,4 +6466,1470 @@ async fn multi_round_closed_round_cutoff_departure_history_and_rejoiner_reenroll
     .await;
     assert_eq!(status, StatusCode::OK, "{r2_mid_after_gina}");
     assert_eq!(r2_mid_after_gina["rosterDigest"], d_r2_mid);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn closed_round_dated_roster_ignores_post_closure_backdated_leavers_and_matches_live_export()
+{
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let eff_day = today - Days::new(40);
+    let r1_issued_day = today - Days::new(35);
+    let r1_ack_day = today - Days::new(30);
+    let r1_due_day = today - Days::new(21);
+    let dan_left_day = today - Days::new(15);
+    let backdated_left_day = today - Days::new(14);
+    let pre_close_day = today - Days::new(12);
+    let closed_day = today - Days::new(10);
+    let after_day = today - Days::new(5);
+    let r2_due_day = today - Days::new(3);
+
+    let dan_left_str = dan_left_day.format("%Y-%m-%d").to_string();
+    let backdated_left_str = backdated_left_day.format("%Y-%m-%d").to_string();
+    let pre_close_str = pre_close_day.format("%Y-%m-%d").to_string();
+    let closed_day_str = closed_day.format("%Y-%m-%d").to_string();
+    let after_day_str = after_day.format("%Y-%m-%d").to_string();
+
+    let alice_cookie = f.participant("alice").await;
+    for member_id in ["bob", "cara", "dan", "eve"] {
+        let _ = f.participant(member_id).await;
+    }
+    for (id, name, email) in [
+        ("alice", "Alice Acked", "alice@northwind.example"),
+        ("bob", "Bob ManualBackdate", "bob@northwind.example"),
+        ("cara", "Cara HrBackdate", "cara@northwind.example"),
+        ("dan", "Dan PreClose", "dan@northwind.example"),
+        ("eve", "Eve ClosedDayBackdate", "eve@northwind.example"),
+    ] {
+        f.set_profile(id, name, Some(email)).await;
+    }
+
+    let group = f
+        .create_group(
+            "r54-eng",
+            "Engineering",
+            vec![],
+            vec![
+                "alice".to_owned(),
+                "bob".to_owned(),
+                "cara".to_owned(),
+                "dan".to_owned(),
+                "eve".to_owned(),
+            ],
+        )
+        .await;
+    let eng_id = group["id"].as_str().unwrap().to_owned();
+    let person_id_of = |member_id: &str| -> String {
+        group["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["memberId"] == member_id)
+            .unwrap()["personId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let bob_person_id = person_id_of("bob");
+    let dan_person_id = person_id_of("dan");
+    let eve_person_id = person_id_of("eve");
+    let dan_person_i64: i64 = dan_person_id.parse().unwrap();
+
+    let (policy_id, _) = f
+        .publish_v1("r54-pol", "Closed Round Policy", "Policy v1 text.")
+        .await;
+    let policy_i64: i64 = policy_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&f.workspace)
+    .bind(policy_i64)
+    .bind(eff_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (legacy_policy_id, _) = f
+        .publish_v1("r54-leg", "Legacy Policy", "Legacy v1 text.")
+        .await;
+    let legacy_policy_i64: i64 = legacy_policy_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&f.workspace)
+    .bind(legacy_policy_i64)
+    .bind(eff_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, leg_assign) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/acknowledgements"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-leg-bob",
+            "recipientMemberId": "bob",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{leg_assign}");
+    let leg_aid: i64 = leg_assign["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    sqlx::query(
+        "UPDATE policy_acknowledgement_assignments
+         SET assigned_at = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(leg_aid)
+    .bind(utc_noon(r1_issued_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Open Round 1; alice acknowledges and dan leaves before Round 1 closes.
+    let (status, r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-r1",
+            "trigger": "initial",
+            "groupIds": [eng_id],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r1}");
+    let r1_id = r1["round"]["id"].as_str().unwrap().to_owned();
+    let r1_i64: i64 = r1_id.parse().unwrap();
+    let alice_r1_aid = find_recipient(&r1, |r| r["memberId"] == "alice")["assignmentId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = f
+        .acknowledge_as(&alice_cookie, "alice", &alice_r1_aid, "r54-ack-alice")
+        .await;
+
+    let (status, dan_left) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{dan_person_id}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-leave-dan",
+            "leftOn": dan_left_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dan_left}");
+
+    // Open Round 2, closing Round 1 while bob, cara, and eve remain active & unacknowledged.
+    let (status, r2) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-r2",
+            "trigger": "reissue",
+            "groupIds": [eng_id],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{r2}");
+    let r2_id = r2["round"]["id"].as_str().unwrap().to_owned();
+    let r2_i64: i64 = r2_id.parse().unwrap();
+
+    // Backdate Round 1, Round 2, and dan's pre-closure departure using deterministic UTC noons.
+    sqlx::query(
+        "UPDATE policy_distribution_rounds
+         SET issued_at = $3,
+             due_on = $4,
+             closed_at = $5
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(r1_i64)
+    .bind(utc_noon(r1_issued_day))
+    .bind(r1_due_day)
+    .bind(utc_noon(closed_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_distribution_recipients
+         SET added_at = $3,
+             due_on = $4,
+             acknowledged_at = CASE WHEN acknowledged_at IS NOT NULL THEN $5 ELSE NULL END,
+             closed_at = CASE WHEN closed_at IS NOT NULL THEN $6 ELSE NULL END
+         WHERE workspace_id = $1 AND round_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(r1_i64)
+    .bind(utc_noon(r1_issued_day))
+    .bind(r1_due_day)
+    .bind(utc_noon(r1_ack_day))
+    .bind(utc_noon(dan_left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_directory_person_departures
+         SET left_on = $3, left_at = $4
+         WHERE workspace_id = $1 AND person_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(dan_person_i64)
+    .bind(dan_left_day)
+    .bind(utc_noon(dan_left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_directory_people
+         SET left_on = $3, left_at = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(dan_person_i64)
+    .bind(dan_left_day)
+    .bind(utc_noon(dan_left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_distribution_rounds
+         SET issued_at = $3, due_on = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(r2_i64)
+    .bind(utc_noon(closed_day))
+    .bind(r2_due_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_distribution_recipients
+         SET added_at = $3, due_on = $4
+         WHERE workspace_id = $1 AND round_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(r2_i64)
+    .bind(utc_noon(closed_day))
+    .bind(r2_due_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Baseline before post-closure backdated departures.
+    let (status, _, live_before_bytes) = call_raw(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/export?format=json"),
+        Some(&f.operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let live_before: Value = serde_json::from_slice(&live_before_bytes).unwrap();
+    assert_eq!(
+        find_roster_row(&live_before, "alice")["state"],
+        "acknowledged"
+    );
+    assert_eq!(find_roster_row(&live_before, "bob")["state"], "overdue");
+    assert_eq!(find_roster_row(&live_before, "cara")["state"], "overdue");
+    assert_eq!(find_roster_row(&live_before, "eve")["state"], "overdue");
+    assert_eq!(
+        find_roster_row(&live_before, "dan")["state"],
+        "not_required"
+    );
+    assert_eq!(live_before["counts"]["requiredTotal"], 4);
+    assert_eq!(live_before["counts"]["acknowledged"], 1);
+    assert_eq!(live_before["counts"]["overdue"], 3);
+    assert_eq!(live_before["counts"]["notRequired"], 1);
+
+    let (status, dated_closed_before) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={closed_day_str}&roundId={r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dated_closed_before}");
+    assert_eq!(dated_closed_before["counts"], live_before["counts"]);
+    assert_eq!(
+        dated_closed_before["rosterDigest"],
+        live_before["rosterDigest"]
+    );
+
+    let (status, dated_after_before) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={after_day_str}&roundId={r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dated_after_before}");
+    assert_eq!(dated_after_before["counts"], live_before["counts"]);
+    let d_after_before = dated_after_before["rosterDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Post-closure backdated departures recorded today (10 days after Round 1 closed):
+    // 1. Manual /leave with leftOn < closed_day (bob);
+    // 2. Manual /leave with leftOn == closed_day (eve);
+    // 3. HR HrStatus::Leaver sync with endDate < closed_day (cara).
+    let (status, bob_left) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{bob_person_id}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-leave-bob",
+            "leftOn": backdated_left_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{bob_left}");
+
+    let (status, eve_left) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{eve_person_id}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-leave-eve",
+            "leftOn": closed_day_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{eve_left}");
+
+    let hr_roster_json = json!({
+        "asOf": Utc::now().to_rfc3339(),
+        "complete": true,
+        "people": [
+            {
+                "id": "rip-cara-backdate",
+                "status": "leaver",
+                "sourceStatus": "TERMINATED",
+                "startDate": (today - Days::new(120)).format("%Y-%m-%d").to_string(),
+                "endDate": backdated_left_str,
+                "workEmail": "cara@northwind.example",
+                "managerId": null,
+                "department": "Engineering",
+                "title": "Engineer",
+            }
+        ],
+    });
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'rippling', statement_timestamp(), true, $2)",
+    )
+    .bind(&f.workspace)
+    .bind(hr_roster_json)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, synced_hr) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r54-sync-hr",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced_hr}");
+    assert_eq!(synced_hr["leaversClosedCount"], 1, "{synced_hr}");
+
+    // Closed Round 1 live export and dated rosters on/after closed_day remain completely unchanged.
+    let (status, _, live_after_bytes) = call_raw(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/distribution/rounds/{r1_id}/export?format=json"),
+        Some(&f.operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let live_after: Value = serde_json::from_slice(&live_after_bytes).unwrap();
+    assert_eq!(live_after["rosterDigest"], live_before["rosterDigest"]);
+    assert_eq!(find_roster_row(&live_after, "bob")["state"], "overdue");
+    assert_eq!(find_roster_row(&live_after, "cara")["state"], "overdue");
+    assert_eq!(find_roster_row(&live_after, "eve")["state"], "overdue");
+    assert_eq!(find_roster_row(&live_after, "dan")["state"], "not_required");
+
+    let (status, dated_closed_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={closed_day_str}&roundId={r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dated_closed_after}");
+    assert_eq!(
+        find_roster_row(&dated_closed_after, "bob")["state"],
+        "overdue",
+        "{dated_closed_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_closed_after, "cara")["state"],
+        "overdue",
+        "{dated_closed_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_closed_after, "eve")["state"],
+        "overdue",
+        "{dated_closed_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_closed_after, "dan")["state"],
+        "not_required",
+        "{dated_closed_after}"
+    );
+    assert_eq!(dated_closed_after["counts"], live_after["counts"]);
+    assert_eq!(
+        dated_closed_after["rosterDigest"],
+        live_after["rosterDigest"]
+    );
+    assert_eq!(
+        dated_closed_after["rosterDigest"],
+        dated_closed_before["rosterDigest"]
+    );
+
+    let (status, dated_after_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={after_day_str}&roundId={r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dated_after_after}");
+    assert_eq!(
+        find_roster_row(&dated_after_after, "bob")["state"],
+        "overdue",
+        "{dated_after_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_after_after, "cara")["state"],
+        "overdue",
+        "{dated_after_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_after_after, "eve")["state"],
+        "overdue",
+        "{dated_after_after}"
+    );
+    assert_eq!(
+        find_roster_row(&dated_after_after, "dan")["state"],
+        "not_required",
+        "{dated_after_after}"
+    );
+    assert_eq!(dated_after_after["counts"], live_after["counts"]);
+    assert_eq!(dated_after_after["rosterDigest"], d_after_before);
+
+    // Open Round 2 keeps left_on <= as_of_on.
+    let (status, r2_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={after_day_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{r2_after}");
+    assert_eq!(r2_after["roundId"], r2_id);
+    assert_eq!(find_roster_row(&r2_after, "alice")["state"], "pending");
+    assert_eq!(find_roster_row(&r2_after, "bob")["state"], "not_required");
+    assert_eq!(find_roster_row(&r2_after, "cara")["state"], "not_required");
+    assert_eq!(find_roster_row(&r2_after, "eve")["state"], "not_required");
+
+    // Pre-closure date on Round 1 (before closed_day) keeps left_on <= as_of_on.
+    let (status, r1_pre_close) = call(
+        &f.app,
+        &format!("{POLICIES}/{policy_id}/revisions/1/roster?asOf={pre_close_str}&roundId={r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{r1_pre_close}");
+    assert_eq!(
+        find_roster_row(&r1_pre_close, "bob")["state"],
+        "not_required",
+        "{r1_pre_close}"
+    );
+    assert_eq!(
+        find_roster_row(&r1_pre_close, "cara")["state"],
+        "not_required",
+        "{r1_pre_close}"
+    );
+    assert_eq!(
+        find_roster_row(&r1_pre_close, "eve")["state"],
+        "overdue",
+        "{r1_pre_close}"
+    );
+    assert_eq!(
+        find_roster_row(&r1_pre_close, "dan")["state"],
+        "not_required",
+        "{r1_pre_close}"
+    );
+
+    // Legacy policy L keeps left_on <= as_of_on.
+    let (status, legacy_roster) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={pre_close_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{legacy_roster}");
+    assert_eq!(
+        find_roster_row(&legacy_roster, "bob")["state"],
+        "not_required",
+        "{legacy_roster}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reactivating_deactivated_member_closes_departure_immediately_without_mutating_digests() {
+    let f = Fixture::new().await;
+    let today = f.today_utc().await;
+    let eff_day = today - Days::new(30);
+    let assigned_day = today - Days::new(25);
+    let left_day = today - Days::new(15);
+    let during_leave_day = today - Days::new(10);
+    let erin_rejoin_day = today - Days::new(5);
+    let mid_day = today - Days::new(2);
+
+    let left_day_str = left_day.format("%Y-%m-%d").to_string();
+    let during_leave_str = during_leave_day.format("%Y-%m-%d").to_string();
+    let mid_day_str = mid_day.format("%Y-%m-%d").to_string();
+
+    for member_id in ["dave", "erin", "alice", "p-manual", "p-hr"] {
+        let _ = f.participant(member_id).await;
+    }
+    for (id, name, email) in [
+        ("dave", "Dave Rejoiner", "dave@northwind.example"),
+        ("erin", "Erin PastRejoin", "erin@northwind.example"),
+        ("alice", "Alice Active", "alice@northwind.example"),
+        ("p-manual", "Manual Leaver", "p-manual@northwind.example"),
+        ("p-hr", "HR Leaver", "p-hr@northwind.example"),
+    ] {
+        f.set_profile(id, name, Some(email)).await;
+    }
+
+    // Seed all workspace members into policy_directory_people before marking leavers.
+    let (status, init_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-sync-init",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{init_sync}");
+
+    let group = f
+        .create_group(
+            "r55-eng",
+            "Engineering",
+            vec![],
+            vec!["alice".to_owned(), "dave".to_owned(), "erin".to_owned()],
+        )
+        .await;
+    let eng_id = group["id"].as_str().unwrap().to_owned();
+
+    let lookup_person_id = |member_id: &str| {
+        let pool = f.pool.clone();
+        let workspace = f.workspace.clone();
+        let member_id = member_id.to_owned();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM policy_directory_people
+                 WHERE workspace_id = $1 AND member_id = $2",
+            )
+            .bind(workspace)
+            .bind(member_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let dave_pid = lookup_person_id("dave").await;
+    let erin_pid = lookup_person_id("erin").await;
+    let p_manual_pid = lookup_person_id("p-manual").await;
+    let p_hr_pid = lookup_person_id("p-hr").await;
+
+    // Legacy policy L with round_id IS NULL assignments for dave and erin.
+    let (legacy_policy_id, _) = f
+        .publish_v1("r55-leg", "Legacy Roster Policy", "Legacy v1 text.")
+        .await;
+    let legacy_policy_i64: i64 = legacy_policy_id.parse().unwrap();
+    sqlx::query(
+        "UPDATE program_policy_publications
+         SET effective_from = $3
+         WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",
+    )
+    .bind(&f.workspace)
+    .bind(legacy_policy_i64)
+    .bind(eff_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for member_id in ["dave", "erin"] {
+        let (status, assigned) = call(
+            &f.app,
+            &format!("{POLICIES}/{legacy_policy_id}/revisions/1/acknowledgements"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "operator",
+                "requestId": format!("r55-leg-{member_id}"),
+                "recipientMemberId": member_id,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{assigned}");
+        let aid: i64 = assigned["assignment"]["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        sqlx::query(
+            "UPDATE policy_acknowledgement_assignments
+             SET assigned_at = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(aid)
+        .bind(utc_noon(assigned_day))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+
+    // Mark p-manual left via /leave and p-hr left via HR leaver sync (neither has deactivated_at).
+    let (status, manual_left) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/{p_manual_pid}/leave"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-leave-manual",
+            "leftOn": left_day_str,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{manual_left}");
+
+    let hr_roster_json = json!({
+        "asOf": Utc::now().to_rfc3339(),
+        "complete": true,
+        "people": [
+            {
+                "id": "rip-p-hr",
+                "status": "leaver",
+                "sourceStatus": "TERMINATED",
+                "startDate": (today - Days::new(100)).format("%Y-%m-%d").to_string(),
+                "endDate": left_day_str,
+                "workEmail": "p-hr@northwind.example",
+                "managerId": null,
+                "department": "Engineering",
+                "title": "Engineer",
+            }
+        ],
+    });
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'rippling', statement_timestamp(), true, $2)",
+    )
+    .bind(&f.workspace)
+    .bind(hr_roster_json)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, sync_hr) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-sync-hr",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sync_hr}");
+    assert_eq!(sync_hr["leaversClosedCount"], 1, "{sync_hr}");
+
+    // Deactivate dave via real Identity endpoint, confirm immediate closure, then backdate to -15d.
+    f.deactivate_member_via_api("dave", "r55-deact-dave").await;
+    let dave_active_after_deact: bool = sqlx::query_scalar(
+        "SELECT active FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(dave_pid)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(!dave_active_after_deact);
+    let dave_open_deps: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_directory_person_departures
+         WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
+    )
+    .bind(&f.workspace)
+    .bind(dave_pid)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(dave_open_deps, 1);
+
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_at = $2
+         WHERE workspace_id = $1 AND member_id = 'dave'",
+    )
+    .bind(&f.workspace)
+    .bind(utc_noon(left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_directory_people
+         SET left_on = $3, left_at = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(dave_pid)
+    .bind(left_day)
+    .bind(utc_noon(left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE policy_directory_person_departures
+         SET left_on = $3, left_at = $4
+         WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
+    )
+    .bind(&f.workspace)
+    .bind(dave_pid)
+    .bind(left_day)
+    .bind(utc_noon(left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Deactivate erin at -15d via profile deactivation trigger.
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'erin'")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_at = $2, deactivated_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND member_id = 'erin'",
+    )
+    .bind(&f.workspace)
+    .bind(utc_noon(left_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Capture historical legacy roster while both dave and erin are departed.
+    let (status, roster_during_before) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={during_leave_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roster_during_before}");
+    assert_eq!(
+        find_roster_row(&roster_during_before, "dave")["state"],
+        "not_required"
+    );
+    assert_eq!(
+        find_roster_row(&roster_during_before, "erin")["state"],
+        "not_required"
+    );
+    let d_during_leave = roster_during_before["rosterDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 1. Re-add dave via real Identity POST /api/members (keeping displayName/email identical).
+    let _dave_cookie = f
+        .readd_participant_via_api(
+            "dave",
+            "Dave Rejoiner",
+            "dave@northwind.example",
+            "r55-readd-dave",
+        )
+        .await;
+    let rejoin_day = f.today_utc().await;
+    let rejoin_day_str = rejoin_day.format("%Y-%m-%d").to_string();
+
+    // 2. Re-add erin in workspace_members and simulate past reactivation at -5d.
+    let _erin_cookie = f.participant("erin").await;
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_at = NULL,
+             deactivated_by_member_id = NULL,
+             created_at = $2
+         WHERE workspace_id = $1 AND member_id = 'erin'",
+    )
+    .bind(&f.workspace)
+    .bind(utc_noon(erin_rejoin_day))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // 3. Immediately (BEFORE sync_people): DB directory rows are active and departures are closed.
+    for (pid, label) in [(dave_pid, "dave"), (erin_pid, "erin")] {
+        let person_state: (bool, Option<NaiveDate>, Option<DateTime<Utc>>) = sqlx::query_as(
+            "SELECT active, left_on, left_at FROM policy_directory_people
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(pid)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            person_state,
+            (true, None, None),
+            "{label} should be active immediately after reactivation"
+        );
+        let dep_state: (Option<NaiveDate>, Option<DateTime<Utc>>) = sqlx::query_as(
+            "SELECT rejoined_on, rejoined_at FROM policy_directory_person_departures
+             WHERE workspace_id = $1 AND person_id = $2
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&f.workspace)
+        .bind(pid)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert!(
+            dep_state.0.is_some() && dep_state.1.is_some(),
+            "{label} departure should close immediately: {dep_state:?}"
+        );
+    }
+
+    // 4. Immediately (BEFORE sync_people): dated legacy rosters reflect rejoin with stable digests.
+    let (status, roster_during_pre_sync) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={during_leave_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roster_during_pre_sync}");
+    assert_eq!(
+        find_roster_row(&roster_during_pre_sync, "dave")["state"],
+        "not_required"
+    );
+    assert_eq!(
+        find_roster_row(&roster_during_pre_sync, "erin")["state"],
+        "not_required"
+    );
+    assert_eq!(roster_during_pre_sync["rosterDigest"], d_during_leave);
+
+    let (status, roster_mid_pre_sync) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={mid_day_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roster_mid_pre_sync}");
+    assert_eq!(
+        find_roster_row(&roster_mid_pre_sync, "erin")["state"],
+        "pending",
+        "{roster_mid_pre_sync}"
+    );
+    assert_eq!(
+        find_roster_row(&roster_mid_pre_sync, "dave")["state"],
+        "not_required",
+        "{roster_mid_pre_sync}"
+    );
+    let d_mid_rejoined = roster_mid_pre_sync["rosterDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, roster_today_pre_sync) = call(
+        &f.app,
+        &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={rejoin_day_str}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roster_today_pre_sync}");
+    assert_eq!(
+        find_roster_row(&roster_today_pre_sync, "dave")["state"],
+        "pending",
+        "{roster_today_pre_sync}"
+    );
+    assert_eq!(
+        find_roster_row(&roster_today_pre_sync, "erin")["state"],
+        "pending",
+        "{roster_today_pre_sync}"
+    );
+    let d_today_rejoined = roster_today_pre_sync["rosterDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 5. Immediately (BEFORE sync_people): GET /people?active=true returns dave and erin.
+    let (status, active_people) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people?active=true"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{active_people}");
+    let people_rows = active_people["people"].as_array().unwrap();
+    let dave_row = people_rows
+        .iter()
+        .find(|p| p["memberId"] == "dave")
+        .expect("reactivated dave must appear in active=true picker immediately");
+    assert_eq!(dave_row["active"], true);
+    let erin_row = people_rows
+        .iter()
+        .find(|p| p["memberId"] == "erin")
+        .expect("reactivated erin must appear in active=true picker immediately");
+    assert_eq!(erin_row["active"], true);
+    assert!(!people_rows.iter().any(|p| p["memberId"] == "p-manual"));
+    assert!(!people_rows.iter().any(|p| p["memberId"] == "p-hr"));
+
+    // 6. Immediately (BEFORE sync_people): newly issued round for Engineering includes dave & erin.
+    let (p2_id, _) = f
+        .publish_v1("r55-p2", "Immediate Rejoiner Policy", "Policy P2 v1.")
+        .await;
+    let (status, p2_round) = call(
+        &f.app,
+        &format!("{POLICIES}/{p2_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-p2-r1",
+            "trigger": "initial",
+            "groupIds": [eng_id],
+            "dueDays": 14,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p2_round}");
+    assert_eq!(p2_round["counts"]["requiredTotal"], 3, "{p2_round}");
+    assert_eq!(
+        find_recipient(&p2_round, |r| r["memberId"] == "alice")["state"],
+        "pending"
+    );
+    assert_eq!(
+        find_recipient(&p2_round, |r| r["memberId"] == "dave")["state"],
+        "pending"
+    );
+    assert_eq!(
+        find_recipient(&p2_round, |r| r["memberId"] == "erin")["state"],
+        "pending"
+    );
+
+    // 7. Touch p-manual and p-hr profiles (where OLD.deactivated_at IS NULL), then run sync_people.
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET display_name = display_name, deactivated_at = NULL
+         WHERE workspace_id = $1 AND member_id IN ('p-manual', 'p-hr')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, sync_after) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r55-sync-after",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sync_after}");
+
+    // 8. Historical legacy digests across all three dates are bit-for-bit identical after sync.
+    for (as_of, expected_digest) in [
+        (&during_leave_str, &d_during_leave),
+        (&mid_day_str, &d_mid_rejoined),
+        (&rejoin_day_str, &d_today_rejoined),
+    ] {
+        let (status, roster_after) = call(
+            &f.app,
+            &format!("{POLICIES}/{legacy_policy_id}/revisions/1/roster?asOf={as_of}"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{roster_after}");
+        assert_eq!(
+            roster_after["rosterDigest"],
+            expected_digest.as_str(),
+            "asOf={as_of} digest mutated after sync_people"
+        );
+    }
+
+    // 9. 353-4 preserved: manual & HR leavers stay inactive with open departures.
+    for (pid, label) in [(p_manual_pid, "p-manual"), (p_hr_pid, "p-hr")] {
+        let active: bool = sqlx::query_scalar(
+            "SELECT active FROM policy_directory_people
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(pid)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert!(!active, "{label} must stay inactive");
+        let open_deps: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM policy_directory_person_departures
+             WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
+        )
+        .bind(&f.workspace)
+        .bind(pid)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(open_deps, 1, "{label} departure must stay open");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn sync_people_reopens_group_rejoiners_only_while_active_in_unarchived_source_group() {
+    let f = Fixture::new().await;
+
+    for member_id in ["alice", "bob", "cara", "dave", "erin"] {
+        let _ = f.participant(member_id).await;
+    }
+    for (id, name, email) in [
+        ("alice", "Alice Anchor", "alice@northwind.example"),
+        ("bob", "Bob RemovedGroup", "bob@northwind.example"),
+        ("cara", "Cara ArchivedGroup", "cara@northwind.example"),
+        ("dave", "Dave Direct", "dave@northwind.example"),
+        ("erin", "Erin AdHocGroup", "erin@northwind.example"),
+    ] {
+        f.set_profile(id, name, Some(email)).await;
+    }
+
+    let eng = f
+        .create_group(
+            "r56-eng",
+            "Engineering",
+            vec![],
+            vec!["alice".to_owned(), "bob".to_owned()],
+        )
+        .await;
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    let bob_person_id = eng["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["memberId"] == "bob")
+        .unwrap()["personId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let sales = f.create_group("r56-sales", "Sales", vec![], vec![]).await;
+    let sales_id = sales["id"].as_str().unwrap().to_owned();
+
+    let legacy = f
+        .create_group(
+            "r56-legacy",
+            "LegacyTeam",
+            vec![],
+            vec!["alice".to_owned(), "cara".to_owned()],
+        )
+        .await;
+    let legacy_id = legacy["id"].as_str().unwrap().to_owned();
+    let legacy_i64: i64 = legacy_id.parse().unwrap();
+
+    let adhoc = f
+        .create_group(
+            "r56-adhoc",
+            "AdHocTeam",
+            vec![],
+            vec!["alice".to_owned(), "erin".to_owned()],
+        )
+        .await;
+    let adhoc_id = adhoc["id"].as_str().unwrap().to_owned();
+
+    // Open rounds across the 4 policies:
+    // - P_eng: group Engineering (bob) + direct (dave), saveAsPolicyDefaults = true
+    // - P_sales: group Sales (empty) + direct (alice), saveAsPolicyDefaults = true
+    // - P_legacy: group LegacyTeam (cara), saveAsPolicyDefaults = true
+    // - P_adhoc: group AdHocTeam (erin), saveAsPolicyDefaults = false (no policy_audience_rules)
+    let (p_eng_id, _) = f
+        .publish_v1("r56-p-eng", "Engineering Policy", "Engineering policy text.")
+        .await;
+    let (status, p_eng_r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_eng_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-p-eng-r1",
+            "trigger": "initial",
+            "groupIds": [eng_id],
+            "memberIds": ["dave"],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p_eng_r1}");
+    let p_eng_r1_id = p_eng_r1["round"]["id"].as_str().unwrap().to_owned();
+    let p_eng_r1_i64: i64 = p_eng_r1_id.parse().unwrap();
+    assert_eq!(
+        find_recipient(&p_eng_r1, |r| r["memberId"] == "bob")["sourceKind"],
+        "group"
+    );
+    assert_eq!(
+        find_recipient(&p_eng_r1, |r| r["memberId"] == "dave")["sourceKind"],
+        "direct"
+    );
+
+    let (p_sales_id, _) = f
+        .publish_v1("r56-p-sales", "Sales Policy", "Sales policy text.")
+        .await;
+    let (status, p_sales_r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_sales_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-p-sales-r1",
+            "trigger": "initial",
+            "groupIds": [sales_id],
+            "memberIds": ["alice"],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p_sales_r1}");
+
+    let (p_legacy_id, _) = f
+        .publish_v1("r56-p-legacy", "Legacy Team Policy", "Legacy team text.")
+        .await;
+    let (status, p_legacy_r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_legacy_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-p-legacy-r1",
+            "trigger": "initial",
+            "groupIds": [legacy_id],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p_legacy_r1}");
+    let p_legacy_r1_id = p_legacy_r1["round"]["id"].as_str().unwrap().to_owned();
+    let p_legacy_r1_i64: i64 = p_legacy_r1_id.parse().unwrap();
+
+    let (p_adhoc_id, _) = f
+        .publish_v1("r56-p-adhoc", "Ad Hoc Group Policy", "Ad hoc group text.")
+        .await;
+    let p_adhoc_i64: i64 = p_adhoc_id.parse().unwrap();
+    let (status, p_adhoc_r1) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_adhoc_id}/distribution/rounds"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-p-adhoc-r1",
+            "trigger": "initial",
+            "groupIds": [adhoc_id],
+            "dueDays": 14,
+            "saveAsPolicyDefaults": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p_adhoc_r1}");
+    let p_adhoc_r1_id = p_adhoc_r1["round"]["id"].as_str().unwrap().to_owned();
+    let adhoc_rules_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_audience_rules
+         WHERE workspace_id = $1 AND policy_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p_adhoc_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(adhoc_rules_count, 0);
+
+    // 1. Deactivate bob, cara, dave, erin -> all 4 closed as leavers, grants revoked.
+    for member_id in ["bob", "cara", "dave", "erin"] {
+        f.deactivate_member_via_api(member_id, &format!("r56-deact-{member_id}"))
+            .await;
+    }
+
+    // 2. Admin removes bob from Engineering.
+    let (status, removed) = call_method(
+        &f.app,
+        Method::DELETE,
+        &format!("{AUDIENCE}/groups/{eng_id}/members/{bob_person_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+
+    // 3. Archive LegacyTeam.
+    sqlx::query(
+        "UPDATE policy_audience_groups
+         SET archived_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(legacy_i64)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // 4-5. Re-add bob, cara, dave, erin via Identity API (erin stays in unarchived AdHocTeam).
+    let bob_cookie = f
+        .readd_participant_via_api(
+            "bob",
+            "Bob RemovedGroup",
+            "bob@northwind.example",
+            "r56-readd-bob",
+        )
+        .await;
+    let cara_cookie = f
+        .readd_participant_via_api(
+            "cara",
+            "Cara ArchivedGroup",
+            "cara@northwind.example",
+            "r56-readd-cara",
+        )
+        .await;
+    let _dave_cookie = f
+        .readd_participant_via_api(
+            "dave",
+            "Dave Direct",
+            "dave@northwind.example",
+            "r56-readd-dave",
+        )
+        .await;
+    let _erin_cookie = f
+        .readd_participant_via_api(
+            "erin",
+            "Erin AdHocGroup",
+            "erin@northwind.example",
+            "r56-readd-erin",
+        )
+        .await;
+
+    // 6. Add bob to Sales -> propagates into P_sales Round 1 only.
+    let (status, added_sales) = call(
+        &f.app,
+        &format!("{AUDIENCE}/groups/{sales_id}/members"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-add-bob-sales",
+            "memberIds": ["bob"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added_sales}");
+    assert_eq!(added_sales["propagatedRoundsCount"], 1, "{added_sales}");
+
+    // 7. Run sync_people.
+    let (status, synced) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-sync",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+
+    // P_eng Round 1: removed group member bob stays not_required; direct dave is re-enrolled.
+    let (status, p_eng_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_eng_id}/distribution/rounds/{p_eng_r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p_eng_after}");
+    assert_eq!(
+        find_recipient(&p_eng_after, |r| r["memberId"] == "bob")["state"],
+        "not_required",
+        "{p_eng_after}"
+    );
+    assert_eq!(
+        find_recipient(&p_eng_after, |r| r["memberId"] == "dave")["state"],
+        "pending",
+        "{p_eng_after}"
+    );
+
+    let (status, bob_mine) = call(&f.app, MINE, Some(&bob_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{bob_mine}");
+    let bob_assignments = bob_mine["assignments"].as_array().unwrap();
+    assert!(
+        bob_assignments
+            .iter()
+            .any(|a| a["policyId"] == p_sales_id && a["roundNumber"] == 1),
+        "{bob_mine}"
+    );
+    assert!(
+        !bob_assignments.iter().any(|a| a["policyId"] == p_eng_id),
+        "{bob_mine}"
+    );
+    let bob_eng_grants: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_acknowledgement_grants
+         WHERE workspace_id = $1 AND recipient_member_id = 'bob' AND round_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p_eng_r1_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(bob_eng_grants, 0);
+
+    // P_legacy Round 1: archived source group member cara stays not_required with zero grants.
+    let (status, p_legacy_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_legacy_id}/distribution/rounds/{p_legacy_r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p_legacy_after}");
+    assert_eq!(
+        find_recipient(&p_legacy_after, |r| r["memberId"] == "cara")["state"],
+        "not_required",
+        "{p_legacy_after}"
+    );
+    let (status, cara_mine) = call(&f.app, MINE, Some(&cara_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{cara_mine}");
+    assert!(
+        !cara_mine["assignments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["policyId"] == p_legacy_id),
+        "{cara_mine}"
+    );
+    let cara_legacy_grants: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_acknowledgement_grants
+         WHERE workspace_id = $1 AND recipient_member_id = 'cara' AND round_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p_legacy_r1_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(cara_legacy_grants, 0);
+
+    // P_adhoc Round 1: active member erin of unarchived AdHocTeam IS re-enrolled.
+    let (status, p_adhoc_after) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_adhoc_id}/distribution/rounds/{p_adhoc_r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p_adhoc_after}");
+    assert_eq!(
+        find_recipient(&p_adhoc_after, |r| r["memberId"] == "erin")["state"],
+        "pending",
+        "{p_adhoc_after}"
+    );
+
+    // Re-adding bob to Engineering reopens P_eng Round 1 via propagate_group_joiner_in_tx.
+    let (status, readded_eng) = call(
+        &f.app,
+        &format!("{AUDIENCE}/groups/{eng_id}/members"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "r56-readd-bob-eng",
+            "memberIds": ["bob"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{readded_eng}");
+    assert_eq!(readded_eng["propagatedRoundsCount"], 1, "{readded_eng}");
+
+    let (status, p_eng_reopened) = call(
+        &f.app,
+        &format!("{POLICIES}/{p_eng_id}/distribution/rounds/{p_eng_r1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{p_eng_reopened}");
+    assert_eq!(
+        find_recipient(&p_eng_reopened, |r| r["memberId"] == "bob")["state"],
+        "pending",
+        "{p_eng_reopened}"
+    );
+
+    let (status, bob_mine_after) = call(&f.app, MINE, Some(&bob_cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{bob_mine_after}");
+    assert!(
+        bob_mine_after["assignments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["policyId"] == p_eng_id && a["roundNumber"] == 1),
+        "{bob_mine_after}"
+    );
 }
