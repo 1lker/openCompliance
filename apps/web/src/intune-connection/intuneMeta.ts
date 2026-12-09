@@ -15,6 +15,7 @@ export const INTUNE_MARK = { kind: "connector", id: "intune" } as const;
 export const DISK_ENCRYPTION_RULE_ID = "microsoft-intune.disk-encryption";
 export const ANTIMALWARE_POLICY_RULE_ID = "microsoft-intune.antimalware-policy";
 export const DEFENDER_PROTECTION_RULE_ID = "microsoft-intune.defender-protection-state";
+export const DEFENDER_TAMPER_RULE_ID = "microsoft-intune.defender-tamper-protection";
 
 export const INTUNE_RULES = [
   {
@@ -31,6 +32,11 @@ export const INTUNE_RULES = [
     ruleId: DEFENDER_PROTECTION_RULE_ID,
     shortTitle: "Defender protection state",
     title: "Microsoft Defender protection state on Intune Windows devices",
+  },
+  {
+    ruleId: DEFENDER_TAMPER_RULE_ID,
+    shortTitle: "Defender Tamper Protection",
+    title: "Microsoft Defender Tamper Protection on Intune Windows devices",
   },
 ] as const;
 
@@ -205,6 +211,17 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
   }
   if (ruleId === DEFENDER_PROTECTION_RULE_ID) {
     const assessment = run.defenderProtectionState;
+    return {
+      outcome: assessment.outcome,
+      coverage: COVERAGE_KINDS[assessment.coverage],
+      coverageReasons: assessment.coverageReasons,
+      missingParameters: assessment.missingParameters,
+      scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, "protected"),
+      scopeDetail: run.failure ? null : countDetail(assessment.unprotected, "unprotected", assessment.undecided),
+    };
+  }
+  if (ruleId === DEFENDER_TAMPER_RULE_ID && run.defenderTamperProtection) {
+    const assessment = run.defenderTamperProtection;
     return {
       outcome: assessment.outcome,
       coverage: COVERAGE_KINDS[assessment.coverage],

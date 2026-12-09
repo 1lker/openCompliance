@@ -389,7 +389,7 @@ export default function IntuneConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The three Microsoft Intune checks that run on this tenant. Open a test to inspect its history and configure its settings."
+        description="The four Microsoft Intune checks that run on this tenant. Open a test to inspect its history and configure its settings."
       >
         <IntuneTestsTable rows={testRows} running={running} />
       </Region>

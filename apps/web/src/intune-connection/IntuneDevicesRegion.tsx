@@ -11,6 +11,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   ANTIMALWARE_POLICY_RULE_ID,
   DEFENDER_PROTECTION_RULE_ID,
+  DEFENDER_TAMPER_RULE_ID,
   DISK_ENCRYPTION_RULE_ID,
   deviceDisplayName,
   deviceOsLabel,
@@ -24,6 +25,7 @@ import type {
   IntuneAllParameters,
   IntuneAntimalwareDeviceResult,
   IntuneDefenderDeviceResult,
+  IntuneDefenderTamperDeviceResult,
   IntuneDiskEncryptionDeviceResult,
   IntuneRun,
 } from "./transport";
@@ -191,6 +193,54 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
   );
 }
 
+function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefenderTamperDeviceResult[] }) {
+  const reportedAt = (item: IntuneDefenderTamperDeviceResult) => item.lastReportedDateTime ?? item.lastSyncDateTime;
+  const reported = (item: IntuneDefenderTamperDeviceResult) => {
+    const time = reportedAt(item);
+    return time ? <DateText value={time} withTime /> : <Text color="secondary">Never</Text>;
+  };
+  const standing = (item: IntuneDefenderTamperDeviceResult) => (
+    <LifecycleText kind="intune_defender" state={item.standing} />
+  );
+  const narrowColumns: TableColumn<IntuneDefenderTamperDeviceResult>[] = [{
+    key: "device",
+    header: "Device",
+    width: proportional(1),
+    renderCell: (item) => {
+      const time = reportedAt(item);
+      return (
+        <TightStack>
+          <Text weight="semibold">{deviceDisplayName(item)}</Text>
+          <InlineFacts
+            items={[
+              deviceOsLabel(item),
+              item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
+              time ? <>Reported <DateText value={time} withTime /></> : "Never reported",
+            ]}
+          />
+          {standing(item)}
+        </TightStack>
+      );
+    },
+  }];
+  const columns: TableColumn<IntuneDefenderTamperDeviceResult>[] = [
+    { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
+    { key: "user", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
+    { key: "time", header: "Last reported", width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
+    { key: "standing", header: "Tamper Protection", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+  ];
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label="Defender Tamper Protection devices"
+      data={devices}
+      idKey="id"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
 /**
  * Per-rule resolved parameters (kept strictly separate per rule so divergent values are never flattened)
  * and compact local per-device standings from the latest run.
@@ -202,7 +252,12 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
   disconnected: boolean;
 }) {
   const narrow = useIsNarrow();
-  const { diskEncryption, antimalwarePolicy, defenderProtectionState } = parameters;
+  const {
+    diskEncryption,
+    antimalwarePolicy,
+    defenderProtectionState,
+    defenderTamperProtection = { excludedDeviceIds: [], includedOwnerTypes: null, maxDaysSinceLastSync: null },
+  } = parameters;
 
   const parameterRows = [
     {
@@ -234,6 +289,15 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
         formatExcludedDevices(defenderProtectionState.excludedDeviceIds),
       ],
     },
+    {
+      ruleId: DEFENDER_TAMPER_RULE_ID,
+      label: "Defender Tamper Protection",
+      facts: [
+        `Owners: ${formatOwnerTypes(defenderTamperProtection.includedOwnerTypes)}`,
+        `Last-sync window: ${formatSyncWindow(defenderTamperProtection.maxDaysSinceLastSync)}`,
+        formatExcludedDevices(defenderTamperProtection.excludedDeviceIds),
+      ],
+    },
   ];
 
   const diskDevices = run && !run.failure
@@ -245,7 +309,13 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
   const defenderDevices = run && !run.failure
     ? run.defenderProtectionState.devices.filter((device) => device.standing !== "out_of_scope")
     : [];
-  const hasAnyDevices = diskDevices.length > 0 || antimalwareDevices.length > 0 || defenderDevices.length > 0;
+  const tamperDevices = run && !run.failure && run.defenderTamperProtection
+    ? run.defenderTamperProtection.devices.filter((device) => device.standing !== "out_of_scope")
+    : [];
+  const hasAnyDevices = diskDevices.length > 0
+    || antimalwareDevices.length > 0
+    || defenderDevices.length > 0
+    || tamperDevices.length > 0;
 
   return (
     <Region
@@ -308,6 +378,15 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
               meta={`${run.defenderProtectionState.protected} of ${run.defenderProtectionState.inScope} protected`}
             >
               <DefenderDevicesTable devices={defenderDevices} />
+            </Region>
+          )}
+          {tamperDevices.length > 0 && run.defenderTamperProtection && (
+            <Region
+              level={3}
+              title="Defender Tamper Protection devices"
+              meta={`${run.defenderTamperProtection.protected} of ${run.defenderTamperProtection.inScope} protected`}
+            >
+              <DefenderTamperDevicesTable devices={tamperDevices} />
             </Region>
           )}
         </>

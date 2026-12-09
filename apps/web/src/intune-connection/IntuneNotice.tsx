@@ -11,6 +11,7 @@ import { views } from "../workspace-nav";
 import {
   ANTIMALWARE_POLICY_RULE_ID,
   DEFENDER_PROTECTION_RULE_ID,
+  DEFENDER_TAMPER_RULE_ID,
   DISK_ENCRYPTION_RULE_ID,
   parameterLabel,
   type DataFailure,
@@ -208,6 +209,11 @@ export default function IntuneNotice({ connection, dataFailure }: {
         label: "Defender protection state settings",
         params: run.defenderProtectionState.missingParameters,
       },
+      ...(run.defenderTamperProtection ? [{
+        ruleId: DEFENDER_TAMPER_RULE_ID,
+        label: "Defender Tamper Protection settings",
+        params: run.defenderTamperProtection.missingParameters,
+      }] : []),
     ].filter((item) => item.params.length > 0);
 
     if (missingByRule.length > 0) {

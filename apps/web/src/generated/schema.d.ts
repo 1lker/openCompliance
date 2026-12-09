@@ -17948,12 +17948,13 @@ export interface components {
             title: string;
         };
         /**
-         * @description The parsed operator parameters for all three Intune checks, recorded on each receipt and shown
+         * @description The parsed operator parameters for all four Intune checks, recorded on each receipt and shown
          *     on the Intune connection view.
          */
         IntuneAllParameters: {
             antimalwarePolicy: components["schemas"]["IntuneAntimalwarePolicyParameters"];
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionParameters"];
+            defenderTamperProtection?: components["schemas"]["IntuneDefenderTamperParameters"];
             diskEncryption: components["schemas"]["IntuneDiskEncryptionParameters"];
         };
         IntuneAntimalwareDeviceResult: {
@@ -18072,6 +18073,50 @@ export interface components {
          * @enum {string}
          */
         IntuneDefenderStanding: "protected" | "protection_off" | "protection_state_missing" | "protection_fields_unknown" | "report_stale" | "owner_type_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
+        /** @description Overall assessment of `microsoft-intune.defender-tamper-protection@1`. */
+        IntuneDefenderTamperAssessment: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            devices: components["schemas"]["IntuneDefenderTamperDeviceResult"][];
+            /** Format: int32 */
+            inScope: number;
+            missingParameters: string[];
+            outcome: components["schemas"]["IntuneOutcome"];
+            /** Format: int32 */
+            protected: number;
+            reason: string;
+            /** Format: int32 */
+            undecided: number;
+            /** Format: int32 */
+            unprotected: number;
+        };
+        /**
+         * @description Per-device Defender Tamper Protection evidence entry (`id`, `deviceName`, `serialNumber`,
+         *     `osVersion`, `lastSyncDateTime`, `lastReportedDateTime`, `tamperProtectionEnabled`).
+         */
+        IntuneDefenderTamperDeviceResult: {
+            deviceName: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReportedDateTime: string | null;
+            /** Format: date-time */
+            lastSyncDateTime: string | null;
+            operatingSystem: string | null;
+            osVersion: string | null;
+            outcome: null | components["schemas"]["IntuneOutcome"];
+            reason: string;
+            serialNumber: string | null;
+            standing: components["schemas"]["IntuneDefenderStanding"];
+            tamperProtectionEnabled: boolean | null;
+            userPrincipalName: string | null;
+        };
+        /** @description Operator parameters resolved for `microsoft-intune.defender-tamper-protection`. */
+        IntuneDefenderTamperParameters: {
+            excludedDeviceIds: string[];
+            includedOwnerTypes: components["schemas"]["IntuneOwnerType"][] | null;
+            /** Format: int32 */
+            maxDaysSinceLastSync: number | null;
+        };
         /** @description Overall assessment of `microsoft-intune.disk-encryption`. */
         IntuneDiskEncryptionAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -18157,6 +18202,7 @@ export interface components {
             checkId: string;
             complete: boolean;
             defenderProtectionState: components["schemas"]["IntuneDefenderProtectionAssessment"];
+            defenderTamperProtection: null | components["schemas"]["IntuneDefenderTamperAssessment"];
             diskEncryption: components["schemas"]["IntuneDiskEncryptionAssessment"];
             failure: null | components["schemas"]["IntuneRunFailure"];
             /** Format: date-time */
