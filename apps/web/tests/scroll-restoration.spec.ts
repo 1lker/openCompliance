@@ -43,7 +43,7 @@ function buildControls(count: number): Control[] {
       applicabilityRationale: null,
       nextReviewOn: "2026-12-20",
       reviewDueOn: "2026-12-20",
-      reviewState: "current",
+      reviewState: "upcoming",
       freshness: { state: "current", date: "2026-12-01" },
       evidenceCadence: "continuous_automated",
       createdByMemberId: priya.id,
@@ -367,9 +367,14 @@ test(
       // One more Back closes the peek and keeps the restored list position untouched.
       await page.goBack();
       await expect(page).toHaveURL("/tests");
-      const finalState = await readScrollState(page);
-      expect(Math.abs(finalState.activeTop - scrolledBeforeLeave)).toBeLessThanOrEqual(2);
+      await expect(page.getByRole("link", { name: testEntries[0]!.title })).toBeVisible();
+      await expect.poll(async () => {
+        const state = await readScrollState(page);
+        return Math.abs(state.activeTop - scrolledBeforeLeave);
+      }, { timeout: 5000 }).toBeLessThanOrEqual(2);
     }
+
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
   },
 );
 

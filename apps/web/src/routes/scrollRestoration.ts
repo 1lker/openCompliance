@@ -51,6 +51,7 @@ const ZERO_SCROLL: SavedScrollPosition = {
 };
 
 const MAX_SAVED_ENTRIES = 200;
+const SESSION_TRANSFER_KEY = "open-compliance.scroll-restoration.v1";
 const RESTORE_TIMEOUT_MS = 4000;
 const ROUTE_RESOLVE_FALLBACK_MS = 150;
 const SHRUNK_SETTLE_MS = 250;
@@ -222,6 +223,90 @@ function scrollToHashTarget(hash: string): boolean {
   return true;
 }
 
+function indexFallbackKey(location: Pick<HistoryLocationLike, "pathname" | "search" | "state">): string | null {
+  const { state } = location;
+  if (isRecord(state) && typeof state.__TSR_index === "number" && Number.isFinite(state.__TSR_index)) {
+    return `idx:${state.__TSR_index}:${trimTrailingSlash(location.pathname)}${location.search}`;
+  }
+  return null;
+}
+
+function browserLocationLike(): HistoryLocationLike {
+  return {
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash,
+    state: window.history.state,
+  };
+}
+
+function isSavedScrollPosition(value: unknown): value is SavedScrollPosition {
+  return (
+    isRecord(value)
+    && typeof value.shellTop === "number" && Number.isFinite(value.shellTop)
+    && typeof value.shellLeft === "number" && Number.isFinite(value.shellLeft)
+    && typeof value.pageTop === "number" && Number.isFinite(value.pageTop)
+    && typeof value.pageLeft === "number" && Number.isFinite(value.pageLeft)
+    && typeof value.windowX === "number" && Number.isFinite(value.windowX)
+    && typeof value.windowY === "number" && Number.isFinite(value.windowY)
+  );
+}
+
+function clearSessionTransfer(): void {
+  try {
+    window.sessionStorage.removeItem(SESSION_TRANSFER_KEY);
+  } catch {
+    // Storage unavailable (e.g. restricted browsing context).
+  }
+}
+
+function consumeSessionTransfer(): [string, SavedScrollPosition][] {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_TRANSFER_KEY);
+    if (raw === null) return [];
+    window.sessionStorage.removeItem(SESSION_TRANSFER_KEY);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const entries: [string, SavedScrollPosition][] = [];
+    for (const item of parsed) {
+      if (Array.isArray(item) && item.length === 2) {
+        const key: unknown = item[0];
+        const value: unknown = item[1];
+        if (typeof key === "string" && isSavedScrollPosition(value)) {
+          entries.push([key, value]);
+        }
+      }
+    }
+    return entries;
+  } catch {
+    clearSessionTransfer();
+    return [];
+  }
+}
+
+function writeSessionTransfer(entries: Map<string, SavedScrollPosition>): void {
+  const nonZero: [string, SavedScrollPosition][] = [];
+  for (const [key, position] of entries) {
+    if (hasNonZeroScroll(position)) nonZero.push([key, position]);
+  }
+  if (nonZero.length === 0) return;
+  try {
+    window.sessionStorage.setItem(SESSION_TRANSFER_KEY, JSON.stringify(nonZero));
+  } catch {
+    // Ignore quota or storage-access errors; SPA restoration remains unaffected.
+  }
+}
+
+function isBackForwardDocumentLoad(): boolean {
+  try {
+    const navEntries = window.performance?.getEntriesByType?.("navigation");
+    const first = navEntries?.[0] as PerformanceNavigationTiming | undefined;
+    return first?.type === "back_forward";
+  } catch {
+    return false;
+  }
+}
+
 type PendingTask = {
   kind: "reset" | "restore";
   cancel: () => void;
@@ -260,6 +345,12 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
       if (oldest !== undefined) savedPositions.delete(oldest);
     }
   };
+
+  // Hydrate any entries handed off across a full-document navigation and clear storage immediately
+  // so `sessionStorage` stays empty throughout normal page execution.
+  for (const [key, position] of consumeSessionTransfer()) {
+    setSaved(key, position);
+  }
 
   const cancelPending = () => {
     if (!pendingTask) return;
@@ -356,7 +447,7 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
     let observedMutationRoot: Node | null = null;
 
     const syncObservers = (containers: WorkspaceScrollContainers) => {
-      const nextMutationRoot: Node | null = containers.shell ?? document.body;
+      const nextMutationRoot: Node | null = containers.shell ?? document.body ?? document.documentElement;
       if (mutationObserver && nextMutationRoot && nextMutationRoot !== observedMutationRoot) {
         mutationObserver.disconnect();
         mutationObserver.observe(nextMutationRoot, {
@@ -589,12 +680,46 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
     startResetToTop(location.hash);
   });
 
+  const onPageHide = () => {
+    if (pendingTask?.kind !== "restore") {
+      const snapshot = captureScrollSnapshot();
+      setSaved(activeEntryKey, snapshot);
+      const browserLoc = browserLocationLike();
+      const browserKey = readHistoryEntryKey(browserLoc);
+      if (browserKey !== activeEntryKey) setSaved(browserKey, snapshot);
+      const fallback = indexFallbackKey(browserLoc);
+      if (fallback && fallback !== activeEntryKey && fallback !== browserKey) {
+        setSaved(fallback, snapshot);
+      }
+    }
+    writeSessionTransfer(savedPositions);
+  };
+
+  const onPageShow = () => {
+    clearSessionTransfer();
+  };
+
   document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("wheel", onUserScrollIntent, { capture: true, passive: true });
   window.addEventListener("touchstart", onUserScrollIntent, { capture: true, passive: true });
   window.addEventListener("pointerdown", onUserScrollIntent, { capture: true, passive: true });
   window.addEventListener("keydown", onUserScrollIntent, { capture: true, passive: true });
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
+
+  if (isBackForwardDocumentLoad()) {
+    const browserLoc = browserLocationLike();
+    const browserKey = readHistoryEntryKey(browserLoc);
+    const fallback = indexFallbackKey(browserLoc);
+    const initialSaved =
+      savedPositions.get(activeEntryKey)
+      ?? savedPositions.get(browserKey)
+      ?? (fallback ? savedPositions.get(fallback) : undefined);
+    if (initialSaved && hasNonZeroScroll(initialSaved)) {
+      startRestore(initialSaved);
+    }
+  }
 
   return () => {
     cancelPending();
@@ -607,6 +732,8 @@ export function installWorkspaceScrollRestoration(router: ScrollRestorationRoute
     window.removeEventListener("touchstart", onUserScrollIntent, true);
     window.removeEventListener("pointerdown", onUserScrollIntent, true);
     window.removeEventListener("keydown", onUserScrollIntent, true);
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
     if (previousScrollRestoration !== undefined && "scrollRestoration" in window.history) {
       window.history.scrollRestoration = previousScrollRestoration;
     }
