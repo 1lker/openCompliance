@@ -101,7 +101,7 @@ const narrowHealth: Record<ConnectorHealth, { state: ConnectionHealthState; reas
 /** Single-line connector health for a stacked narrow (< 640 px) repository row. */
 function NarrowHealth({ health }: { health: ConnectorHealth }) {
   const { state, reason } = narrowHealth[health];
-  return <ConnectorHealthText state={state} reason={reason} />;
+  return <ConnectorHealthText state={state} reason={reason} size="supporting" />;
 }
 
 function HealthCell({ repository }: { repository: Repository }) {
