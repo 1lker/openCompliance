@@ -80,6 +80,9 @@ const signInHeadings: Record<ProtectedView, string> = {
   "processing-activities": "Sign in to view processing activities",
   "data-subject-requests": "Sign in to view data subject requests",
   vulnerabilities: "Sign in to view vulnerabilities",
+  settings: "Sign in to manage settings",
+  privacy: "Sign in to view privacy",
+  audits: "Sign in to view audits",
 };
 
 export default function WorkspaceSignIn({

@@ -275,6 +275,33 @@ export function EvidenceRetentionIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A gear: workspace settings, members, API tokens, notifications, scope, retention, activity and import. */
+export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.2.08.41.12.63.12H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </NavIcon>
+  );
+}
+
+/** A person beside a shield: privacy requests and records of processing activities. */
+export function PrivacyIcon(props: SVGProps<SVGSVGElement>) {
+  return <DataSubjectRequestsIcon {...props} />;
+}
+
+/** A clipboard with a check mark: audit engagements, internal audits and external findings. */
+export function AuditsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="m9 12 2 2 4-4" />
+      <path d="M9 17h6" />
+    </NavIcon>
+  );
+}
+
 /** Contrast circle for the Appearance trigger. */
 export function AppearanceGlyph() {
   return (

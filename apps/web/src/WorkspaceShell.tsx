@@ -1,18 +1,27 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
 import { providerOfScreen } from "./connectors/providerDisplay";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster } from "./example-roles/useExampleRoster";
+import { packKeys } from "./framework-packs/queries";
+import { listPacks, type PackSummary } from "./framework-packs/transport";
 import { workspaceHref } from "./routes/paths";
+import { sessionScopeKey } from "./shared/access";
+import { withRequestTimeout } from "./shared/timeouts";
 import { AccountMenu } from "./ui/AccountMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
+import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
 import type { MarkRef } from "./ui/marks/manifest";
 import {
+  areaBreadcrumbsForView,
+  PRIVACY_FRAMEWORK_IDS,
   publicViewKeys,
+  resolvePinnedSettingsItem,
   resolveWorkflowNavGroups,
   roleLabels,
   startHref,
@@ -22,8 +31,12 @@ import {
   workflowNavGroups,
   type View,
 } from "./workspace-nav";
+import { reachesSection } from "./workspace-session/capabilities";
+import { isRoleRestricted } from "./workspace-session/selectors";
 
-export { resolveWorkflowNavGroups, views, workflowNavGroups };
+export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
+
+const SHELL_PACKS_STALE_TIME_MS = 60_000;
 
 function WorkspaceRailDock({
   access,
@@ -117,6 +130,7 @@ export default function WorkspaceShell({
   actions,
   description,
   banners,
+  arrivalBack,
   hasOwnHeader = false,
   onNavigate,
   children,
@@ -129,6 +143,8 @@ export default function WorkspaceShell({
   description?: string;
   /** Shell-level notices rendered inside the active `Page`'s content, right after the page header. */
   banners?: ReactNode;
+  /** Cross-area arrival back link supplied by workspace navigation ("Why am I here", IAN-601). */
+  arrivalBack?: ArrivalBackLinkData;
   /** The content renders its own PageHeader, as a record detail does with the record's name as its title. */
   hasOwnHeader?: boolean;
   onNavigate?: (event: MouseEvent) => void;
@@ -136,7 +152,49 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  const navGroups = access ? resolveWorkflowNavGroups(access, view) : [];
+  const shouldCheckPrivacyPacks = Boolean(
+    access
+    && access.role === "operator"
+    && access.workspaceId !== "demo"
+    && reachesSection(access, "frameworkCounts")
+    && !isRoleRestricted(access, "privacy"),
+  );
+
+  // Passively observe the main framework-packs query cache so activating/deactivating GDPR,
+  // UK GDPR, or KVKK in Frameworks toggles Privacy in the rail immediately with zero reload.
+  const cachedPacks = useQuery<PackSummary[]>({
+    queryKey: access ? packKeys.list(access) : (["shell-privacy-packs-noop"] as const),
+    queryFn: ({ signal }) => (access ? listPacks(access, withRequestTimeout(signal)) : Promise.resolve([])),
+    enabled: false,
+  });
+
+  // Isolated background fetch used only when the passive cache has no data yet; errors are
+  // caught silently and `meta.shellBackground` prevents session expiry in unmocked tests.
+  const bgPacks = useQuery<PackSummary[] | null>({
+    queryKey: access
+      ? (["shell-privacy-packs", ...sessionScopeKey(access)] as const)
+      : (["shell-privacy-packs", "signed-out"] as const),
+    queryFn: async ({ signal }) => {
+      if (!access) return null;
+      try {
+        return await listPacks(access, withRequestTimeout(signal));
+      } catch {
+        return null;
+      }
+    },
+    enabled: shouldCheckPrivacyPacks && cachedPacks.data === undefined,
+    retry: false,
+    staleTime: SHELL_PACKS_STALE_TIME_MS,
+    meta: { shellBackground: true },
+  });
+
+  const activePacks = cachedPacks.data ?? bgPacks.data ?? undefined;
+  const privacyActive = Boolean(
+    activePacks?.some((pack) => pack.active && PRIVACY_FRAMEWORK_IDS.has(pack.framework)),
+  );
+
+  const navGroups = access ? resolveWorkflowNavGroups(access, view, { privacyActive }) : [];
+  const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,
     label: views[key].label,
@@ -157,6 +215,8 @@ export default function WorkspaceShell({
       ? { kind: "scanner", id: "prowler" }
       : undefined;
 
+  const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
+
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
       access={access}
@@ -174,6 +234,7 @@ export default function WorkspaceShell({
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
+      pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       onNavigate={onNavigate}
       overlays={aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : undefined}
@@ -184,7 +245,9 @@ export default function WorkspaceShell({
           banners,
         }}
       >
-        {children}
+        <PageHostProvider areaBreadcrumbs={areaBreadcrumbs} arrivalBack={arrivalBack}>
+          {children}
+        </PageHostProvider>
       </ShellPageContext.Provider>
     </WorkspaceShellFrame>
   );

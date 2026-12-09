@@ -85,6 +85,7 @@ function WorkspaceApp({
     verifyingNavigation,
     hideProtectedContent,
     selected,
+    arrivalBack,
     refresh,
     signedIn,
     endSession,
@@ -289,6 +290,7 @@ function WorkspaceApp({
         signOutBusy={signOutState.busy}
         onNavigate={navigate}
         description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
+        arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
         hasOwnHeader={screenHeader}
         banners={shellBanners}
         actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (

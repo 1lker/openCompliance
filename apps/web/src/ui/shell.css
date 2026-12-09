@@ -91,6 +91,10 @@
   border-radius: var(--radius-inner);
 }
 
+.workspace-rail-nav-scope {
+  display: contents;
+}
+
 .workspace-sidebar-link:hover {
   background-color: var(--color-overlay-hover);
   color: var(--color-text-primary);

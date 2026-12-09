@@ -9,6 +9,28 @@ import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } 
 
 export { sameAccess };
 
+export const SETTINGS_SECTION_VIEWS = [
+  "setup-check",
+  "members",
+  "api-tokens",
+  "notifications",
+  "program-scope",
+  "evidence-retention",
+  "activity",
+  "migrations",
+] as const satisfies readonly WorkspaceView[];
+
+export const PRIVACY_AREA_VIEWS = [
+  "data-subject-requests",
+  "processing-activities",
+] as const satisfies readonly WorkspaceView[];
+
+export const AUDITS_AREA_VIEWS = [
+  "engagements",
+  "internal-audits",
+  "findings",
+] as const satisfies readonly WorkspaceView[];
+
 export function parseView(search: string): WorkspaceView {
   const requestedView = new URLSearchParams(search).get("view");
   return requestedView === "evidence"
@@ -77,6 +99,9 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "data-subject-requests"
     || requestedView === "vulnerabilities"
     || requestedView === "trust-center"
+    || requestedView === "settings"
+    || requestedView === "privacy"
+    || requestedView === "audits"
     ? requestedView
     : "overview";
 }
@@ -94,7 +119,8 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
     || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention";
+    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
+    || view === "settings" || view === "privacy" || view === "audits";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -134,6 +160,9 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
+  if (view === "settings") return SETTINGS_SECTION_VIEWS.every((child) => isRoleRestricted(access, child));
+  if (view === "privacy") return PRIVACY_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
+  if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
   if (view === "my-work") return access.workspaceId === "demo";
   if (access.role === "participant") return (view !== "assigned-policies" && view !== "changes") || access.workspaceId === "demo";
@@ -194,7 +223,7 @@ export function accessFailure(error: unknown): WorkspaceState {
 export function resolveInternalNavigationTarget(
   event: MouseEvent,
   origin: string,
-): { href: string; search: string } | null {
+): { href: string; search: string; link: HTMLAnchorElement } | null {
   if (
     event.defaultPrevented
     || event.button !== 0
@@ -225,7 +254,7 @@ export function resolveInternalNavigationTarget(
   const href = isProcessingActivityRecordPath(destination.pathname)
     ? `${destination.pathname}${destination.search}`
     : hrefForViewSearch(search);
-  return { href, search };
+  return { href, search, link };
 }
 
 function summarize(check: Check, previous?: CheckSummary): CheckSummary {

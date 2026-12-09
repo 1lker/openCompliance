@@ -81,7 +81,10 @@ export type WorkspaceView =
   | "processing-activities"
   | "data-subject-requests"
   | "vulnerabilities"
-  | "trust-center";
+  | "trust-center"
+  | "settings"
+  | "privacy"
+  | "audits";
 
 /** Every workspace view needs a session: one signed out gets the sign-in screen. */
 export type ProtectedView = WorkspaceView;

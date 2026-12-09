@@ -78,6 +78,9 @@ const labels: Record<WorkspaceView, string> = {
   "data-subject-requests": "Loading data subject requests",
   vulnerabilities: "Loading vulnerabilities",
   "trust-center": "Loading Trust Center",
+  settings: "Loading settings",
+  privacy: "Loading privacy",
+  audits: "Loading audits",
 };
 
 const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number; filters?: number }> = {
@@ -148,6 +151,9 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   "data-subject-requests": { kind: "register", rows: 5 },
   vulnerabilities: { kind: "register", rows: 5 },
   "trust-center": { kind: "register", rows: 4 },
+  settings: { kind: "settings", rows: 6 },
+  privacy: { kind: "register", rows: 5 },
+  audits: { kind: "register", rows: 5 },
 };
 
 /** The detail pane of Evidence while one check's detail is read; the list beside it stays. */

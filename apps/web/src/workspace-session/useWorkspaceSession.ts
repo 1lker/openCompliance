@@ -87,6 +87,8 @@ export function useWorkspaceSession() {
     bumpNavRevision,
     restoreSelectionFocus,
     clearSelectionFocus,
+    arrivalOrigin,
+    arrivalBack,
     navigate,
     onNavigateSearch,
     selectCheck,
@@ -94,7 +96,7 @@ export function useWorkspaceSession() {
     hasProtectedScope,
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
-    access?.role,
+    access,
   );
   const view = requestedView;
   const focusedException = !notFound && view === "evidence" && isFocusedExceptionRoute(search);
@@ -358,6 +360,8 @@ export function useWorkspaceSession() {
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,
+    arrivalOrigin,
+    arrivalBack,
     refresh,
     signedIn,
     endSession,

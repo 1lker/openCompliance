@@ -7,21 +7,20 @@ export const homePath = "/";
 export const viewPaths = {
   overview: "/overview",
   evidence: "/evidence",
-  "evidence-retention": "/evidence-retention",
-  engagements: "/audit-engagements",
-  findings: "/external-findings",
-  "internal-audits": "/internal-audits",
+  "evidence-retention": "/settings/evidence-retention",
+  engagements: "/audits/engagements",
+  findings: "/audits/findings",
+  "internal-audits": "/audits/internal",
   controls: "/controls",
-  "program-scope": "/program-scope",
+  "program-scope": "/settings/program-scope",
   "risk-register": "/risk-register",
   incidents: "/incidents",
   "applicability-statements": "/applicability-statements",
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
-  members: "/members",
-  // Not "/api-tokens": the dev server, and any proxy that routes by prefix, sends a path that starts with "/api" to the API.
-  "api-tokens": "/tokens",
-  activity: "/activity",
+  members: "/settings/members",
+  "api-tokens": "/settings/api-tokens",
+  activity: "/settings/activity",
   github: "/github",
   "my-work": "/my-work",
   vendors: "/vendors",
@@ -62,23 +61,27 @@ export const viewPaths = {
   deel: "/deel",
   jira: "/jira",
   linear: "/linear",
-  "setup-check": "/setup-check",
-  migrations: "/migrations",
+  "setup-check": "/settings/workspace",
+  migrations: "/settings/import",
   connectors: "/connectors",
-  notifications: "/notifications",
+  notifications: "/settings/notifications",
   tests: "/tests",
-  "prowler-scans": "/prowler-scans",
-  "connector-coverage": "/connector-coverage",
-  "processing-activities": "/processing-activities",
-  "data-subject-requests": "/data-subject-requests",
+  "prowler-scans": "/connectors/prowler-scans",
+  "connector-coverage": "/connectors/coverage",
+  "processing-activities": "/privacy/processing-activities",
+  "data-subject-requests": "/privacy/requests",
   vulnerabilities: "/vulnerabilities",
   "trust-center": "/trust-center",
+  settings: "/settings",
+  privacy: "/privacy",
+  audits: "/audits",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
+const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 const viewSearchKey = "view";
 const vulnerabilityRecordPath = /^\/vulnerabilities\/([^/]+)$/;
 const vulnerabilityRecordSearchKey = "vulnerability";
-const prowlerScanRecordPath = /^\/prowler-scans\/([^/]+)$/;
+const prowlerScanRecordPathPrefix = `${viewPaths["prowler-scans"]}/`;
 const prowlerScanRecordSearchKey = "scan";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
@@ -164,6 +167,18 @@ function policyRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function prowlerScanRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(prowlerScanRecordPathPrefix)) return undefined;
+  const segment = path.slice(prowlerScanRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
@@ -173,7 +188,7 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   if (incidentDetailIdFromPath(path) !== null) return "incidents";
   return viewByPath.get(path)
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
-    ?? (prowlerScanRecordPath.test(path) ? "prowler-scans" : undefined)
+    ?? (prowlerScanRecordIdForPath(path) !== undefined ? "prowler-scans" : undefined)
     ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
     ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
 }
@@ -208,6 +223,18 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "overview") {
+    return withQuery(homePath, params);
+  }
+  if (view === "iso27001-isms") {
+    const next = new URLSearchParams();
+    next.set("pack", params.get("pack") || ISO27001_PACK_ID);
+    for (const [key, value] of params) {
+      if (key === "pack") continue;
+      next.append(key, value);
+    }
+    return withQuery(viewPaths.frameworks, next);
+  }
   if (view === "vulnerabilities") {
     const recordId = params.get(vulnerabilityRecordSearchKey);
     if (recordId && !recordId.includes("/")) {
@@ -274,15 +301,11 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     }
     params.set(vulnerabilityRecordSearchKey, decoded);
   }
-  const prowlerScanMatch = prowlerScanRecordPath.exec(path);
-  if (prowlerScanMatch?.[1]) {
-    let decoded = prowlerScanMatch[1];
-    try {
-      decoded = decodeURIComponent(prowlerScanMatch[1]);
-    } catch {
-      // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+  if (view === "prowler-scans") {
+    const scanId = prowlerScanRecordIdForPath(path);
+    if (scanId !== undefined && scanId !== "$scanId") {
+      params.set(prowlerScanRecordSearchKey, scanId);
     }
-    params.set(prowlerScanRecordSearchKey, decoded);
   }
   if (view === "changes") {
     const changeId = changeDetailSegment(path);

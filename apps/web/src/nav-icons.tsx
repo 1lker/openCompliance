@@ -1,6 +1,7 @@
 export {
   ApiTokensIcon,
   ApplicabilityIcon,
+  AuditsIcon,
   ChangesIcon,
   ConnectorCoverageIcon,
   ConnectorsIcon,
@@ -14,8 +15,10 @@ export {
   MigrationsIcon,
   NotificationsIcon,
   PoliciesIcon,
+  PrivacyIcon,
   ProcessingActivitiesIcon,
   ProwlerScansIcon,
+  SettingsIcon,
   SetupCheckIcon,
   TestsIcon,
   TrustCenterIcon,
