@@ -6,6 +6,7 @@ use std::{
 
 use axum::http::StatusCode;
 use chrono::{Duration as ChronoDuration, Utc};
+use open_compliance_google_workspace::portable::digest as sha256_hex;
 use serde_json::json;
 
 use super::{
@@ -58,9 +59,9 @@ fn verify_portable(workspace: &str, result: &crate::connector_contract::CheckRes
         portable::fits(workspace, result),
         "portable check export exceeded 64 KiB"
     );
-    let record = portable::export(workspace, result);
+    let record = portable::export(workspace, result).unwrap();
     let bytes = serde_json::to_vec(&record).unwrap();
-    let digest = portable::sha256_hex(&bytes);
+    let digest = sha256_hex(&bytes);
     let verified = portable::verify_judged(&bytes[..], &digest, [RULE], &[JUDGE]).unwrap();
     Outcome::from_contract(verified.outcome)
 }
@@ -1096,11 +1097,11 @@ async fn unset_overlapping_and_empty_confirmed_labels_settings_behave_accurately
         approved: 1,
         ..JudgedInputs::default()
     };
+    let forged_value = serde_json::to_value(&forged).unwrap();
     let judged = Judged {
-        rule_id: RULE.id,
-        rule_version: RULE.version,
-        judged: serde_json::to_value(&forged).unwrap(),
         settings: overlap_settings,
+        judged: &forged_value,
+        finished_at: Utc::now(),
     };
     assert_eq!(
         (JUDGE.judge)(&judged),
@@ -1197,10 +1198,9 @@ fn offline_replay_rejects_tampered_receipt_and_judged_counts_and_fits_large_runs
     assert!(!bad_sum.consistent());
     assert_eq!(
         (JUDGE.judge)(&Judged {
-            rule_id: RULE.id,
-            rule_version: RULE.version,
-            judged: serde_json::to_value(&bad_sum).unwrap(),
             settings: settings.clone(),
+            judged: &serde_json::to_value(&bad_sum).unwrap(),
+            finished_at: now,
         }),
         None
     );
@@ -1225,10 +1225,9 @@ fn offline_replay_rejects_tampered_receipt_and_judged_counts_and_fits_large_runs
     // Malformed / non-conforming settings rejected by judge.
     assert_eq!(
         (JUDGE.judge)(&Judged {
-            rule_id: RULE.id,
-            rule_version: RULE.version,
-            judged: serde_json::to_value(JudgedInputs::default()).unwrap(),
             settings: crate::test_settings::Settings::defaults(&[]),
+            judged: &serde_json::to_value(JudgedInputs::default()).unwrap(),
+            finished_at: now,
         }),
         None
     );
@@ -1300,7 +1299,8 @@ async fn secrets_never_appear_in_debug_receipts_check_records_or_logs() {
         collected.started_at,
     );
 
-    let record_json = serde_json::to_string(&portable::export("northwind", &result)).unwrap();
+    let bundle = portable::export("northwind", &result).unwrap();
+    let record_json = serde_json::to_string(&bundle).unwrap();
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let config_debug = format!("{config:?}");
     let log_output = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();

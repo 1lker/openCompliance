@@ -315,8 +315,8 @@ enum FetchError {
 }
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct GraphQlEnvelope<T> {
-    #[serde(default)]
     data: Option<T>,
     #[serde(default)]
     errors: Option<Vec<GraphQlError>>,
