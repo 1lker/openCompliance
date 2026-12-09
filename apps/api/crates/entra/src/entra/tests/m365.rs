@@ -2,6 +2,7 @@
 //! Microsoft 365 checks on the Microsoft Entra ID connector (`IAN-565`). No test calls Microsoft.
 
 use chrono::{Duration, TimeZone, Utc};
+use open_compliance_core::limits::ID_MAX;
 use open_compliance_google_workspace::portable::digest as content_digest;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -41,7 +42,14 @@ fn fixed_time() -> chrono::DateTime<Utc> {
 }
 
 fn replay_m365(check: &CheckResult) -> std::io::Result<portable::Verification> {
-    let bundle = portable::export("northwind", check).unwrap();
+    replay_m365_in_workspace("northwind", check)
+}
+
+fn replay_m365_in_workspace(
+    workspace_id: &str,
+    check: &CheckResult,
+) -> std::io::Result<portable::Verification> {
+    let bundle = portable::export(workspace_id, check).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
     let digest = content_digest(&bytes);
     let verified = portable::verify_judged(&bytes[..], &digest, M365_RULES, &M365_JUDGES)?;
@@ -102,6 +110,19 @@ async fn run_security_alerts(fetch: &Recorded, settings: &M365Settings) -> Check
 
 async fn run_secure_score(fetch: &Recorded, settings: &M365Settings) -> CheckResult {
     let [_, _, check, _] = run_all_m365(fetch, settings).await;
+    check
+}
+
+async fn run_secure_score_in_workspace(
+    fetch: &Recorded,
+    workspace_id: &str,
+    settings: &M365Settings,
+) -> CheckResult {
+    let mut cfg = config(&[PRIYA]);
+    cfg.workspace = workspace_id.to_owned();
+    let snapshot = collect::snapshot(fetch, &cfg).await;
+    let now = fixed_time();
+    let [_, _, check, _] = rules::m365_results(&snapshot, &cfg, settings, now, now);
     check
 }
 
@@ -2214,29 +2235,64 @@ async fn secure_score_control_state_updates_prevent_portal_overrides_from_passin
     }
 }
 
+fn assert_secure_score_fits_and_replays(
+    workspace_id: &str,
+    check: &CheckResult,
+    expected: Outcome,
+    label: &str,
+) -> portable::Bundle {
+    assert_eq!(check.outcome(), expected, "{label}");
+    let bundle = portable::export(workspace_id, check).unwrap();
+    let exported_bytes = serde_json::to_vec(&bundle).unwrap().len();
+    assert!(
+        portable::fits(workspace_id, check),
+        "{label}: {exported_bytes} B exceeded portable::MAX_BYTES ({} B)",
+        portable::MAX_BYTES
+    );
+    let replayed = replay_m365_in_workspace(workspace_id, check).unwrap();
+    assert_eq!(replayed.outcome, expected, "{label}");
+    bundle
+}
+
 #[tokio::test]
 async fn secure_score_near_limit_required_control_names_fits_and_replays_offline() {
     let now = fixed_time();
     let fresh = (now - Duration::hours(1)).to_rfc3339();
+    let max_workspace = "w".repeat(ID_MAX);
+    assert!(crate::valid_id(&max_workspace));
 
-    // 500 realistic 28-character Secure Score control IDs (~15,512 B, near BODY_LIMIT = 16,384 B).
-    let control_ids: Vec<String> = (0..500)
-        .map(|idx| format!("m365_secure_ctrl_item_{idx:06}"))
-        .collect();
-    let setting_val = SettingValue::Names {
-        names: control_ids.clone(),
+    // `TestParameterValue::Names` serializes as `{"kind":"names","names":[...]}` (27 B empty;
+    // `26 + sum(L_i) + 3N` B for `N >= 1` ASCII control IDs) up to `test_settings::BODY_LIMIT`
+    // (16,384 B). Derive the real largest accepted list dynamically with `partition_point`
+    // (at 16,384 B: 527 28-char IDs = 16,363 B; 528 IDs = 16,394 B is refused).
+    let realistic_ids = |count: usize| -> Vec<String> {
+        (0..count)
+            .map(|idx| format!("m365_secure_ctrl_item_{idx:06}"))
+            .collect()
     };
-    let serialized_len = serde_json::to_vec(&setting_val).unwrap().len();
-    assert!(
-        serialized_len > 15_000 && serialized_len <= test_settings::BODY_LIMIT,
-        "expected near-limit accepted list, got {serialized_len} B"
-    );
-    assert!(REQUIRED_CONTROL_NAMES.accepts(&setting_val));
+    let ids = |count: usize| SettingValue::Names {
+        names: realistic_ids(count),
+    };
+    let id_len = "m365_secure_ctrl_item_000000".len();
+    let max_ids = test_settings::BODY_LIMIT / (id_len + 2) + 2;
+    let counts: Vec<usize> = (1..=max_ids).collect();
+    let most = counts.partition_point(|&n| REQUIRED_CONTROL_NAMES.accepts(&ids(n)));
+    assert!(most > 0);
+    let realistic_value = ids(most);
+    let realistic_one_more = ids(most + 1);
+    assert!(REQUIRED_CONTROL_NAMES.accepts(&realistic_value));
+    assert!(!REQUIRED_CONTROL_NAMES.accepts(&realistic_one_more));
+    let realistic_len = serde_json::to_vec(&realistic_value).unwrap().len();
+    let one_more_len = serde_json::to_vec(&realistic_one_more).unwrap().len();
+    assert!(realistic_len <= test_settings::BODY_LIMIT);
+    assert!(one_more_len > test_settings::BODY_LIMIT);
 
+    let control_ids = realistic_ids(most);
     let refs: Vec<&str> = control_ids.iter().map(String::as_str).collect();
     let settings = M365Settings::defaults().with_secure_score_controls(&refs, 7);
 
-    // Exercise mixed failed + overridden + indeterminate + passed, plus all-passed.
+    // 1. Largest accepted list of realistic 28-char IDs: mixed failing/overridden/indeterminate
+    //    and all-passed must both trim cleanly, fit `portable::MAX_BYTES`, and replay offline.
     for (label, all_pass, expected) in [
         ("mixed failing and overridden", false, Outcome::Failed),
         ("all passed", true, Outcome::Passed),
@@ -2273,14 +2329,203 @@ async fn secure_score_near_limit_required_control_names_fits_and_replays_offline
             collect::secure_score_control_profiles_url(),
             Ok(json!({ "value": profiles })),
         );
-        let check = run_secure_score(&fetch, &settings).await;
-        assert_eq!(check.outcome(), expected, "{label}");
-        assert!(
-            portable::fits("northwind", &check),
-            "near-limit {label} must fit portable::MAX_BYTES"
-        );
-        assert_eq!(replay_m365(&check).unwrap().outcome, expected, "{label}");
+        let check = run_secure_score_in_workspace(&fetch, &max_workspace, &settings).await;
+        assert_secure_score_fits_and_replays(&max_workspace, &check, expected, label);
+        let trimmed = check
+            .observations()
+            .iter()
+            .any(|item| item.key == "controls-not-listed");
+        assert!(trimmed, "{label}: expected per-control observations to trim");
     }
+
+    // 2. Worst-case small-N maximum-length control names: each name is recorded in `settings`,
+    //    `setting-required_control_names`, and pairwise-disjoint `judged` buckets, so total name
+    //    bytes (`3 * sum(L_i) + 8N = 3 * (sum(L_i) + 3N) - N`) are maximized as `N` shrinks.
+    //    (2a) Single maximum-length control name hitting `BODY_LIMIT` to the exact byte.
+    let one = |len: usize| SettingValue::Names {
+        names: vec!["c".repeat(len)],
+    };
+    let lengths: Vec<usize> = (1..=test_settings::BODY_LIMIT).collect();
+    let max_len = lengths.partition_point(|&len| REQUIRED_CONTROL_NAMES.accepts(&one(len)));
+    assert!(max_len > 0);
+    let max_single = one(max_len);
+    let max_single_len = serde_json::to_vec(&max_single).unwrap().len();
+    assert_eq!(max_single_len, test_settings::BODY_LIMIT);
+    assert!(REQUIRED_CONTROL_NAMES.accepts(&max_single));
+    assert!(!REQUIRED_CONTROL_NAMES.accepts(&one(max_len + 1)));
+    let two_names = SettingValue::Names {
+        names: vec!["c".repeat(max_len), "x".to_owned()],
+    };
+    assert!(!REQUIRED_CONTROL_NAMES.accepts(&two_names));
+
+    let single_id = "c".repeat(max_len);
+    let single_settings =
+        M365Settings::defaults().with_secure_score_controls(&[single_id.as_str()], 7);
+    for (label, updates, expected) in [
+        ("single max-length passed", json!([]), Outcome::Passed),
+        (
+            "single max-length risk_accepted override",
+            json!([{ "state": "RiskAccepted", "updatedDateTime": fresh }]),
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        let mut fetch = tenant();
+        fetch.set(
+            collect::secure_scores_latest_url(),
+            Ok(secure_score_json(
+                &fresh,
+                json!([{ "controlName": single_id, "score": 10.0 }]),
+            )),
+        );
+        fetch.set(
+            collect::secure_score_control_profiles_url(),
+            Ok(json!({
+                "value": [{
+                    "id": single_id,
+                    "title": "Max-length control",
+                    "service": "AzureAD",
+                    "maxScore": 10.0,
+                    "deprecated": false,
+                    "controlStateUpdates": updates
+                }]
+            })),
+        );
+        let check = run_secure_score_in_workspace(&fetch, &max_workspace, &single_settings).await;
+        assert_secure_score_fits_and_replays(&max_workspace, &check, expected, label);
+    }
+
+    //    (2b) Few maximum-length control names spanning all 9 `SecureScoreInputs` buckets
+    //         (`passed`, `failed`, plus all 7 portal override kinds), tested with both set and
+    //         unset `max_snapshot_age_days` (`blockingSettings` + `setting-missing` overhead).
+    let override_labels = [
+        "ThirdParty",
+        "Alternate",
+        "Ignored",
+        "RiskAccepted",
+        "Planned",
+        "Reviewed",
+        "FuturePortalState",
+    ];
+    let buckets = 2 + override_labels.len();
+    let long_ids = |count: usize, len: usize| -> Vec<String> {
+        (0..count)
+            .map(|idx| {
+                let prefix = format!("c{idx:02}_");
+                let pad = "x".repeat(len.saturating_sub(prefix.len()));
+                format!("{prefix}{pad}")
+            })
+            .collect()
+    };
+    let many = |count: usize, len: usize| SettingValue::Names {
+        names: long_ids(count, len),
+    };
+    let lens: Vec<usize> = ("c00_".len()..=max_len).collect();
+    let len_idx = lens.partition_point(|&l| REQUIRED_CONTROL_NAMES.accepts(&many(buckets, l)));
+    assert!(len_idx > 0);
+    let long_len = lens[len_idx - 1];
+    let max_few = test_settings::BODY_LIMIT / (long_len + 2) + 2;
+    let few: Vec<usize> = (1..=max_few).collect();
+    let most_few = few.partition_point(|&n| REQUIRED_CONTROL_NAMES.accepts(&many(n, long_len)));
+    assert_eq!(most_few, buckets);
+    let few_value = many(most_few, long_len);
+    let few_one_more = many(most_few + 1, long_len);
+    assert!(REQUIRED_CONTROL_NAMES.accepts(&few_value));
+    assert!(!REQUIRED_CONTROL_NAMES.accepts(&few_one_more));
+    assert!(!REQUIRED_CONTROL_NAMES.accepts(&many(most_few, long_len + 1)));
+    let few_len = serde_json::to_vec(&few_value).unwrap().len();
+    let few_one_more_len = serde_json::to_vec(&few_one_more).unwrap().len();
+    assert!(few_len <= test_settings::BODY_LIMIT);
+    assert!(few_one_more_len > test_settings::BODY_LIMIT);
+
+    let few_ids = long_ids(most_few, long_len);
+    let few_refs: Vec<&str> = few_ids.iter().map(String::as_str).collect();
+    let mut nine_scores = Vec::with_capacity(few_ids.len());
+    let mut nine_profiles = Vec::with_capacity(few_ids.len());
+    for (idx, name) in few_ids.iter().enumerate() {
+        let score = if idx == 1 { 5.0 } else { 10.0 };
+        let updates = if idx >= 2 {
+            json!([{ "state": override_labels[idx - 2], "updatedDateTime": fresh }])
+        } else {
+            json!([])
+        };
+        nine_scores.push(json!({ "controlName": name, "score": score }));
+        nine_profiles.push(json!({
+            "id": name,
+            "title": format!("Long control {idx}"),
+            "service": "AzureAD",
+            "maxScore": 10.0,
+            "deprecated": false,
+            "controlStateUpdates": updates
+        }));
+    }
+    let mut nine_fetch = tenant();
+    nine_fetch.set(
+        collect::secure_scores_latest_url(),
+        Ok(secure_score_json(&fresh, Value::Array(nine_scores))),
+    );
+    nine_fetch.set(
+        collect::secure_score_control_profiles_url(),
+        Ok(json!({ "value": nine_profiles })),
+    );
+
+    let few_settings = M365Settings::defaults().with_secure_score_controls(&few_refs, 7);
+    let failed = run_secure_score_in_workspace(&nine_fetch, &max_workspace, &few_settings).await;
+    let nine_bundle = assert_secure_score_fits_and_replays(
+        &max_workspace,
+        &failed,
+        Outcome::Failed,
+        "few max-length names: all 9 buckets (failed)",
+    );
+    let judged = &nine_bundle.record["judged"];
+    assert_eq!(judged["passed"].as_array().unwrap().len(), 1);
+    assert_eq!(judged["failed"].as_array().unwrap().len(), 1);
+    let overridden_buckets = judged["overridden"].as_object().unwrap().len();
+    assert_eq!(overridden_buckets, override_labels.len());
+
+    let unset_age = M365Settings::defaults().with_required_control_names(&few_refs);
+    let undecided = run_secure_score_in_workspace(&nine_fetch, &max_workspace, &unset_age).await;
+    assert_eq!(undecided.blocking_settings(), &[MAX_SNAPSHOT_AGE_DAYS.key]);
+    assert_secure_score_fits_and_replays(
+        &max_workspace,
+        &undecided,
+        Outcome::InsufficientEvidence,
+        "few max-length names: 9 buckets, unset max_snapshot_age_days",
+    );
+
+    let pass_scores: Vec<Value> = few_ids
+        .iter()
+        .map(|name| json!({ "controlName": name, "score": 10.0 }))
+        .collect();
+    let pass_profiles: Vec<Value> = few_ids
+        .iter()
+        .enumerate()
+        .map(|(idx, name)| {
+            json!({
+                "id": name,
+                "title": format!("Long control {idx}"),
+                "service": "AzureAD",
+                "maxScore": 10.0,
+                "deprecated": false,
+                "controlStateUpdates": []
+            })
+        })
+        .collect();
+    let mut pass_fetch = tenant();
+    pass_fetch.set(
+        collect::secure_scores_latest_url(),
+        Ok(secure_score_json(&fresh, Value::Array(pass_scores))),
+    );
+    pass_fetch.set(
+        collect::secure_score_control_profiles_url(),
+        Ok(json!({ "value": pass_profiles })),
+    );
+    let passed = run_secure_score_in_workspace(&pass_fetch, &max_workspace, &few_settings).await;
+    assert_secure_score_fits_and_replays(
+        &max_workspace,
+        &passed,
+        Outcome::Passed,
+        "few max-length names: all passed",
+    );
 }
 
 #[tokio::test]
