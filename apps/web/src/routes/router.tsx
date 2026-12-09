@@ -133,6 +133,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
+  const evidenceRetentionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["evidence-retention"],
+    validateSearch: searchParams("tab", "evidenceClass", "status", "peek"),
+    ...screenOptions("evidence-retention", () => import("./screens/EvidenceRetentionScreen")),
+  });
   const engagementsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
@@ -639,6 +645,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       homeRoute,
       overviewRoute,
       evidenceRoute,
+      evidenceRetentionRoute,
       engagementsRoute,
       findingsRoute,
       internalAuditsRoute,

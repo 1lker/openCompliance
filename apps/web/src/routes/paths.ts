@@ -7,6 +7,7 @@ export const homePath = "/";
 export const viewPaths = {
   overview: "/overview",
   evidence: "/evidence",
+  "evidence-retention": "/evidence-retention",
   engagements: "/audit-engagements",
   findings: "/external-findings",
   "internal-audits": "/internal-audits",

@@ -438,7 +438,7 @@ pub(crate) struct RemediationPerson {
 /// SQL: the first check that proves the connector task `task` fixed, or null. A task already
 /// closed without proof never gains a later proof run retroactively.
 const FIXED_BY: &str =
-    "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL
+    "CASE WHEN task.source_kind = 'connector_check' AND task.closure_note IS NULL AND task.proof_check_id IS NULL
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
 pub use crate::checks::{TASK_OPEN, follows_check};
@@ -726,7 +726,8 @@ struct Source {
 }
 
 /// SQL: whether the failed connector check `check_alias` (whose subject is `subject_sql`) in
-/// workspace `$1` is already covered by a `closed_without_proof` task — matched directly by
+/// workspace `$1` is already covered by a persisted closed task (`closed_without_proof` or a
+/// persisted proof closure whose proving check may have been tombstoned) — matched directly by
 /// `failure_check_id` (so minor app-vs-DB clock skew never reopens a settled check) or by subject
 /// with `checked_at <= verified_at`.
 fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: &str) -> String {
@@ -735,7 +736,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
              SELECT 1 FROM remediation_tasks closed
              WHERE closed.workspace_id = $1
                AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
-               AND closed.closure_note IS NOT NULL
+               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL)
                AND closed.verified_at IS NOT NULL
                AND (
                    closed.failure_check_id = {check_alias}.id
@@ -795,6 +796,7 @@ async fn source(
                         earlier_record.target_id)
                      = (record.workspace_id, record.provider, record.rule_id, record.target_id)
                    AND {current_earlier}
+                   AND earlier.tombstoned_at IS NULL
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
                    AND NOT {earlier_settled}
@@ -802,6 +804,7 @@ async fn source(
                  LIMIT 1
              ) first ON true
              WHERE c.workspace_id = $1 AND c.id = $2
+               AND c.tombstoned_at IS NULL
              FOR SHARE OF c",
             current_record = github_inventory::current_organization_record("record", "$3", "$4"),
             current_earlier =
@@ -837,8 +840,12 @@ async fn source(
             "SELECT d.check_id, (d.recorded_at AT TIME ZONE 'UTC')::date, NULL::text,
                     d.disposition = 'exception_noted'
              FROM review_dispositions d
+             JOIN checks c
+               ON (c.workspace_id, c.id) = (d.workspace_id, d.check_id)
              WHERE d.workspace_id = $1 AND d.check_id = $2
-             ORDER BY d.revision_number DESC LIMIT 1"
+               AND c.tombstoned_at IS NULL
+             ORDER BY d.revision_number DESC LIMIT 1
+             FOR SHARE OF c"
         }
         SourceKind::ExternalFinding => {
             "SELECT finding.id, COALESCE((
@@ -1018,6 +1025,22 @@ pub(crate) async fn open(
         } else {
             Err(Error::Conflict)
         };
+    }
+    // Follow the canonical evidence-retention lock order (L2(S, CR) -> checks FOR SHARE)
+    // documented in `open_compliance_audit::evidence_retention::engine` so task opening
+    // serializes cleanly against retention runs and DSR erasure.
+    if matches!(
+        input.source_kind,
+        SourceKind::ConnectorCheck | SourceKind::ReviewDisposition
+    ) {
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+             )",
+        )
+        .bind(workspace)
+        .execute(&mut **tx)
+        .await?;
     }
     let found = source(
         tx,

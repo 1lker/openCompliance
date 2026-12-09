@@ -21,11 +21,12 @@ pub async fn scoped_export(
     headers: &HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
 ) -> Result<(Transaction<'static, Postgres>, access::Member, Check), AppError> {
-    let (mut tx, member) = access::guard(state, headers).await?;
+    let (tx, member) = access::guard(state, headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if payload.workspace_id != member.workspace_id {
         return Err(errors::not_found());
     }
+    let mut tx = super::reviewer_guard::enforce_reviewer_check_access(tx, &member, id).await?;
     let check = super::read(&mut tx, Some(&member), id)
         .await
         .map_err(errors::database_unavailable)?

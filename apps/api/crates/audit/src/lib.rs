@@ -4,6 +4,7 @@
 
 pub mod audit_engagement;
 pub mod data_subject_requests;
+pub mod evidence_retention;
 pub mod governance;
 pub mod handoff_package;
 pub mod incidents;
@@ -18,8 +19,8 @@ use open_compliance_controls::{
     framework_packs,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    limits, page_cursor, people, route_guard, server_secret, valid_id, validation,
+    ApiError, AppError, AppState, ErrorCode, access, canonical_json, capabilities, config, errors,
+    evidence_store, limits, page_cursor, people, route_guard, server_secret, valid_id, validation,
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};

@@ -3,7 +3,7 @@
 //! `connector_inventory` disconnect enforcement for GitLab.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, btree_map::Entry},
     fmt,
     time::Duration,
 };
@@ -254,6 +254,10 @@ pub(crate) async fn save_connection(
         }
         // Disconnected target switch: purge old target's instance-bound child tables while
         // preserving historical `checks` and `gitlab_runs`.
+        // Canonical evidence-retention lock order (`audit::evidence_retention::engine`): delete
+        // `gitlab_project_identities` (`PR.7`), `gitlab_observed_mrs` (`PR.8`), and
+        // `gitlab_retrospective_approvals` (`PR.9`) in canonical table order, locking each table's
+        // rows `FOR UPDATE` in ascending `COLLATE "C"` primary-key order before deleting.
         sqlx::query("DELETE FROM gitlab_projects WHERE workspace_id = $1")
             .bind(&member.workspace_id)
             .execute(&mut *conn)
@@ -270,18 +274,57 @@ pub(crate) async fn save_connection(
             .bind(&member.workspace_id)
             .execute(&mut *conn)
             .await?;
-        sqlx::query("DELETE FROM gitlab_project_identities WHERE workspace_id = $1")
-            .bind(&member.workspace_id)
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("DELETE FROM gitlab_observed_mrs WHERE workspace_id = $1")
-            .bind(&member.workspace_id)
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("DELETE FROM gitlab_retrospective_approvals WHERE workspace_id = $1")
-            .bind(&member.workspace_id)
-            .execute(&mut *conn)
-            .await?;
+        sqlx::query(
+            "WITH doomed AS MATERIALIZED (
+                 SELECT project_id, username_lower
+                 FROM gitlab_project_identities
+                 WHERE workspace_id = $1
+                 ORDER BY project_id ASC, username_lower COLLATE \"C\" ASC
+                 FOR UPDATE
+             )
+             DELETE FROM gitlab_project_identities t
+             USING doomed
+             WHERE t.workspace_id = $1
+               AND t.project_id = doomed.project_id
+               AND t.username_lower = doomed.username_lower",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "WITH doomed AS MATERIALIZED (
+                 SELECT project_id, merge_request_iid
+                 FROM gitlab_observed_mrs
+                 WHERE workspace_id = $1
+                 ORDER BY project_id ASC, merge_request_iid ASC
+                 FOR UPDATE
+             )
+             DELETE FROM gitlab_observed_mrs t
+             USING doomed
+             WHERE t.workspace_id = $1
+               AND t.project_id = doomed.project_id
+               AND t.merge_request_iid = doomed.merge_request_iid",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "WITH doomed AS MATERIALIZED (
+                 SELECT project_id, merge_request_iid
+                 FROM gitlab_retrospective_approvals
+                 WHERE workspace_id = $1
+                 ORDER BY project_id ASC, merge_request_iid ASC
+                 FOR UPDATE
+             )
+             DELETE FROM gitlab_retrospective_approvals t
+             USING doomed
+             WHERE t.workspace_id = $1
+               AND t.project_id = doomed.project_id
+               AND t.merge_request_iid = doomed.merge_request_iid",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *conn)
+        .await?;
     }
 
     let next_due_at: Option<DateTime<Utc>> = sqlx::query_scalar(
@@ -632,16 +675,16 @@ pub(crate) async fn decide_project(
     Ok(row)
 }
 
-/// Persists GitLab user identities observed by the connector for `(workspace, project_id)` so
-/// `POST /retrospective-approvals` verifies that the supplied approver username names a known
-/// identity read for that project (325-48).
-pub(crate) async fn upsert_project_identities(
-    conn: &mut PgConnection,
-    workspace: &str,
+struct ObservedActor {
+    user_id: Option<i64>,
+    username: String,
+}
+
+fn collect_project_identities(
+    target: &mut BTreeMap<(i64, String), ObservedActor>,
     project_id: i64,
     actors: &[GitLabActor],
-) -> Result<(), sqlx::Error> {
-    let mut deduped: BTreeMap<String, (Option<i64>, String)> = BTreeMap::new();
+) {
     for actor in actors {
         let username = actor.username.trim();
         if username.is_empty() {
@@ -649,17 +692,64 @@ pub(crate) async fn upsert_project_identities(
         }
         let user_id = i64::try_from(actor.id).ok().filter(|&id| id > 0);
         let lower = username.to_ascii_lowercase();
-        deduped
-            .entry(lower)
-            .and_modify(|(existing_id, existing_name)| {
-                if existing_id.is_none() {
-                    *existing_id = user_id;
+        match target.entry((project_id, lower)) {
+            Entry::Occupied(mut entry) => {
+                let existing = entry.get_mut();
+                if user_id.is_some() {
+                    existing.user_id = user_id;
                 }
-                *existing_name = username.to_owned();
-            })
-            .or_insert_with(|| (user_id, username.to_owned()));
+                existing.username = username.to_owned();
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(ObservedActor {
+                    user_id,
+                    username: username.to_owned(),
+                });
+            }
+        }
     }
-    for (username_lower, (gitlab_user_id, username)) in deduped {
+}
+
+fn collect_observed_mrs(
+    target: &mut BTreeMap<(i64, i64), ObservedActor>,
+    project_id: i64,
+    mrs: &[(i64, GitLabActor)],
+) {
+    for (merge_request_iid, author) in mrs {
+        let username = author.username.trim();
+        if *merge_request_iid <= 0 || username.is_empty() {
+            continue;
+        }
+        let author_id = i64::try_from(author.id).ok().filter(|&id| id > 0);
+        match target.entry((project_id, *merge_request_iid)) {
+            Entry::Occupied(mut entry) => {
+                let existing = entry.get_mut();
+                if author_id.is_some() {
+                    existing.user_id = author_id;
+                }
+                existing.username = username.to_owned();
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(ObservedActor {
+                    user_id: author_id,
+                    username: username.to_owned(),
+                });
+            }
+        }
+    }
+}
+
+/// Persists observed GitLab project identities (`PR.7`) followed by observed MR authors (`PR.8`)
+/// in canonical ascending primary-key (`COLLATE "C"`) order, strictly after all `checks`
+/// (`L3(S, CR)`) writes and before `access_events` (`L3(S, AL)`), matching
+/// `audit::evidence_retention::engine`.
+async fn flush_observed_identities_and_mrs(
+    conn: &mut PgConnection,
+    workspace: &str,
+    identities: &BTreeMap<(i64, String), ObservedActor>,
+    mrs: &BTreeMap<(i64, i64), ObservedActor>,
+) -> Result<(), sqlx::Error> {
+    for ((project_id, username_lower), actor) in identities {
         sqlx::query(
             "INSERT INTO gitlab_project_identities
                  (workspace_id, project_id, username_lower, gitlab_user_id, username, last_seen_at)
@@ -670,14 +760,103 @@ pub(crate) async fn upsert_project_identities(
                  last_seen_at = statement_timestamp()",
         )
         .bind(workspace)
-        .bind(project_id)
-        .bind(&username_lower)
-        .bind(gitlab_user_id)
-        .bind(&username)
+        .bind(*project_id)
+        .bind(username_lower)
+        .bind(actor.user_id)
+        .bind(&actor.username)
+        .execute(&mut *conn)
+        .await?;
+    }
+    for ((project_id, merge_request_iid), actor) in mrs {
+        sqlx::query(
+            "INSERT INTO gitlab_observed_mrs
+                 (workspace_id, project_id, merge_request_iid, author_user_id, author_username,
+                  updated_at)
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             ON CONFLICT (workspace_id, project_id, merge_request_iid) DO UPDATE SET
+                 author_user_id = COALESCE(EXCLUDED.author_user_id, gitlab_observed_mrs.author_user_id),
+                 author_username = EXCLUDED.author_username,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(*project_id)
+        .bind(*merge_request_iid)
+        .bind(actor.user_id)
+        .bind(&actor.username)
         .execute(&mut *conn)
         .await?;
     }
     Ok(())
+}
+
+/// Persists GitLab user identities observed by the connector for `(workspace, project_id)` so
+/// `POST /retrospective-approvals` verifies that the supplied approver username names a known
+/// identity read for that project (325-48).
+pub(crate) async fn upsert_project_identities(
+    conn: &mut PgConnection,
+    workspace: &str,
+    project_id: i64,
+    actors: &[GitLabActor],
+) -> Result<(), sqlx::Error> {
+    let mut deduped: BTreeMap<(i64, String), ObservedActor> = BTreeMap::new();
+    collect_project_identities(&mut deduped, project_id, actors);
+    flush_observed_identities_and_mrs(conn, workspace, &deduped, &BTreeMap::new()).await
+}
+
+/// Test helper exposing disconnected target-switch `save_connection` to integration tests in
+/// `open-compliance-api`.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn save_connection_for_test(
+    conn: &mut PgConnection,
+    member: &access::Member,
+    base_url: &str,
+    sealed_token: &[u8],
+) -> Result<bool, sqlx::Error> {
+    let meta = TokenMetadata {
+        name: "test-token".to_owned(),
+        scopes: vec!["read_api".to_owned()],
+        expires_at: None,
+    };
+    let input = ConnectInput {
+        base_url,
+        ca_cert_pem: None,
+        sealed_token,
+        token_metadata: &meta,
+        token_expiry_warning_days: None,
+        interval_hours: None,
+        schedule_enabled: false,
+    };
+    Ok(save_connection(conn, member, &input).await?.is_ok())
+}
+
+/// Test helper exposing globally sorted multi-project GitLab identity and MR author flushes to
+/// integration tests in `open-compliance-api`.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn sync_observed_projects_for_test(
+    conn: &mut PgConnection,
+    workspace: &str,
+    project_identities: &[(i64, u64, &str)],
+    project_mrs: &[(i64, i64, u64, &str)],
+) -> Result<(), sqlx::Error> {
+    let mut identities: BTreeMap<(i64, String), ObservedActor> = BTreeMap::new();
+    for &(project_id, user_id, username) in project_identities {
+        let actor = GitLabActor {
+            id: user_id,
+            username: username.to_owned(),
+            name: String::new(),
+        };
+        collect_project_identities(&mut identities, project_id, &[actor]);
+    }
+    let mut mrs: BTreeMap<(i64, i64), ObservedActor> = BTreeMap::new();
+    for &(project_id, mr_iid, user_id, username) in project_mrs {
+        let actor = GitLabActor {
+            id: user_id,
+            username: username.to_owned(),
+            name: String::new(),
+        };
+        collect_observed_mrs(&mut mrs, project_id, &[(mr_iid, actor)]);
+    }
+    flush_observed_identities_and_mrs(conn, workspace, &identities, &mrs).await
 }
 
 /// Looks up a previously read GitLab identity for `(workspace, project_id)` by case-insensitive
@@ -949,38 +1128,6 @@ async fn delete_open_emergency_mr(
     .bind(workspace)
     .bind(project_id)
     .bind(merge_request_iid)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
-async fn upsert_observed_mr(
-    conn: &mut PgConnection,
-    workspace: &str,
-    project_id: i64,
-    merge_request_iid: i64,
-    author: &GitLabActor,
-) -> Result<(), sqlx::Error> {
-    let username = author.username.trim();
-    if merge_request_iid <= 0 || username.is_empty() {
-        return Ok(());
-    }
-    let author_id = i64::try_from(author.id).ok().filter(|&id| id > 0);
-    sqlx::query(
-        "INSERT INTO gitlab_observed_mrs
-             (workspace_id, project_id, merge_request_iid, author_user_id, author_username,
-              updated_at)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
-         ON CONFLICT (workspace_id, project_id, merge_request_iid) DO UPDATE SET
-             author_user_id = COALESCE(EXCLUDED.author_user_id, gitlab_observed_mrs.author_user_id),
-             author_username = EXCLUDED.author_username,
-             updated_at = statement_timestamp()",
-    )
-    .bind(workspace)
-    .bind(project_id)
-    .bind(merge_request_iid)
-    .bind(author_id)
-    .bind(username)
     .execute(conn)
     .await?;
     Ok(())
@@ -1601,6 +1748,8 @@ async fn collect_workspace_claimed(
     let mut receipt_projects = Vec::new();
     let mut all_complete = top_error.is_none();
     let mut incomplete_reason: Option<&'static str> = None;
+    let mut observed_identities: BTreeMap<(i64, String), ObservedActor> = BTreeMap::new();
+    let mut observed_mrs: BTreeMap<(i64, i64), ObservedActor> = BTreeMap::new();
 
     for outcome in outcomes {
         let project_id = outcome.project.project_id;
@@ -1673,14 +1822,15 @@ async fn collect_workspace_claimed(
             .await?;
         }
 
-        // Persist observed project identities and MR authors for retrospective approval checks.
-        if !outcome.observed_identities.is_empty() {
-            upsert_project_identities(&mut tx, workspace, project_id, &outcome.observed_identities)
-                .await?;
-        }
-        for (mr_iid, author) in &outcome.observed_mrs {
-            upsert_observed_mr(&mut tx, workspace, project_id, *mr_iid, author).await?;
-        }
+        // Accumulate observed project identities and MR authors across all projects so they flush
+        // in canonical lock order (`PR.7` then `PR.8`, ascending `COLLATE "C"` primary-key order)
+        // after all `checks` (`L3(S, CR)`) writes and before `access_events` (`L3(S, AL)`).
+        collect_project_identities(
+            &mut observed_identities,
+            project_id,
+            &outcome.observed_identities,
+        );
+        collect_observed_mrs(&mut observed_mrs, project_id, &outcome.observed_mrs);
 
         let live_default = outcome
             .live_project
@@ -1865,6 +2015,11 @@ async fn collect_workspace_claimed(
                 reused_window: false,
             });
         }
+    }
+
+    if !observed_identities.is_empty() || !observed_mrs.is_empty() {
+        flush_observed_identities_and_mrs(&mut tx, workspace, &observed_identities, &observed_mrs)
+            .await?;
     }
 
     // Release lease ONLY matching exact claimed `(claim_fence, lease_until)` and compute the

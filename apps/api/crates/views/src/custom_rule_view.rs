@@ -87,6 +87,7 @@ pub struct CustomEntry {
 /// The visible results of the workspace's custom rules, `record` being the result.
 const RESULTS: &str = "FROM custom_rule_results record
      JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+       AND checks.tombstoned_at IS NULL
      JOIN api_tokens token ON (token.workspace_id, token.id) = (record.workspace_id, record.api_token_id)";
 
 /// The custom rules the viewer may see, `latest` holding the time of each one's latest visible
@@ -402,6 +403,9 @@ pub async fn read(
              FROM control_evidence_links link
              JOIN custom_rule_results record
                ON (record.workspace_id, record.check_id) = (link.workspace_id, link.check_id)
+             JOIN checks
+               ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+              AND checks.tombstoned_at IS NULL
              JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
              {LATEST_CONTROL_REVISION}
              WHERE link.workspace_id = $1 AND record.rule_id = $2

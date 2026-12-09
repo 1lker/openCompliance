@@ -5,6 +5,7 @@
 pub mod access;
 pub mod api_core;
 pub mod api_tokens;
+pub mod canonical_json;
 pub mod capabilities;
 pub mod config;
 pub mod error_codes;

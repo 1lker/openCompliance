@@ -15,6 +15,7 @@ import { oidcReturnTo } from "./workspace-session/useSignInLanding";
 const signInHeadings: Record<ProtectedView, string> = {
   overview: "Sign in to Open Compliance",
   evidence: "Sign in to view evidence",
+  "evidence-retention": "Sign in to manage evidence retention",
   engagements: "Sign in to view audit engagements",
   findings: "Sign in to view external findings",
   "internal-audits": "Sign in to view internal audits",

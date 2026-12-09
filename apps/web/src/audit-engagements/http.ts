@@ -3,7 +3,7 @@ import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import type { EngagementScopeEntry } from "./assurance";
 import { isRecordPeriod } from "./helpers";
-import { EngagementApiError } from "./types";
+import { EngagementApiError, type MissingRedaction } from "./types";
 
 type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
 
@@ -18,6 +18,10 @@ function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
     && (value.inScope === undefined || (Array.isArray(value.inScope) && value.inScope.every(isInScopeDates)));
 }
 
+function isMissingRedaction(value: unknown): value is MissingRedaction {
+  return isRecord(value) && typeof value.targetKind === "string" && typeof value.recordId === "string";
+}
+
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   const body = await readErrorPayload(response);
   const code = errorCodeFromPayload(body);
@@ -27,7 +31,10 @@ export async function parseErrorResponse(response: Response): Promise<Engagement
   const refusedScopeEntries = isRecord(body) && Array.isArray(body.scopeEntries)
     ? body.scopeEntries.filter(isRefusedScopeEntry)
     : [];
-  return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
+  const missingRedactions = isRecord(body) && Array.isArray(body.missing)
+    ? body.missing.filter(isMissingRedaction)
+    : [];
+  return new EngagementApiError(response.status, code, refused, refusedScopeEntries, missingRedactions);
 }
 
 export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {

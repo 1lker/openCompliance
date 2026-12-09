@@ -5,11 +5,13 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
 import { nonconformityHref } from "../internal-audits/route";
@@ -18,15 +20,21 @@ import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
+import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { codePointLength } from "../shared/decoders";
+import { TEXT_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineRow, Page, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Page, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { Person, type PersonRecord } from "../ui/Person";
+import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
@@ -43,8 +51,10 @@ import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementTeamSection } from "./EngagementTeamSection";
 import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
+import { ExportRestrictionsDialog } from "./ExportRestrictionsDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import {
+  buildHandoffRecordTitles,
   engagementHref,
   followUpsForTarget,
   formatSelectionLabel,
@@ -52,9 +62,11 @@ import {
   pinnedSelectionLabel,
   policyRosterTargetKey,
   policyVersionSelectionKey,
+  restrictedExportClassLabel,
   selectionKey,
   selectionMatches,
   selectionTitles,
+  withdrawnByPerson,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
@@ -76,6 +88,7 @@ import {
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
+import { withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
 import type {
   AuditFeedbackEvent,
   AuditSelection,
@@ -84,6 +97,7 @@ import type {
   PinnedSelection,
   PolicyFeedbackTarget,
 } from "./types";
+import { useStableRequestId } from "./useStableRequestId";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
@@ -199,7 +213,25 @@ export function EngagementDetailSheet({
   const [inviting, setInviting] = useState(false);
   const [addingEvidence, setAddingEvidence] = useState(false);
   const [settingType, setSettingType] = useState(false);
+  const [editingRestrictions, setEditingRestrictions] = useState(false);
+  const [withdrawingSelection, setWithdrawingSelection] = useState<PinnedSelection>();
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const [withdrawSubmitted, setWithdrawSubmitted] = useState(false);
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
+  const withdrawController = useRef<AbortController | null>(null);
+  const { getRequestId: getWithdrawRequestId, rotateRequestId: rotateWithdrawRequestId } = useStableRequestId(
+    JSON.stringify([
+      engagementId,
+      withdrawingSelection ? selectionKey(withdrawingSelection) : "",
+      withdrawReason.trim(),
+    ]),
+  );
+  const restrictionsTriggerRef = useRef<HTMLElement | null>(null);
+  const withdrawTriggerRef = useRef<HTMLElement | null>(null);
+  const selectionMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
+  useEffect(() => () => withdrawController.current?.abort(), []);
   const [inspectedPolicy, setInspectedPolicy] = useState<{ policyId: string; revision: number } | null>(null);
   const [inspectedPolicyRosterId, setInspectedPolicyRosterId] = useState<string | null>(null);
   const [policyFeedback, setPolicyFeedback] = useState<{
@@ -502,6 +534,8 @@ export function EngagementDetailSheet({
   const completed = engagement.state === "completed";
   const locked = revoked || completed;
   const operator = access.role === "operator";
+  const canManageProgram = operator && meets(access, "program_management:workspace");
+  const restrictedClasses = engagement.restrictedExportClasses ?? [];
   const draft = operator && engagement.state === "draft" && !revoked;
   const leadReviewer = access.role === "reviewer"
     && detail.reviewers.some((reviewer) => reviewer.memberId === access.memberId && reviewer.lead && reviewer.removedAt === null);
@@ -526,6 +560,16 @@ export function EngagementDetailSheet({
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
       ? [{ label: "Set audit type", onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
+    ...(canManageProgram && !locked
+      ? [{
+        label: "Edit export restrictions",
+        onClick: () => {
+          restrictionsTriggerRef.current = captureExpandedMenuTrigger()
+            ?? document.querySelector<HTMLElement>('button[aria-label="More engagement actions"]');
+          clearActiveDrawers();
+          setEditingRestrictions(true);
+        },
+      }] : []),
     ...(operator && !locked && engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
       ? [{ label: "Extend access", onClick: () => { clearActiveDrawers(); setDialog("extend" as const); } }] : []),
     ...((operator || leadReviewer) && !locked
@@ -537,6 +581,76 @@ export function EngagementDetailSheet({
       { label: "Revoke engagement", variant: "destructive" as const, onClick: () => { clearActiveDrawers(); setRevokeOpen(true); } },
     ] : []),
   ];
+  function openWithdrawSelection(selection: PinnedSelection) {
+    withdrawTriggerRef.current = selectionMenuRefs.current.get(selectionKey(selection)) ?? captureExpandedMenuTrigger();
+    rotateWithdrawRequestId();
+    setWithdrawingSelection(selection);
+    setWithdrawReason("");
+    setWithdrawSubmitted(false);
+    setWithdrawError("");
+  }
+  function closeWithdrawSelection() {
+    if (withdrawBusy) return;
+    setWithdrawingSelection(undefined);
+    const trigger = withdrawTriggerRef.current;
+    withdrawTriggerRef.current = null;
+    restoreTriggerFocus(trigger);
+  }
+  const trimmedWithdrawReason = withdrawReason.trim();
+  const withdrawReasonError = !trimmedWithdrawReason
+    ? "Enter a reason for withdrawing access."
+    : codePointLength(trimmedWithdrawReason) > TEXT_MAX
+      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      : undefined;
+  async function confirmWithdrawSelection() {
+    setWithdrawSubmitted(true);
+    if (!withdrawingSelection || withdrawReasonError || withdrawBusy) return;
+    withdrawController.current?.abort();
+    const controller = new AbortController();
+    withdrawController.current = controller;
+    setWithdrawBusy(true);
+    setWithdrawError("");
+    const signal = withRequestTimeout(controller.signal);
+    const actor = { workspaceId: access.workspaceId, memberId: access.memberId };
+    const requestId = getWithdrawRequestId("audit-withdraw");
+    try {
+      if (withdrawingSelection.kind === "check") {
+        await withdrawAuditCheckRevision(
+          engagement.id,
+          withdrawingSelection.checkId,
+          withdrawingSelection.evidenceRevisionDigest,
+          actor,
+          trimmedWithdrawReason,
+          requestId,
+          signal,
+        );
+      } else {
+        await withdrawAuditExternalReport(
+          engagement.id,
+          withdrawingSelection.findingId,
+          withdrawingSelection.reportId,
+          actor,
+          trimmedWithdrawReason,
+          requestId,
+          signal,
+        );
+      }
+      if (controller.signal.aborted) return;
+      rotateWithdrawRequestId();
+      setWithdrawingSelection(undefined);
+      toast.done("Access withdrawn");
+      refreshDetail();
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure)) onAuthFailure(failure);
+      else if (apiErrorCode(failure) === "request_id_reused") {
+        rotateWithdrawRequestId();
+        setWithdrawError("This request conflicts with an earlier withdrawal. Try again.");
+      } else setWithdrawError("Access could not be withdrawn. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setWithdrawBusy(false);
+    }
+  }
   async function runCommand(name: "release" | "complete" | "reopen" | "access", body?: { reason?: string; accessEndsOn?: string }, done?: string) {
     if (await team.command(name, body)) {
       setDialog(undefined);
@@ -562,7 +676,8 @@ export function EngagementDetailSheet({
       ref={addEvidenceButton}
       label="Add evidence"
       variant="secondary"
-      onClick={() => {
+      onClick={(event) => {
+        event.currentTarget.focus();
         clearActiveDrawers();
         setAddingEvidence(true);
       }}
@@ -574,13 +689,19 @@ export function EngagementDetailSheet({
       label="Release to audit team"
       variant="primary"
       isLoading={team.busy && !dialog}
-      onClick={() => { clearActiveDrawers(); team.clearError(); setDialog("release"); }}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        clearActiveDrawers();
+        team.clearError();
+        setDialog("release");
+      }}
     />
   ) : (
     <Button
       label="Export handoff"
       variant="primary"
-      onClick={() => {
+      onClick={(event) => {
+        event.currentTarget.focus();
         clearActiveDrawers();
         setExporting(true);
       }}
@@ -593,7 +714,8 @@ export function EngagementDetailSheet({
         <Button
           label="Export handoff"
           variant="secondary"
-          onClick={() => {
+          onClick={(event) => {
+            event.currentTarget.focus();
             clearActiveDrawers();
             setExporting(true);
           }}
@@ -616,7 +738,9 @@ export function EngagementDetailSheet({
       && !pinnedPolicyRosters.length
     )
   );
-  const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem;
+  const showReviewerFeedback = access.role === "reviewer" && !locked && activeSelection && !isInvalidItem
+    && !activeSelection.withdrawnAt
+    && !(activeSelection.kind === "check" && activeSelection.redactionMissing);
 
   const hasNotice = Boolean(
     (detailStale && detailLoadedAt)
@@ -697,6 +821,8 @@ export function EngagementDetailSheet({
     </Facts>
   );
 
+  const handoffRecordTitles = buildHandoffRecordTitles(selections, documentVersions);
+
   const overlays = (
     <>
       <EngagementCommandDialogs
@@ -719,6 +845,8 @@ export function EngagementDetailSheet({
       <HandoffExportPanel
         access={access}
         engagementId={engagementId}
+        restrictedExportClasses={restrictedClasses}
+        recordTitles={handoffRecordTitles}
         isOpen={exporting}
         onClose={() => setExporting(false)}
         onMissing={() => {
@@ -726,6 +854,51 @@ export function EngagementDetailSheet({
           refreshDetail();
         }}
         onAuthFailure={onAuthFailure}
+      />
+
+      {canManageProgram && !locked && (
+        <ExportRestrictionsDialog
+          isOpen={editingRestrictions}
+          access={access}
+          engagement={engagement}
+          onClose={() => {
+            setEditingRestrictions(false);
+            const trigger = restrictionsTriggerRef.current;
+            restrictionsTriggerRef.current = null;
+            restoreTriggerFocus(trigger);
+          }}
+          onSaved={() => {
+            setEditingRestrictions(false);
+            const trigger = restrictionsTriggerRef.current;
+            restrictionsTriggerRef.current = null;
+            restoreTriggerFocus(trigger);
+            refreshDetail();
+            onRevoked();
+            toast.done("Export restrictions updated");
+          }}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+
+      <ReasonDialog
+        isOpen={withdrawingSelection !== undefined}
+        onClose={closeWithdrawSelection}
+        title={withdrawingSelection
+          ? `Withdraw "${pinnedSelectionLabel(withdrawingSelection)}"?`
+          : "Withdraw access?"}
+        consequence={withdrawingSelection
+          ? `The reviewer will no longer be able to read ${pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.`
+          : undefined}
+        reasonLabel="Reason"
+        reasonPlaceholder="Explain why reviewer access is being withdrawn"
+        reasonValue={withdrawReason}
+        onReasonChange={setWithdrawReason}
+        reasonError={withdrawSubmitted ? withdrawReasonError : undefined}
+        actionLabel="Withdraw access"
+        actionVariant="destructive"
+        isSubmitting={withdrawBusy}
+        error={withdrawError || undefined}
+        onSubmit={() => void confirmWithdrawSelection()}
       />
 
       {operator && !locked && settingType && (
@@ -1010,12 +1183,54 @@ export function EngagementDetailSheet({
                   {selections.map((selection) => {
                     const key = selectionKey(selection);
                     const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-                    const label = pinnedSelectionLabel(selection);
+                    const label = selection.kind === "check" && selection.title === "[Withdrawn]"
+                      ? "Withdrawn check"
+                      : selection.kind === "check" && selection.title === "[Redacted]"
+                        ? "Restricted check"
+                        : pinnedSelectionLabel(selection);
+                    const labelStartsWithWithdrawn = /^withdrawn\b/i.test(label);
                     const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
+                    const isWithdrawn = Boolean(selection.withdrawnAt);
+                    const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
+                    const redaction = selection.kind === "check" && selection.redacted ? selection.redaction : null;
+                    const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
+                    const isTombstoned = selection.kind === "check" && Boolean(selection.tombstonedAt) && !redaction;
+                    const hideReviewerOpen = access.role === "reviewer" && (isWithdrawn || isRedactionMissing);
+                    const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
+                    const supportingItems = [
+                      selfReported ? SELF_REPORTED : false,
+                      redaction ? (
+                        <Fragment key="redacted-digest">
+                          Redacted derivative <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+                        </Fragment>
+                      ) : false,
+                      redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
+                      isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
+                        <Fragment key="tombstoned">
+                          Tombstoned <DateText value={selection.tombstonedAt} withTime />
+                        </Fragment>
+                      ) : false,
+                      isWithdrawn && !labelStartsWithWithdrawn ? "Withdrawn" : false,
+                      isWithdrawn && withdrawnActor ? (
+                        <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
+                      ) : false,
+                      isWithdrawn && withdrawnActor ? personStatus(withdrawnActor) : false,
+                      isWithdrawn && selection.withdrawnAt ? (
+                        <DateText key="withdrawn-at" value={selection.withdrawnAt} withTime />
+                      ) : false,
+                    ].filter(Boolean);
+                    const bodyLine = isRedactionMissing && !isWithdrawn
+                      ? "A redacted derivative has not yet been prepared for this check."
+                      : isWithdrawn && selection.withdrawnReason
+                        ? `Reason: ${selection.withdrawnReason}`
+                        : null;
+                    const hasDetails = supportingItems.length > 0 || bodyLine !== null;
                     return (
                       <ListItem
                         key={key}
-                        label={(
+                        label={hideReviewerOpen ? (
+                          <Text>{label}</Text>
+                        ) : (
                           <Link
                             href={engagementHref({ engagementId: engagement.id, item: selection, followUpId: requestedFollowUpId })}
                             aria-current={selected ? "true" : undefined}
@@ -1028,8 +1243,34 @@ export function EngagementDetailSheet({
                             {label}
                           </Link>
                         )}
-                        description={selfReported ? <Text type="supporting" color="secondary">{SELF_REPORTED}</Text> : undefined}
-                        endContent={selected ? <Text type="supporting" color="secondary">Selected</Text> : undefined}
+                        description={hasDetails ? (
+                          <TightStack>
+                            {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
+                            {bodyLine && <Text color="secondary">{bodyLine}</Text>}
+                          </TightStack>
+                        ) : undefined}
+                        endContent={(selected || showWithdrawMenu) ? (
+                          <InlineRow>
+                            {selected && <Text type="supporting" color="secondary">Selected</Text>}
+                            {showWithdrawMenu && (
+                              <MoreMenu
+                                ref={(el) => {
+                                  if (el) selectionMenuRefs.current.set(key, el);
+                                  else selectionMenuRefs.current.delete(key);
+                                }}
+                                label={`More actions for ${label}`}
+                                alignment="end"
+                                items={[
+                                  {
+                                    label: "Withdraw access",
+                                    variant: "destructive",
+                                    onClick: () => openWithdrawSelection(selection),
+                                  },
+                                ]}
+                              />
+                            )}
+                          </InlineRow>
+                        ) : undefined}
                       />
                     );
                   })}
@@ -1044,6 +1285,7 @@ export function EngagementDetailSheet({
                 <PinnedEvidencePanel
                   engagementId={engagementId}
                   selection={activeSelection}
+                  pinnedSelection={activeSelection}
                   checkEvidence={checkEvidence}
                   reportEvidence={reportEvidence}
                   loading={evidenceLoading}
@@ -1300,6 +1542,11 @@ export function EngagementDetailSheet({
             </MetadataListItem>
           )}
         </Facts>
+        {restrictedClasses.length > 0 && (
+          <Text color="secondary">
+            Export restrictions: Redacted derivatives only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+          </Text>
+        )}
       </Region>
     </Page>
   );

@@ -380,6 +380,7 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         settings={settings}
+        onAccessChange={onAccessChange}
       />
     </Page>
   );

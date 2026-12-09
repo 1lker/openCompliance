@@ -13,6 +13,7 @@ import type { WorkspaceView } from "./workspace-session/types";
 const labels: Record<WorkspaceView, string> = {
   overview: "Loading workspace overview",
   evidence: "Loading evidence",
+  "evidence-retention": "Loading evidence retention",
   engagements: "Loading audit engagements",
   findings: "Loading external findings",
   "internal-audits": "Loading internal audits",
@@ -82,6 +83,7 @@ const labels: Record<WorkspaceView, string> = {
 const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number; filters?: number }> = {
   overview: { kind: "overview" },
   evidence: { kind: "split" },
+  "evidence-retention": { kind: "register", rows: 4 },
   engagements: { kind: "register", rows: 5 },
   findings: { kind: "register", rows: 5 },
   "internal-audits": { kind: "register", rows: 5 },

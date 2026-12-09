@@ -10,7 +10,13 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
-import { eventActor, isSystemActor } from "./eventLabels";
+import {
+  eventActor,
+  isSystemActor,
+  SYSTEM_RETENTION_ACTOR,
+  SYSTEM_RETENTION_ACTOR_LABEL,
+  systemActorLabel,
+} from "./eventLabels";
 import {
   activityFilterScopeKey,
   DEFAULT_ACTIVITY_FILTERS,
@@ -200,8 +206,9 @@ export function useActivityActors(
       }
     }
     byId.set("system", "System");
+    byId.set(SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL);
     for (const id of selectedActors) {
-      if (!byId.has(id)) byId.set(id, id === "system" ? "System" : UNKNOWN_MEMBER_LABEL);
+      if (!byId.has(id)) byId.set(id, systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL);
     }
     return [...byId.entries()]
       .map(([value, label]) => ({ value, label }))
@@ -389,6 +396,7 @@ export function useActivityRecordChoices(
     const byId = new Map<string, string>();
     if (recordType === "member") {
       for (const choice of actorChoices) {
+        if (choice.value === SYSTEM_RETENTION_ACTOR) continue;
         byId.set(choice.value, choice.label);
       }
     } else if (!isScopeError) {
