@@ -2,15 +2,18 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
+import { overlappingJiraStatuses } from "./JiraNotice";
 import {
   JIRA_RULE_ID,
   type JiraActor,
+  type JiraApprovalRule,
   type JiraConnection,
   type JiraLinkedPullRequest,
   type JiraTicketResult,
@@ -33,6 +36,12 @@ function issueTypesText(values: readonly string[] | null): string {
   if (values.length === 0) return "All issue types";
   if (values.length <= 2) return values.join(", ");
   return `${values.length} issue types`;
+}
+
+function approvalRuleLabel(rule: JiraApprovalRule | null): string | null {
+  if (rule === "jsm_approval_record") return "JSM approval";
+  if (rule === "workflow_status_transition") return "Workflow transition";
+  return null;
 }
 
 function actorText(actor: JiraActor | null): string | null {
@@ -80,8 +89,16 @@ function emptyReason(connection: JiraConnection): string {
   if (run.failure !== null) {
     return "The latest run could not read tickets from Jira Cloud, so no tickets were evaluated. Fix the connection issue above and run again.";
   }
+  const overlapping = overlappingJiraStatuses(connection.parameters);
+  if (
+    run.assessment.coverageReasons.includes("setting_not_set")
+    && run.assessment.missingParameters.length === 0
+    && overlapping.length > 0
+  ) {
+    return `Approved and implemented statuses overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`;
+  }
   if (run.assessment.missingParameters.length > 0 || run.assessment.coverageReasons.includes("setting_not_set")) {
-    return "Set Jira project keys, issue types, implemented statuses, and the audit period on the test's Settings page, then run again.";
+    return "Set Jira project keys, issue types, approved statuses for non-Service Management projects, implemented statuses, and the audit period on the test's Settings page, then run again.";
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
     return "Jira Cloud refused a required read scope, so no tickets were evaluated. Grant the missing scope and run again.";
@@ -108,7 +125,7 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
         <MachineText><BreakAtSeparators value={item.key} /></MachineText>
         <Text weight="semibold">{item.title || item.key}</Text>
       </InlineRow>
-      <InlineFacts items={[item.issueType, item.currentStatus]} />
+      <InlineFacts items={[item.issueType, item.currentStatus, approvalRuleLabel(item.approvalRule)]} />
       <LinkedPullRequests links={item.linkedPullRequests} />
     </TightStack>
   );
@@ -148,6 +165,14 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
     renderCell: (item) => {
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
+      const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
+      const approvalFact = approver && item.approvalAt
+        ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
+        : approver
+          ? `Approved by ${approver}`
+          : item.approvalAt
+            ? <>Approved <DateText value={item.approvalAt} withTime /></>
+            : null;
       return (
         <TightStack>
           <InlineRow>
@@ -156,15 +181,19 @@ function TicketsTable({ tickets }: { tickets: readonly JiraTicketResult[] }) {
           </InlineRow>
           <InlineFacts
             items={[
-              item.issueType,
-              requester ? `Requested by ${requester}` : "Requester missing",
-              approver ? `Approved by ${approver}` : null,
-              item.approvalAt ? <>Approved <DateText value={item.approvalAt} withTime /></> : null,
+              requester ? `Requester ${requester}` : "Requester missing",
+              approvalFact,
               item.implementedAt ? <>Implemented <DateText value={item.implementedAt} withTime /></> : null,
             ]}
           />
-          <LinkedPullRequests links={item.linkedPullRequests} />
-          {standingCell(item)}
+          <InlineRow>
+            {standingCell(item)}
+            {safeLinks.map((pr, index) => (
+              <Link key={pr.url} href={pr.url} isExternalLink hasUnderline>
+                {pullRequestLabel(pr, index)}
+              </Link>
+            ))}
+          </InlineRow>
         </TightStack>
       );
     },
@@ -203,11 +232,18 @@ export default function JiraTicketsRegion({
     ? run.assessment
     : null;
   const tickets = assessment ? assessment.tickets : [];
+  const meta = assessment
+    && run?.failure === null
+    && hasCompleteCollection(assessment)
+    && assessment.sampledTickets > 0
+    ? `${assessment.approved} of ${assessment.sampledTickets} approved`
+    : undefined;
 
   return (
     <Region
       title="Sampled tickets"
-      description="Implemented change and access request tickets from configured Jira projects, verified for independent Jira Service Management approval before implementation."
+      meta={meta}
+      description="Implemented change and access tickets from configured Jira projects, verified via Jira Service Management approval records or workflow status transitions before implementation."
       actions={<Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
     >
       <Facts placement="page" aria-label="Approval check parameters">
@@ -217,19 +253,26 @@ export default function JiraTicketsRegion({
         <MetadataListItem label="Issue types">
           <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
         </MetadataListItem>
+        <MetadataListItem label="Approved statuses">
+          <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
+        </MetadataListItem>
         <MetadataListItem label="Implemented statuses">
           <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />
         </MetadataListItem>
         <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
-        {assessment && assessment.sampledTickets > 0 && (
-          <MetadataListItem label="Approved">{`${assessment.approved} of ${assessment.sampledTickets}`}</MetadataListItem>
-        )}
       </Facts>
 
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} />
       ) : (
         <Text color="secondary">{emptyReason(connection)}</Text>
+      )}
+
+      {assessment?.issueLinkingDisabled && (
+        <Text color="secondary">
+          Jira Issue Linking is disabled on this site, so linked pull requests could not be read; approval checks
+          completed normally.
+        </Text>
       )}
     </Region>
   );

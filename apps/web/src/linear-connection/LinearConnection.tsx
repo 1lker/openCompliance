@@ -491,9 +491,8 @@ export default function LinearConnection({ access }: {
         />
         <LinearAccessRegion
           scopes={connection.scopes}
-          organization={connection.organization}
           configured={false}
-          description="The read-only connection uses an OAuth 2.0 bearer token file on the server against Linear's official GraphQL endpoint. Personal API Keys are not accepted, and no credential is entered or stored in Open Compliance."
+          description="Read-only Linear GraphQL scope using a server-managed OAuth 2.0 bearer token file. No credential is entered or stored in Open Compliance."
         />
       </Page>
     );
@@ -570,7 +569,9 @@ export default function LinearConnection({ access }: {
     <ContentStack as="section" aria-label="Connection">
       <Facts placement="page">
         <MetadataListItem label="Organization">
-          <MachineText><BreakAtSeparators value={connection.organization ?? "Not available"} /></MachineText>
+          {connection.organization
+            ? <MachineText><BreakAtSeparators value={connection.organization} /></MachineText>
+            : "Not available"}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
@@ -641,9 +642,8 @@ export default function LinearConnection({ access }: {
 
       <LinearAccessRegion
         scopes={connection.scopes}
-        organization={connection.organization}
         configured
-        description="The read-only Linear OAuth scope required for teams, issues, state transitions, and linked pull requests. Each run reads the server token file fresh and sends read-only GraphQL queries."
+        description="Read-only Linear OAuth scope used on each run. The server token file is read fresh for read-only GraphQL queries."
       />
     </Page>
   );

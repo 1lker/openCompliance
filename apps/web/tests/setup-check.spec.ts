@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const edrProbes: Probe[] = [
+  const connectorProbes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -617,8 +617,22 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
       hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "jira_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_JIRA_TOKEN_FILE before restarting.",
+    },
+    { id: "jira_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "linear_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_LINEAR_TOKEN_FILE before restarting.",
+    },
+    { id: "linear_workspace", status: "skipped", code: "not_configured" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -638,76 +652,22 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
-});
 
-test("lists Jira Cloud probes with their marks, connection states and setting names", async ({ page }) => {
-  await mockSession(page, operator);
-  let jiraProbes: Probe[] = [
-    ...working,
-    { id: "jira_connection", status: "ok", code: "jira_configured" },
-    { id: "jira_workspace", status: "ok", code: "workspace_exists" },
-  ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(jiraProbes, "open_evidence") }));
-  await page.goto("/setup-check");
-
-  const connectors = page.getByRole("list", { name: "Connectors items" });
   const jira = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connection" });
-  await expect(jira.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(jira.locator('[data-status-form="failure"]')).toBeVisible();
   await expect(jira.locator("[data-mark]")).toHaveCount(1);
+  await expect(jira.locator("code", { hasText: "OPEN_COMPLIANCE_JIRA_TOKEN_FILE" })).toHaveCount(1);
 
   const jiraWorkspace = connectors.getByRole("listitem").filter({ hasText: "Jira Cloud connector workspace" });
-  await expect(jiraWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(jiraWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(jiraWorkspace.locator("[data-mark]")).toHaveCount(1);
 
-  // Failed token file setting highlights the setting name in code.
-  jiraProbes = [
-    ...working,
-    {
-      id: "jira_connection",
-      status: "failed",
-      code: "missing_setting",
-      hint: "Set OPEN_COMPLIANCE_JIRA_TOKEN_FILE before restarting.",
-    },
-    { id: "jira_workspace", status: "skipped", code: "not_configured" },
-  ];
-  await page.reload();
-  await expect(jira.locator('[data-status-form="failure"]')).toBeVisible();
-  await expect(jira.locator("code", { hasText: "OPEN_COMPLIANCE_JIRA_TOKEN_FILE" })).toHaveCount(1);
-  await expect(jiraWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
-});
-
-test("lists Linear probes with their marks, connection states and setting names", async ({ page }) => {
-  await mockSession(page, operator);
-  let linearProbes: Probe[] = [
-    ...working,
-    { id: "linear_connection", status: "ok", code: "linear_configured" },
-    { id: "linear_workspace", status: "ok", code: "workspace_exists" },
-  ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(linearProbes, "open_evidence") }));
-  await page.goto("/setup-check");
-
-  const connectors = page.getByRole("list", { name: "Connectors items" });
   const linear = connectors.getByRole("listitem").filter({ hasText: "Linear connection" });
-  await expect(linear.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(linear.locator('[data-status-form="failure"]')).toBeVisible();
   await expect(linear.locator("[data-mark]")).toHaveCount(1);
+  await expect(linear.locator("code", { hasText: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE" })).toHaveCount(1);
 
   const linearWorkspace = connectors.getByRole("listitem").filter({ hasText: "Linear connector workspace" });
-  await expect(linearWorkspace.locator('[data-status-form="on"]')).toBeVisible();
-  await expect(linearWorkspace.locator("[data-mark]")).toHaveCount(1);
-
-  // Failed token file setting highlights the setting name in code.
-  linearProbes = [
-    ...working,
-    {
-      id: "linear_connection",
-      status: "failed",
-      code: "missing_setting",
-      hint: "Set OPEN_COMPLIANCE_LINEAR_TOKEN_FILE before restarting.",
-    },
-    { id: "linear_workspace", status: "skipped", code: "not_configured" },
-  ];
-  await page.reload();
-  await expect(linear.locator('[data-status-form="failure"]')).toBeVisible();
-  await expect(linear.locator("code", { hasText: "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE" })).toHaveCount(1);
   await expect(linearWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(linearWorkspace.locator("[data-mark]")).toHaveCount(1);
 });

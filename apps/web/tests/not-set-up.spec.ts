@@ -222,7 +222,7 @@ const notSetUpConnectors: ReadonlyArray<{
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
       ],
-      parameters: { projectKeys: null, issueTypes: null, implementedStatuses: null, lookbackDays: null },
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
       latestRun: null,
     },
   },

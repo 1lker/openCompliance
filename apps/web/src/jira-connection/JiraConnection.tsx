@@ -493,8 +493,9 @@ export default function JiraConnection({ access }: {
           scopes={connection.scopes}
           authMode={connection.authMode}
           cloudId={connection.cloudId}
+          siteUrl={connection.siteUrl}
           configured={false}
-          description="The read-only connection uses an OAuth 2.0 bearer token or Atlassian Scoped API Token file on the server against Atlassian's official Cloud API gateway. No credential is entered or stored in Open Compliance."
+          description="Read-only Atlassian Cloud API scopes against Atlassian's official gateway. Uses a server-managed OAuth 2.0 bearer token or Atlassian Scoped API Token file; no credential is entered or stored in Open Compliance."
         />
       </Page>
     );
@@ -567,11 +568,14 @@ export default function JiraConnection({ access }: {
     }
     : null;
 
+  const siteLabel = jiraSiteLabel(connection.siteUrl, connection.cloudId);
   const facts = (
     <ContentStack as="section" aria-label="Connection">
       <Facts placement="page">
         <MetadataListItem label="Site">
-          <MachineText><BreakAtSeparators value={jiraSiteLabel(connection.siteUrl, connection.cloudId)} /></MachineText>
+          {siteLabel
+            ? <MachineText><BreakAtSeparators value={siteLabel} /></MachineText>
+            : "Not available"}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
@@ -644,8 +648,9 @@ export default function JiraConnection({ access }: {
         scopes={connection.scopes}
         authMode={connection.authMode}
         cloudId={connection.cloudId}
+        siteUrl={connection.siteUrl}
         configured
-        description="The read-only Atlassian scopes required for ticket listings, status transitions, Jira Service Management approvals, and user identities. Each run reads the server token file fresh and sends read-only GET requests."
+        description="Read-only Atlassian Cloud API scopes used on each run. The server token file is read fresh for read-only GET requests."
       />
     </Page>
   );

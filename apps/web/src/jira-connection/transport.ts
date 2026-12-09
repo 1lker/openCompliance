@@ -23,6 +23,7 @@ export type JiraStatusTransition = JiraTicketResult["transitions"][number];
 export type JiraLinkedPullRequest = JiraTicketResult["linkedPullRequests"][number];
 export type JiraRunFailure = NonNullable<JiraRun["failure"]>;
 export type JiraTicketStanding = JiraTicketResult["standing"];
+export type JiraApprovalRule = components["schemas"]["JiraApprovalRule"];
 export type JiraAuthMode = NonNullable<JiraConnection["authMode"]>;
 
 export const JIRA_PATH = "/api/connectors/jira";
@@ -43,7 +44,9 @@ const standings = new Set([
   "unreadable_approval",
   "missing_requester",
   "approver_identity_missing",
+  "setting_not_set",
 ]);
+const approvalRules = new Set(["jsm_approval_record", "workflow_status_transition"]);
 
 function isNullableCount(value: unknown): value is number | null {
   return value === null || isNonNegativeSafeInteger(value);
@@ -74,6 +77,7 @@ function isParameters(value: unknown): value is JiraParameters {
   return isRecord(value)
     && (value.projectKeys === null || isStringArray(value.projectKeys))
     && (value.issueTypes === null || isStringArray(value.issueTypes))
+    && (value.approvedStatuses === null || isStringArray(value.approvedStatuses))
     && (value.implementedStatuses === null || isStringArray(value.implementedStatuses))
     && isNullableCount(value.lookbackDays);
 }
@@ -112,6 +116,7 @@ function isTicketResult(value: unknown): value is JiraTicketResult {
     && isNullableTimestamp(value.implementedAt)
     && Array.isArray(value.transitions) && value.transitions.every(isStatusTransition)
     && Array.isArray(value.linkedPullRequests) && value.linkedPullRequests.every(isLinkedPullRequest)
+    && (value.approvalRule === null || (typeof value.approvalRule === "string" && approvalRules.has(value.approvalRule)))
     && typeof value.standing === "string" && standings.has(value.standing)
     && typeof value.reason === "string";
 }
@@ -122,6 +127,7 @@ function isAssessment(value: unknown): value is JiraAssessment {
     && typeof value.coverage === "string" && coverages.has(value.coverage)
     && isCoverageReasons(value.coverageReasons)
     && isStringArray(value.missingParameters)
+    && (value.issueLinkingDisabled === undefined || typeof value.issueLinkingDisabled === "boolean")
     && isNonNegativeSafeInteger(value.sampledTickets)
     && isNonNegativeSafeInteger(value.approved)
     && isNonNegativeSafeInteger(value.selfApproved)
@@ -161,7 +167,18 @@ function decodeConnection(payload: unknown): JiraConnection {
   ) {
     throw new Error("Invalid Jira Cloud connection");
   }
-  return payload as unknown as JiraConnection;
+  const connection = payload as unknown as JiraConnection;
+  if (!connection.latestRun) return connection;
+  return {
+    ...connection,
+    latestRun: {
+      ...connection.latestRun,
+      assessment: {
+        ...connection.latestRun.assessment,
+        issueLinkingDisabled: connection.latestRun.assessment.issueLinkingDisabled ?? false,
+      },
+    },
+  };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object) {

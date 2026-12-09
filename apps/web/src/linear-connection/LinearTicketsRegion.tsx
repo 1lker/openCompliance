@@ -2,12 +2,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
+import { overlappingLinearStates } from "./LinearNotice";
 import {
   LINEAR_RULE_ID,
   type LinearActor,
@@ -80,6 +82,14 @@ function emptyReason(connection: LinearConnection): string {
   if (run.failure !== null) {
     return "The latest run could not read issues from Linear, so no issues were evaluated. Fix the connection issue above and run again.";
   }
+  const overlapping = overlappingLinearStates(connection.parameters);
+  if (
+    run.assessment.coverageReasons.includes("setting_not_set")
+    && run.assessment.missingParameters.length === 0
+    && overlapping.length > 0
+  ) {
+    return `Approved and implemented workflow states overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`;
+  }
   if (run.assessment.missingParameters.length > 0 || run.assessment.coverageReasons.includes("setting_not_set")) {
     return "Set Linear team keys, issue labels, approved workflow states, implemented workflow states, and the audit period on the test's Settings page, then run again.";
   }
@@ -148,6 +158,14 @@ function TicketsTable({ tickets }: { tickets: readonly LinearTicketResult[] }) {
     renderCell: (item) => {
       const requester = actorText(item.requester);
       const approver = actorText(item.approver);
+      const safeLinks = item.linkedPullRequests.filter((pr) => isHttpsLink(pr.url));
+      const approvalFact = approver && item.approvalAt
+        ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
+        : approver
+          ? `Approved by ${approver}`
+          : item.approvalAt
+            ? <>Approved <DateText value={item.approvalAt} withTime /></>
+            : null;
       return (
         <TightStack>
           <InlineRow>
@@ -156,15 +174,19 @@ function TicketsTable({ tickets }: { tickets: readonly LinearTicketResult[] }) {
           </InlineRow>
           <InlineFacts
             items={[
-              item.teamKey,
-              requester ? `Created by ${requester}` : "Creator missing",
-              approver ? `Approved by ${approver}` : null,
-              item.approvalAt ? <>Approved <DateText value={item.approvalAt} withTime /></> : null,
+              requester ? `Creator ${requester}` : "Creator missing",
+              approvalFact,
               item.implementedAt ? <>Implemented <DateText value={item.implementedAt} withTime /></> : null,
             ]}
           />
-          <LinkedPullRequests links={item.linkedPullRequests} />
-          {standingCell(item)}
+          <InlineRow>
+            {standingCell(item)}
+            {safeLinks.map((pr, index) => (
+              <Link key={pr.url} href={pr.url} isExternalLink hasUnderline>
+                {pullRequestLabel(pr, index)}
+              </Link>
+            ))}
+          </InlineRow>
         </TightStack>
       );
     },
@@ -203,7 +225,10 @@ export default function LinearTicketsRegion({
     ? run.assessment
     : null;
   const tickets = assessment ? assessment.tickets : [];
-  const meta = assessment && assessment.sampledTickets > 0
+  const meta = assessment
+    && run?.failure === null
+    && hasCompleteCollection(assessment)
+    && assessment.sampledTickets > 0
     ? `${assessment.approved} of ${assessment.sampledTickets} approved`
     : undefined;
 

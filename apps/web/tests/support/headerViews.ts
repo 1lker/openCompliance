@@ -420,7 +420,7 @@ export const connections = {
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: null },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: null },
       ],
-      parameters: { projectKeys: null, issueTypes: null, implementedStatuses: null, lookbackDays: null },
+      parameters: { projectKeys: null, issueTypes: null, approvedStatuses: null, implementedStatuses: null, lookbackDays: null },
       latestRun: null,
     },
     connected: {
@@ -433,12 +433,13 @@ export const connections = {
         { scope: "read:servicedesk-request", purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.", granted: true },
         { scope: "read:jira-user", purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.", granted: true },
       ],
-      parameters: { projectKeys: ["chg"], issueTypes: ["change"], implementedStatuses: ["done"], lookbackDays: 30 },
+      parameters: { projectKeys: ["chg"], issueTypes: ["change"], approvedStatuses: ["approved"], implementedStatuses: ["done"], lookbackDays: 30 },
       latestRun: {
         trigger: "scheduled", startedAt: "2026-12-08T08:59:30Z", finishedAt: "2026-12-08T09:00:00Z",
         outcome: "passed", failure: null, checkId: "check-jira-1",
         assessment: {
           outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          issueLinkingDisabled: false,
           sampledTickets: 1, approved: 1, selfApproved: 0, unapproved: 0, approvedAfterImplementation: 0, undecided: 0,
           tickets: [], ticketsWithoutApproval: [],
         },

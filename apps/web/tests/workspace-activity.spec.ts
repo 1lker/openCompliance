@@ -1012,62 +1012,34 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon and Microsoft Defender for Endpoint runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741014", "crowdstrike_falcon_collected"),
-    event("9007199254741013", "crowdstrike_falcon_schedule_configured"),
-    event("9007199254741012", "microsoft_defender_endpoint_collected"),
-    event("9007199254741011", "microsoft_defender_endpoint_schedule_configured"),
+    event("9007199254741018", "crowdstrike_falcon_collected"),
+    event("9007199254741017", "crowdstrike_falcon_schedule_configured"),
+    event("9007199254741016", "microsoft_defender_endpoint_collected"),
+    event("9007199254741015", "microsoft_defender_endpoint_schedule_configured"),
+    event("9007199254741014", "jira_collected"),
+    event("9007199254741013", "jira_schedule_configured"),
+    event("9007199254741012", "linear_collected"),
+    event("9007199254741011", "linear_schedule_configured"),
   ], nextBefore: null } }));
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(8);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
   await expect(rows.nth(2)).toContainText("Microsoft Defender for Endpoint check run");
   await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
-});
-
-test("Jira Cloud runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
-  await mockSession(page, () => operator);
-  const event = (id: string, kind: string) => ({
-    ...first, id, kind, memberId: operator.memberId,
-    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
-  });
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741016", "jira_collected"),
-    event("9007199254741015", "jira_schedule_configured"),
-  ], nextBefore: null } }));
-  await page.goto("/activity");
-  const rows = activityRows(page);
-  await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  await expect(rows.nth(0)).toContainText("Jira Cloud check run");
-  await expect(rows.nth(1)).toContainText("Jira Cloud schedule updated");
-});
-
-test("Linear runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
-  await mockSession(page, () => operator);
-  const event = (id: string, kind: string) => ({
-    ...first, id, kind, memberId: operator.memberId,
-    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
-  });
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741018", "linear_collected"),
-    event("9007199254741017", "linear_schedule_configured"),
-  ], nextBefore: null } }));
-  await page.goto("/activity");
-  const rows = activityRows(page);
-  await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
-  await expect(rows.nth(0)).toContainText("Linear check run");
-  await expect(rows.nth(1)).toContainText("Linear schedule updated");
+  await expect(rows.nth(4)).toContainText("Jira Cloud check run");
+  await expect(rows.nth(5)).toContainText("Jira Cloud schedule updated");
+  await expect(rows.nth(6)).toContainText("Linear check run");
+  await expect(rows.nth(7)).toContainText("Linear schedule updated");
 });
 
 test("a due date change names the request, both due dates, the reason and who changed it", async ({ page }) => {

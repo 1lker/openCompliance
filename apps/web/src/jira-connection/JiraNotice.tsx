@@ -8,6 +8,7 @@ import { SettingCode } from "../ui/layout";
 import {
   JIRA_RULE_ID,
   type JiraConnection,
+  type JiraParameters,
   type JiraRunFailure,
 } from "./transport";
 
@@ -26,13 +27,32 @@ const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 export const PARAMETER_LABELS: Record<string, string> = {
   project_keys: "Jira project keys",
   issue_types: "Change and access issue types",
+  approved_statuses: "Approved statuses",
   implemented_statuses: "Implemented statuses",
   lookback_days: "Audit period in days",
   projectKeys: "Jira project keys",
   issueTypes: "Change and access issue types",
+  approvedStatuses: "Approved statuses",
   implementedStatuses: "Implemented statuses",
   lookbackDays: "Audit period in days",
 };
+
+export function overlappingJiraStatuses(parameters: JiraParameters): string[] {
+  if (!parameters.approvedStatuses || !parameters.implementedStatuses) return [];
+  const implemented = new Set(
+    parameters.implementedStatuses.map((status) => status.trim().toLowerCase()).filter(Boolean),
+  );
+  const seen = new Set<string>();
+  const overlapping: string[] = [];
+  for (const raw of parameters.approvedStatuses) {
+    const trimmed = raw.trim();
+    const key = trimmed.toLowerCase();
+    if (!key || seen.has(key) || !implemented.has(key)) continue;
+    seen.add(key);
+    overlapping.push(trimmed);
+  }
+  return overlapping;
+}
 
 const FAILURES: Record<JiraRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   token_unreadable: {
@@ -238,7 +258,7 @@ export default function JiraNotice({ connection, dataFailure }: {
             ? "Jira Service Management approval records could not be found"
             : "Jira Cloud tickets could not be read completely"}
           description={missingApprovalRecord
-            ? "One or more sampled tickets had no Jira Service Management approval record (non-JSM project or plan without JSM approvals), so the check recorded insufficient evidence."
+            ? "One or more sampled Jira Service Management tickets had no approval record available on this site or plan, so the check recorded insufficient evidence."
             : "Jira Cloud did not return a complete ticket, history, or approval reading in the latest run, so the check recorded insufficient evidence. Run again."}
         />
       );
@@ -246,6 +266,28 @@ export default function JiraNotice({ connection, dataFailure }: {
   }
 
   if (assessment && (assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set"))) {
+    const overlapping = overlappingJiraStatuses(connection.parameters);
+    if (
+      assessment.coverageReasons.includes("setting_not_set")
+      && assessment.missingParameters.length === 0
+      && overlapping.length > 0
+    ) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="Approved and implemented statuses overlap"
+          description={(
+            <>
+              {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
+              implemented statuses. Make them disjoint on{" "}
+              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              then run again.
+            </>
+          )}
+        />
+      );
+    }
     const labelText = assessment.missingParameters.length > 0
       ? missingParameterNames(assessment.missingParameters)
       : "test settings";
@@ -256,7 +298,8 @@ export default function JiraNotice({ connection, dataFailure }: {
         title={`Set ${labelText} before deciding ticket approvals`}
         description={(
           <>
-            Configure the Jira projects, issue types, implemented statuses, and audit period on{" "}
+            Configure the Jira projects, issue types, approved statuses for non-Service Management projects, implemented
+            statuses, and audit period on{" "}
             <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
             then run again.
           </>

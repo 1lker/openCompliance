@@ -10,7 +10,7 @@ import type { LinearScope } from "./transport";
 const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
   {
     scope: "read",
-    purpose: "Read-only GraphQL access to workspace identity, accessible teams, issues in configured teams, workflow state transitions, and pull-request attachments.",
+    purpose: "Read-only GraphQL access to workspace identity, accessible teams, active and archived issues in configured teams, workflow state transitions, and pull request attachments.",
     granted: null,
   },
 ];
@@ -22,12 +22,10 @@ const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
  */
 export default function LinearAccessRegion({
   scopes,
-  organization,
   description,
   configured,
 }: {
   scopes: readonly LinearScope[];
-  organization: string | null;
   description: string;
   configured: boolean;
 }) {
@@ -40,16 +38,12 @@ export default function LinearAccessRegion({
       meta={displayedScopes.length === 1 ? "1 scope" : `${displayedScopes.length} scopes`}
       description={description}
     >
-      <Facts placement="page" aria-label="Credential model">
-        <MetadataListItem label="Signs in with">OAuth 2.0 bearer token file on the server</MetadataListItem>
-        {configured && organization && (
-          <MetadataListItem label="Organization">
-            <MachineText><BreakAtSeparators value={organization} /></MachineText>
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Personal API keys">Not accepted (grant read/write access)</MetadataListItem>
-        <MetadataListItem label="Plan requirement">Every Linear plan including Free</MetadataListItem>
-      </Facts>
+      {configured && (
+        <Facts placement="page" aria-label="Credential model">
+          <MetadataListItem label="Signs in with">OAuth 2.0 bearer token file on the server</MetadataListItem>
+          <MetadataListItem label="Plan support">Every Linear plan, including Free</MetadataListItem>
+        </Facts>
+      )}
       <Rows aria-label="Linear scopes">
         {displayedScopes.map((item) => {
           const status = (
@@ -74,12 +68,13 @@ export default function LinearAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        Works on every Linear plan including Free. Personal API Keys (lin_api_) are rejected because they grant
-        read/write access; only a read-only OAuth 2.0 token with the read scope is accepted. Linear has no native
-        approval object, so approvals are verified from workflow state transitions into configured approved states by an
-        actor other than the issue creator before implementation. Private teams are invisible to the API unless the
-        OAuth token&apos;s user belongs to them. Linear workspace Audit Logs require Linear Enterprise and are not read
-        by this check.
+        {!configured ? "Works on every Linear plan, including Free. " : ""}
+        Personal API keys (lin_api_) are refused because they use a different authentication header format and their
+        scopes cannot be checked from the key string. OAuth bearer tokens expire (24 hours for authorization-code
+        tokens; 30 days for client_credentials app tokens), so rotate the server token file externally. Approvals are
+        verified from workflow state transitions into configured approved states by an actor other than the issue
+        creator; private teams must be granted to the token&apos;s user or OAuth app, and Enterprise Audit Logs are not
+        read.
       </Text>
     </Region>
   );

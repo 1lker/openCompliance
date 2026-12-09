@@ -264,7 +264,7 @@ export const LIFECYCLES = {
     unreadable_approval: attention("Approval unreadable"),
     missing_requester: attention("Requester missing"),
     approver_identity_missing: attention("Approver identity missing"),
-    not_implemented: plain("Not implemented"),
+    setting_not_set: attention("Setting not set"),
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
   migration: { completed: done("Completed") },

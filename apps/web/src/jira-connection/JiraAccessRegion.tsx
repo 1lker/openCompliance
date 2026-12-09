@@ -10,12 +10,12 @@ import type { JiraAuthMode, JiraScope } from "./transport";
 const REQUIRED_JIRA_SCOPES: readonly JiraScope[] = [
   {
     scope: "read:jira-work",
-    purpose: "Search issues in configured projects, read status transition history, and read linked pull requests.",
+    purpose: "Search issues in configured projects, read status transition history, and read remote pull request links.",
     granted: null,
   },
   {
     scope: "read:servicedesk-request",
-    purpose: "Read Jira Service Management approval records, decisions, approvers, and completion timestamps.",
+    purpose: "Read Jira Service Management approval records for service_desk projects; not requested for other Jira project types.",
     granted: null,
   },
   {
@@ -25,10 +25,7 @@ const REQUIRED_JIRA_SCOPES: readonly JiraScope[] = [
   },
 ];
 
-function authModeLabel(authMode: JiraAuthMode | null, configured: boolean): string {
-  if (!configured) {
-    return "OAuth 2.0 bearer token or Atlassian Scoped API Token file on the server";
-  }
+function authModeLabel(authMode: JiraAuthMode | null): string {
   if (authMode === "scoped_api_token") {
     return "Atlassian Scoped API Token file on the server";
   }
@@ -38,14 +35,14 @@ function authModeLabel(authMode: JiraAuthMode | null, configured: boolean): stri
   return "Token file on the server";
 }
 
-export function jiraSiteLabel(siteUrl: string | null, cloudId: string | null): string {
+export function jiraSiteLabel(siteUrl: string | null, cloudId: string | null): string | null {
   if (siteUrl) return siteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
   if (cloudId) return cloudId;
-  return "Not available";
+  return null;
 }
 
 /**
- * The Jira Cloud read-only API scopes, credential model, project permissions, and JSM plan notes.
+ * The Jira Cloud read-only API scopes, credential model, project permissions, and approval rule notes.
  * Open Compliance never accepts or stores Jira tokens in the browser; each run reads the
  * operator-managed server token file fresh against the official Atlassian Cloud API gateway.
  */
@@ -53,12 +50,14 @@ export default function JiraAccessRegion({
   scopes,
   authMode,
   cloudId,
+  siteUrl,
   description,
   configured,
 }: {
   scopes: readonly JiraScope[];
   authMode: JiraAuthMode | null;
   cloudId: string | null;
+  siteUrl: string | null;
   description: string;
   configured: boolean;
 }) {
@@ -71,17 +70,16 @@ export default function JiraAccessRegion({
       meta={displayedScopes.length === 1 ? "1 scope" : `${displayedScopes.length} scopes`}
       description={description}
     >
-      <Facts placement="page" aria-label="Credential model">
-        <MetadataListItem label="Signs in with">{authModeLabel(authMode, configured)}</MetadataListItem>
-        {configured && cloudId && (
-          <MetadataListItem label="Cloud ID">
-            <MachineText><BreakAtSeparators value={cloudId} /></MachineText>
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Plan requirement">
-          JSM for approval records; JSM Premium or Enterprise for Change Management
-        </MetadataListItem>
-      </Facts>
+      {configured && (
+        <Facts placement="page" aria-label="Credential model">
+          <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
+          {cloudId && siteUrl && (
+            <MetadataListItem label="Cloud ID">
+              <MachineText><BreakAtSeparators value={cloudId} /></MachineText>
+            </MetadataListItem>
+          )}
+        </Facts>
+      )}
       <Rows aria-label="Jira Cloud scopes">
         {displayedScopes.map((item) => {
           const status = (
@@ -106,11 +104,11 @@ export default function JiraAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        The dedicated read-only Atlassian account also needs Browse projects permission on each configured project,
-        access to any issue security levels covering sampled changes or access requests, and customer-request view
-        permission for Jira Service Management approvals. Approval records require Jira Service Management (JSM
-        Premium or Enterprise for Change Management); projects without JSM approval records report insufficient
-        evidence.
+        The dedicated read-only Atlassian account needs Browse projects permission on each configured project and
+        visibility into relevant issue security levels; Jira Service Management projects also require customer-request
+        view access and a plan with JSM approvals (JSM Premium or Enterprise for Change Management). Service Management
+        projects verify JSM approval records only, while Jira Software and other project types verify workflow status
+        transitions using configured approved statuses.
       </Text>
     </Region>
   );

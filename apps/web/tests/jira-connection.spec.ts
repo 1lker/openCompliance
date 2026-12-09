@@ -69,6 +69,7 @@ function makeTicket(overrides: Partial<JiraTicketResult> = {}): JiraTicketResult
         title: "Rotate signing key #412",
       },
     ],
+    approvalRule: "jsm_approval_record",
     standing: "approved",
     reason: "Approved by Daniel Okafor before implementation.",
     ...overrides,
@@ -91,6 +92,7 @@ function baseConnection(overrides: Partial<JiraConnection> = {}): JiraConnection
     parameters: {
       projectKeys: ["chg", "it"],
       issueTypes: ["change", "access request"],
+      approvedStatuses: null,
       implementedStatuses: ["done", "implemented"],
       lookbackDays: 30,
     },
@@ -117,6 +119,7 @@ function passedConnection(overrides: Partial<JiraConnection> = {}): JiraConnecti
         coverage: "complete",
         coverageReasons: [],
         missingParameters: [],
+        issueLinkingDisabled: false,
         sampledTickets: 1,
         approved: 1,
         selfApproved: 0,
@@ -186,6 +189,7 @@ function failedConnection(overrides: Partial<JiraConnection> = {}): JiraConnecti
         coverage: "complete",
         coverageReasons: [],
         missingParameters: [],
+        issueLinkingDisabled: false,
         sampledTickets: 3,
         approved: 0,
         selfApproved: 1,
@@ -232,7 +236,13 @@ test("shows the not-configured state with every required scope and reason and ne
       siteUrl: null,
       authMode: null,
       health: "not_configured",
-      parameters: { projectKeys: null, issueTypes: null, implementedStatuses: null, lookbackDays: null },
+      parameters: {
+        projectKeys: null,
+        issueTypes: null,
+        approvedStatuses: null,
+        implementedStatuses: null,
+        lookbackDays: null,
+      },
     }),
   }));
 
@@ -241,6 +251,7 @@ test("shows the not-configured state with every required scope and reason and ne
   await expectNotSetUp(page.getByRole("group", { name: "Jira Cloud", exact: true }), { isOperator: true });
 
   const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion.locator("dl")).toHaveCount(0);
   const scopeList = accessRegion.getByRole("list", { name: "Jira Cloud scopes" });
   for (const expected of defaultScopes) {
     const item = scopeList.getByRole("listitem").filter({ hasText: expected.scope });
@@ -248,9 +259,6 @@ test("shows the not-configured state with every required scope and reason and ne
     await expect(item).toContainText(expected.purpose);
     await expect(item.locator('[data-status-form="plain"]')).toHaveCount(1);
   }
-  await expect(accessRegion).toContainText(/Browse projects/i);
-  await expect(accessRegion).toContainText(/issue security levels/i);
-  await expect(accessRegion).toContainText(/JSM Premium or Enterprise/i);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
@@ -303,6 +311,7 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
 
   // Sampled tickets region links directly to the test's Settings tab and renders ticket evidence.
   const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText("1 of 1 approved");
   await expect(ticketsRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", SETTINGS_HREF);
   const ticketsTable = page.getByRole("table", { name: "Jira Cloud sampled tickets" });
@@ -413,7 +422,7 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   const missingScopeItem = accessRegion.getByRole("listitem").filter({ hasText: "read:servicedesk-request" });
   await expect(missingScopeItem.locator('[data-status-form="attention"]')).toHaveCount(1);
 
-  // Unreadable ticket listing (pagination gap) -> insufficient evidence and status banner.
+  // Unreadable ticket listing (partial pagination gap) -> insufficient evidence, status banner, and hidden approval ratio.
   state = passedConnection({
     health: "degraded",
     scopes: grantedScopes,
@@ -424,18 +433,19 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
       assessment: {
         ...passedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
-        coverage: "unknown",
+        coverage: "partial",
         coverageReasons: ["pagination_gap"],
-        sampledTickets: 0,
-        approved: 0,
-        tickets: [],
+        sampledTickets: 2,
+        approved: 1,
+        tickets: [makeTicket()],
       },
     },
   });
   await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/pagination|ended early/i);
-  await expect(page.getByRole("region", { name: "Sampled tickets" }).locator("dl dt", { hasText: /^Approved$/ })).toHaveCount(0);
+  await expect(testsTable).not.toContainText("1 of 2 approved");
+  await expect(page.getByRole("region", { name: "Sampled tickets" })).not.toContainText("1 of 2 approved");
 
   // Undecided ticket standings (unavailable JSM approval, unreadable history/approval, missing requester/approver) -> insufficient evidence.
   state = passedConnection({
@@ -561,7 +571,13 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   // Unset test settings -> insufficient evidence and notice linking to /tests?rule=jira.change-and-access-approvals&tab=settings.
   state = passedConnection({
     health: "configured",
-    parameters: { projectKeys: null, issueTypes: null, implementedStatuses: null, lookbackDays: null },
+    parameters: {
+      projectKeys: null,
+      issueTypes: null,
+      approvedStatuses: null,
+      implementedStatuses: null,
+      lookbackDays: null,
+    },
     latestRun: {
       ...passedConnection().latestRun!,
       outcome: "insufficient_evidence",
@@ -582,6 +598,149 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(testsTable).toContainText("Jira project keys");
+
+  // Non-JSM workflow-transition ticket with approved_statuses unset -> setting_not_set standing and Approved statuses notice.
+  state = passedConnection({
+    health: "verified",
+    scopes: defaultScopes.map((item) => ({
+      ...item,
+      granted: item.scope === "read:servicedesk-request" ? null : true,
+    })),
+    parameters: {
+      projectKeys: ["eng"],
+      issueTypes: ["story"],
+      approvedStatuses: null,
+      implementedStatuses: ["done"],
+      lookbackDays: 30,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: ["approved_statuses"],
+        sampledTickets: 1,
+        approved: 0,
+        undecided: 1,
+        tickets: [
+          makeTicket({
+            key: "ENG-60",
+            issueId: "10600",
+            projectKey: "ENG",
+            issueType: "Story",
+            approver: null,
+            approvalAt: null,
+            linkedPullRequests: [],
+            approvalRule: "workflow_status_transition",
+            standing: "setting_not_set",
+            reason: "Approved statuses (approved_statuses) is not set.",
+          }),
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await expect(pageMainStatuses(page).first()).toContainText("Approved statuses");
+  const settingNotSetRow = ticketsTable.getByRole("row").filter({ hasText: "ENG-60" });
+  await expect(settingNotSetRow.locator('[data-status-form="attention"]')).toContainText("Setting not set");
+  await expect(settingNotSetRow).toContainText("Workflow transition");
+
+  // Pure Jira Software workflow-transition run with issueLinkingDisabled and siteUrl omitted -> passes cleanly without banner or duplicate Cloud ID.
+  state = passedConnection({
+    siteUrl: null,
+    health: "verified",
+    scopes: defaultScopes.map((item) => ({
+      ...item,
+      granted: item.scope === "read:servicedesk-request" ? null : true,
+    })),
+    parameters: {
+      projectKeys: ["eng"],
+      issueTypes: ["story"],
+      approvedStatuses: ["approved"],
+      implementedStatuses: ["done"],
+      lookbackDays: 30,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "passed",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "passed",
+        coverage: "complete",
+        coverageReasons: [],
+        missingParameters: [],
+        issueLinkingDisabled: true,
+        sampledTickets: 1,
+        approved: 1,
+        tickets: [
+          makeTicket({
+            key: "ENG-301",
+            issueId: "10301",
+            projectKey: "ENG",
+            issueType: "Story",
+            currentStatus: "Done",
+            linkedPullRequests: [],
+            approvalRule: "workflow_status_transition",
+            standing: "approved",
+            reason: "Approved via Jira workflow status transition.",
+          }),
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(pageMainStatuses(page)).toHaveCount(0);
+  const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText("1 of 1 approved");
+  await expect(ticketsRegion).toContainText(/Issue Linking is disabled/i);
+  await expect(ticketsTable.getByRole("row").filter({ hasText: "ENG-301" })).toContainText("Workflow transition");
+  await expect(accessRegion.locator("dl dt", { hasText: /^Cloud ID$/ })).toHaveCount(0);
+  const jsmScopeItem = accessRegion.getByRole("listitem").filter({ hasText: "read:servicedesk-request" });
+  await expect(jsmScopeItem.locator('[data-status-form="plain"]')).toHaveCount(1);
+
+  // Overlapping approved and implemented statuses -> overlap notice (never "Set test settings") linking to settings, plus plain Not available fallback.
+  state = passedConnection({
+    siteUrl: null,
+    cloudId: null,
+    health: "configured",
+    parameters: {
+      projectKeys: ["eng"],
+      issueTypes: ["story"],
+      approvedStatuses: ["Approved", "Done"],
+      implementedStatuses: ["done"],
+      lookbackDays: 30,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: [],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
+  await expect(pageMainStatuses(page).first()).toContainText("Done");
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(ticketsRegion).toContainText(/overlap/i);
+  const connectionFacts = page.locator('section[aria-label="Connection"]');
+  await expect(connectionFacts).toContainText("Not available");
+  await expect(connectionFacts.locator("code", { hasText: "Not available" })).toHaveCount(0);
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {

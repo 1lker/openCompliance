@@ -216,7 +216,7 @@ function pageMainStatuses(page: Page) {
   return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
 }
 
-test("shows the not-configured state with read scope reason, credential caveats, and never asks for credentials", async ({ page }) => {
+test("shows the not-configured state with read scope and never asks for credentials", async ({ page }) => {
   await mockSession(page, operator);
   await mockCatalog(page);
   await page.route(connectionPath, (route) => route.fulfill({
@@ -239,16 +239,12 @@ test("shows the not-configured state with read scope reason, credential caveats,
   await expectNotSetUp(page.getByRole("group", { name: "Linear", exact: true }), { isOperator: true });
 
   const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion.locator("dl")).toHaveCount(0);
   const scopeList = accessRegion.getByRole("list", { name: "Linear scopes" });
   const readScope = scopeList.getByRole("listitem").filter({ hasText: "read" });
   await expect(readScope).toBeVisible();
   await expect(readScope).toContainText(defaultScopes[0]!.purpose);
   await expect(readScope.locator('[data-status-form="plain"]')).toHaveCount(1);
-  await expect(accessRegion).toContainText(/lin_api_/);
-  await expect(accessRegion).toContainText(/Free/i);
-  await expect(accessRegion).toContainText(/Enterprise/i);
-  await expect(accessRegion).toContainText(/state transitions/i);
-  await expect(accessRegion).toContainText(/private teams/i);
 
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
@@ -302,6 +298,7 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
 
   // Sampled tickets region links directly to the test's Settings tab and renders issue evidence.
   const ticketsRegion = page.getByRole("region", { name: "Sampled tickets" });
+  await expect(ticketsRegion).toContainText("1 of 1 approved");
   await expect(ticketsRegion.getByRole("link", { name: "Test settings" }))
     .toHaveAttribute("href", SETTINGS_HREF);
   const ticketsTable = page.getByRole("table", { name: "Linear sampled issues" });
@@ -316,6 +313,7 @@ test("renders a passing run with approved issue evidence, linked PR, test links,
   await expect(row.locator('[data-status-form="done"]')).toHaveCount(1);
 
   const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion.locator("dl dt", { hasText: /^Organization$/ })).toHaveCount(0);
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(1);
   await expectAccessible(page);
 });
@@ -432,7 +430,7 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(page.getByRole("alert")).toContainText(/private team|configured teams/i);
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
 
-  // Unreadable issue listing (pagination gap) -> insufficient evidence and status banner.
+  // Unreadable issue listing (partial pagination gap) -> insufficient evidence, status banner, and hidden approval ratio.
   state = passedConnection({
     health: "degraded",
     scopes: grantedScopes,
@@ -443,17 +441,19 @@ test("surfaces load error retry, token failure, missing scope or private team, u
       assessment: {
         ...passedConnection().latestRun!.assessment,
         outcome: "insufficient_evidence",
-        coverage: "unknown",
+        coverage: "partial",
         coverageReasons: ["pagination_gap"],
-        sampledTickets: 0,
-        approved: 0,
-        tickets: [],
+        sampledTickets: 2,
+        approved: 1,
+        tickets: [makeTicket()],
       },
     },
   });
   await page.reload();
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(pageMainStatuses(page).first()).toContainText(/pagination|ended early/i);
+  await expect(testsTable).not.toContainText("1 of 2 approved");
+  await expect(page.getByRole("region", { name: "Sampled tickets" })).not.toContainText("1 of 2 approved");
 
   // Undecided issue standings (missing approver identity, unreadable history, missing creator) -> insufficient evidence.
   state = passedConnection({
@@ -585,6 +585,43 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(testsTable.locator('[data-status-form="badge"]')).toContainText("Insufficient evidence");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(testsTable).toContainText("Linear team keys");
+
+  // Overlapping approved and implemented workflow states -> overlap notice (never "Set test settings") linking to settings, plus plain Not available fallback.
+  state = passedConnection({
+    organization: null,
+    health: "configured",
+    parameters: {
+      teamKeys: ["chg"],
+      ticketLabels: ["change"],
+      approvedStates: ["Approved", "Done"],
+      implementedStates: ["done"],
+      lookbackDays: 30,
+    },
+    latestRun: {
+      ...passedConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      failure: null,
+      assessment: {
+        ...passedConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["setting_not_set"],
+        missingParameters: [],
+        sampledTickets: 0,
+        approved: 0,
+        tickets: [],
+      },
+    },
+  });
+  await page.reload();
+  await expect(pageMainStatuses(page).first()).toContainText(/overlap/i);
+  await expect(pageMainStatuses(page).first()).toContainText("Done");
+  await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
+  await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
+  await expect(page.getByRole("region", { name: "Sampled tickets" })).toContainText(/overlap/i);
+  const connectionFacts = page.locator('section[aria-label="Connection"]');
+  await expect(connectionFacts).toContainText("Not available");
+  await expect(connectionFacts.locator("code", { hasText: "Not available" })).toHaveCount(0);
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {

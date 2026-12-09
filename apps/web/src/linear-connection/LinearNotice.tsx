@@ -8,6 +8,7 @@ import { SettingCode } from "../ui/layout";
 import {
   LINEAR_RULE_ID,
   type LinearConnection,
+  type LinearParameters,
   type LinearRunFailure,
 } from "./transport";
 
@@ -35,6 +36,23 @@ export const PARAMETER_LABELS: Record<string, string> = {
   implementedStates: "Implemented workflow states",
   lookbackDays: "Audit period in days",
 };
+
+export function overlappingLinearStates(parameters: LinearParameters): string[] {
+  if (!parameters.approvedStates || !parameters.implementedStates) return [];
+  const implemented = new Set(
+    parameters.implementedStates.map((state) => state.trim().toLowerCase()).filter(Boolean),
+  );
+  const seen = new Set<string>();
+  const overlapping: string[] = [];
+  for (const raw of parameters.approvedStates) {
+    const trimmed = raw.trim();
+    const key = trimmed.toLowerCase();
+    if (!key || seen.has(key) || !implemented.has(key)) continue;
+    seen.add(key);
+    overlapping.push(trimmed);
+  }
+  return overlapping;
+}
 
 const FAILURES: Record<LinearRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   token_unreadable: {
@@ -244,6 +262,28 @@ export default function LinearNotice({ connection, dataFailure }: {
   }
 
   if (assessment && (assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set"))) {
+    const overlapping = overlappingLinearStates(connection.parameters);
+    if (
+      assessment.coverageReasons.includes("setting_not_set")
+      && assessment.missingParameters.length === 0
+      && overlapping.length > 0
+    ) {
+      return (
+        <Banner
+          status="warning"
+          role="status"
+          title="Approved and implemented workflow states overlap"
+          description={(
+            <>
+              {listFormat.format(overlapping)} {overlapping.length === 1 ? "appears" : "appear"} in both approved and
+              implemented workflow states. Make them disjoint on{" "}
+              <Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              then run again.
+            </>
+          )}
+        />
+      );
+    }
     const labelText = assessment.missingParameters.length > 0
       ? missingParameterNames(assessment.missingParameters)
       : "test settings";
