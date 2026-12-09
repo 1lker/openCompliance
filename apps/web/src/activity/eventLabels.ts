@@ -386,6 +386,9 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
+    return "Signed in";
+  }
   return labels.get(event.kind) ?? "Recorded activity";
 }
 

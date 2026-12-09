@@ -1,0 +1,33 @@
+/*
+ * Multi-part time states ("Overdue · due 28 Nov 2026 · 5 days late") join parts with "·" only
+ * when two parts share a line. Each trailing part carries its separator in a leading slot pulled
+ * back across the column gap; when a part wraps to a new line, its slot sits outside the frame
+ * and is clipped, so no line ever begins or ends with a middot.
+ */
+.oc-due-parts {
+  --oc-due-sep-slot: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oc-due-sep-slot);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-due-part-first {
+  min-inline-size: 0;
+}
+
+.oc-due-part {
+  position: relative;
+  min-inline-size: 0;
+  margin-inline-start: calc(-1 * var(--oc-due-sep-slot));
+  padding-inline-start: var(--oc-due-sep-slot);
+}
+
+.oc-due-sep {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--oc-due-sep-slot);
+  text-align: center;
+}

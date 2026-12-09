@@ -376,6 +376,50 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   }
 });
 
+test("labels initial example sign-ins as Signed in and keeps role switches as Example role switched", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const initialSignIn = {
+    ...first,
+    id: "9007199254741002",
+    kind: "example_role_switched",
+    memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"),
+    actor: null,
+    previousMemberId: null,
+    previousMember: null,
+  };
+  const roleSwitch = {
+    ...first,
+    id: "9007199254741001",
+    kind: "example_role_switched",
+    memberId: "daniel-okafor",
+    member: person("daniel-okafor", "Daniel Okafor"),
+    actor: null,
+    previousMemberId: operator.memberId,
+    previousMember: person(operator.memberId, "Priya Shah"),
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [initialSignIn, roleSwitch], nextBefore: null } }));
+
+  await page.goto("/activity");
+  const rows = activityRows(page);
+  await expect(rows).toHaveCount(2);
+
+  const initialRow = rows.nth(0);
+  await expect(initialRow).toContainText("Priya Shah");
+  await expect(initialRow).toContainText("Signed in");
+  await expect(initialRow).not.toContainText("Example role switched");
+
+  await initialRow.getByRole("link", { name: "Signed in" }).click();
+  await expect(page.getByRole("dialog", { name: "Signed in" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const switchRow = rows.nth(1);
+  await expect(switchRow).toContainText("Daniel Okafor");
+  await expect(switchRow).toContainText("Example role switched");
+  await expect(switchRow).toContainText("Switched from");
+  await expect(switchRow).toContainText("Priya Shah");
+});
+
 test("lists a report file download with its finding, report and file, and rejects a page with one bad download", async ({ page }) => {
   await mockSession(page, () => operator);
   const privateFields = {

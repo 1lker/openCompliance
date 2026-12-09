@@ -165,6 +165,22 @@ function hour(value: number) {
   return `${String(value).padStart(2, "0")}:00 UTC`;
 }
 
+function unit(value: number, singular: string, plural: string) {
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+function retryWait(seconds: number) {
+  if (seconds < 60) return unit(seconds, "second", "seconds");
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remaining = seconds % 60;
+  return [
+    hours > 0 ? unit(hours, "hour", "hours") : null,
+    minutes > 0 ? unit(minutes, "minute", "minutes") : null,
+    remaining > 0 ? unit(remaining, "second", "seconds") : null,
+  ].filter(Boolean).join(" ");
+}
+
 function Reminders({ settings }: { settings: NotificationSettings }) {
   return (
     <SettingsGroup
@@ -186,7 +202,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
             ),
           },
           { label: "Collection alert", value: <Text>Operators, once per streak of incomplete scheduled runs</Text> },
-          { label: "Retries", value: <Text>Up to {settings.maxAttempts} attempts, first retry after {settings.retrySeconds} s</Text> },
+          { label: "Retries", value: <Text>Up to {settings.maxAttempts} attempts, first retry after {retryWait(settings.retrySeconds)}</Text> },
         ]}
       />
     </SettingsGroup>
@@ -384,7 +400,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   useEffect(() => {
     if (!testResult) return;
     if (testResult.kind === "queued") {
-      toast.done("Test message queued. Refresh to see its result.");
+      toast.done("Test message queued.");
     } else {
       toast.failed(testResult.message, testResult.retryable ? { retry: send } : undefined);
     }
