@@ -452,22 +452,19 @@ fn record_sign_in_event(
     mfa_success: bool,
     mfa_failure: bool,
 ) {
-    bucket.sign_in_count = bucket.sign_in_count.checked_add(1).unwrap_or(u64::MAX);
+    bucket.sign_in_count = bucket.sign_in_count.saturating_add(1);
     if let Some(ts) = create_time {
         bucket.last_sign_in_at = Some(bucket.last_sign_in_at.map_or(ts, |prev| prev.max(ts)));
     }
     if mfa_success {
-        bucket.mfa_sign_in_count = bucket.mfa_sign_in_count.checked_add(1).unwrap_or(u64::MAX);
+        bucket.mfa_sign_in_count = bucket.mfa_sign_in_count.saturating_add(1);
         if let Some(ts) = create_time {
             bucket.last_mfa_sign_in_at =
                 Some(bucket.last_mfa_sign_in_at.map_or(ts, |prev| prev.max(ts)));
         }
     }
     if mfa_failure {
-        bucket.failed_mfa_sign_in_count = bucket
-            .failed_mfa_sign_in_count
-            .checked_add(1)
-            .unwrap_or(u64::MAX);
+        bucket.failed_mfa_sign_in_count = bucket.failed_mfa_sign_in_count.saturating_add(1);
     }
 }
 
@@ -476,7 +473,7 @@ fn record_mfa_event(
     action: &str,
     create_time: Option<DateTime<Utc>>,
 ) {
-    bucket.mfa_event_count = bucket.mfa_event_count.checked_add(1).unwrap_or(u64::MAX);
+    bucket.mfa_event_count = bucket.mfa_event_count.saturating_add(1);
     match create_time {
         Some(ts) => {
             if bucket.last_mfa_event_at.is_none_or(|prev| ts >= prev) {
@@ -993,7 +990,7 @@ impl OnePassword {
                 if !seen_event_ids.insert(event_id.to_owned()) {
                     continue;
                 }
-                summary.events_scanned = summary.events_scanned.checked_add(1).unwrap_or(u64::MAX);
+                summary.events_scanned = summary.events_scanned.saturating_add(1);
 
                 let category = event.category.as_deref().map(str::trim).unwrap_or("");
                 let action = event.action.as_deref().map(str::trim).unwrap_or("");
@@ -1020,10 +1017,7 @@ impl OnePassword {
                     .filter(|value| !value.is_empty());
 
                 if is_sign_in {
-                    summary.sign_in_events_total = summary
-                        .sign_in_events_total
-                        .checked_add(1)
-                        .unwrap_or(u64::MAX);
+                    summary.sign_in_events_total = summary.sign_in_events_total.saturating_add(1);
                     let is_mfa_stage = event.targets.as_deref().unwrap_or(&[]).iter().any(|t| {
                         t.sign_in
                             .as_ref()
@@ -1050,13 +1044,10 @@ impl OnePassword {
                         record_sign_in_event(bucket, event.create_time, mfa_success, mfa_failure);
                     }
                 } else if is_mfa {
-                    summary.mfa_events_total =
-                        summary.mfa_events_total.checked_add(1).unwrap_or(u64::MAX);
+                    summary.mfa_events_total = summary.mfa_events_total.saturating_add(1);
                     if action == "account.mfa.disable" {
-                        summary.account_mfa_disabled_events = summary
-                            .account_mfa_disabled_events
-                            .checked_add(1)
-                            .unwrap_or(u64::MAX);
+                        summary.account_mfa_disabled_events =
+                            summary.account_mfa_disabled_events.saturating_add(1);
                     }
                     if action.starts_with("account.mfa.") {
                         continue;

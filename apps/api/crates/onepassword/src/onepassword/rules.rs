@@ -256,18 +256,13 @@ impl UserEventMetadata {
                 ),
             };
         Self {
-            sign_in_count: self
-                .sign_in_count
-                .checked_add(other.sign_in_count)
-                .unwrap_or(u64::MAX),
+            sign_in_count: self.sign_in_count.saturating_add(other.sign_in_count),
             mfa_sign_in_count: self
                 .mfa_sign_in_count
-                .checked_add(other.mfa_sign_in_count)
-                .unwrap_or(u64::MAX),
+                .saturating_add(other.mfa_sign_in_count),
             failed_mfa_sign_in_count: self
                 .failed_mfa_sign_in_count
-                .checked_add(other.failed_mfa_sign_in_count)
-                .unwrap_or(u64::MAX),
+                .saturating_add(other.failed_mfa_sign_in_count),
             last_sign_in_at: match (self.last_sign_in_at, other.last_sign_in_at) {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
@@ -276,10 +271,7 @@ impl UserEventMetadata {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
             },
-            mfa_event_count: self
-                .mfa_event_count
-                .checked_add(other.mfa_event_count)
-                .unwrap_or(u64::MAX),
+            mfa_event_count: self.mfa_event_count.saturating_add(other.mfa_event_count),
             last_mfa_event_action,
             last_mfa_event_at,
         }
@@ -619,7 +611,7 @@ impl JudgedInputs {
 }
 
 /// Deduplicates records by ID, last occurrence winning, returned deterministically sorted by ID.
-pub(crate) fn latest_by_id<'a, T>(items: &'a [T], id: impl Fn(&T) -> &str) -> Vec<&'a T> {
+pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(id(item).trim().to_owned(), item);
