@@ -235,25 +235,62 @@ pub async fn record(
     let captured = result.captures.len();
     let count = i64::try_from(captured).map_err(|_| WindowStoreError::Storage)?;
     let mut failure = result.failure;
-    let mut check_ids = Vec::with_capacity(captured);
-    for (number, capture) in result.captures {
+    let mut prepared_captures = Vec::with_capacity(captured);
+    for (orig_idx, (number, capture)) in result.captures.into_iter().enumerate() {
         if capture.repository_id != Some(result.repository_id) {
             return Err(WindowStoreError::Storage);
         }
         failure = failure
             .or(capture.review_failure)
             .or(capture.dismissal_failure);
-        let stored = github_store::store_capture(
-            &mut write,
-            evidence_store,
-            workspace,
-            repository,
-            number,
-            capture,
+        let prepared = github_store::prepare_capture(workspace, repository, number, capture, None)
+            .map_err(|_| WindowStoreError::Storage)?;
+        prepared_captures.push((orig_idx, prepared));
+    }
+
+    let mut check_ids = vec![String::new(); captured];
+    if !prepared_captures.is_empty() {
+        // Follow canonical evidence-retention lock order (`open_compliance_audit::evidence_retention::engine`):
+        // acquire L2(S, CR), pre-lock any existing target `checks` in `id COLLATE "C" ASC` order,
+        // and write captures in ascending `check_id` order while preserving original PR-number
+        // order in `github_collection_runs.check_ids`.
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+             )",
         )
-        .await
-        .map_err(|_| WindowStoreError::Storage)?;
-        check_ids.push(stored.check_id);
+        .bind(workspace)
+        .execute(&mut *write)
+        .await?;
+
+        prepared_captures.sort_by(|(idx_a, a), (idx_b, b)| {
+            a.check_id()
+                .cmp(b.check_id())
+                .then_with(|| idx_a.cmp(idx_b))
+        });
+        let mut target_ids: Vec<String> = prepared_captures
+            .iter()
+            .map(|(_, prepared)| prepared.check_id().to_owned())
+            .collect();
+        target_ids.dedup();
+        sqlx::query(
+            "SELECT id FROM checks
+             WHERE workspace_id = $1 AND id = ANY($2::text[])
+             ORDER BY id COLLATE \"C\" ASC
+             FOR SHARE",
+        )
+        .bind(workspace)
+        .bind(&target_ids)
+        .execute(&mut *write)
+        .await?;
+
+        for (orig_idx, prepared) in prepared_captures {
+            let stored =
+                github_store::store_prepared(&mut write, evidence_store, workspace, prepared)
+                    .await
+                    .map_err(|_| WindowStoreError::Storage)?;
+            check_ids[orig_idx] = stored.check_id;
+        }
     }
     let complete = failure.is_none();
     sqlx::query(

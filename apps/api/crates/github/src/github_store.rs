@@ -287,15 +287,32 @@ pub async fn store_example(
     .await
 }
 
-async fn store(
-    transaction: &mut Transaction<'_, Postgres>,
-    evidence_store: Option<&EvidenceStore>,
+pub(crate) struct PreparedCapture {
+    number: NonZeroU64,
+    record: Record,
+    encoded: String,
+    check_id: String,
+    identity: serde_json::Value,
+    outcome: Outcome,
+    coverage: connector_contract::Coverage,
+    status: &'static str,
+    title: String,
+    description: String,
+}
+
+impl PreparedCapture {
+    pub(crate) fn check_id(&self) -> &str {
+        &self.check_id
+    }
+}
+
+pub(crate) fn prepare_capture(
     workspace: &str,
     repository: &Repository<'_>,
     number: NonZeroU64,
     capture: Capture,
     source: Option<&'static str>,
-) -> Result<StoredCapture, StoreError> {
+) -> Result<PreparedCapture, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -344,6 +361,62 @@ async fn store(
             format!("Approval evidence for GitHub pull request #{number}."),
         )
     };
+    Ok(PreparedCapture {
+        number,
+        record,
+        encoded,
+        check_id,
+        identity,
+        outcome,
+        coverage,
+        status,
+        title,
+        description,
+    })
+}
+
+async fn store(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    capture: Capture,
+    source: Option<&'static str>,
+) -> Result<StoredCapture, StoreError> {
+    let prepared = prepare_capture(workspace, repository, number, capture, source)?;
+    store_prepared(transaction, evidence_store, workspace, prepared).await
+}
+
+pub(crate) async fn store_prepared(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    prepared: PreparedCapture,
+) -> Result<StoredCapture, StoreError> {
+    let PreparedCapture {
+        number,
+        record,
+        encoded,
+        check_id,
+        identity,
+        outcome,
+        coverage,
+        status,
+        title,
+        description,
+    } = prepared;
+
+    // Follow canonical evidence-retention lock order (L2(S, CR) -> L3(S, CR) -> checks FOR SHARE)
+    // documented in `open_compliance_audit::evidence_retention::engine`.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+         )",
+    )
+    .bind(workspace)
+    .execute(&mut **transaction)
+    .await?;
 
     let mut write = transaction.begin().await?;
     let mut wrote_digest: Option<String> = None;

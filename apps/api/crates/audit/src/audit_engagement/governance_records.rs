@@ -160,7 +160,7 @@ pub(super) async fn attach_nonconformities(
                SELECT nc.check_id FROM nonconformities nc
                WHERE nc.workspace_id = $1 AND nc.id = ANY($2) AND nc.check_id IS NOT NULL
            )
-         ORDER BY c.id ASC
+         ORDER BY c.id COLLATE \"C\" ASC
          FOR SHARE OF c",
     )
     .bind(&engagement.workspace_id)

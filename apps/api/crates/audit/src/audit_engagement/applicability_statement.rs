@@ -39,7 +39,7 @@ pub(super) async fn attach(
                FROM applicability_statement_receipt_links asrl
                WHERE asrl.workspace_id = $1 AND asrl.statement_id = $2
            )
-         ORDER BY c.id ASC
+         ORDER BY c.id COLLATE \"C\" ASC
          FOR SHARE OF c",
     )
     .bind(&engagement.workspace_id)

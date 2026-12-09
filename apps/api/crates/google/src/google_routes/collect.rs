@@ -132,6 +132,24 @@ pub async fn record(
     health: HealthChange,
     started_at: DateTime<Utc>,
 ) -> Result<Recorded, RecordError> {
+    record_with_consent_event(
+        connection, workspace, customer, trigger, collection, granted, health, started_at, false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_with_consent_event(
+    connection: &mut PgConnection,
+    workspace: &str,
+    customer: &str,
+    trigger: Trigger<'_>,
+    collection: &admins::Collection,
+    granted: &[String],
+    health: HealthChange,
+    started_at: DateTime<Utc>,
+    emit_consented: bool,
+) -> Result<Recorded, RecordError> {
     roster::lock(connection, workspace).await?;
     if let Ok(found) = &collection.administrators {
         roster::record_discovery(connection, workspace, found).await?;
@@ -183,8 +201,8 @@ pub async fn record(
     let check_id = store::record(connection, workspace, &assessment.result)
         .await
         .map_err(|_| RecordError::Check)?;
-    // Record `google_admin_accounts` (PR.2) after `checks` (CR.0) and before `access_events`
-    // (AL.0) for defense-in-depth adherence to the canonical CR -> PR -> AL lock order.
+    // Record `google_admin_accounts` (PR.2) strictly after all `checks` (CR.0) writes and strictly
+    // before any `access_events` (AL.0) insert per `open_compliance_audit::evidence_retention::engine`.
     if let Ok(accounts) = &collection.accounts {
         roster::record_accounts(connection, workspace, accounts).await?;
     }
@@ -205,6 +223,9 @@ pub async fn record(
     .fetch_one(&mut *connection)
     .await?;
     if let Some(member) = member {
+        if emit_consented {
+            access::event(connection, workspace, member, super::CONSENTED, None).await?;
+        }
         access::event(connection, workspace, member, COLLECTED, Some(&check_id)).await?;
     }
     Ok(Recorded {

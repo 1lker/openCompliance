@@ -14,16 +14,16 @@
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`.
 //!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
-//!     `github_remediation_store::assign(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
-//!     `change_records(UD)`, `platform_migration::execute(UD)`.
+//!     `github_remediation_store::assign(CR)`, `github_store`/`github_window_store(CR)`,
+//!     `audit_engagement::{create,added_evidence}(CR, UD)`, `change_records(UD)`,
+//!     `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
 //!   - `X`: `rules::update_rule(class)`.
 //!   - `S`: `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
 //!     `place_hold(AL)`, `platform_migration::execute(UD)`, `google_routes`/`google_schedule`(CR, PR).
 //!   - Any transaction that writes `access_events` (`L3(S, AL)`) MUST acquire all `CR`/`UD`/`PR`
-//!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events` (or pre-acquire
-//!     `L3(S, CR/UD/PR)` beforehand).
+//!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events`.
 //! - **L4(class, table, pk)** — Row locks on retention-guarded tables, strictly by `class_rank` ->
 //!   `table_rank` -> ascending primary-key tuple with `COLLATE "C" ASC` on every `text` PK column
 //!   (matching Rust `str::cmp` across all PostgreSQL locales):

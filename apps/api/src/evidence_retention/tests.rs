@@ -12222,17 +12222,81 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
         "{tomb_red_resp}"
     );
 
+    // Directly exercise the off-tx `read_stored_or_tombstoned` helper (bypassing Phase 1's early
+    // check) to prove a missing blob maps to `409 evidence_tombstoned` when the DB row was
+    // concurrently tombstoned and stays `500 document_unavailable` when the DB row is still live.
+    let tomb_doc_id = txt_tomb.parse::<i64>().unwrap();
+    let tomb_digest: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(tomb_doc_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        store.read(&tomb_digest).await.is_err(),
+        "tombstoned text doc blob must be unlinked from disk"
+    );
+    let tomb_helper_err = redactions::read_stored_or_tombstoned(
+        &pool,
+        &store,
+        &workspace,
+        tomb_doc_id,
+        1,
+        &tomb_digest,
+    )
+    .await
+    .expect_err("read_stored_or_tombstoned must return 409 on tombstoned missing blob");
+    let tomb_helper_resp = axum::response::IntoResponse::into_response(tomb_helper_err);
+    assert_eq!(tomb_helper_resp.status(), StatusCode::CONFLICT);
+    let tomb_helper_body: Value = serde_json::from_slice(
+        &to_bytes(tomb_helper_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        tomb_helper_body["error"], "evidence_tombstoned",
+        "{tomb_helper_body}"
+    );
+
     // Delete `txt_live`'s blob directly from disk while keeping `tombstoned_at IS NULL` -> 500.
+    let live_doc_id = txt_live.parse::<i64>().unwrap();
     let live_digest: String = sqlx::query_scalar(
         "SELECT content_digest FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
     )
     .bind(&workspace)
-    .bind(txt_live.parse::<i64>().unwrap())
+    .bind(live_doc_id)
     .fetch_one(&pool)
     .await
     .unwrap();
     store.remove(&live_digest).await.unwrap();
+
+    let live_helper_err = redactions::read_stored_or_tombstoned(
+        &pool,
+        &store,
+        &workspace,
+        live_doc_id,
+        1,
+        &live_digest,
+    )
+    .await
+    .expect_err("read_stored_or_tombstoned must keep 500 on live missing blob");
+    let live_helper_resp = axum::response::IntoResponse::into_response(live_helper_err);
+    assert_eq!(live_helper_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let live_helper_body: Value = serde_json::from_slice(
+        &to_bytes(live_helper_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        live_helper_body["error"], "document_unavailable",
+        "{live_helper_body}"
+    );
 
     let (st, live_missing_resp) = send_json(
         &app,
@@ -13367,4 +13431,193 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
     .await
     .unwrap();
     assert_eq!(bb_after_purge, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn b75c_356_45_github_window_store_record_canonical_lock_order_no_deadlock() {
+    use std::num::NonZeroU64;
+
+    let pool = test_pool().await;
+    let (_dir, store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let _operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    let installation_id = NonZeroU64::new(77).unwrap();
+    let repo_id = NonZeroU64::new(901).unwrap();
+    let repo = crate::github_transport::Repository {
+        owner: "acme",
+        name: "lock-order-repo",
+    };
+    let pr_a = NonZeroU64::new(101).unwrap();
+    let pr_b = NonZeroU64::new(102).unwrap();
+
+    // Pre-insert both captures so both rows already exist in `checks` and take `FOR SHARE` on
+    // re-capture inside `github_window_store::record`.
+    let mut seed_tx = pool.begin().await.unwrap();
+    let cap_a = crate::github_store::store_capture(
+        &mut seed_tx,
+        Some(&store),
+        &workspace,
+        &repo,
+        pr_a,
+        deterministic_github_capture(),
+    )
+    .await
+    .unwrap();
+    let cap_b = crate::github_store::store_capture(
+        &mut seed_tx,
+        Some(&store),
+        &workspace,
+        &repo,
+        pr_b,
+        deterministic_github_capture(),
+    )
+    .await
+    .unwrap();
+    seed_tx.commit().await.unwrap();
+
+    // Order the input captures in REVERSE `COLLATE "C"` `check_id` order (`id_high` before
+    // `id_low`) so unsorted capture writes would lock `id_high` first and deadlock against a
+    // `retest`-order locker holding `id_low` and requesting `id_high`.
+    let ((pr_low, id_low), (pr_high, id_high)) = if cap_a.check_id < cap_b.check_id {
+        ((pr_a, cap_a.check_id), (pr_b, cap_b.check_id))
+    } else {
+        ((pr_b, cap_b.check_id), (pr_a, cap_a.check_id))
+    };
+    assert!(id_low < id_high);
+
+    // --- Sub-case 1: `retest`-order lock (`id_low` then `id_high`) vs reversed window record ---
+    let mut tx_retest = pool.begin().await.unwrap();
+    let pid_retest: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_retest)
+        .await
+        .unwrap();
+    sqlx::query("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(&workspace)
+        .bind(&id_low)
+        .fetch_one(&mut *tx_retest)
+        .await
+        .unwrap();
+
+    let t0 = DateTime::from_timestamp(1_764_000_000, 0).unwrap();
+    let t1 = DateTime::from_timestamp(1_764_003_600, 0).unwrap();
+    let t2 = DateTime::from_timestamp(1_764_007_200, 0).unwrap();
+
+    let win_pool = pool.clone();
+    let win_store = store.clone();
+    let win_ws = workspace.clone();
+    let win_task = tokio::spawn(async move {
+        let mut tx = win_pool.begin().await.unwrap();
+        let outcome = crate::github_window_store::record(
+            &mut tx,
+            Some(&win_store),
+            &win_ws,
+            installation_id,
+            &crate::github_transport::Repository {
+                owner: "acme",
+                name: "lock-order-repo",
+            },
+            t0..t1,
+            crate::github_transport::WindowCaptures {
+                repository_id: repo_id,
+                captures: vec![
+                    (pr_high, deterministic_github_capture()),
+                    (pr_low, deterministic_github_capture()),
+                ],
+                failure: None,
+                fits_before: None,
+            },
+        )
+        .await
+        .expect("github_window_store::record must not deadlock against retest lock order");
+        tx.commit().await.unwrap();
+        outcome
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_retest, &win_task).await,
+        "github_window_store::record must pre-lock id_low before id_high in COLLATE \"C\" order"
+    );
+
+    // Request `id_high` while `win_task` waits on `id_low`. Without canonical pre-locking,
+    // `win_task` already holds `id_high FOR SHARE` and PostgreSQL immediately raises 40P01!
+    let locked_high: String =
+        sqlx::query_scalar("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+            .bind(&workspace)
+            .bind(&id_high)
+            .fetch_one(&mut *tx_retest)
+            .await
+            .expect("canonical CR.0 pre-lock must prevent 40P01 with github_window_store::record");
+    assert_eq!(locked_high, id_high);
+    tx_retest.commit().await.unwrap();
+
+    let outcome = win_task.await.unwrap();
+    assert!(outcome.complete);
+    // Original PR-number input order must be preserved in `outcome.check_ids` and the DB row.
+    assert_eq!(outcome.check_ids, vec![id_high.clone(), id_low.clone()]);
+    let persisted_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT check_ids FROM github_collection_runs
+         WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted_ids, vec![id_high.clone(), id_low.clone()]);
+
+    // --- Sub-case 2: retention L2(X, connector_receipts) blocks github_window_store::record ---
+    let mut tx_ret = pool.begin().await.unwrap();
+    let pid_ret: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_ret)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!(
+            "evidence-retention-lifecycle:{workspace}:connector_receipts"
+        ))
+        .execute(&mut *tx_ret)
+        .await
+        .unwrap();
+
+    let win_pool2 = pool.clone();
+    let win_store2 = store.clone();
+    let win_ws2 = workspace.clone();
+    let win_task2 = tokio::spawn(async move {
+        let mut tx = win_pool2.begin().await.unwrap();
+        let outcome = crate::github_window_store::record(
+            &mut tx,
+            Some(&win_store2),
+            &win_ws2,
+            installation_id,
+            &crate::github_transport::Repository {
+                owner: "acme",
+                name: "lock-order-repo",
+            },
+            t1..t2,
+            crate::github_transport::WindowCaptures {
+                repository_id: repo_id,
+                captures: vec![
+                    (pr_high, deterministic_github_capture()),
+                    (pr_low, deterministic_github_capture()),
+                ],
+                failure: None,
+                fits_before: None,
+            },
+        )
+        .await
+        .expect("github_window_store::record must complete once retention releases L2(X, CR)");
+        tx.commit().await.unwrap();
+        outcome
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, pid_ret, &win_task2).await,
+        "github_window_store::record must acquire L2(S, CR) before locking checks"
+    );
+    tx_ret.commit().await.unwrap();
+
+    let outcome2 = win_task2.await.unwrap();
+    assert!(outcome2.complete);
+    assert_eq!(outcome2.check_ids, vec![id_high, id_low]);
 }

@@ -237,8 +237,8 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     if let Some(connection) = &refused {
         grant::delete(&mut tx, workspace, connection).await?;
     }
-    // Pre-acquire L3(S, CR) -> L3(S, PR) before writing checks, google_admin_accounts, or
-    // access_events so global acquisition stays strictly CR -> PR -> AL per
+    // Acquire L3(S, CR) -> L3(S, PR) and perform ALL `checks` (CR.0) writes (`record_tests` +
+    // admin check) strictly BEFORE `google_admin_accounts` (PR.2) writes per
     // `open_compliance_audit::evidence_retention::engine`.
     for class in ["connector_receipts", "people_records"] {
         sqlx::query(
@@ -251,6 +251,17 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         .execute(&mut *tx)
         .await?;
     }
+    collect::record_tests(
+        &mut tx,
+        workspace,
+        config.customer(),
+        &reading,
+        &essential_eight,
+        &granted,
+        started_at,
+    )
+    .await
+    .map_err(record_failure)?;
     collect::record(
         &mut tx,
         workspace,
@@ -259,17 +270,6 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         &collection,
         &granted,
         health,
-        started_at,
-    )
-    .await
-    .map_err(record_failure)?;
-    collect::record_tests(
-        &mut tx,
-        workspace,
-        config.customer(),
-        &reading,
-        &essential_eight,
-        &granted,
         started_at,
     )
     .await

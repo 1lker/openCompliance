@@ -470,9 +470,9 @@ pub async fn complete(
         return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     lock_session(&state, &headers, &mut tx).await?;
-    // Pre-acquire L3(S, CR) -> L3(S, PR) before inserting CONSENTED / COLLECTED access_events
-    // (L3(S, AL)) so global acquisition stays strictly CR -> PR -> AL per
-    // `open_compliance_audit::evidence_retention::engine`.
+    // Acquire L3(S, CR) -> L3(S, PR) and perform ALL `checks` (CR.0) writes (`record_tests` +
+    // admin check) and `google_admin_accounts` (PR.2) writes strictly BEFORE any `access_events`
+    // (`CONSENTED` / `COLLECTED`, L3(S, AL)) insert per `open_compliance_audit::evidence_retention::engine`.
     for class in ["connector_receipts", "people_records"] {
         sqlx::query(
             "SELECT pg_advisory_xact_lock_shared(
@@ -487,6 +487,7 @@ pub async fn complete(
     }
     // A grant this consent replaces is not revoked at Google: revoking removes the client's
     // whole grant for that Google account, which would also end the token just stored.
+    let mut consented = false;
     if let (Some(seal), Some(refresh)) = (config.seal.as_ref(), refresh.as_ref()) {
         grant::store(
             &mut tx,
@@ -499,17 +500,20 @@ pub async fn complete(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| AppError::internal(ErrorCode::GoogleGrantUnavailable))?;
-        access::event(
-            &mut tx,
-            &current.workspace_id,
-            &current.member_id,
-            CONSENTED,
-            None,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
+        consented = true;
     }
-    let recorded = collect::record(
+    collect::record_tests(
+        &mut tx,
+        &current.workspace_id,
+        &config.customer,
+        &reading,
+        &essential_eight,
+        &scopes,
+        started_at,
+    )
+    .await
+    .map_err(record_failure)?;
+    let recorded = collect::record_with_consent_event(
         &mut tx,
         &current.workspace_id,
         &config.customer,
@@ -520,17 +524,7 @@ pub async fn complete(
         &scopes,
         collect::health_after(&collection),
         started_at,
-    )
-    .await
-    .map_err(record_failure)?;
-    collect::record_tests(
-        &mut tx,
-        &current.workspace_id,
-        &config.customer,
-        &reading,
-        &essential_eight,
-        &scopes,
-        started_at,
+        consented,
     )
     .await
     .map_err(record_failure)?;
