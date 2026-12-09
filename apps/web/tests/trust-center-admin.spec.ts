@@ -411,8 +411,8 @@ test("opens and closes document peek and persists status filter in the URL", asy
   const withdrawnRow = table.getByRole("row").filter({ hasText: withdrawnDoc.publicTitle });
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
   await expect(table.getByRole("link", { name: withdrawnDoc.publicTitle })).toBeVisible();
-  await expect(publishedRow.locator('[data-status-form="on"]')).toHaveText("Published");
-  await expect(withdrawnRow.locator('[data-status-form="plain"]')).toHaveText("Withdrawn");
+  await expect(publishedRow.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toBeVisible();
+  await expect(withdrawnRow.locator(`time[datetime="${withdrawnDoc.publishedAt}"]`)).toBeVisible();
 
   // Filter to withdrawn and confirm URL preserves filter across reload.
   await page.getByRole("radio", { name: "Withdrawn", exact: true }).click();
@@ -425,6 +425,12 @@ test("opens and closes document peek and persists status filter in the URL", asy
   await expect(table.getByRole("link", { name: withdrawnDoc.publicTitle })).toBeVisible();
   await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toHaveCount(0);
 
+  // Filter to published and confirm only published documents remain.
+  await page.getByRole("radio", { name: "Published", exact: true }).click();
+  await expect(page).toHaveURL("/trust-center?status=published");
+  await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
+  await expect(table.getByRole("link", { name: withdrawnDoc.publicTitle })).toHaveCount(0);
+
   // Switch back to All, open peek, reload, and close peek.
   await page.getByRole("radio", { name: "All", exact: true }).click();
   await expect(page).toHaveURL("/trust-center");
@@ -432,15 +438,14 @@ test("opens and closes document peek and persists status filter in the URL", asy
   await expect(page).toHaveURL(`/trust-center?document=${publishedDoc.id}`);
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   await expect(peek).toBeVisible();
-  const peekStatus = peek.locator('[data-status-form="on"]');
-  await expect(peekStatus).toHaveText(/^Published · \d/);
-  await expect(peekStatus.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toHaveCount(1);
+  await expect(peek.locator(`time[datetime="${publishedDoc.publishedAt}"]`).first()).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("dialog", { name: publishedDoc.publicTitle })).toBeVisible();
+  await expect(peek).toBeVisible();
+  await expect(peek.locator(`time[datetime="${publishedDoc.publishedAt}"]`).first()).toBeVisible();
 
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: publishedDoc.publicTitle })).toBeHidden();
+  await expect(peek).toBeHidden();
   await expect(page).toHaveURL("/trust-center");
 });
 
@@ -469,7 +474,7 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
 
   await page.goto("/trust-center");
   const table = page.getByRole("table", { name: "Trust Center documents" });
-  await expect(table.locator('[data-status-form="on"]')).toHaveText("Published");
+  await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
   await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Withdraw document", exact: true }).click();
 
@@ -492,11 +497,18 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
   await expect(notifications(page)).toContainText("Document withdrawn");
   expect(withdrawBodies[0]).toEqual({ workspaceId: "northwind", memberId: "priya-shah" });
 
-  // Row status updates to Withdrawn and Withdraw action is removed from the row menu.
-  await expect(table.locator('[data-status-form="plain"]')).toHaveText("Withdrawn");
-  await expect(table.locator('[data-status-form="on"]')).toHaveCount(0);
+  // Withdraw action is removed from the row menu and status filters reflect the withdrawn state.
   await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
+  const viewDetailsItem = page.getByRole("menuitem", { name: "View details", exact: true });
+  await expect(viewDetailsItem).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Withdraw document", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(viewDetailsItem).toBeHidden();
+
+  await page.getByRole("radio", { name: "Withdrawn", exact: true }).click();
+  await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
+  await page.getByRole("radio", { name: "Published", exact: true }).click();
+  await expect(table.getByRole("link", { name: publishedDoc.publicTitle })).toHaveCount(0);
 });
 
 test("keeps focus inside the open document peek when cancelling or confirming withdrawal from the peek", async ({ page }) => {
@@ -522,7 +534,9 @@ test("keeps focus inside the open document peek when cancelling or confirming wi
 
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   await expect(peek).toBeVisible();
-  await expect(peek.locator('[data-status-form="on"]')).toHaveText(/^Published · \d/);
+  await expect(peek.locator(`time[datetime="${publishedDoc.publishedAt}"]`).first()).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Download public copy", exact: true })).toBeVisible();
+  await expect(peek.locator('time[datetime="2026-12-06T12:00:00Z"]')).toHaveCount(0);
 
   // Launch withdrawal from the peek footer menu, then cancel -> focus returns to the peek footer menu.
   const peekMenu = peek.getByRole("button", { name: `More actions for ${publishedDoc.publicTitle}`, exact: true });
@@ -545,10 +559,8 @@ test("keeps focus inside the open document peek when cancelling or confirming wi
   await expect(dialog).toBeHidden();
   await expect(notifications(page)).toContainText("Document withdrawn");
   await expect(peek).toBeVisible();
-  const withdrawnStatus = peek.locator('[data-status-form="plain"]');
-  await expect(withdrawnStatus).toHaveText(/^Withdrawn · \d/);
-  await expect(withdrawnStatus.locator('time[datetime="2026-12-06T12:00:00Z"]')).toHaveCount(1);
-  await expect(peek.locator('[data-status-form="on"]')).toHaveCount(0);
+  await expect(peek.locator('time[datetime="2026-12-06T12:00:00Z"]').first()).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Download public copy", exact: true })).toHaveCount(0);
   await expect(peekMenu).toHaveCount(0);
   await expect(peek.getByRole("heading", { name: publishedDoc.publicTitle, level: 2 })).toBeFocused();
   expect(await peek.evaluate((node) => node.contains(document.activeElement))).toBe(true);
@@ -714,11 +726,25 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Trust Center documents" });
-  await expect(table.locator('[data-status-form="on"]')).toHaveText("Published");
-  await table.getByRole("link", { name: publishedDoc.publicTitle }).click();
+  const documentLink = table.getByRole("link", { name: publishedDoc.publicTitle });
+  await expect(documentLink).toBeVisible();
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  const narrow = viewportWidth < 640;
+  if (narrow) {
+    await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
+    await expect(table.getByRole("columnheader")).toHaveCount(2);
+    await expect(page.getByRole("table", { name: "Subprocessors" }).getByRole("columnheader")).toHaveCount(1);
+    await expect(table.locator(`time[datetime="${publishedDoc.publishedAt}"]`)).toBeVisible();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
+
+  await documentLink.click();
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   await expect(peek).toBeVisible();
-  await expect(peek.locator('[data-status-form="on"]')).toHaveText(/^Published · \d/);
+  if (narrow) {
+    await expect(peek.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+    await expect(peek.getByRole("button", { name: `More actions for ${publishedDoc.publicTitle}`, exact: true })).toBeVisible();
+  }
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
 });
