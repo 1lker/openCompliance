@@ -14,7 +14,7 @@ use super::{
     Config,
     constants::{
         AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK,
-        HOURS_PER_DAY, M365_AUDIT_WORKLOADS, RISK_DETECTIONS_PROBE_URL, RISK_DETECTIONS_URL,
+        HOURS_PER_DAY, M365_AUDIT_WORKLOADS, RISK_DETECTIONS_URL,
         SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
         SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
     },
@@ -816,13 +816,6 @@ pub(crate) fn audit_log_query_records_url(id: &str) -> String {
 /// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
 pub fn risk_detections_url() -> String {
     RISK_DETECTIONS_URL.to_owned()
-}
-
-/// Lightweight Microsoft Graph v1.0 probe verifying `IdentityRiskEvent.Read.All` tenant admin
-/// consent without requesting PII (`userPrincipalName` or `userDisplayName`).
-/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
-pub fn risk_detections_probe_url() -> String {
-    RISK_DETECTIONS_PROBE_URL.to_owned()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {

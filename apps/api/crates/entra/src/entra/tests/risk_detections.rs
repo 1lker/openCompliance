@@ -1,5 +1,5 @@
-//! Unit, parser, error-classification, parameter-validation, observation-trimming, Verify consent,
-//! and offline-replay tests for Microsoft Entra ID Protection risk detections timely triage
+//! Unit, parser, error-classification, parameter-validation, observation-trimming, and
+//! offline-replay tests for Microsoft Entra ID Protection risk detections timely triage
 //! (`IAN-523`). No test calls Microsoft.
 
 use chrono::{Duration, TimeZone, Utc};
@@ -15,7 +15,7 @@ use crate::{
         collect::{self, RiskLevel, RiskState, parse_risk_detections},
         constants::{
             ENTRA_ID_P2_LICENCE, IDENTITY_RISK_EVENT_READ, ISM_1228_TRIAGE_SLA_HOURS,
-            RISK_DETECTIONS_MAX_TOP, RISK_DETECTIONS_PROBE_URL, RISK_DETECTIONS_URL,
+            RISK_DETECTIONS_MAX_TOP, RISK_DETECTIONS_URL,
         },
         risk_detections::{
             HIGH_RISK_SLA_HOURS, IDENTITY_PROTECTION_JUDGES, IDENTITY_PROTECTION_PARAMETER_INPUTS,
@@ -23,7 +23,6 @@ use crate::{
             LOW_RISK_SLA_HOURS, MEDIUM_RISK_SLA_HOURS, MIN_RISK_LEVEL, RISK_DETECTIONS_TRIAGED,
             evaluate_risk_detections,
         },
-        routes::{self, GraphConsent},
         rules::{self, EssentialEightSettings, M365Settings},
         run,
         source::{GRAPH, SourceError},
@@ -102,14 +101,6 @@ fn constants_and_parameter_schema_have_no_invented_defaults_and_validate_strictl
         "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=500"
     );
     assert_eq!(collect::risk_detections_url(), RISK_DETECTIONS_URL);
-    assert_eq!(
-        collect::risk_detections_probe_url(),
-        "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=1&$select=id"
-    );
-    assert_eq!(
-        collect::risk_detections_probe_url(),
-        RISK_DETECTIONS_PROBE_URL
-    );
     assert_eq!(
         RISK_DETECTIONS_TRIAGED.id,
         "microsoft-entra-id-risk-detections-triaged"
@@ -832,62 +823,6 @@ async fn unparseable_missing_future_detected_datetime_and_hidden_or_unknown_enum
     assert_eq!(
         parse_risk_detections(&[json!({ "id": "" })]),
         Err(SourceError::Unavailable)
-    );
-}
-
-#[tokio::test]
-async fn verify_consent_reports_missing_identity_risk_event_read_all_distinct_from_auth_errors() {
-    // 1. Granted -> complete, zero missing permissions.
-    let mut fetch = tenant();
-    fetch.set(
-        collect::risk_detections_probe_url(),
-        Ok(json!({ "value": [] })),
-    );
-    let granted = routes::verify_risk_detections_consent_with(&fetch).await;
-    assert!(granted.complete());
-    assert_eq!(granted.consent, GraphConsent::Granted);
-    assert!(granted.missing_permissions.is_empty());
-
-    // 2. 403 Refused -> GraphConsent::Missing naming IdentityRiskEvent.Read.All.
-    fetch.set(
-        collect::risk_detections_probe_url(),
-        Err(SourceError::Refused),
-    );
-    let missing = routes::verify_risk_detections_consent_with(&fetch).await;
-    assert!(!missing.complete());
-    assert_eq!(missing.consent, GraphConsent::Missing);
-    assert_eq!(
-        missing.missing_permissions,
-        vec![IDENTITY_RISK_EVENT_READ.to_owned()]
-    );
-    assert_eq!(missing.licence, ENTRA_ID_P2_LICENCE);
-
-    // 3. 401 Unauthorized -> CredentialExpired, NEVER missing_permissions.
-    fetch.set(
-        collect::risk_detections_probe_url(),
-        Err(SourceError::Unauthorized),
-    );
-    let expired = routes::verify_risk_detections_consent_with(&fetch).await;
-    assert_eq!(expired.consent, GraphConsent::CredentialExpired);
-    assert!(expired.missing_permissions.is_empty());
-
-    // 4. 429 RateLimited and malformed payload stay distinct.
-    fetch.set(
-        collect::risk_detections_probe_url(),
-        Err(SourceError::RateLimited),
-    );
-    assert_eq!(
-        routes::check_risk_detections_consent(&fetch).await,
-        GraphConsent::RateLimited
-    );
-
-    fetch.set(
-        collect::risk_detections_probe_url(),
-        Ok(json!({ "unexpected": true })),
-    );
-    assert_eq!(
-        routes::check_risk_detections_consent(&fetch).await,
-        GraphConsent::Unavailable
     );
 }
 

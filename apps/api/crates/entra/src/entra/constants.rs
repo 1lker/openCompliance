@@ -142,13 +142,6 @@ pub const RISK_DETECTIONS_MAX_TOP: u16 = 500;
 pub const RISK_DETECTIONS_URL: &str =
     "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=500";
 
-/// Lightweight Microsoft Graph v1.0 probe verifying `IdentityRiskEvent.Read.All` tenant admin
-/// consent and Entra ID Protection availability without requesting PII (`userPrincipalName` or
-/// `userDisplayName`).
-/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
-pub const RISK_DETECTIONS_PROBE_URL: &str =
-    "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=1&$select=id";
-
 /// Published Microsoft Graph global throttling ceiling (requests per 10 seconds per app across
 /// all tenants); individual workloads enforce lower per-tenant limits via HTTP `429` +
 /// `Retry-After`.
