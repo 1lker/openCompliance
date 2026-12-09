@@ -5371,3 +5371,138 @@ fn entra_m365_complete_run_covers_gdpr_uk_gdpr_kvkk_and_nis2_cir_3_2_1() {
         );
     }
 }
+
+#[test]
+fn knowbe4_complete_run_covers_nis2_art_21_2_g_and_us_awareness_requirements() {
+    let direct = shipped_direct();
+    let packs = [
+        ActivePack {
+            id: 1,
+            ..pack(("eu-nis2", "2022-2555-2024-2690"))
+        },
+        ActivePack {
+            id: 2,
+            ..pack(("nist-csf", "2.0"))
+        },
+        ActivePack {
+            id: 3,
+            ..pack(("nist-sp-800-53", "r5-5.2.0"))
+        },
+        ActivePack {
+            id: 4,
+            ..pack(("nist-sp-800-171", "r3"))
+        },
+        ActivePack {
+            id: 5,
+            ..pack(("cmmc", "2.0-32cfr170"))
+        },
+        ActivePack {
+            id: 6,
+            ..pack(("hipaa-security-rule", "45cfr164c-2020"))
+        },
+    ];
+    let expected_reqs = [
+        ("eu-nis2", "ART-21(2)(g)"),
+        ("nist-csf", "PR.AT-01"),
+        ("nist-sp-800-53", "AT-2"),
+        ("nist-sp-800-53", "AT-4"),
+        ("nist-sp-800-171", "03.02.01"),
+        ("cmmc", "AT.L2-3.2.1"),
+        ("hipaa-security-rule", "164.308(a)(5)(i)"),
+    ];
+    let expected_us_packs: [(usize, &[&str]); 5] = [
+        (1, &["PR.AT-01"]),
+        (2, &["AT-2", "AT-4"]),
+        (3, &["03.02.01"]),
+        (4, &["AT.L2-3.2.1"]),
+        (5, &["164.308(a)(5)(i)"]),
+    ];
+
+    let items: Vec<Progress> = SHIPPED
+        .iter()
+        .map(|rule| {
+            let is_knowbe4 = rule.rule.id == "knowbe4-training-completion";
+            Progress {
+                rule_id: rule.rule.id,
+                provider: rule.rule.provider,
+                health: if is_knowbe4 {
+                    HealthState::Verified
+                } else {
+                    HealthState::NotConfigured
+                },
+                last_complete_run_at: is_knowbe4.then(|| at(20)),
+                read_whole_scope: is_knowbe4,
+                partial_reasons: Vec::new(),
+                partial_run_reason: None,
+                unread_scopes: Vec::new(),
+            }
+        })
+        .collect();
+
+    let covered = assembled(SHIPPED, direct, &packs, &items);
+    let knowbe4 = covered
+        .connectors
+        .iter()
+        .find(|connector| connector.provider == Provider::Knowbe4)
+        .expect("KnowBe4 connector missing from assembled coverage");
+    assert_eq!(knowbe4.state, ConnectorState::Healthy);
+    assert_eq!(knowbe4.tests.len(), 1);
+    assert_eq!(knowbe4.tests[0].rule_id, "knowbe4-training-completion");
+    assert!(knowbe4.tests[0].covers);
+    let listed: Vec<(&str, &str)> = knowbe4.tests[0]
+        .requirements
+        .iter()
+        .map(|req| (req.framework.as_str(), req.identifier.as_str()))
+        .collect();
+    assert_eq!(listed, expected_reqs);
+    let manual_without: Vec<(&str, &str)> = knowbe4
+        .manual_without
+        .iter()
+        .map(|req| (req.framework.as_str(), req.identifier.as_str()))
+        .collect();
+    assert_eq!(manual_without, expected_reqs);
+
+    assert!(identifiers(&covered.codes[0].with_test).contains("ART-21(2)(g)"));
+    assert_eq!(
+        identifiers(&covered.codes[0].covered),
+        BTreeSet::from(["ART-21(2)(g)"])
+    );
+    for (index, codes) in expected_us_packs {
+        let want: BTreeSet<&str> = codes.iter().copied().collect();
+        assert_eq!(
+            identifiers(&covered.codes[index].with_test),
+            want,
+            "with_test pack {}",
+            packs[index].framework
+        );
+        assert_eq!(
+            identifiers(&covered.codes[index].covered),
+            want,
+            "covered pack {}",
+            packs[index].framework
+        );
+    }
+
+    let unconfigured = assembled(
+        SHIPPED,
+        direct,
+        &packs,
+        &progress(SHIPPED, HealthState::NotConfigured, &[]),
+    );
+    assert!(identifiers(&unconfigured.codes[0].with_test).contains("ART-21(2)(g)"));
+    assert!(!identifiers(&unconfigured.codes[0].covered).contains("ART-21(2)(g)"));
+    for (index, codes) in expected_us_packs {
+        let want: BTreeSet<&str> = codes.iter().copied().collect();
+        assert_eq!(
+            identifiers(&unconfigured.codes[index].with_test),
+            want,
+            "unconfigured with_test pack {}",
+            packs[index].framework
+        );
+        assert!(
+            unconfigured.codes[index].covered.is_empty(),
+            "unconfigured covered pack {}",
+            packs[index].framework
+        );
+    }
+}

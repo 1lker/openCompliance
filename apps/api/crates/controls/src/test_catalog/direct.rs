@@ -1014,6 +1014,7 @@ mod tests {
     #[test]
     fn eu_nis2_follows_one_rule_across_shipped_tests() {
         let allowed: BTreeSet<String> = [
+            "ART-21(2)(g)",
             "ART-21(2)(j)",
             "CIR-1.2.5",
             "CIR-3.2.1",
@@ -1047,6 +1048,11 @@ mod tests {
                 rule.rule.id
             );
         }
+
+        assert_eq!(
+            rules_with("eu-nis2", "ART-21(2)(g)"),
+            rule_set(&["knowbe4-training-completion"])
+        );
 
         // MFA checks carry both Directive ART-21(2)(j) and CIR-11.7.1.
         let mfa = rules_with("uk-cyber-essentials", "CE-4.4");
@@ -2111,10 +2117,10 @@ mod tests {
     }
 
     #[test]
-    fn no_test_supports_a_requirement_of_the_us_packs_yet() {
-        // Direct test mappings for the ten US packs ship in a dedicated follow-up after
-        // test-by-test review; starter controls that name shipped tests do not make those tests
-        // count directly for the US packs.
+    fn us_packs_carry_only_reviewed_direct_mappings() {
+        // Direct test mappings for the ten US packs are added only after test-by-test review;
+        // starter controls that name shipped tests do not make those tests count directly for
+        // the US packs.
         let us_packs = [
             "nist-csf",
             "nist-sp-800-53",
@@ -2135,12 +2141,47 @@ mod tests {
                 "{framework}: no starter control of a test maps to it"
             );
         }
+        let expected_knowbe4_us = [
+            ("nist-csf", "PR.AT-01"),
+            ("nist-sp-800-53", "AT-2"),
+            ("nist-sp-800-53", "AT-4"),
+            ("nist-sp-800-171", "03.02.01"),
+            ("cmmc", "AT.L2-3.2.1"),
+            ("hipaa-security-rule", "164.308(a)(5)(i)"),
+        ];
+        let expected_knowbe4_set = codes(&expected_knowbe4_us);
         for rule in SHIPPED {
-            let mapped: Vec<_> = direct_codes(rule.rule.id)
+            let mapped: BTreeSet<(String, String)> = direct_codes(rule.rule.id)
                 .into_iter()
                 .filter(|(framework, _)| us_packs.contains(&framework.as_str()))
                 .collect();
-            assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+            if rule.rule.id == "knowbe4-training-completion" {
+                assert_eq!(mapped, expected_knowbe4_set, "{}", rule.rule.id);
+            } else {
+                assert!(mapped.is_empty(), "{}: {mapped:?}", rule.rule.id);
+            }
+        }
+        for (framework, code) in expected_knowbe4_us {
+            assert_eq!(
+                rules_with(framework, code),
+                rule_set(&["knowbe4-training-completion"]),
+                "{framework} {code}"
+            );
+        }
+        for unmapped in [
+            "fedramp",
+            "nist-ai-rmf",
+            "ccpa-cpra",
+            "nydfs-500",
+            "ftc-safeguards",
+        ] {
+            for rule in SHIPPED {
+                assert!(
+                    codes_in(rule.rule.id, unmapped).is_empty(),
+                    "{}: unexpected {unmapped} mapping",
+                    rule.rule.id
+                );
+            }
         }
     }
 
@@ -2218,12 +2259,26 @@ mod tests {
                 ("aicpa-soc2-security", "CC1.4"),
                 ("iso-iec-27001", "A.6.3"),
                 ("tr-big-rehberi", "3.5.2.1"),
+                ("eu-nis2", "ART-21(2)(g)"),
+                ("nist-csf", "PR.AT-01"),
+                ("nist-sp-800-53", "AT-2"),
+                ("nist-sp-800-53", "AT-4"),
+                ("nist-sp-800-171", "03.02.01"),
+                ("cmmc", "AT.L2-3.2.1"),
+                ("hipaa-security-rule", "164.308(a)(5)(i)"),
             ])
         );
         for omitted in [
             ("aicpa-soc2-security", "CC2.2"),
             ("iso-iec-27001", "7"),
             ("eu-gdpr", "ART-39"),
+            ("eu-nis2", "ART-20(2)"),
+            ("eu-nis2", "CIR-8.1"),
+            ("eu-nis2", "CIR-8.2"),
+            ("fedramp", "KSI-CED-RAT"),
+            ("ccpa-cpra", "CCR-7100"),
+            ("nydfs-500", "500.14(a)(3)"),
+            ("ftc-safeguards", "314.4(e)(1)"),
         ] {
             let pair = (omitted.0.to_owned(), omitted.1.to_owned());
             assert!(
@@ -2233,6 +2288,20 @@ mod tests {
             assert!(
                 !direct_codes(rule.rule.id).contains(&pair),
                 "knowbe4-training-completion must not inherit {pair:?}"
+            );
+        }
+        for excluded_us in [
+            ("nist-csf", "PR.AT-02"),
+            ("nist-sp-800-53", "AT-3"),
+            ("nist-sp-800-171", "03.02.02"),
+            ("cmmc", "AT.L2-3.2.2"),
+            ("cmmc", "AT.L2-3.2.3"),
+            ("hipaa-security-rule", "164.308(a)(5)(ii)(A)"),
+        ] {
+            let pair = (excluded_us.0.to_owned(), excluded_us.1.to_owned());
+            assert!(
+                !direct_codes(rule.rule.id).contains(&pair),
+                "knowbe4-training-completion must not map role-based or topic-specific {pair:?}"
             );
         }
     }
