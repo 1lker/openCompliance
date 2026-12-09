@@ -705,3 +705,354 @@ async fn control_revision_history_lists_changed_fields_with_people_and_paging() 
     );
     assert_eq!(foreign_resp, missing_resp);
 }
+
+async fn put_json(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_review_interval_changes_record_revisions_history_diffs_and_ignore_legacy_rows() {
+    let (pool, app) = setup(None).await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "alice", Role::Operator).await;
+
+    let base = control_payload(&workspace, "interval-c1", "Access review cadence", json!({}));
+    let (status, created) = call(&app, CONTROLS, Some(&alice), Some(base.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["control"]["id"].as_str().unwrap().to_owned();
+    let revisions_path = format!("{CONTROLS}/{id}/revisions");
+    let interval_path = format!("{CONTROLS}/{id}/review-interval");
+    let set_body = |months: Value| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "intervalMonths": months,
+        })
+    };
+
+    // Setting an interval from none records revision 2 naming the change.
+    let (status, saved) = put_json(&app, &interval_path, &alice, set_body(json!(12))).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["schedule"]["intervalMonths"], 12);
+    assert_eq!(saved["schedule"]["revision"], 2);
+
+    let (status, history) = call(&app, &revisions_path, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let revs = history["revisions"].as_array().unwrap();
+    assert_eq!(revs.len(), 2, "{history}");
+    assert_eq!(revs[0]["revision"], 2);
+    assert_eq!(revs[0]["reviewIntervalMonths"], 12);
+    assert_eq!(
+        revs[0]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": null,
+            "after": 12
+        }])
+    );
+    assert_eq!(revs[1]["revision"], 1);
+    assert_eq!(revs[1]["reviewIntervalMonths"], Value::Null);
+    assert_eq!(revs[1]["changes"], json!([]));
+
+    // Saving the same interval again is idempotent and writes no extra revision.
+    let (status, unchanged) = put_json(&app, &interval_path, &alice, set_body(json!(12))).await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["schedule"]["revision"], 2);
+
+    // Editing another field preserves the current interval without reporting an interval diff.
+    let mut title_edit = base.clone();
+    title_edit["requestId"] = json!("interval-c1-title");
+    title_edit["expectedRevision"] = json!(2);
+    title_edit["title"] = json!("Quarterly access review cadence");
+    let (status, edited) = call(&app, &revisions_path, Some(&alice), Some(title_edit)).await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(edited["control"]["revision"], 3);
+    assert_eq!(edited["control"]["reviewIntervalMonths"], 12);
+
+    // Changing the interval from 12 to 6 records revision 4 and preserves revision 2/3's 12.
+    let (status, shortened) = put_json(&app, &interval_path, &alice, set_body(json!(6))).await;
+    assert_eq!(status, StatusCode::OK, "{shortened}");
+    assert_eq!(shortened["schedule"]["intervalMonths"], 6);
+    assert_eq!(shortened["schedule"]["revision"], 4);
+
+    // Clearing the interval records revision 5 naming 6 -> null.
+    let (status, cleared) = put_json(&app, &interval_path, &alice, set_body(Value::Null)).await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["schedule"]["intervalMonths"], Value::Null);
+    assert_eq!(cleared["schedule"]["revision"], 5);
+
+    let (status, history) = call(&app, &revisions_path, Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let revs = history["revisions"].as_array().unwrap();
+    assert_eq!(revs.len(), 5, "{history}");
+    assert_eq!(revs[0]["revision"], 5);
+    assert_eq!(revs[0]["reviewIntervalMonths"], Value::Null);
+    assert_eq!(
+        revs[0]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": 6,
+            "after": null
+        }])
+    );
+    assert_eq!(revs[1]["revision"], 4);
+    assert_eq!(revs[1]["reviewIntervalMonths"], 6);
+    assert_eq!(
+        revs[1]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": 12,
+            "after": 6
+        }])
+    );
+    assert_eq!(revs[2]["revision"], 3);
+    assert_eq!(revs[2]["reviewIntervalMonths"], 12);
+    assert_eq!(
+        revs[2]["changes"],
+        json!([{
+            "field": "title",
+            "before": "Access review cadence",
+            "after": "Quarterly access review cadence"
+        }])
+    );
+    assert_eq!(revs[3]["revision"], 2);
+    assert_eq!(revs[3]["reviewIntervalMonths"], 12);
+    assert_eq!(
+        revs[3]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": null,
+            "after": 12
+        }])
+    );
+    assert_eq!(revs[4]["revision"], 1);
+    assert_eq!(revs[4]["reviewIntervalMonths"], Value::Null);
+
+    // A control that starts with a review interval on revision 1 keeps that original value on
+    // revision 1 after later changes.
+    let initial_payload = control_payload(&workspace, "interval-c2", "Backup verification", json!({}));
+    let (status, created_b) = call(&app, CONTROLS, Some(&alice), Some(initial_payload)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created_b}");
+    let id_b = created_b["control"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "UPDATE program_controls SET review_interval_months = 12
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_b.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, updated_b) = put_json(
+        &app,
+        &format!("{CONTROLS}/{id_b}/review-interval"),
+        &alice,
+        set_body(json!(6)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_b}");
+    assert_eq!(updated_b["schedule"]["revision"], 2);
+    let (status, history_b) = call(&app, &format!("{CONTROLS}/{id_b}/revisions"), Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{history_b}");
+    assert_eq!(history_b["revisions"][0]["revision"], 2);
+    assert_eq!(history_b["revisions"][0]["reviewIntervalMonths"], 6);
+    assert_eq!(
+        history_b["revisions"][0]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": 12,
+            "after": 6
+        }])
+    );
+    assert_eq!(history_b["revisions"][1]["revision"], 1);
+    assert_eq!(history_b["revisions"][1]["reviewIntervalMonths"], 12);
+
+    // Legacy revisions written before reviewIntervalMonths lived in definition JSONB show no
+    // false interval change, either between legacy revisions or when a newer edit follows them.
+    let legacy_base = control_payload(&workspace, "interval-legacy-c3", "Legacy control", json!({}));
+    let (status, created_c) = call(&app, CONTROLS, Some(&alice), Some(legacy_base.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created_c}");
+    let id_c = created_c["control"]["id"].as_str().unwrap().to_owned();
+    let id_c_num = id_c.parse::<i64>().unwrap();
+    sqlx::query(
+        "UPDATE program_controls SET review_interval_months = 12
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_c_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let legacy_rev2 = json!({
+        "title": "Legacy control v2",
+        "objective": "Keep the control operating.",
+        "scope": "Production systems",
+        "ownerMemberId": "alice",
+        "applicability": "applicable",
+        "applicabilityRationale": null,
+        "nextReviewOn": "2027-03-01",
+    });
+    let legacy_rev3 = json!({
+        "title": "Legacy control v2",
+        "objective": "Keep the control operating.",
+        "scope": "Legacy updated scope",
+        "ownerMemberId": "alice",
+        "applicability": "applicable",
+        "applicabilityRationale": null,
+        "nextReviewOn": "2027-03-01",
+    });
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+             (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+         VALUES ($1, $2, 2, $3, 'alice', 'legacy-rev-2'),
+                ($1, $2, 3, $4, 'alice', 'legacy-rev-3')",
+    )
+    .bind(&workspace)
+    .bind(id_c_num)
+    .bind(sqlx::types::Json(&legacy_rev2))
+    .bind(sqlx::types::Json(&legacy_rev3))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, legacy_history) = call(&app, &format!("{CONTROLS}/{id_c}/revisions"), Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{legacy_history}");
+    assert_eq!(legacy_history["revisions"][0]["revision"], 3);
+    assert_eq!(legacy_history["revisions"][0]["reviewIntervalMonths"], 12);
+    assert_eq!(
+        legacy_history["revisions"][0]["changes"],
+        json!([{
+            "field": "scope",
+            "before": "Production systems",
+            "after": "Legacy updated scope"
+        }])
+    );
+    assert_eq!(legacy_history["revisions"][1]["revision"], 2);
+    assert_eq!(
+        legacy_history["revisions"][1]["changes"],
+        json!([{
+            "field": "title",
+            "before": "Legacy control",
+            "after": "Legacy control v2"
+        }])
+    );
+
+    // Editing objective after a legacy revision still produces no false interval change.
+    let mut after_legacy_edit = legacy_base;
+    after_legacy_edit["requestId"] = json!("after-legacy-edit");
+    after_legacy_edit["expectedRevision"] = json!(3);
+    after_legacy_edit["title"] = json!("Legacy control v2");
+    after_legacy_edit["scope"] = json!("Legacy updated scope");
+    after_legacy_edit["objective"] = json!("Keep the control operating reliably.");
+    let (status, edited_c) = call(
+        &app,
+        &format!("{CONTROLS}/{id_c}/revisions"),
+        Some(&alice),
+        Some(after_legacy_edit),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited_c}");
+    assert_eq!(edited_c["control"]["reviewIntervalMonths"], 12);
+    let (status, after_legacy_history) =
+        call(&app, &format!("{CONTROLS}/{id_c}/revisions"), Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{after_legacy_history}");
+    assert_eq!(
+        after_legacy_history["revisions"][0]["changes"],
+        json!([{
+            "field": "objective",
+            "before": "Keep the control operating.",
+            "after": "Keep the control operating reliably."
+        }])
+    );
+
+    // Changing the review interval directly on top of a legacy revision records old -> new.
+    let legacy_d_base = control_payload(&workspace, "interval-legacy-c4", "Legacy interval target", json!({}));
+    let (status, created_d) = call(&app, CONTROLS, Some(&alice), Some(legacy_d_base)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created_d}");
+    let id_d = created_d["control"]["id"].as_str().unwrap().to_owned();
+    let id_d_num = id_d.parse::<i64>().unwrap();
+    sqlx::query(
+        "UPDATE program_controls SET review_interval_months = 12
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(id_d_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+             (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+         VALUES ($1, $2, 2, $3, 'alice', 'legacy-d-rev-2')",
+    )
+    .bind(&workspace)
+    .bind(id_d_num)
+    .bind(sqlx::types::Json(&legacy_rev2))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, updated_d) = put_json(
+        &app,
+        &format!("{CONTROLS}/{id_d}/review-interval"),
+        &alice,
+        set_body(json!(6)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated_d}");
+    assert_eq!(updated_d["schedule"]["revision"], 3);
+    let (status, history_d) = call(&app, &format!("{CONTROLS}/{id_d}/revisions"), Some(&alice), None).await;
+    assert_eq!(status, StatusCode::OK, "{history_d}");
+    assert_eq!(
+        history_d["revisions"][0]["changes"],
+        json!([{
+            "field": "review_interval_months",
+            "before": 12,
+            "after": 6
+        }])
+    );
+    assert_eq!(
+        history_d["revisions"][1]["changes"],
+        json!([{
+            "field": "title",
+            "before": "Legacy interval target",
+            "after": "Legacy control v2"
+        }])
+    );
+
+    // Cross-workspace isolation: another workspace's operator gets a 404 byte-identical to missing.
+    let foreign_body = json!({
+        "workspaceId": foreign_workspace,
+        "memberId": "alice",
+        "intervalMonths": 3,
+    });
+    let foreign_resp = put_json(&app, &interval_path, &foreign, foreign_body.clone()).await;
+    let missing_resp = put_json(
+        &app,
+        &format!("{CONTROLS}/999999999/review-interval"),
+        &foreign,
+        foreign_body,
+    )
+    .await;
+    assert_eq!(
+        foreign_resp,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    assert_eq!(foreign_resp, missing_resp);
+}
