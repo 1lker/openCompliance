@@ -14,6 +14,7 @@ import type {
   ProwlerScopeAssessmentView,
 } from "../src/prowler-scans/prowlerRecordTransport";
 import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-center/types";
+import { listSearchWithoutPeek, normalizedSearchKey } from "../src/workspace-session/peekHistory";
 import { routeChecks } from "./support/checkRoutes";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { person } from "./support/people";
@@ -1279,5 +1280,29 @@ test.describe("IAN-468 peek history unwind", () => {
       && url.searchParams.get("owner") === "priya-shah"
       && !url.searchParams.has("peek"),
     );
+
+    // Direct peekHistory contract for iso27001-isms (355-40):
+    // strips entry, snapshot, and risk peek params and normalizes default section=overview.
+    expect(listSearchWithoutPeek("?view=iso27001-isms&section=soa&version=1&entry=A.7.1")).toEqual({
+      hasPeek: true,
+      listSearch: "?view=iso27001-isms&section=soa&version=1",
+    });
+    expect(listSearchWithoutPeek("?view=iso27001-isms&section=risks&snapshot=10")).toEqual({
+      hasPeek: true,
+      listSearch: "?view=iso27001-isms&section=risks",
+    });
+    expect(listSearchWithoutPeek("?view=iso27001-isms&section=traceability&risk=1&engagementId=eng-1")).toEqual({
+      hasPeek: true,
+      listSearch: "?view=iso27001-isms&section=traceability&engagementId=eng-1",
+    });
+    expect(listSearchWithoutPeek("?view=iso27001-isms&section=soa")).toEqual({
+      hasPeek: false,
+      listSearch: "?view=iso27001-isms&section=soa",
+    });
+    expect(normalizedSearchKey("?view=iso27001-isms&section=overview")).toBe(
+      normalizedSearchKey("?view=iso27001-isms"),
+    );
+    expect(normalizedSearchKey("?view=iso27001-isms&section=overview")).toBe("view=iso27001-isms");
+    expect(normalizedSearchKey("?view=iso27001-isms&section=soa")).toBe("section=soa&view=iso27001-isms");
   });
 });
