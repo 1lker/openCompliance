@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -10,7 +11,8 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorkspaceAccess } from "../api";
+import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
@@ -18,16 +20,20 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { vendorHref } from "../vendors/route";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { FixDocumentFact, TaskActor } from "./RemediationFacts";
 import { RemediationHistoryList } from "./RemediationHistoryList";
 import {
@@ -42,6 +48,67 @@ import {
 import { SendBackFixDialog } from "./SendBackFixDialog";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
+
+const SELF_REPORTED_COVERAGE: Record<SelfReportedSource["coverage"], Coverage> = {
+  complete: "covered",
+  incomplete: "partial",
+  not_stated: "not_assessed",
+};
+
+function providerLabel(provider: string): string {
+  return isConnectorProvider(provider) ? providerDisplay[provider].label : provider;
+}
+
+/**
+ * Where the task's check came from: a pushed self-reported custom rule (source token, rule, and
+ * coverage) or a recorded connector provider with its mark. Tasks with neither omit any connector label.
+ */
+function TaskSourceFacts({ provider, selfReported, access }: {
+  provider: string | null | undefined;
+  selfReported: SelfReportedSource | undefined;
+  access: WorkspaceAccess;
+}) {
+  if (selfReported) {
+    const ruleLink = !isRoleRestricted(access, "tests")
+      ? workspaceHref("tests", { custom: selfReported.ruleId })
+      : undefined;
+    return (
+      <>
+        <MetadataListItem label="Source">
+          <Text>Self-reported through the API token <bdi>{selfReported.tokenName}</bdi></Text>
+        </MetadataListItem>
+        <MetadataListItem label="Rule">
+          <TightStack>
+            {ruleLink ? (
+              <Link href={ruleLink} hasUnderline>{selfReported.ruleTitle}</Link>
+            ) : (
+              <Text>{selfReported.ruleTitle}</Text>
+            )}
+            <MachineText type="supporting" color="secondary">
+              <BreakAtSeparators value={selfReported.ruleId} />
+            </MachineText>
+          </TightStack>
+        </MetadataListItem>
+        <MetadataListItem label="Coverage">
+          <CoverageText
+            coverage={SELF_REPORTED_COVERAGE[selfReported.coverage]}
+            detail={selfReported.coverageReason || undefined}
+          />
+        </MetadataListItem>
+      </>
+    );
+  }
+  if (provider) {
+    return (
+      <MetadataListItem label="Source">
+        <Mark kind="connector" id={provider}>
+          <Text>{providerLabel(provider)}</Text>
+        </Mark>
+      </MetadataListItem>
+    );
+  }
+  return null;
+}
 
 function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string {
   switch (task.sourceKind) {
@@ -386,6 +453,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           {task.checkDetail && (
             <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
           )}
+          <TaskSourceFacts
+            provider={task.provider}
+            selfReported={task.checkDetail?.selfReported}
+            access={access}
+          />
           {!fixFacts && (task.sourceKind === "external_finding" || task.sourceKind === "vendor_finding") && task.owner && (
             <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
           )}

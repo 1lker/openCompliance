@@ -1,10 +1,19 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Check, Overview, WorkspaceAccess } from "../src/api";
+import type { Check, Overview, SelfReportedSource, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { manifestForm, markOf, setAppearance } from "./support/marks";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+
+const contributor: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "cara",
+  role: "operator",
+  presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
 
 const controlOwner: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -56,12 +65,12 @@ type HistoryItem = {
 
 type TaskPayload = {
   id: string;
-  sourceKind: "external_finding" | "review_disposition" | "vendor_finding";
+  sourceKind: "external_finding" | "review_disposition" | "vendor_finding" | "connector_check";
   sourceId: string;
   checkId: string | null;
   title: string;
-  targetName: null;
-  provider: null;
+  targetName: string | null;
+  provider: string | null;
   failedAt: string;
   owner: typeof cara | null;
   unowned: boolean;
@@ -90,7 +99,12 @@ type TaskPayload = {
   } | null;
   verifiedAt: string | null;
   verifiedBy: typeof cara | null;
-  checkDetail: null;
+  checkDetail: {
+    result: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+    description: string;
+    observations: { label: string; detail: string; recordedAt: string }[];
+    selfReported?: SelfReportedSource;
+  } | null;
   history: HistoryItem[];
 };
 
@@ -611,4 +625,303 @@ test("vendor finding remediation drawer is accessible without horizontal overflo
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+function checkTask(overrides: Partial<TaskPayload> = {}): TaskPayload {
+  return {
+    ...externalFindingTask(),
+    sourceKind: "review_disposition",
+    sourceId: "chk-1",
+    checkId: "chk-1",
+    status: "open",
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    history: [],
+    ...overrides,
+  };
+}
+
+async function expectDrawerAccessibleAndContained(page: Page) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(
+    `remediation task drawer distinguishes connector, self-reported, and no-provider tasks (${mode})`,
+    { tag: ["@narrow", "@webkit"] },
+    async ({ page }) => {
+      const connectorTask = checkTask({
+        id: "101",
+        sourceId: "aws-backup-vault-lock-1",
+        checkId: "aws-backup-vault-lock-1",
+        title: "Enforce Vault Lock on backup vault",
+        provider: "aws",
+        checkDetail: {
+          result: "not_applicable",
+          description: "Every backup vault in scope enforces Vault Lock.",
+          observations: [{
+            label: "Backup vaults",
+            detail: "No backup vaults found in eu-west-1.",
+            recordedAt: "2026-12-07T08:55:00Z",
+          }],
+        },
+      });
+      const selfReportedTask = checkTask({
+        id: "102",
+        sourceId: "custom-restore-1",
+        checkId: "custom-restore-1",
+        title: "Verify backup restore drill",
+        provider: null,
+        checkDetail: {
+          result: "failed",
+          description: "Restores the latest backup into a scratch instance.",
+          observations: [],
+          selfReported: {
+            ruleId: "backups.restore-tested",
+            ruleTitle: "Backup restore tested",
+            tokenName: "Backup script",
+            coverage: "incomplete",
+            coverageReason: "Two archive tables were skipped",
+          },
+        },
+      });
+      const noProviderTask = checkTask({
+        id: "103",
+        sourceId: "legacy-check-1",
+        checkId: "legacy-check-1",
+        title: "Review legacy check exception",
+        provider: null,
+        checkDetail: {
+          result: "failed",
+          description: "Check recorded without a connector provider.",
+          observations: [],
+        },
+      });
+
+      const tasksById = new Map<string, TaskPayload>([
+        [connectorTask.id, connectorTask],
+        [selfReportedTask.id, selfReportedTask],
+        [noProviderTask.id, noProviderTask],
+      ]);
+
+      await setAppearance(page, mode, mode);
+      await routeHome(page, complianceManager, () => [
+        queueItem("open_check", { id: connectorTask.id, checkId: connectorTask.checkId, title: connectorTask.title }),
+        queueItem("open_check", {
+          id: selfReportedTask.id,
+          checkId: selfReportedTask.checkId,
+          title: selfReportedTask.title,
+          detail: "billing-db",
+          selfReported: true,
+        }),
+        queueItem("open_check", { id: noProviderTask.id, checkId: noProviderTask.checkId, title: noProviderTask.title }),
+      ]);
+      await page.route(/\/api\/remediations\/(\d+)(?:\?|$)/, (route) => {
+        const match = /\/api\/remediations\/(\d+)/.exec(route.request().url());
+        const task = match ? tasksById.get(match[1]!) : undefined;
+        return task ? route.fulfill({ json: task }) : route.fulfill({ status: 404, json: { error: "not_found" } });
+      });
+
+      await page.goto("/my-work");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+
+      // 1. Connector task: recorded provider name and mark, no self-reported facts.
+      await page.getByRole("row").filter({ hasText: connectorTask.title })
+        .getByRole("button", { name: "Open task", exact: true }).click();
+      const connectorDrawer = page.getByRole("dialog", { name: connectorTask.title });
+      const providerName = connectorDrawer.getByText("AWS", { exact: true });
+      await expect(providerName).toBeVisible();
+      const mark = markOf(providerName);
+      await expect(mark).toHaveAttribute("data-mark", manifestForm("connector", "aws"));
+      const markImage = mark.locator("img:visible");
+      await expect(markImage).toHaveCount(1);
+      await expect(markImage).toHaveAttribute("alt", "");
+      await expect(markImage).toHaveAttribute("data-appearance", mode);
+      await expect.poll(() =>
+        markImage.evaluate((element) => (element as HTMLImageElement).decode().then(() => true, () => false)),
+      ).toBe(true);
+      await expect(connectorDrawer.getByText(/Self-reported/i)).toHaveCount(0);
+      await expect(connectorDrawer.getByText("Coverage", { exact: true })).toHaveCount(0);
+      await expectDrawerAccessibleAndContained(page);
+      await connectorDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
+      await expect(connectorDrawer).toHaveCount(0);
+
+      // 2. Self-reported task: Self-reported + API token, custom rule link/id, and coverage + reason; no connector mark.
+      await page.getByRole("row").filter({ hasText: selfReportedTask.title })
+        .getByRole("button", { name: "Open task", exact: true }).click();
+      const selfReportedDrawer = page.getByRole("dialog", { name: selfReportedTask.title });
+      const selfReportedSource = selfReportedDrawer.getByText(/Self-reported/);
+      await expect(selfReportedSource).toBeVisible();
+      await expect(selfReportedSource).toContainText("Backup script");
+      await expect(selfReportedDrawer.getByRole("link", { name: "Backup restore tested", exact: true }))
+        .toHaveAttribute("href", "/tests?custom=backups.restore-tested");
+      await expect(selfReportedDrawer.getByText("backups.restore-tested", { exact: true })).toBeVisible();
+      await expect(selfReportedDrawer.getByText("Coverage", { exact: true })).toBeVisible();
+      await expect(selfReportedDrawer.getByText(/Partly covered/)).toBeVisible();
+      await expect(selfReportedDrawer.getByText(/Two archive tables were skipped/)).toBeVisible();
+      await expect(selfReportedDrawer.locator("[data-mark]")).toHaveCount(0);
+      await expect(selfReportedDrawer.getByText("GitHub", { exact: true })).toHaveCount(0);
+      await expect(selfReportedDrawer.getByText("AWS", { exact: true })).toHaveCount(0);
+      await expectDrawerAccessibleAndContained(page);
+      await selfReportedDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
+      await expect(selfReportedDrawer).toHaveCount(0);
+
+      // 3. Task with no provider: check details show without any connector or self-reported label.
+      await page.getByRole("row").filter({ hasText: noProviderTask.title })
+        .getByRole("button", { name: "Open task", exact: true }).click();
+      const noProviderDrawer = page.getByRole("dialog", { name: noProviderTask.title });
+      await expect(noProviderDrawer.getByText("Failed", { exact: true })).toBeVisible();
+      await expect(noProviderDrawer.getByText("Check recorded without a connector provider.")).toBeVisible();
+      await expect(noProviderDrawer.locator("[data-mark]")).toHaveCount(0);
+      await expect(noProviderDrawer.getByText("Source", { exact: true })).toHaveCount(0);
+      await expect(noProviderDrawer.getByText("GitHub", { exact: true })).toHaveCount(0);
+      await expect(noProviderDrawer.getByText("AWS", { exact: true })).toHaveCount(0);
+      await expect(noProviderDrawer.getByText(/Self-reported/i)).toHaveCount(0);
+      await expect(noProviderDrawer.getByText("Rule", { exact: true })).toHaveCount(0);
+      await expect(noProviderDrawer.getByText("Coverage", { exact: true })).toHaveCount(0);
+      await expectDrawerAccessibleAndContained(page);
+      await noProviderDrawer.getByRole("button", { name: "Close", exact: true }).last().click();
+      await expect(noProviderDrawer).toHaveCount(0);
+    },
+  );
+}
+
+test("remediation task drawer handles self-reported coverage states, rule link capability gating, and tile/fallback provider marks", async ({ page }) => {
+  const completeSelfReported = checkTask({
+    id: "111",
+    sourceId: "custom-complete-1",
+    checkId: "custom-complete-1",
+    title: "Confirm full backup restore",
+    provider: null,
+    owner: cara,
+    checkDetail: {
+      result: "not_applicable",
+      description: "Restores the latest backup into a scratch instance.",
+      observations: [],
+      selfReported: {
+        ruleId: "backups.restore-tested",
+        ruleTitle: "Backup restore tested",
+        tokenName: "Nightly backup runner",
+        coverage: "complete",
+        coverageReason: null,
+      },
+    },
+  });
+  const notStatedSelfReported = checkTask({
+    id: "112",
+    sourceId: "custom-unassessed-1",
+    checkId: "custom-unassessed-1",
+    title: "Review unassessed custom check",
+    provider: null,
+    owner: cara,
+    checkDetail: {
+      result: "insufficient_evidence",
+      description: "Verifies quarterly restore checklist.",
+      observations: [],
+      selfReported: {
+        ruleId: "dr.quarterly-drill",
+        ruleTitle: "Quarterly DR drill",
+        tokenName: "DR reporter",
+        coverage: "not_stated",
+        coverageReason: null,
+      },
+    },
+  });
+  const emailDomainTask = checkTask({
+    id: "113",
+    sourceId: "email-domain-1",
+    checkId: "email-domain-1",
+    title: "Enforce DMARC reject policy",
+    provider: "email_domain",
+    owner: cara,
+    checkDetail: {
+      result: "failed",
+      description: "Mail domains publish a DMARC reject policy.",
+      observations: [],
+    },
+  });
+  const unknownProviderTask = checkTask({
+    id: "114",
+    sourceId: "future-provider-1",
+    checkId: "future-provider-1",
+    title: "Investigate future provider check",
+    provider: "future_connector",
+    owner: cara,
+    checkDetail: {
+      result: "failed",
+      description: "Check collected by an unrecognized connector ID.",
+      observations: [],
+    },
+  });
+
+  const tasksById = new Map<string, TaskPayload>([
+    [completeSelfReported.id, completeSelfReported],
+    [notStatedSelfReported.id, notStatedSelfReported],
+    [emailDomainTask.id, emailDomainTask],
+    [unknownProviderTask.id, unknownProviderTask],
+  ]);
+
+  await routeHome(page, contributor, () => [
+    queueItem("open_check", { id: completeSelfReported.id, checkId: completeSelfReported.checkId, title: completeSelfReported.title }),
+    queueItem("open_check", { id: notStatedSelfReported.id, checkId: notStatedSelfReported.checkId, title: notStatedSelfReported.title }),
+    queueItem("open_check", { id: emailDomainTask.id, checkId: emailDomainTask.checkId, title: emailDomainTask.title }),
+    queueItem("open_check", { id: unknownProviderTask.id, checkId: unknownProviderTask.checkId, title: unknownProviderTask.title }),
+  ]);
+  await page.route(/\/api\/remediations\/(\d+)(?:\?|$)/, (route) => {
+    const match = /\/api\/remediations\/(\d+)/.exec(route.request().url());
+    const task = match ? tasksById.get(match[1]!) : undefined;
+    return task ? route.fulfill({ json: task }) : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/my-work");
+
+  // Contributor lacks `tests` view capability: rule renders as text without a dead-end link, and complete coverage reads Covered.
+  await page.getByRole("row").filter({ hasText: completeSelfReported.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  const completeDrawer = page.getByRole("dialog", { name: completeSelfReported.title });
+  await expect(completeDrawer.getByText(/Self-reported/)).toContainText("Nightly backup runner");
+  await expect(completeDrawer.getByText("Backup restore tested", { exact: true })).toBeVisible();
+  await expect(completeDrawer.getByRole("link", { name: "Backup restore tested", exact: true })).toHaveCount(0);
+  await expect(completeDrawer.getByText("backups.restore-tested", { exact: true })).toBeVisible();
+  await expect(completeDrawer.getByText("Covered", { exact: true })).toBeVisible();
+  await completeDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(completeDrawer).toHaveCount(0);
+
+  // not_stated coverage reads Not assessed.
+  await page.getByRole("row").filter({ hasText: notStatedSelfReported.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  const notStatedDrawer = page.getByRole("dialog", { name: notStatedSelfReported.title });
+  await expect(notStatedDrawer.getByText(/Self-reported/)).toContainText("DR reporter");
+  await expect(notStatedDrawer.getByText("Not assessed", { exact: true })).toBeVisible();
+  await notStatedDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(notStatedDrawer).toHaveCount(0);
+
+  // Tile connector renders its display label and glyph tile with no broken image.
+  await page.getByRole("row").filter({ hasText: emailDomainTask.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  const emailDrawer = page.getByRole("dialog", { name: emailDomainTask.title });
+  const emailLabel = emailDrawer.getByText("Email domains", { exact: true });
+  await expect(emailLabel).toBeVisible();
+  await expect(markOf(emailLabel)).toHaveAttribute("data-mark", manifestForm("connector", "email_domain"));
+  await expect(markOf(emailLabel).locator("img")).toHaveCount(0);
+  await emailDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(emailDrawer).toHaveCount(0);
+
+  // Unknown provider ID falls back to the neutral tile mark and raw identifier without crashing.
+  await page.getByRole("row").filter({ hasText: unknownProviderTask.title })
+    .getByRole("button", { name: "Open task", exact: true }).click();
+  const unknownDrawer = page.getByRole("dialog", { name: unknownProviderTask.title });
+  const unknownLabel = unknownDrawer.getByText("future_connector", { exact: true });
+  await expect(unknownLabel).toBeVisible();
+  await expect(markOf(unknownLabel)).toHaveAttribute("data-mark", "fallback");
+  await expect(markOf(unknownLabel).locator("img")).toHaveCount(0);
+  await unknownDrawer.getByRole("button", { name: "Cancel", exact: true }).last().click();
+  await expect(unknownDrawer).toHaveCount(0);
 });
