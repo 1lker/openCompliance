@@ -171,4 +171,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured',
+    'policy_distribution_settings_updated', 'policy_distribution_round_created',
+    'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
+    'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
+    'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
     'kandji_collected', 'kandji_schedule_configured'));
