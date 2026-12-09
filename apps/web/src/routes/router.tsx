@@ -405,6 +405,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const datadogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.datadog,
+    validateSearch: searchParams(),
+    ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
+  });
   const bamboohrRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.bamboohr,
@@ -618,6 +624,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      datadogRoute,
       bamboohrRoute,
       deelRoute,
       setupCheckRoute,

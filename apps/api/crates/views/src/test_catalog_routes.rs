@@ -20,8 +20,8 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, deel, digitalocean_connector, errors, github_inventory as github, gitlab,
-    google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
@@ -63,6 +63,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
+pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
 pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 
@@ -85,6 +86,7 @@ pub struct PlatformConfigs {
     pub gitlab: GitlabConfig,
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
+    pub datadog: DatadogConfig,
     pub bamboohr: BamboohrConfig,
     pub deel: DeelConfig,
 }
@@ -167,6 +169,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             microsoft_defender_endpoint: parts
                 .extensions
                 .get::<Arc<microsoft_defender_endpoint::Config>>()
+                .cloned()
+                .map(Extension),
+            datadog: parts
+                .extensions
+                .get::<Arc<datadog::Config>>()
                 .cloned()
                 .map(Extension),
             bamboohr: parts
@@ -844,6 +851,36 @@ pub(crate) async fn sources(
         } else {
             None
         };
+    // Datadog is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let datadog_configured =
+        datadog::routes::configured_for(&platforms.datadog, workspace).is_some();
+    let datadog = if datadog_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Datadog, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Datadog)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let datadog_interval_hours = if datadog != HealthState::NotConfigured {
+        datadog::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -891,6 +928,7 @@ pub(crate) async fn sources(
                 Provider::MicrosoftDefenderEndpoint,
                 microsoft_defender_endpoint,
             ),
+            (Provider::Datadog, datadog),
             (Provider::Bamboohr, bamboohr),
             (Provider::Deel, deel),
         ],
@@ -919,6 +957,7 @@ pub(crate) async fn sources(
         gitlab_interval_hours,
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
+        datadog_interval_hours,
         bamboohr_interval_hours,
         deel_interval_hours,
     })

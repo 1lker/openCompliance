@@ -44,6 +44,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   gitlab: { route: "GET /api/connectors/gitlab", requires: "workspace_administration:workspace" },
   "crowdstrike-falcon": { route: "GET /api/connectors/crowdstrike-falcon", requires: "workspace_administration:workspace" },
   "microsoft-defender-endpoint": { route: "GET /api/connectors/microsoft-defender-endpoint", requires: "workspace_administration:workspace" },
+  datadog: { route: "GET /api/connectors/datadog", requires: "workspace_administration:workspace" },
   bamboohr: { route: "GET /api/connectors/bamboohr", requires: "workspace_administration:workspace" },
   deel: { route: "GET /api/connectors/deel", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },

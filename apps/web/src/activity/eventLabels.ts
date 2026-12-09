@@ -115,6 +115,8 @@ const labels = new Map<string, string>([
   ["crowdstrike_falcon_schedule_configured", "CrowdStrike Falcon schedule updated"],
   ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],
   ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
+  ["datadog_collected", "Datadog check run"],
+  ["datadog_schedule_configured", "Datadog schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],

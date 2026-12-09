@@ -155,6 +155,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  datadog: {
+    label: "Datadog",
+    resources: "Site",
+    setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
+  },
   bamboohr: {
     label: "BambooHR",
     resources: "Company",

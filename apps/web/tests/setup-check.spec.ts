@@ -604,7 +604,7 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and Deel probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, BambooHR, and Deel probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
   const connectorProbes: Probe[] = [
     ...working,
@@ -617,6 +617,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and D
       hint: "Set OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE before restarting.",
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
+    {
+      id: "datadog_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DATADOG_API_KEY_FILE and OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE before restarting.",
+    },
+    { id: "datadog_workspace", status: "ok", code: "workspace_exists" },
     { id: "bamboohr_connection", status: "ok", code: "bamboohr_configured" },
     { id: "bamboohr_workspace", status: "ok", code: "workspace_exists" },
     {
@@ -647,6 +654,16 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, BambooHR, and D
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const datadog = connectors.getByRole("listitem").filter({ hasText: "Datadog connection" });
+  await expect(datadog.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(datadog.locator("[data-mark]")).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE" })).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE" })).toHaveCount(1);
+
+  const datadogWorkspace = connectors.getByRole("listitem").filter({ hasText: "Datadog connector workspace" });
+  await expect(datadogWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const bamboohr = connectors.getByRole("listitem").filter({ hasText: "BambooHR connection" });
   await expect(bamboohr.locator('[data-status-form="on"]')).toBeVisible();

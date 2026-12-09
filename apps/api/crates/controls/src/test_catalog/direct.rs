@@ -1086,6 +1086,7 @@ mod tests {
                 "digitalocean-log-export-configured",
                 "digitalocean-database-logsink-and-audit-logging",
                 "mongodb-atlas-control-plane-events-no-unremediated-weakening",
+                "datadog-log-retention-archives-and-detection-rules",
             ])
         );
         assert_eq!(

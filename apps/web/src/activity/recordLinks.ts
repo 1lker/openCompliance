@@ -42,6 +42,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "prowler_",
   "crowdstrike_falcon_",
   "microsoft_defender_endpoint_",
+  "datadog_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

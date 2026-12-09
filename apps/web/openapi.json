@@ -10164,6 +10164,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/datadog": {
+      "get": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "readDatadogConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Datadog connection, permissions, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/datadog/runs": {
+      "post": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "runDatadogNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatadogOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Datadog site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (datadog_run_in_progress), collection is paused (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/datadog/schedule": {
+      "post": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "configureDatadogSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatadogScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Datadog site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/deel": {
       "get": {
         "tags": [
@@ -14359,7 +14592,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14431,7 +14664,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14503,7 +14736,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14595,7 +14828,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -14697,7 +14930,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, bamboohr or deel",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, bamboohr or deel",
             "required": true,
             "schema": {
               "type": "string"
@@ -62331,6 +62564,7 @@
           "gitlab",
           "crowdstrike_falcon",
           "microsoft_defender_endpoint",
+          "datadog",
           "bamboohr",
           "deel"
         ]
@@ -67449,6 +67683,653 @@
           "ok",
           "unavailable"
         ]
+      },
+      "DatadogArchiveFinding": {
+        "type": "object",
+        "description": "Per-archive finding exposed on the connection view and stored in the receipt.",
+        "required": [
+          "id",
+          "name",
+          "destinationType",
+          "destinationTarget",
+          "query",
+          "state"
+        ],
+        "properties": {
+          "destinationTarget": {
+            "type": "string"
+          },
+          "destinationType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DatadogArchiveState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogArchiveState": {
+        "type": "string",
+        "description": "Delivery state of a Datadog log archive (`GET /api/v2/logs/config/archives`).",
+        "enum": [
+          "working",
+          "working_auth_legacy",
+          "failing",
+          "unknown"
+        ]
+      },
+      "DatadogAssessment": {
+        "type": "object",
+        "description": "Full Datadog assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "requiredRetentionDays",
+          "indexesTotal",
+          "indexesMeetingRetention",
+          "indexesShortRetention",
+          "indexesWithoutRetention",
+          "workingArchives",
+          "failingArchives",
+          "unknownArchives",
+          "enabledSecurityRules",
+          "activeLogMonitors",
+          "activeMonitorsTotal",
+          "enabledDetectionRulesTotal",
+          "severityCounts",
+          "indexes",
+          "archives",
+          "detectionRules",
+          "sourcesWithoutRetention",
+          "sourcesWithoutArchive",
+          "missingPermissions"
+        ],
+        "properties": {
+          "activeLogMonitors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeMonitorsTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "archives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogArchiveFinding"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "detectionRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogDetectionRuleSummary"
+            }
+          },
+          "enabledDetectionRulesTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "enabledSecurityRules": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "failingArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogIndexFinding"
+            }
+          },
+          "indexesMeetingRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesShortRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesWithoutRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DatadogOutcome"
+          },
+          "requiredRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "severityCounts": {
+            "$ref": "#/components/schemas/DatadogSeverityCounts"
+          },
+          "sourcesWithoutArchive": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcesWithoutRetention": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknownArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "workingArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "site",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Datadog site connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/DatadogParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "site": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`."
+          }
+        }
+      },
+      "DatadogDetectionRuleSource": {
+        "type": "string",
+        "description": "Whether a summarized detection rule came from Cloud SIEM or Datadog Monitors.",
+        "enum": [
+          "security_monitoring",
+          "monitor"
+        ]
+      },
+      "DatadogDetectionRuleSummary": {
+        "type": "object",
+        "description": "Enabled detection rule or active log/security monitor summary.",
+        "required": [
+          "id",
+          "name",
+          "ruleType",
+          "source",
+          "highestSeverity",
+          "severities"
+        ],
+        "properties": {
+          "highestSeverity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ruleType": {
+            "type": "string"
+          },
+          "severities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/DatadogDetectionRuleSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogEndpointReadStatus": {
+        "type": "string",
+        "description": "Explicit read outcome of one Datadog API endpoint on a recorded run.",
+        "enum": [
+          "readable",
+          "not_licensed",
+          "truncated",
+          "unreadable"
+        ]
+      },
+      "DatadogEndpointStatuses": {
+        "type": "object",
+        "description": "Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run.",
+        "required": [
+          "indexes",
+          "archives",
+          "securityRules",
+          "monitors"
+        ],
+        "properties": {
+          "archives": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "indexes": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "monitors": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "securityRules": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogIndexFinding": {
+        "type": "object",
+        "description": "Per-index retention finding exposed on the connection view and stored in the receipt.",
+        "required": [
+          "name",
+          "standardRetentionDays",
+          "flexRetentionDays",
+          "effectiveRetentionDays",
+          "filterQuery",
+          "isRateLimited",
+          "standing"
+        ],
+        "properties": {
+          "effectiveRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "filterQuery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flexRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "isRateLimited": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "standardRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "standing": {
+            "$ref": "#/components/schemas/DatadogIndexStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogIndexStanding": {
+        "type": "string",
+        "description": "Retention standing of one Datadog log index.",
+        "enum": [
+          "meets_retention",
+          "short_retention",
+          "no_retention",
+          "unset_threshold"
+        ]
+      },
+      "DatadogOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogOutcome": {
+        "type": "string",
+        "description": "Rule outcome mirrored onto the Datadog connection API.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "DatadogParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. `min_log_retention_days` starts unset (`None`).",
+        "required": [
+          "minLogRetentionDays"
+        ],
+        "properties": {
+          "minLogRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minimum whole number of days Datadog log indexes must retain logs; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogPermission": {
+        "type": "object",
+        "description": "One read-only Datadog permission required by the connector and its observed grant status.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's endpoint call was allowed under this permission; null before the\nfirst run or when authentication, licensing, or network errors prevented checking it."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "DatadogRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "endpointStatus",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/DatadogAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "endpointStatus": {
+            "$ref": "#/components/schemas/DatadogEndpointStatuses"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogRunFailure",
+                "description": "Why the run stopped before reading endpoints; null when authentication succeeded."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DatadogOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DatadogRunTrigger"
+          }
+        }
+      },
+      "DatadogRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading Datadog endpoints.",
+        "enum": [
+          "secret_unreadable",
+          "credentials_refused",
+          "rate_limited",
+          "source_unavailable"
+        ]
+      },
+      "DatadogRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "DatadogSchedule": {
+        "type": "object",
+        "description": "The workspace's Datadog schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "DatadogScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogSeverityCounts": {
+        "type": "object",
+        "description": "Severity counts across enabled detection rules and active log/security alert monitors.",
+        "required": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info",
+          "other"
+        ],
+        "properties": {
+          "critical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "high": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "info": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "low": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "medium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "DecideCheckDraft": {
         "allOf": [
@@ -74199,6 +75080,7 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "datadog_run_in_progress",
           "decision_reasoning_required",
           "deel_run_in_progress",
           "delay_reason_required",
@@ -98266,6 +99148,8 @@
           "crowdstrike_falcon_workspace",
           "microsoft_defender_endpoint_connection",
           "microsoft_defender_endpoint_workspace",
+          "datadog_connection",
+          "datadog_workspace",
           "bamboohr_connection",
           "bamboohr_workspace",
           "deel_connection",
