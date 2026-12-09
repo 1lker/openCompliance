@@ -3,8 +3,6 @@ import type {
   IsmsGapKind,
   IsmsObjectiveStatus,
   IsmsReviewerTargetKind,
-  RiskAcceptanceState,
-  RiskLevel,
   RiskTreatmentStrategy,
 } from "./transport";
 
@@ -29,19 +27,6 @@ export function implementationStatusLabel(status: ImplementationStatus | null): 
   return status ? IMPLEMENTATION_STATUS_LABELS[status] : "Not set";
 }
 
-export const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
-
-export function formatRiskRating(likelihood: RiskLevel | null, impact: RiskLevel | null): string {
-  if (!likelihood && !impact) return "Not rated";
-  const l = likelihood ? RISK_LEVEL_LABELS[likelihood] : "Unset";
-  const i = impact ? RISK_LEVEL_LABELS[impact] : "Unset";
-  return `${l} likelihood · ${i} impact`;
-}
-
 export const RISK_STRATEGY_LABELS: Record<RiskTreatmentStrategy, string> = {
   mitigate: "Reduce (Mitigate)",
   accept: "Accept",
@@ -57,15 +42,6 @@ export const OBJECTIVE_STATUS_LABELS: Record<IsmsObjectiveStatus, string> = {
   active: "Active",
   met: "Met",
   retired: "Retired",
-};
-
-export const ACCEPTANCE_STATE_LABELS: Record<RiskAcceptanceState, string> = {
-  pending: "Awaiting approval",
-  approved: "Accepted",
-  review_due: "Review due",
-  rejected: "Not accepted",
-  lapsed: "Not decided in time",
-  superseded: "Earlier revision",
 };
 
 export const GAP_KIND_LABELS: Record<IsmsGapKind, string> = {

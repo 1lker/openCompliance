@@ -38,6 +38,7 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
       </Region>
       <Region
         title="ISO 27001 Annex A references"
+        mark={{ kind: "framework", id: "iso-iec-27001" }}
         meta={annexACodes.length > 0 ? String(annexACodes.length) : undefined}
         actions={annexACodes.length > 0 ? (
           <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>

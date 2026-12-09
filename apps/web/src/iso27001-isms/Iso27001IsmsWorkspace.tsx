@@ -219,9 +219,11 @@ export default function Iso27001IsmsWorkspace({
         return undefined;
       case "soa":
         if (data.soaSummary.activeDraft && canApproveSoa) {
+          const draft = data.soaSummary.activeDraft;
+          const viewingOtherVersion = route.version !== null && route.version !== draft.id;
           return (
             <Button
-              label="Approve version"
+              label={viewingOtherVersion ? `Approve draft v${draft.versionNumber}` : "Approve version"}
               variant="primary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -269,7 +271,7 @@ export default function Iso27001IsmsWorkspace({
       case "gaps":
         return undefined;
     }
-  }, [data, route.section, canManageSoa, canApproveSoa, canManageRisk, canManageObjectives, seedingSoa, handleSeedSoaFromOverview]);
+  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, canManageObjectives, seedingSoa, handleSeedSoaFromOverview]);
 
   const tabs = (
     <TabList

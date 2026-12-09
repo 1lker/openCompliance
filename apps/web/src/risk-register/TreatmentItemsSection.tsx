@@ -21,7 +21,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
-import { Actions, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineFact, InlineFacts, ItemLines, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -494,28 +494,37 @@ export default function TreatmentItemsSection({
       header: "Action",
       width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => (
-        <TightStack>
-          <Text weight="semibold">{item.title}</Text>
-          {item.description && <Text color="secondary">{item.description}</Text>}
-          <InlineFacts
-            tone="body"
-            items={[
-              <MemberPerson key="owner" person={item.owner} operator={item.ownerActive} inline />,
-              <DueText
-                key="due"
-                date={item.dueOn}
-                state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
-                size="supporting"
-              />,
-              <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
-              item.controlId ? (
-                <Link key="control" href={controlHref(item.controlId)} hasUnderline>
+        <ItemLines
+          lead={item.title}
+          supporting={(
+            <InlineFacts>
+              <InlineFact>
+                <MemberPerson person={item.owner} operator={item.ownerActive} inline size="supporting" />
+              </InlineFact>
+              <InlineFact>
+                <DueText
+                  date={item.dueOn}
+                  state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
+                  size="supporting"
+                />
+              </InlineFact>
+              <InlineFact>
+                <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+              </InlineFact>
+            </InlineFacts>
+          )}
+          body={item.description || item.controlId ? (
+            <Text color="secondary">
+              {item.description}
+              {item.description && item.controlId ? " · " : null}
+              {item.controlId && (
+                <Link href={controlHref(item.controlId)} hasUnderline>
                   {item.controlTitle ?? "Control"}
                 </Link>
-              ) : undefined,
-            ]}
-          />
-        </TightStack>
+              )}
+            </Text>
+          ) : undefined}
+        />
       ),
     },
     ...(canManage ? [{

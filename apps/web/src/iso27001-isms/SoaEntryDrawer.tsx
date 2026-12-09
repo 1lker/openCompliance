@@ -365,7 +365,7 @@ function DraftEntryFormDrawer({
             title="Currently applicable — nothing is excluded until you confirm"
             description={`Starter control “${suggestion.starterControlTitle}” is marked as a suggested exclusion. Confirming switches this Annex A control to excluded so you can write your workspace's justification.`}
           />
-          <Actions>
+          <Actions stretchBelow="narrow">
             <Button
               label="Confirm exclusion"
               variant="secondary"
@@ -374,7 +374,7 @@ function DraftEntryFormDrawer({
             />
             <Button
               label="Keep applicable (dismiss suggestion)"
-              variant="ghost"
+              variant="secondary"
               isDisabled={busy}
               onClick={handleDismissSuggestion}
             />

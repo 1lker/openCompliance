@@ -197,6 +197,7 @@ export default function RiskRecordPage({
           {annexACodes.length > 0 && (
             <Region
               title="ISO 27001 Annex A references"
+              mark={{ kind: "framework", id: "iso-iec-27001" }}
               meta={String(annexACodes.length)}
               actions={(
                 <Link href={workspaceHref("iso27001-isms", { section: "soa" })} hasUnderline>

@@ -11,7 +11,6 @@ import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { SELECTION_LIST_MAX } from "../shared/limits";
-import { riskAcceptanceStateLabels } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
 import { treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
@@ -231,7 +230,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
         )}
         {entry.acceptance && (
           <MetadataListItem label="Acceptance">
-            <Text>{riskAcceptanceStateLabels[entry.acceptance.state]}</Text>
+            <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />
           </MetadataListItem>
         )}
         {entry.ownerAcceptance && (

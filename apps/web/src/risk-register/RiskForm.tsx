@@ -231,7 +231,7 @@ export default function RiskForm({
         />
         <MultiSelector
           label="ISO 27001 Annex A codes"
-          description="Optional ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
+          description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
           placeholder="Choose Annex A codes"
           options={annexAOptions}
           value={annexACodes}

@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { formatRatingPair } from "../risk-register/riskStatus";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -22,16 +23,11 @@ import {
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
-import { personName } from "../ui/personName";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import {
-  ACCEPTANCE_STATE_LABELS,
-  formatRiskRating,
-  riskStrategyLabel,
-} from "./labels";
+import { riskStrategyLabel } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
 
 export default function RiskSnapshotDrawer({
@@ -167,7 +163,9 @@ export default function RiskSnapshotDrawer({
                       supporting={(
                         <InlineFacts>
                           <InlineFact>Revision {risk.riskRevision}</InlineFact>
-                          <InlineFact>Owner: {personName(risk.owner)}</InlineFact>
+                          <InlineFact>
+                            <Person person={risk.owner} secondary="Owner" inline size="supporting" />
+                          </InlineFact>
                           <InlineFact>Treatment: {riskStrategyLabel(risk.treatment?.strategy)}</InlineFact>
                         </InlineFacts>
                       )}
@@ -175,10 +173,10 @@ export default function RiskSnapshotDrawer({
                     />
                     <Facts placement="stack">
                       <MetadataListItem label="Inherent rating">
-                        <Text>{formatRiskRating(risk.likelihood, risk.impact)}</Text>
+                        <Text>{formatRatingPair(risk.likelihood, risk.impact) ?? "Not assessed"}</Text>
                       </MetadataListItem>
                       <MetadataListItem label="Residual rating">
-                        <Text>{formatRiskRating(risk.residualLikelihood, risk.residualImpact)}</Text>
+                        <Text>{formatRatingPair(risk.residualLikelihood, risk.residualImpact) ?? "Not assessed"}</Text>
                       </MetadataListItem>
                       {risk.treatment && (
                         <MetadataListItem label="Treatment rationale">
@@ -233,18 +231,22 @@ export default function RiskSnapshotDrawer({
                       )}
                       {risk.acceptance && (
                         <MetadataListItem label="Risk acceptance">
-                          <Text>
-                            {ACCEPTANCE_STATE_LABELS[risk.acceptance.state]} · review on{" "}
-                            <DateText value={risk.acceptance.reviewOn} />
-                          </Text>
+                          <LifecycleText
+                            kind="risk_acceptance"
+                            state={risk.acceptance.state}
+                            detail={<>review on <DateText value={risk.acceptance.reviewOn} /></>}
+                          />
                         </MetadataListItem>
                       )}
                       {risk.ownerAcceptance && (
                         <MetadataListItem label="Risk owner acceptance">
-                          <Text>
-                            Accepted by {personName(risk.ownerAcceptance.acceptedBy)} on{" "}
-                            <DateText value={risk.ownerAcceptance.acceptedAt} />
-                          </Text>
+                          <InlineFacts
+                            tone="body"
+                            items={[
+                              <Person key="owner" person={risk.ownerAcceptance.acceptedBy} inline />,
+                              <DateText key="date" value={risk.ownerAcceptance.acceptedAt} />,
+                            ]}
+                          />
                         </MetadataListItem>
                       )}
                     </Facts>

@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useMemo, useRef } from "react";
 import { controlHref, controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
+import { formatRatingPair } from "../risk-register/riskStatus";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
@@ -31,10 +32,7 @@ import { DueText } from "../ui/status/DueText";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import {
-  formatRiskRating,
-  traceGapLabel,
-} from "./labels";
+import { traceGapLabel } from "./labels";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import type { TraceabilityRow } from "./transport";
 
@@ -121,8 +119,8 @@ export default function TraceabilitySection({
           )}
           supporting={(
             <InlineFacts>
-              <InlineFact>Inherent: {formatRiskRating(row.inherentLikelihood, row.inherentImpact)}</InlineFact>
-              <InlineFact>Residual: {formatRiskRating(row.residualLikelihood, row.residualImpact)}</InlineFact>
+              <InlineFact>Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}</InlineFact>
+              <InlineFact>Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}</InlineFact>
             </InlineFacts>
           )}
         />
@@ -308,10 +306,10 @@ export default function TraceabilitySection({
                 </Link>
               </MetadataListItem>
               <MetadataListItem label="Inherent rating">
-                <Text>{formatRiskRating(selectedRow.inherentLikelihood, selectedRow.inherentImpact)}</Text>
+                <Text>{formatRatingPair(selectedRow.inherentLikelihood, selectedRow.inherentImpact) ?? "Not assessed"}</Text>
               </MetadataListItem>
               <MetadataListItem label="Residual rating">
-                <Text>{formatRiskRating(selectedRow.residualLikelihood, selectedRow.residualImpact)}</Text>
+                <Text>{formatRatingPair(selectedRow.residualLikelihood, selectedRow.residualImpact) ?? "Not assessed"}</Text>
               </MetadataListItem>
               {selectedRow.treatmentRationale && (
                 <MetadataListItem label="Treatment rationale">
