@@ -8713,7 +8713,8 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     .await;
     assert_eq!(st, StatusCode::OK, "{cr_preview}");
     assert!(
-        cr_preview["items"].as_array().unwrap().is_empty(),
+        cr_preview["eligible"].as_array().unwrap().is_empty()
+            && cr_preview["held"].as_array().unwrap().is_empty(),
         "0162 rows must not appear in connector_receipts preview: {cr_preview}"
     );
 
@@ -8859,21 +8860,31 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{pr_preview}");
-    let preview_ids: BTreeSet<&str> = pr_preview["items"]
+    let eligible_ids: BTreeSet<&str> = pr_preview["eligible"]
         .as_array()
         .unwrap()
         .iter()
         .filter_map(|item| item["recordId"].as_str())
         .collect();
     assert_eq!(
-        preview_ids,
+        eligible_ids,
         BTreeSet::from([
             "azure_devops_identity:ado-key-1",
-            "bitbucket_identity:{bb-uuid-1}",
             "gitlab_identity:101:dave",
             "gitlab_mr_author:101:55",
             "gitlab_retrospective_approval:101:55",
         ]),
+        "{pr_preview}"
+    );
+    let held_ids: BTreeSet<&str> = pr_preview["held"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        held_ids,
+        BTreeSet::from(["bitbucket_identity:{bb-uuid-1}"]),
         "{pr_preview}"
     );
 
@@ -10925,14 +10936,14 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
          WHERE workspace_id = $1 AND id = ANY($2)
          ORDER BY id ASC",
     )
-        .bind(&workspace)
-        .bind(vec![
-            t_fixed_id.parse::<i64>().unwrap(),
-            t_pass_del_id.parse::<i64>().unwrap(),
-        ])
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+    .bind(&workspace)
+    .bind(vec![
+        t_fixed_id.parse::<i64>().unwrap(),
+        t_pass_del_id.parse::<i64>().unwrap(),
+    ])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(persisted_rows.len(), 2);
     assert_eq!(persisted_rows[0].1.as_deref(), Some(pass_2.as_str()));
     assert!(persisted_rows[0].2.is_some());
@@ -10994,10 +11005,7 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
     let (st, rem_list) = send_json(&app, Method::GET, "/api/remediations", &operator, None).await;
     assert_eq!(st, StatusCode::OK, "{rem_list}");
     let tasks = rem_list["tasks"].as_array().unwrap();
-    for (task_id, expected_proof) in [
-        (&t_fixed_id, &pass_2),
-        (&t_pass_del_id, &pass_deleted),
-    ] {
+    for (task_id, expected_proof) in [(&t_fixed_id, &pass_2), (&t_pass_del_id, &pass_deleted)] {
         let task = tasks
             .iter()
             .find(|t| t["id"] == task_id.as_str())
@@ -11398,7 +11406,9 @@ async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock
             .bind(check_z)
             .fetch_one(&mut *tx_retest_sim)
             .await
-            .expect("canonical lock order must prevent 40P01 between retest and rules::update_rule");
+            .expect(
+                "canonical lock order must prevent 40P01 between retest and rules::update_rule",
+            );
     assert_eq!(locked_z, check_z);
     tx_retest_sim.commit().await.unwrap();
 
@@ -11447,7 +11457,9 @@ async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock
         .unwrap();
 
     let today = Utc::now().date_naive();
-    let access_end = (today + chrono::Duration::days(30)).format("%Y-%m-%d").to_string();
+    let access_end = (today + chrono::Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
     let access_start = today.format("%Y-%m-%d").to_string();
 
     let eng_app = app.clone();
@@ -11485,13 +11497,14 @@ async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock
 
     // Without the single global pre-lock pass, `audit_engagement::create` locks `check_z` in
     // `selections` first and then blocks on `check_a` in `nonconformities` -> instant 40P01!
-    let locked_z2: String =
-        sqlx::query_scalar("SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
-            .bind(&workspace)
-            .bind(check_z)
-            .fetch_one(&mut *tx_retest_sim2)
-            .await
-            .expect("canonical lock order must prevent 40P01 between retest and audit_engagement::create");
+    let locked_z2: String = sqlx::query_scalar(
+        "SELECT id FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&workspace)
+    .bind(check_z)
+    .fetch_one(&mut *tx_retest_sim2)
+    .await
+    .expect("canonical lock order must prevent 40P01 between retest and audit_engagement::create");
     assert_eq!(locked_z2, check_z);
     tx_retest_sim2.commit().await.unwrap();
 
@@ -11547,7 +11560,10 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
             FIXTURE_ARCHIVE.to_vec(),
         )
         .await;
-        (st, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+        (
+            st,
+            serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+        )
     });
 
     assert!(
@@ -11685,9 +11701,8 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
         }),
     ];
     let v1_path = format!("attachments/evidence-revisions/{EV_ID}_v1_q3-access-review.pdf");
-    let backup_gz = crate::platform_migration::test_support::gzip_bytes(
-        &serde_json::to_vec(&objects).unwrap(),
-    );
+    let backup_gz =
+        crate::platform_migration::test_support::gzip_bytes(&serde_json::to_vec(&objects).unwrap());
     let archive_bytes = crate::platform_migration::test_support::build_tar_gz(&[
         ("backup.json.gz", backup_gz.as_slice()),
         (v1_path.as_str(), unique_pdf.as_slice()),
@@ -11713,7 +11728,10 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
                 body,
             )
             .await;
-            (st, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+            (
+                st,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
         }
     };
 
@@ -12160,7 +12178,10 @@ async fn b75c_356_55_tombstone_race_returns_409_in_text_redaction_and_github_win
     )
     .await;
     assert_eq!(st, StatusCode::CONFLICT, "{tomb_red_resp}");
-    assert_eq!(tomb_red_resp["error"], "evidence_tombstoned", "{tomb_red_resp}");
+    assert_eq!(
+        tomb_red_resp["error"], "evidence_tombstoned",
+        "{tomb_red_resp}"
+    );
 
     // Delete `txt_live`'s blob directly from disk while keeping `tombstoned_at IS NULL` -> 500.
     let live_digest: String = sqlx::query_scalar(
@@ -12229,8 +12250,16 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
         &mut tx,
         &workspace,
         &[
-            (None, Some(long_email_1.as_str()), Some(long_email_1.as_str())),
-            (None, Some(long_email_2.as_str()), Some(long_email_2.as_str())),
+            (
+                None,
+                Some(long_email_1.as_str()),
+                Some(long_email_1.as_str()),
+            ),
+            (
+                None,
+                Some(long_email_2.as_str()),
+                Some(long_email_2.as_str()),
+            ),
             (None, Some("alice@contoso.com"), Some("alice@contoso.com")),
         ],
     )
@@ -12238,13 +12267,12 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
     .unwrap();
     tx.commit().await.unwrap();
 
-    let ado_ingested: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let ado_ingested: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(
         ado_ingested, 3,
         "connector must accept both 254-char EMAIL_MAX identities plus short email"
@@ -12324,7 +12352,7 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{preview}");
-    let preview_items = preview["items"].as_array().unwrap();
+    let preview_items = preview["eligible"].as_array().unwrap();
     for item in preview_items {
         let rid = item["recordId"].as_str().unwrap();
         assert!(
@@ -12332,6 +12360,10 @@ async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicali
             "preview recordId exceeds MAX_RECORD_ID_LEN: {rid}"
         );
     }
+    assert!(
+        preview["held"].as_array().unwrap().is_empty(),
+        "no holds placed yet: {preview}"
+    );
     let preview_ids: BTreeSet<&str> = preview_items
         .iter()
         .filter_map(|item| item["recordId"].as_str())
@@ -12652,10 +12684,7 @@ async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
     let events = filtered["events"].as_array().unwrap();
     assert_eq!(events.len(), 1, "{filtered}");
     assert_eq!(events[0]["kind"], "retention_run_completed", "{filtered}");
-    assert_eq!(
-        events[0]["memberId"], SYSTEM_RETENTION_ACTOR,
-        "{filtered}"
-    );
+    assert_eq!(events[0]["memberId"], SYSTEM_RETENTION_ACTOR, "{filtered}");
 
     // Text search for the UI label `"Retention scheduler"` matches the scheduled run event.
     let (st, searched) = send_json(
@@ -13143,7 +13172,11 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
         open_compliance_bitbucket::bitbucket::test_support::sync_workspace_identities_for_test(
             &mut tx,
             &w_ws,
-            &[("{zzzz-2}".to_owned(), Some("acc-z".to_owned()), Some("Zoe".to_owned()))],
+            &[(
+                "{zzzz-2}".to_owned(),
+                Some("acc-z".to_owned()),
+                Some("Zoe".to_owned()),
+            )],
             true,
         )
         .await?;
@@ -13209,7 +13242,11 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
         open_compliance_bitbucket::bitbucket::test_support::sync_workspace_identities_for_test(
             &mut tx,
             &w_ws,
-            &[("{zzzz-2}".to_owned(), Some("acc-z".to_owned()), Some("Zoe".to_owned()))],
+            &[(
+                "{zzzz-2}".to_owned(),
+                Some("acc-z".to_owned()),
+                Some("Zoe".to_owned()),
+            )],
             true,
         )
         .await?;

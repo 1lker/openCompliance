@@ -929,10 +929,7 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_people_record_id(&format!(
-                "azure_devops_identity:sha256:{}",
-                "A".repeat(64)
-            )),
+            parse_people_record_id(&format!("azure_devops_identity:sha256:{}", "A".repeat(64))),
             None
         );
 

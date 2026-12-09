@@ -622,9 +622,7 @@ async fn due_candidates(
                         label: row.label,
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
-                        lock_key: CanonicalLockKey::GitLabRetrospectiveApproval(
-                            row.pk_a, row.pk_b,
-                        ),
+                        lock_key: CanonicalLockKey::GitLabRetrospectiveApproval(row.pk_a, row.pk_b),
                     });
                 }
             }
@@ -1084,32 +1082,28 @@ pub async fn compute_original_digest(
             }
             Some(PeopleRecordRef::BitbucketIdentity(key)) => {
                 let Some(row) = (match key {
-                    TextKeyRef::Exact(user_uuid) => {
-                        sqlx::query_as::<_, BitbucketIdentityHashRow>(
-                            "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
+                    TextKeyRef::Exact(user_uuid) => sqlx::query_as::<_, BitbucketIdentityHashRow>(
+                        "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
                              FROM bitbucket_workspace_identities
                              WHERE workspace_id = $1 AND user_uuid = $2",
-                        )
-                        .bind(workspace_id)
-                        .bind(user_uuid)
-                        .fetch_optional(connection)
-                        .await?
-                    }
-                    TextKeyRef::Sha256(hex) => {
-                        sqlx::query_as::<_, BitbucketIdentityHashRow>(
-                            "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
+                    )
+                    .bind(workspace_id)
+                    .bind(user_uuid)
+                    .fetch_optional(connection)
+                    .await?,
+                    TextKeyRef::Sha256(hex) => sqlx::query_as::<_, BitbucketIdentityHashRow>(
+                        "SELECT user_uuid, account_id, display_name, last_seen_at, retention_due_at
                              FROM bitbucket_workspace_identities
                              WHERE workspace_id = $1
                                AND encode(sha256(convert_to(user_uuid, 'UTF8')), 'hex') = $2
                                AND (char_length('bitbucket_identity:' || user_uuid) > 256
                                     OR user_uuid LIKE 'sha256:%')
                              ORDER BY user_uuid COLLATE \"C\" ASC",
-                        )
-                        .bind(workspace_id)
-                        .bind(hex)
-                        .fetch_optional(connection)
-                        .await?
-                    }
+                    )
+                    .bind(workspace_id)
+                    .bind(hex)
+                    .fetch_optional(connection)
+                    .await?,
                 }) else {
                     return Ok(None);
                 };
@@ -2032,23 +2026,20 @@ pub async fn delete_record_to_tombstone(
             }
             Some(PeopleRecordRef::AzureDevOpsIdentity(key)) => {
                 let Some(row) = (match key {
-                    TextKeyRef::Exact(identity_key) => {
-                        sqlx::query_as::<_, TextPkDueLockRow>(
-                            "SELECT identity_key AS pk_text, retention_due_at,
+                    TextKeyRef::Exact(identity_key) => sqlx::query_as::<_, TextPkDueLockRow>(
+                        "SELECT identity_key AS pk_text, retention_due_at,
                                     statement_timestamp() AS now_ts
                              FROM azure_devops_identities
                              WHERE workspace_id = $1 AND identity_key = $2
                              FOR UPDATE",
-                        )
-                        .bind(params.workspace_id)
-                        .bind(identity_key)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(database_unavailable)?
-                    }
-                    TextKeyRef::Sha256(hex) => {
-                        sqlx::query_as::<_, TextPkDueLockRow>(
-                            "SELECT identity_key AS pk_text, retention_due_at,
+                    )
+                    .bind(params.workspace_id)
+                    .bind(identity_key)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?,
+                    TextKeyRef::Sha256(hex) => sqlx::query_as::<_, TextPkDueLockRow>(
+                        "SELECT identity_key AS pk_text, retention_due_at,
                                     statement_timestamp() AS now_ts
                              FROM azure_devops_identities
                              WHERE workspace_id = $1
@@ -2057,13 +2048,12 @@ pub async fn delete_record_to_tombstone(
                                     OR identity_key LIKE 'sha256:%')
                              ORDER BY identity_key COLLATE \"C\" ASC
                              FOR UPDATE",
-                        )
-                        .bind(params.workspace_id)
-                        .bind(hex)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(database_unavailable)?
-                    }
+                    )
+                    .bind(params.workspace_id)
+                    .bind(hex)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?,
                 }) else {
                     return Err(not_found());
                 };
@@ -2209,23 +2199,20 @@ pub async fn delete_record_to_tombstone(
             }
             Some(PeopleRecordRef::BitbucketIdentity(key)) => {
                 let Some(row) = (match key {
-                    TextKeyRef::Exact(user_uuid) => {
-                        sqlx::query_as::<_, TextPkDueLockRow>(
-                            "SELECT user_uuid AS pk_text, retention_due_at,
+                    TextKeyRef::Exact(user_uuid) => sqlx::query_as::<_, TextPkDueLockRow>(
+                        "SELECT user_uuid AS pk_text, retention_due_at,
                                     statement_timestamp() AS now_ts
                              FROM bitbucket_workspace_identities
                              WHERE workspace_id = $1 AND user_uuid = $2
                              FOR UPDATE",
-                        )
-                        .bind(params.workspace_id)
-                        .bind(user_uuid)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(database_unavailable)?
-                    }
-                    TextKeyRef::Sha256(hex) => {
-                        sqlx::query_as::<_, TextPkDueLockRow>(
-                            "SELECT user_uuid AS pk_text, retention_due_at,
+                    )
+                    .bind(params.workspace_id)
+                    .bind(user_uuid)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?,
+                    TextKeyRef::Sha256(hex) => sqlx::query_as::<_, TextPkDueLockRow>(
+                        "SELECT user_uuid AS pk_text, retention_due_at,
                                     statement_timestamp() AS now_ts
                              FROM bitbucket_workspace_identities
                              WHERE workspace_id = $1
@@ -2234,13 +2221,12 @@ pub async fn delete_record_to_tombstone(
                                     OR user_uuid LIKE 'sha256:%')
                              ORDER BY user_uuid COLLATE \"C\" ASC
                              FOR UPDATE",
-                        )
-                        .bind(params.workspace_id)
-                        .bind(hex)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(database_unavailable)?
-                    }
+                    )
+                    .bind(params.workspace_id)
+                    .bind(hex)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?,
                 }) else {
                     return Err(not_found());
                 };
