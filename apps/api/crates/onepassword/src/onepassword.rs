@@ -563,9 +563,10 @@ pub async fn store_run(
         &collected.settings,
         collected.started_at,
     );
-    let mfa_assessment = collected.receipt.mfa_assessment.clone().unwrap_or_else(|| {
-        rules::assess_mfa(&collected.receipt.inputs, &collected.mfa_settings)
-    });
+    let mfa_assessment =
+        collected.receipt.mfa_assessment.clone().unwrap_or_else(|| {
+            rules::assess_mfa(&collected.receipt.inputs, &collected.mfa_settings)
+        });
     let mfa_result = rules::mfa_result(
         &config.workspace,
         config.account_id(),

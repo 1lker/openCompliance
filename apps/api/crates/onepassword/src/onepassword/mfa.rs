@@ -290,7 +290,10 @@ fn empty_mfa_assessment(inputs: &Inputs, coverage: Coverage) -> MfaAssessment {
 
 /// Evaluates [`MFA_RULE`] against `inputs` under `parameters`, returning both the full assessment
 /// and compact offline-replayable [`MfaJudgedInputs`].
-pub fn evaluate_mfa(inputs: &Inputs, parameters: &MfaParameters) -> (MfaAssessment, MfaJudgedInputs) {
+pub fn evaluate_mfa(
+    inputs: &Inputs,
+    parameters: &MfaParameters,
+) -> (MfaAssessment, MfaJudgedInputs) {
     // 1. Provider gaps -> InsufficientEvidence.
     if inputs.users_error.is_some() || inputs.audit_events_error.is_some() {
         let mut coverage = Coverage::complete();

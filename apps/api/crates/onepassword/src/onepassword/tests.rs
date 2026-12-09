@@ -2208,7 +2208,10 @@ fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
     );
     let bundle_unset = portable::export("northwind", &check_unset).unwrap();
     assert_eq!(
-        bundle_unset.replay_judged([RULE], &[JUDGE]).unwrap().outcome,
+        bundle_unset
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
         ContractOutcome::InsufficientEvidence
     );
 
@@ -2310,8 +2313,7 @@ fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
         simple_user("U2", "cleo@northwind.example", VaultState::Active),
     ];
     let inputs_active_leaver = base_inputs(now, users_active_leaver, Some(roster.clone()));
-    let leaver_listed =
-        settings_with_approved(Some(7), Some(&["cleo@northwind.example", "U2"]));
+    let leaver_listed = settings_with_approved(Some(7), Some(&["cleo@northwind.example", "U2"]));
     let assessment_leaver = assess(&inputs_active_leaver, &leaver_listed);
     assert_eq!(assessment_leaver.outcome, Outcome::Failed);
     assert_eq!(assessment_leaver.leavers_active_past_grace, 1);
@@ -2343,7 +2345,10 @@ fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
     assert!(check_mixed.blocking_settings().is_empty());
     let bundle_mixed = portable::export("northwind", &check_mixed).unwrap();
     assert_eq!(
-        bundle_mixed.replay_judged([RULE], &[JUDGE]).unwrap().outcome,
+        bundle_mixed
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
         ContractOutcome::Failed
     );
 
@@ -2351,7 +2356,10 @@ fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
     //    receipts (no approved_unmatched_accounts, no mfa_* fields, standing omitted) still
     //    deserialize and replay_recorded() to their @1 outcome!
     let receipt = Receipt::new(inputs_unmatched.clone(), &unset);
-    assert_eq!(receipt.replay_recorded(), Some(Outcome::InsufficientEvidence));
+    assert_eq!(
+        receipt.replay_recorded(),
+        Some(Outcome::InsufficientEvidence)
+    );
     assert_eq!(receipt.replay(&confirmed_none).outcome, Outcome::Failed);
     assert_eq!(receipt.replay(&approved_by_email).outcome, Outcome::Passed);
 
@@ -2420,66 +2428,80 @@ fn unmatched_accounts_approval_validation_normalization_and_v2_replay() {
 #[test]
 fn judged_inputs_v2_compaction_tampering_and_overflow_safety() {
     // Reject non-normalized, unsorted, duplicate, overflow, and inconsistent omitted digest inputs.
-    assert!(!JudgedInputsV2 {
-        judged: true,
-        active_enrolled: 1,
-        unmatched_active: vec![UnmatchedActiveKey {
-            user_id: "UPPER".to_owned(),
-            email: "a@northwind.example".to_owned(),
-        }],
-        ..JudgedInputsV2::default()
-    }
-    .consistent());
-
-    assert!(!JudgedInputsV2 {
-        judged: true,
-        active_enrolled: 1,
-        unmatched_active: vec![
-            UnmatchedActiveKey {
-                user_id: "u2".to_owned(),
-                email: "b@northwind.example".to_owned(),
-            },
-            UnmatchedActiveKey {
-                user_id: "u1".to_owned(),
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            unmatched_active: vec![UnmatchedActiveKey {
+                user_id: "UPPER".to_owned(),
                 email: "a@northwind.example".to_owned(),
-            },
-        ],
-        ..JudgedInputsV2::default()
-    }
-    .consistent());
+            }],
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
 
-    assert!(!JudgedInputsV2 {
-        judged: true,
-        active_enrolled: 1,
-        omitted_unmatched_unapproved: 1,
-        omitted_settings_digest: None,
-        ..JudgedInputsV2::default()
-    }
-    .consistent());
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            unmatched_active: vec![
+                UnmatchedActiveKey {
+                    user_id: "u2".to_owned(),
+                    email: "b@northwind.example".to_owned(),
+                },
+                UnmatchedActiveKey {
+                    user_id: "u1".to_owned(),
+                    email: "a@northwind.example".to_owned(),
+                },
+            ],
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
 
-    assert!(!JudgedInputsV2 {
-        judged: true,
-        active_enrolled: 1,
-        omitted_unmatched_waiting: 1,
-        omitted_unmatched_approved: 1,
-        omitted_settings_digest: Some("a".repeat(64)),
-        ..JudgedInputsV2::default()
-    }
-    .consistent());
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            omitted_unmatched_unapproved: 1,
+            omitted_settings_digest: None,
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
 
-    assert!(!JudgedInputsV2 {
-        judged: true,
-        active_enrolled: u32::MAX,
-        omitted_unmatched_unapproved: 1,
-        omitted_settings_digest: Some("a".repeat(64)),
-        ..JudgedInputsV2::default()
-    }
-    .consistent());
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: 1,
+            omitted_unmatched_waiting: 1,
+            omitted_unmatched_approved: 1,
+            omitted_settings_digest: Some("a".repeat(64)),
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
+
+    assert!(
+        !JudgedInputsV2 {
+            judged: true,
+            active_enrolled: u32::MAX,
+            omitted_unmatched_unapproved: 1,
+            omitted_settings_digest: Some("a".repeat(64)),
+            ..JudgedInputsV2::default()
+        }
+        .consistent()
+    );
 
     // Huge fleet of 1500 active unmatched accounts compacts JudgedInputsV2 to fit <= 64 KiB,
     // verifies cleanly offline, and rejects settings tampering!
     let now = fixed_time();
-    let mut users = vec![simple_user("U0", "ana@northwind.example", VaultState::Active)];
+    let mut users = vec![simple_user(
+        "U0",
+        "ana@northwind.example",
+        VaultState::Active,
+    )];
     for index in 0..1500usize {
         users.push(simple_user(
             &format!("UNMATCHEDUSER{index:012}"),
@@ -2568,7 +2590,12 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
             vec![
                 op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE")),
                 op_user("U2", "ben@northwind.example", Some("Ben"), Some("ACTIVE")),
-                op_user("U3", "cleo@northwind.example", Some("Cleo"), Some("SUSPENDED")),
+                op_user(
+                    "U3",
+                    "cleo@northwind.example",
+                    Some("Cleo"),
+                    Some("SUSPENDED"),
+                ),
                 op_user("U4", "dan@northwind.example", Some("Dan"), Some("ACTIVE")),
             ],
             None,
@@ -2692,10 +2719,26 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     let mfa_fail = collected_unset.receipt.replay_mfa(&sso_false);
     assert_eq!(mfa_fail.outcome, Outcome::Failed);
     assert_eq!(mfa_fail.active_mfa_disabled, 1);
-    let u1 = mfa_fail.accounts.iter().find(|a| a.user_id == "U1").unwrap();
-    let u2 = mfa_fail.accounts.iter().find(|a| a.user_id == "U2").unwrap();
-    let u3 = mfa_fail.accounts.iter().find(|a| a.user_id == "U3").unwrap();
-    let u4 = mfa_fail.accounts.iter().find(|a| a.user_id == "U4").unwrap();
+    let u1 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U1")
+        .unwrap();
+    let u2 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U2")
+        .unwrap();
+    let u3 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U3")
+        .unwrap();
+    let u4 = mfa_fail
+        .accounts
+        .iter()
+        .find(|a| a.user_id == "U4")
+        .unwrap();
     assert_eq!(u1.standing, MfaAccountStanding::MfaDisabled);
     assert_eq!(u2.standing, MfaAccountStanding::Reenrolled);
     assert_eq!(u3.standing, MfaAccountStanding::InactiveSuspended);
@@ -2783,7 +2826,10 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
             ..UserMfaEventState::default()
         },
     );
-    assert_eq!(assess_mfa(&acct_inputs, &sso_false).outcome, Outcome::Failed);
+    assert_eq!(
+        assess_mfa(&acct_inputs, &sso_false).outcome,
+        Outcome::Failed
+    );
 
     // Strictly later create for U2 -> Passed (suspended U3 is out of scope)!
     acct_inputs.audit_events.mfa_state_by_user_id.insert(
@@ -2820,7 +2866,11 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     //    unattributed disable fail closed accurately.
     let mut earlier_inputs = base_inputs(
         now,
-        vec![simple_user("U1", "ana@northwind.example", VaultState::Active)],
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
         None,
     );
     earlier_inputs.audit_events.mfa_state_by_user_id.insert(
@@ -2841,7 +2891,11 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     // Missing disable timestamp with a create event -> TimestampAmbiguous -> InsufficientEvidence.
     let mut ambig_inputs = base_inputs(
         now,
-        vec![simple_user("U1", "ana@northwind.example", VaultState::Active)],
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
         None,
     );
     ambig_inputs.audit_events.mfa_state_by_user_id.insert(
@@ -2857,7 +2911,10 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     );
     let ambig = assess_mfa(&ambig_inputs, &sso_false);
     assert_eq!(ambig.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(ambig.accounts[0].standing, MfaAccountStanding::TimestampAmbiguous);
+    assert_eq!(
+        ambig.accounts[0].standing,
+        MfaAccountStanding::TimestampAmbiguous
+    );
 
     // Unknown vault state -> VaultStateUnknown -> InsufficientEvidence.
     let unknown_inputs = base_inputs(
@@ -2882,7 +2939,11 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     // All-suspended users -> InsufficientEvidence when sso_enforced=false, NotApplicable when true.
     let all_susp = base_inputs(
         now,
-        vec![simple_user("U3", "cleo@northwind.example", VaultState::Suspended)],
+        vec![simple_user(
+            "U3",
+            "cleo@northwind.example",
+            VaultState::Suspended,
+        )],
         None,
     );
     assert_eq!(
@@ -2897,7 +2958,11 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     // Unattributed user.mfa.disable -> InsufficientEvidence when no active user already failed.
     let mut unattrib = base_inputs(
         now,
-        vec![simple_user("U1", "ana@northwind.example", VaultState::Active)],
+        vec![simple_user(
+            "U1",
+            "ana@northwind.example",
+            VaultState::Active,
+        )],
         None,
     );
     unattrib.audit_events.unattributed_user_mfa_disable_events = 1;
@@ -2912,22 +2977,29 @@ async fn mfa_not_disabled_rule_covers_disable_reenrol_account_wide_sso_unset_and
     let scim = assess_mfa(&scim_inputs, &sso_false);
     assert_eq!(scim.outcome, Outcome::InsufficientEvidence);
     assert!(scim.scim_unsupported);
-    assert_eq!(scim.coverage_reasons, vec![CoverageReason::SourceUnavailable]);
+    assert_eq!(
+        scim.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
 
     // MfaJudgedInputs consistency & overflow checks.
-    assert!(!MfaJudgedInputs {
-        judged: false,
-        active_clean: 1,
-        ..MfaJudgedInputs::default()
-    }
-    .consistent());
-    assert!(!MfaJudgedInputs {
-        judged: true,
-        active_clean: u32::MAX,
-        active_reenrolled: 1,
-        ..MfaJudgedInputs::default()
-    }
-    .consistent());
+    assert!(
+        !MfaJudgedInputs {
+            judged: false,
+            active_clean: 1,
+            ..MfaJudgedInputs::default()
+        }
+        .consistent()
+    );
+    assert!(
+        !MfaJudgedInputs {
+            judged: true,
+            active_clean: u32::MAX,
+            active_reenrolled: 1,
+            ..MfaJudgedInputs::default()
+        }
+        .consistent()
+    );
     assert_eq!(
         MfaJudgedInputs {
             judged: true,

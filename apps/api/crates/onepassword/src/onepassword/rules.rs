@@ -323,17 +323,18 @@ pub struct Parameters {
 
 impl Parameters {
     pub fn from_settings(settings: &Settings) -> Self {
-        let approved_unmatched_accounts = settings
-            .names(APPROVED_UNMATCHED_ACCOUNTS.key)
-            .map(|names| {
-                names
-                    .into_iter()
-                    .map(|name| name.trim().to_ascii_lowercase())
-                    .filter(|name| !name.is_empty())
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect()
-            });
+        let approved_unmatched_accounts =
+            settings
+                .names(APPROVED_UNMATCHED_ACCOUNTS.key)
+                .map(|names| {
+                    names
+                        .into_iter()
+                        .map(|name| name.trim().to_ascii_lowercase())
+                        .filter(|name| !name.is_empty())
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect()
+                });
         Self {
             leaver_grace_days: leavers::grace_days(settings),
             approved_unmatched_accounts,
@@ -1126,8 +1127,7 @@ fn compact_judged_v2(
                     compacted.omitted_unmatched_waiting.saturating_add(1);
             }
             Some(set) => {
-                if set.contains(&key.user_id)
-                    || (!key.email.is_empty() && set.contains(&key.email))
+                if set.contains(&key.user_id) || (!key.email.is_empty() && set.contains(&key.email))
                 {
                     compacted.omitted_unmatched_approved =
                         compacted.omitted_unmatched_approved.saturating_add(1);

@@ -1329,7 +1329,10 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         .iter()
         .filter_map(|item| Some((item["framework"].as_str()?, item["identifier"].as_str()?)))
         .collect();
-    assert!(mfa_reqs.contains(&("iso-iec-27001", "A.8.5")), "{mfa_reqs:?}");
+    assert!(
+        mfa_reqs.contains(&("iso-iec-27001", "A.8.5")),
+        "{mfa_reqs:?}"
+    );
     assert!(!mfa_reqs.iter().any(|(fw, _)| *fw == "uk-cyber-essentials"));
     assert!(!mfa_reqs.iter().any(|(fw, _)| *fw == "eu-gdpr"));
 
@@ -1369,8 +1372,18 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         vec![Page::ok(users_page(
             vec![
                 op_user("U1", "ana@northwind.example", Some("Ana"), Some("ACTIVE")),
-                op_user("U2", "cleo@northwind.example", Some("Cleo"), Some("SUSPENDED")),
-                op_user("UBOT", "bot@northwind.example", Some("Service Bot"), Some("ACTIVE")),
+                op_user(
+                    "U2",
+                    "cleo@northwind.example",
+                    Some("Cleo"),
+                    Some("SUSPENDED"),
+                ),
+                op_user(
+                    "UBOT",
+                    "bot@northwind.example",
+                    Some("Service Bot"),
+                    Some("ACTIVE"),
+                ),
             ],
             None,
         ))],
@@ -1416,9 +1429,14 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     );
 
     let cov1 = onepassword_coverage_connector(&deployment, &operator).await;
-    assert_eq!(coverage_rule_by_id(&cov1, RULE.id)["covers"], false, "{cov1}");
     assert_eq!(
-        coverage_rule_by_id(&cov1, MFA_RULE.id)["covers"], true,
+        coverage_rule_by_id(&cov1, RULE.id)["covers"],
+        false,
+        "{cov1}"
+    );
+    assert_eq!(
+        coverage_rule_by_id(&cov1, MFA_RULE.id)["covers"],
+        true,
         "{cov1}"
     );
 
@@ -1429,7 +1447,12 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         Provider::Rippling,
         now,
         vec![
-            hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
+            hr_person(
+                "p-ana",
+                HrStatus::Active,
+                Some("ana@northwind.example"),
+                None,
+            ),
             hr_person(
                 "p-cleo",
                 HrStatus::Leaver,
@@ -1485,7 +1508,8 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         "{enr2}"
     );
     assert_eq!(
-        coverage_rule_by_id(&cov2, MFA_RULE.id)["covers"], true,
+        coverage_rule_by_id(&cov2, MFA_RULE.id)["covers"],
+        true,
         "{cov2}"
     );
 
@@ -1515,7 +1539,10 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     let (_, r3) = get(&deployment, "/api/connectors/onepassword", &operator).await;
     assert_eq!(r3["parameters"]["approvedUnmatchedAccounts"], json!([]));
     assert_eq!(r3["latestRun"]["outcome"], "failed");
-    assert_eq!(r3["latestRun"]["assessment"]["unmatchedActiveUnapproved"], 1);
+    assert_eq!(
+        r3["latestRun"]["assessment"]["unmatchedActiveUnapproved"],
+        1
+    );
     assert_eq!(
         r3["latestRun"]["assessment"]["unmatchedAccounts"][0]["standing"],
         "unapproved_active"
@@ -1574,9 +1601,14 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         "passed"
     );
     let cov4 = onepassword_coverage_connector(&deployment, &operator).await;
-    assert_eq!(coverage_rule_by_id(&cov4, RULE.id)["covers"], true, "{cov4}");
     assert_eq!(
-        coverage_rule_by_id(&cov4, MFA_RULE.id)["covers"], true,
+        coverage_rule_by_id(&cov4, RULE.id)["covers"],
+        true,
+        "{cov4}"
+    );
+    assert_eq!(
+        coverage_rule_by_id(&cov4, MFA_RULE.id)["covers"],
+        true,
         "{cov4}"
     );
 
@@ -1594,11 +1626,13 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     assert_eq!(status, StatusCode::OK);
     let cov4_cleared = onepassword_coverage_connector(&deployment, &operator).await;
     assert_eq!(
-        coverage_rule_by_id(&cov4_cleared, RULE.id)["covers"], false,
+        coverage_rule_by_id(&cov4_cleared, RULE.id)["covers"],
+        false,
         "{cov4_cleared}"
     );
     assert_eq!(
-        coverage_rule_by_id(&cov4_cleared, MFA_RULE.id)["covers"], true,
+        coverage_rule_by_id(&cov4_cleared, MFA_RULE.id)["covers"],
+        true,
         "{cov4_cleared}"
     );
 
@@ -1750,7 +1784,10 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
 
     let (_, r7) = get(&deployment, "/api/connectors/onepassword", &operator).await;
     assert_eq!(r7["mfaParameters"]["ssoEnforced"], true);
-    assert_eq!(r7["latestRun"]["mfaAssessment"]["outcome"], "not_applicable");
+    assert_eq!(
+        r7["latestRun"]["mfaAssessment"]["outcome"],
+        "not_applicable"
+    );
     assert_eq!(r7["latestRun"]["mfaAssessment"]["coverage"], "complete");
     let mfa_check_7 = r7["latestRun"]["mfaCheckId"].as_str().unwrap().to_owned();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, &mfa_check_7).await;
@@ -1815,7 +1852,12 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
     );
 
     assert_no_secrets_leaked(
-        &[r1.to_string(), r4.to_string(), r7.to_string(), r8.to_string()],
+        &[
+            r1.to_string(),
+            r4.to_string(),
+            r7.to_string(),
+            r8.to_string(),
+        ],
         &[CLIENT_SECRET, ACCESS_TOKEN],
     );
 }

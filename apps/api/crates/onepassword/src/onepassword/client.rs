@@ -1149,8 +1149,9 @@ impl OnePassword {
                             let state = summary.mfa_state_by_email.entry(email).or_default();
                             record_mfa_disable(state, event.create_time);
                         } else {
-                            summary.unattributed_user_mfa_disable_events =
-                                summary.unattributed_user_mfa_disable_events.saturating_add(1);
+                            summary.unattributed_user_mfa_disable_events = summary
+                                .unattributed_user_mfa_disable_events
+                                .saturating_add(1);
                         }
                     } else if !failed_outcome && action == "user.mfa.create" {
                         if let Some(uid) = resolved_id {
