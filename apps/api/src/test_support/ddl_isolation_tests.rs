@@ -14,6 +14,15 @@ use sqlx::PgPool;
 
 const MAIN_DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
+/// Dedicated per-run databases owned by a single test file (never shared across concurrent test
+/// modules), so DDL inside tests that exclusively target these databases cannot block `_main` or
+/// sibling modules.
+const EXCLUSIVE_PER_RUN_DATABASES: &[&str] = &[
+    "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL",
+    "OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL",
+    "OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL",
+];
+
 /// Preexisting shared-DB DDL test files deferred to avoid conflicting with in-flight PRs
 /// (IAN-586 and IAN-563 both modify `error_contract_tests.rs`). Once those tests are moved onto
 /// `ScratchDatabase::run`, the stale-entry check below fails until this entry is removed.
@@ -25,6 +34,8 @@ const KNOWN_SCANNED_FILES: &[&str] = &[
     "src/control_register/tests/activity.rs",
     "src/error_contract_tests.rs",
     "src/github_routes/tests/writer_policy_lock.rs",
+    "src/test_support.rs",
+    "src/route_guard_app/presets.rs",
     "tests/cli/check_deployment.rs",
     "tests/cli/recovery_script_fixes.rs",
 ];
@@ -111,170 +122,13 @@ fn is_test_file(rel: &str) -> bool {
         || rel.ends_with("/tests.rs")
         || rel == "tests.rs"
         || rel.ends_with("_tests.rs")
+        || rel.contains("/test_support")
+        || rel.ends_with("_test_support.rs")
+        || rel == "src/route_guard_app/presets.rs"
+        || rel == "src/handoff_package/signed_app.rs"
 }
 
-fn strip_leading_test_cfg(trimmed: &str) -> Option<&str> {
-    if !(trimmed.starts_with("#[cfg(test)]") || trimmed.starts_with("#[cfg(any(test,")) {
-        return None;
-    }
-    let mut depth = 0usize;
-    for (idx, byte) in trimmed.bytes().enumerate() {
-        match byte {
-            b'[' => depth += 1,
-            b']' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(trimmed[idx + 1..].trim());
-                }
-            }
-            _ => {}
-        }
-    }
-    Some("")
-}
-
-fn line_brace_summary(line: &str, block_comment_depth: &mut usize) -> (usize, usize, bool) {
-    let bytes = line.as_bytes();
-    let mut i = 0usize;
-    let mut in_string = false;
-    let mut opens = 0usize;
-    let mut closes = 0usize;
-    let mut has_semi = false;
-
-    while i < bytes.len() {
-        if *block_comment_depth > 0 {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-                *block_comment_depth += 1;
-                i += 2;
-            } else if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
-                *block_comment_depth -= 1;
-                i += 2;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        if in_string {
-            if bytes[i] == b'\\' {
-                i = (i + 2).min(bytes.len());
-            } else if bytes[i] == b'"' {
-                in_string = false;
-                i += 1;
-            } else {
-                i += 1;
-            }
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
-            break;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-            *block_comment_depth = 1;
-            i += 2;
-            continue;
-        }
-        if bytes[i] == b'"' {
-            in_string = true;
-            i += 1;
-            continue;
-        }
-        if bytes[i] == b'\'' {
-            if i + 3 < bytes.len() && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' {
-                i += 4;
-                continue;
-            }
-            if i + 2 < bytes.len() && bytes[i + 2] == b'\'' {
-                i += 3;
-                continue;
-            }
-        }
-        match bytes[i] {
-            b'{' => opens += 1,
-            b'}' => closes += 1,
-            b';' => has_semi = true,
-            _ => {}
-        }
-        i += 1;
-    }
-
-    (opens, closes, has_semi)
-}
-
-fn test_scope_lines<'a>(rel: &str, source: &'a str) -> Vec<(usize, &'a str)> {
-    if is_test_file(rel) {
-        return source
-            .lines()
-            .enumerate()
-            .map(|(idx, line)| (idx + 1, line))
-            .collect();
-    }
-
-    #[derive(Clone, Copy)]
-    enum State {
-        Normal,
-        PendingItem,
-        InBlock(usize),
-    }
-
-    let mut out = Vec::new();
-    let mut state = State::Normal;
-    let mut block_comment_depth = 0usize;
-
-    for (idx, line) in source.lines().enumerate() {
-        let line_no = idx + 1;
-        let trimmed = line.trim();
-        match state {
-            State::Normal => {
-                if let Some(rest) = strip_leading_test_cfg(trimmed) {
-                    if rest.is_empty() {
-                        state = State::PendingItem;
-                    } else {
-                        out.push((line_no, rest));
-                        let (opens, closes, has_semi) =
-                            line_brace_summary(rest, &mut block_comment_depth);
-                        let depth = opens.saturating_sub(closes);
-                        if opens > 0 && depth > 0 {
-                            state = State::InBlock(depth);
-                        } else if opens > 0 || has_semi {
-                            state = State::Normal;
-                        } else {
-                            state = State::PendingItem;
-                        }
-                    }
-                } else {
-                    let _ = line_brace_summary(line, &mut block_comment_depth);
-                }
-            }
-            State::PendingItem => {
-                out.push((line_no, line));
-                if trimmed.is_empty() || trimmed.starts_with("#[") || trimmed.starts_with("//") {
-                    continue;
-                }
-                let (opens, closes, has_semi) = line_brace_summary(line, &mut block_comment_depth);
-                let depth = opens.saturating_sub(closes);
-                if opens > 0 && depth > 0 {
-                    state = State::InBlock(depth);
-                } else if opens > 0 || has_semi {
-                    state = State::Normal;
-                }
-            }
-            State::InBlock(depth) => {
-                out.push((line_no, line));
-                let (opens, closes, _) = line_brace_summary(line, &mut block_comment_depth);
-                let next = (depth + opens).saturating_sub(closes);
-                state = if next == 0 {
-                    State::Normal
-                } else {
-                    State::InBlock(next)
-                };
-            }
-        }
-    }
-
-    out
-}
-
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Tok {
     Ident(String),
     StringLit(String),
@@ -282,13 +136,14 @@ enum Tok {
     Punct(char),
 }
 
-fn lex_rust(lines: &[(usize, &str)]) -> Vec<(usize, Tok)> {
+fn lex_rust(source: &str) -> Vec<(usize, Tok)> {
     let mut tokens = Vec::new();
     let mut block_comment_depth = 0usize;
     let mut in_string: Option<(usize, String)> = None;
     let mut raw_string: Option<(usize, usize, String)> = None;
 
-    for &(line_no, line) in lines {
+    for (idx, line) in source.lines().enumerate() {
+        let line_no = idx + 1;
         if let Some((_, ref mut buf)) = in_string {
             buf.push('\n');
         }
@@ -471,6 +326,161 @@ fn lex_rust(lines: &[(usize, &str)]) -> Vec<(usize, Tok)> {
     tokens
 }
 
+fn attribute_end(tokens: &[(usize, Tok)], hash_idx: usize) -> Option<usize> {
+    if hash_idx + 1 >= tokens.len()
+        || tokens[hash_idx].1 != Tok::Punct('#')
+        || tokens[hash_idx + 1].1 != Tok::Punct('[')
+    {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (idx, (_, tok)) in tokens.iter().enumerate().skip(hash_idx + 1) {
+        match tok {
+            Tok::Punct('[') => depth += 1,
+            Tok::Punct(']') => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_cfg_test_attribute(inner: &[(usize, Tok)]) -> bool {
+    if inner.len() < 4
+        || !matches!(&inner[0].1, Tok::Ident(name) if name == "cfg")
+        || inner[1].1 != Tok::Punct('(')
+        || !matches!(inner.last(), Some((_, Tok::Punct(')'))))
+    {
+        return false;
+    }
+    let body = &inner[2..inner.len() - 1];
+    if body.len() == 1 && matches!(&body[0].1, Tok::Ident(name) if name == "test") {
+        return true;
+    }
+    if body.len() >= 4
+        && matches!(&body[0].1, Tok::Ident(name) if name == "any")
+        && body[1].1 == Tok::Punct('(')
+        && matches!(body.last(), Some((_, Tok::Punct(')'))))
+    {
+        let mut depth = 0usize;
+        for (_, tok) in &body[2..body.len() - 1] {
+            match tok {
+                Tok::Punct('(') => depth += 1,
+                Tok::Punct(')') => depth = depth.saturating_sub(1),
+                Tok::Ident(name) if depth == 0 && name == "test" => return true,
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+fn inner_attribute_end(tokens: &[(usize, Tok)], hash_idx: usize) -> Option<usize> {
+    if hash_idx + 2 >= tokens.len()
+        || tokens[hash_idx].1 != Tok::Punct('#')
+        || tokens[hash_idx + 1].1 != Tok::Punct('!')
+        || tokens[hash_idx + 2].1 != Tok::Punct('[')
+    {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (idx, (_, tok)) in tokens.iter().enumerate().skip(hash_idx + 2) {
+        match tok {
+            Tok::Punct('[') => depth += 1,
+            Tok::Punct(']') => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Extracts only token slices guarded by `#[cfg(test)]` or `#[cfg(any(test, ...))]` directly from
+/// lexed tokens, so unbalanced braces inside raw or multi-line strings never terminate scanning
+/// early.
+fn extract_cfg_test_tokens(tokens: &[(usize, Tok)]) -> Vec<(usize, Tok)> {
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < tokens.len() {
+        if let Some(attr_close) = inner_attribute_end(tokens, i)
+            && is_cfg_test_attribute(&tokens[i + 3..attr_close])
+        {
+            return tokens.to_vec();
+        }
+        if let Some(attr_close) = attribute_end(tokens, i)
+            && is_cfg_test_attribute(&tokens[i + 2..attr_close])
+        {
+            i = attr_close + 1;
+            while let Some(next_close) = attribute_end(tokens, i) {
+                i = next_close + 1;
+            }
+            let mut brace_depth = 0usize;
+            let mut paren_depth = 0usize;
+            let mut bracket_depth = 0usize;
+            while i < tokens.len() {
+                let token = tokens[i].clone();
+                match token.1 {
+                    Tok::Punct('{') => {
+                        brace_depth += 1;
+                        out.push(token);
+                        i += 1;
+                    }
+                    Tok::Punct('}') => {
+                        brace_depth = brace_depth.saturating_sub(1);
+                        out.push(token);
+                        i += 1;
+                        if brace_depth == 0 {
+                            break;
+                        }
+                    }
+                    Tok::Punct('(') => {
+                        paren_depth += 1;
+                        out.push(token);
+                        i += 1;
+                    }
+                    Tok::Punct(')') => {
+                        paren_depth = paren_depth.saturating_sub(1);
+                        out.push(token);
+                        i += 1;
+                    }
+                    Tok::Punct('[') => {
+                        bracket_depth += 1;
+                        out.push(token);
+                        i += 1;
+                    }
+                    Tok::Punct(']') => {
+                        bracket_depth = bracket_depth.saturating_sub(1);
+                        out.push(token);
+                        i += 1;
+                    }
+                    Tok::Punct(';')
+                        if brace_depth == 0 && paren_depth == 0 && bracket_depth == 0 =>
+                    {
+                        out.push(token);
+                        i += 1;
+                        break;
+                    }
+                    _ => {
+                        out.push(token);
+                        i += 1;
+                    }
+                }
+            }
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
 fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
@@ -518,27 +528,50 @@ fn find_table_locking_ddl(text: &str) -> Option<&'static str> {
     .find(|pattern| contains_word_phrase(&normalized, pattern))
 }
 
-fn file_uses_only_dedicated_test_databases(source: &str) -> bool {
-    let all_lines: Vec<(usize, &str)> = source
-        .lines()
-        .enumerate()
-        .map(|(idx, line)| (idx + 1, line))
-        .collect();
-    let tokens = lex_rust(&all_lines);
-    let mut saw_dedicated = false;
-    for (_, tok) in &tokens {
+fn extract_test_db_env_vars(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut vars = Vec::new();
+    let mut offset = 0usize;
+    while let Some(pos) = text[offset..].find("OPEN_COMPLIANCE_") {
+        let start = offset + pos;
+        let mut end = start;
+        while end < bytes.len()
+            && (bytes[end].is_ascii_uppercase()
+                || bytes[end].is_ascii_digit()
+                || bytes[end] == b'_')
+        {
+            end += 1;
+        }
+        let candidate = &text[start..end];
+        if candidate.ends_with("_TEST_DATABASE_URL") {
+            vars.push(candidate);
+        }
+        offset = end.max(start + 1);
+    }
+    vars
+}
+
+fn file_uses_only_dedicated_test_databases(tokens: &[(usize, Tok)]) -> bool {
+    let mut saw_exclusive = false;
+    for (_, tok) in tokens {
         match tok {
             Tok::Ident(ident) if ident == "MAIN_DATABASE" => return false,
-            Tok::StringLit(lit) if lit == MAIN_DATABASE => return false,
-            Tok::StringLit(lit)
-                if lit.starts_with("OPEN_COMPLIANCE_") && lit.ends_with("_TEST_DATABASE_URL") =>
-            {
-                saw_dedicated = true;
+            Tok::StringLit(lit) => {
+                if lit.contains(MAIN_DATABASE) {
+                    return false;
+                }
+                for env_var in extract_test_db_env_vars(lit) {
+                    if EXCLUSIVE_PER_RUN_DATABASES.contains(&env_var) {
+                        saw_exclusive = true;
+                    } else {
+                        return false;
+                    }
+                }
             }
             _ => {}
         }
     }
-    saw_dedicated
+    saw_exclusive
 }
 
 fn is_scratch_database_call(tokens: &[(usize, Tok)], open_paren_idx: usize) -> bool {
@@ -574,15 +607,19 @@ fn is_scratch_dbs_create_call(tokens: &[(usize, Tok)], open_paren_idx: usize) ->
 }
 
 fn scan_unisolated_shared_db_ddl(rel: &str, source: &str) -> Vec<String> {
-    if file_uses_only_dedicated_test_databases(source) {
+    let all_tokens = lex_rust(source);
+    if file_uses_only_dedicated_test_databases(&all_tokens) {
         return Vec::new();
     }
 
-    let test_lines = test_scope_lines(rel, source);
-    if test_lines.is_empty() {
+    let tokens = if is_test_file(rel) {
+        all_tokens
+    } else {
+        extract_cfg_test_tokens(&all_tokens)
+    };
+    if tokens.is_empty() {
         return Vec::new();
     }
-    let tokens = lex_rust(&test_lines);
 
     struct FnScope {
         open_depth: usize,
@@ -724,9 +761,10 @@ async fn assert_pool_lock_timeout(pool: &PgPool, expected_ms: i64, label: &str) 
 
 #[test]
 fn shared_db_ddl_guard_catches_unisolated_ddl() {
-    for (label, snippet) in [
+    for (label, rel, snippet) in [
         (
             "drop trigger on shared DB",
+            "src/example/tests.rs",
             r#"
             async fn bad() {
                 let pool = crate::test_support::connect_and_migrate_env(
@@ -741,6 +779,7 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
         ),
         (
             "create constraint trigger on shared DB",
+            "src/example/tests.rs",
             r#"
             async fn bad() {
                 let pool = crate::test_support::connect_and_migrate_env(
@@ -755,6 +794,7 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
         ),
         (
             "multiline alter table on shared DB",
+            "src/example/tests.rs",
             r#"
             async fn bad() {
                 let pool = crate::test_support::connect_and_migrate_env(
@@ -769,6 +809,7 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
         ),
         (
             "lock table on shared DB",
+            "src/example/tests.rs",
             r#"
             async fn bad() {
                 let pool = crate::test_support::connect_and_migrate_env(
@@ -783,6 +824,7 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
         ),
         (
             "ddl after ScratchDatabase::run closes",
+            "src/example/tests.rs",
             r#"
             async fn sneaky() {
                 let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
@@ -794,8 +836,59 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
             }
             "#,
         ),
+        (
+            "ddl on shared multi-module non-main DB (_google)",
+            "src/entra/tests.rs",
+            r#"
+            const DB: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
+            async fn bad_shared_google() {
+                let pool = PgPool::connect(&std::env::var(DB).unwrap()).await.unwrap();
+                sqlx::query("DROP TRIGGER t ON checks").execute(&pool).await.unwrap();
+            }
+            "#,
+        ),
+        (
+            "mixed file with exclusive DB plus main DB ignore attribute",
+            "src/mixed/tests.rs",
+            r#"
+            const POLICY: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
+            #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for PostgreSQL"]
+            async fn bad_mixed() {
+                let pool = crate::test_catalog::tests::database().await;
+                sqlx::query("ALTER TABLE checks DROP CONSTRAINT foo").execute(&pool).await.unwrap();
+            }
+            "#,
+        ),
+        (
+            "unisolated ddl inside parent-gated test_support helper",
+            "src/test_support/shared_helper.rs",
+            r#"
+            pub(crate) async fn mutate(pool: &PgPool) {
+                sqlx::query("ALTER TABLE checks ADD CONSTRAINT bad CHECK (true)")
+                    .execute(pool)
+                    .await
+                    .unwrap();
+            }
+            "#,
+        ),
+        (
+            "unbalanced closing brace inside raw and multiline strings before ddl in cfg(test)",
+            "crates/core/src/example.rs",
+            r###"
+            #[cfg(test)]
+            mod tests {
+                async fn bad_after_raw_and_multiline_braces(pool: &PgPool) {
+                    let _raw = r#" unbalanced }}} closing braces "#;
+                    let _multi = "line one
+                    }}}
+                    line three";
+                    sqlx::query("DROP TRIGGER hidden ON checks").execute(pool).await.unwrap();
+                }
+            }
+            "###,
+        ),
     ] {
-        let hits = scan_unisolated_shared_db_ddl("src/example/tests.rs", snippet);
+        let hits = scan_unisolated_shared_db_ddl(rel, snippet);
         assert!(
             !hits.is_empty(),
             "guard must reject synthetic case `{label}`, got no hits"
@@ -824,7 +917,7 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
             "#,
         ),
         (
-            "dedicated per-run database env var",
+            "exclusive per-run database env var",
             "src/example/tests.rs",
             r#"
             const POLICY_DB: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
@@ -850,6 +943,19 @@ fn shared_db_ddl_guard_catches_unisolated_ddl() {
                     let sql = "ALTER TABLE access_events ADD CHECK (kind IN ('a'))";
                     assert!(sql.find("ALTER TABLE access_events").is_some());
                 }
+            }
+            "#,
+        ),
+        (
+            "production cfg(not(any(test, ...))) is not treated as test code",
+            "crates/core/src/prod.rs",
+            r#"
+            #[cfg(not(any(test, feature = "bench")))]
+            async fn prod_only(pool: &PgPool) {
+                sqlx::query("ALTER TABLE checks ADD CONSTRAINT prod CHECK (true)")
+                    .execute(pool)
+                    .await
+                    .unwrap();
             }
             "#,
         ),
