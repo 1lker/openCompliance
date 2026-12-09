@@ -696,7 +696,7 @@ test("enforces 403 refusal, 401 session expiry, and hides the page from non-oper
   await page.route(connectionPath, (route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
   await page.goto("/jira");
   await expect(page.getByRole("button", { name: /Run|Enable schedule/i })).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText(/not available/i);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 401 on the connection endpoint triggers sign-in flow when session expires.
   let signedIn = true;
