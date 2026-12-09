@@ -110,6 +110,7 @@ async fn seed_vendor_review(
     vendor_id
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn create_nonconformity(
     app: &Router,
     cookie: &str,
@@ -471,19 +472,23 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
             .iter()
             .all(|i| i["count"] == 1 && i["canAssignOwner"] == true)
     );
+    let rem_verify_id = rem_verify.to_string();
+    let rem_active_id = rem_active.to_string();
     let verify_item = all_ev
         .iter()
-        .find(|(_, i)| i["kind"] == "remediation_task" && i["id"] == rem_verify.to_string())
+        .find(|(_, i)| {
+            i["kind"] == "remediation_task" && i["id"].as_str() == Some(rem_verify_id.as_str())
+        })
         .map(|(_, i)| i)
         .expect("verification task present in everyone");
     assert_eq!(verify_item["primaryAction"], "verify_fix");
     assert!(verify_item.get("canAssignOwner").is_none());
     assert!(verify_item.get("owner").is_none());
-    assert!(
-        all_ev
-            .iter()
-            .any(|(_, i)| i["kind"] == "remediation_task" && i["id"] == rem_active.to_string() && i["canAssignOwner"] == true)
-    );
+    assert!(all_ev.iter().any(|(_, i)| {
+        i["kind"] == "remediation_task"
+            && i["id"].as_str() == Some(rem_active_id.as_str())
+            && i["canAssignOwner"] == true
+    }));
 
     // Comma-separated kind filter works cleanly.
     let (status, filtered) = call(
