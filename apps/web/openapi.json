@@ -37155,7 +37155,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for all authorized checks and up to five recent check summaries",
+            "description": "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -59589,6 +59589,17 @@
             "$ref": "#/components/schemas/ManualEvidence"
           }
         }
+      },
+      "AuditMilestoneKind": {
+        "type": "string",
+        "description": "What date on an open audit engagement the next audit milestone names.",
+        "enum": [
+          "as_of",
+          "period_starts",
+          "period_ends",
+          "access_starts",
+          "access_ends"
+        ]
       },
       "AuditPeriod": {
         "type": "object",
@@ -101770,6 +101781,31 @@
         },
         "additionalProperties": false
       },
+      "NextAuditMilestone": {
+        "type": "object",
+        "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "kind",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditMilestoneKind"
+          }
+        }
+      },
       "NextStep": {
         "type": "string",
         "description": "What the operator should do next to reach a first check result.",
@@ -104376,6 +104412,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "nextAuditMilestone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NextAuditMilestone",
+                "description": "Nearest upcoming date of an open audit engagement visible to the caller; absent when no\nopen engagement has an upcoming date or the caller cannot read engagements."
+              }
+            ]
           },
           "passed": {
             "type": "integer",
