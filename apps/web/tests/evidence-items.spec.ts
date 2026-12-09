@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
-import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { waitForFiniteAnimations } from "./support/animations";
+import { closers, discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { control, evidenceItems, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
 
 test("an adopted control lists each evidence item with its type, cadence, providing role and state", { tag: "@narrow" }, async ({ page }) => {
@@ -246,6 +247,98 @@ test("the starter library drawer asks before it drops an unticked item, and clos
     (drawer) => drawer.getByRole("checkbox", { name: owners.shipped.name }).uncheck(),
     (drawer) => expect(drawer.getByRole("checkbox", { name: owners.shipped.name })).not.toBeChecked(),
   );
+});
+
+test("the starter library drawer stops asking to discard an untick once that item is no longer offered", async ({ page }) => {
+  const offer = (id: string, name: string) => ({ ...offeredChange, libraryItemId: `access-review/${id}`, shipped: { ...offeredChange.shipped, name } });
+  const schedule = offer("review-schedule", "Review schedule naming each in-scope system");
+  const owners = offer("review-owners", "Named owner for each in-scope system");
+  const signOff = offer("review-sign-off", "Sign-off by the reviewer");
+  const state = await mockEvidenceItems(page, [], {
+    offered: [
+      [schedule, owners, signOff],
+      [schedule, signOff],
+      [schedule, owners],
+      [schedule],
+      [schedule, owners],
+      [schedule],
+      [owners],
+      [],
+    ],
+  });
+  const section = await openControl(page);
+  const drawer = page.getByRole("dialog", { name: "Starter library items" });
+  const choice = (change: typeof schedule) => drawer.getByRole("checkbox", { name: change.shipped.name });
+  const discard = discardDialog(page);
+  const refetch = async () => {
+    const nextRead = state.libraryReads + 1;
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(() => state.libraryReads).toBe(nextRead);
+  };
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    // Unticking a still-offered item still prompts; once every unticked item leaves the offer,
+    // Escape closes at once and a later re-offer of a removed item starts ticked again.
+    await section.getByRole("button", { name: "Review items" }).click();
+    await waitForFiniteAnimations(page);
+    await expect(choice(owners)).toBeChecked();
+    await expect(choice(signOff)).toBeChecked();
+    await choice(owners).uncheck();
+    await choice(signOff).uncheck();
+
+    await refetch();
+    await expect(choice(owners)).toHaveCount(0);
+    await expect(choice(signOff)).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing" }).click();
+    await expect(discard).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await expect(choice(signOff)).not.toBeChecked();
+
+    await refetch();
+    await expect(choice(signOff)).toHaveCount(0);
+    await expect(choice(owners)).toBeChecked();
+    await expect(choice(schedule)).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(discard).toHaveCount(0);
+
+    // Close and Cancel also close at once when the unticked item disappears from the offer.
+    for (const [index, [, close]] of closers.slice(1).entries()) {
+      if (index > 0) await refetch();
+      await section.getByRole("button", { name: "Review items" }).click();
+      await waitForFiniteAnimations(page);
+      await expect(choice(owners)).toBeChecked();
+      await choice(owners).uncheck();
+
+      await refetch();
+      await expect(choice(owners)).toHaveCount(0);
+      await expect(choice(schedule)).toBeChecked();
+      await close(page, drawer);
+      await expect(drawer).toBeHidden();
+      await expect(discard).toHaveCount(0);
+    }
+
+    // Shrinking the offer to zero items shows an empty state with nothing to apply and closes at once.
+    await refetch();
+    await section.getByRole("button", { name: "Review items" }).click();
+    await waitForFiniteAnimations(page);
+    await expect(choice(owners)).toBeChecked();
+    await choice(owners).uncheck();
+
+    await refetch();
+    await expect(drawer.getByRole("checkbox")).toHaveCount(0);
+    await expect(drawer.getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /chosen items/i })).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(drawer).toBeHidden();
+    await expect(discard).toHaveCount(0);
+    await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+  } finally {
+    await page.emulateMedia({ reducedMotion: "no-preference" }).catch(() => {});
+  }
 });
 
 test("the same item submitted again keeps its request ID, and a changed item gets a new one", async ({ page }) => {
