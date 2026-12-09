@@ -1,0 +1,233 @@
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { testHref } from "../test-catalog/display";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
+import { Facts, InlineFacts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
+import {
+  POST_INCIDENT_REVIEWS_RULE_ID,
+  type PagerdutyConnection,
+  type PagerdutyIncidentOverviewRow,
+} from "./transport";
+
+const DEFAULT_LOOKBACK_DAYS = 30;
+
+function daysText(days: number): string {
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+function majorRuleText(priorities: readonly string[] | null): string {
+  if (!priorities || priorities.length === 0) return "High urgency";
+  return priorities.join(", ");
+}
+
+function urgencyLabel(row: PagerdutyIncidentOverviewRow): string {
+  if (row.priorityName) return row.priorityName;
+  return row.urgency.toLowerCase() === "high" ? "High urgency" : "Low urgency";
+}
+
+function incidentHeading(row: PagerdutyIncidentOverviewRow): string {
+  return row.incidentNumber !== null ? `#${row.incidentNumber} ${row.title}` : row.title;
+}
+
+function reviewStateFor(
+  row: PagerdutyIncidentOverviewRow,
+  planGated: boolean,
+): LifecycleState<"pagerduty_review"> {
+  if (!row.majorIncident) return "not_major";
+  if (row.status.toLowerCase() !== "resolved") return "not_resolved";
+  if (planGated) return "plan_gated";
+  return row.reviewStatus ?? "missing_review";
+}
+
+function followUpsText(row: PagerdutyIncidentOverviewRow, planGated: boolean): string | null {
+  if (!row.majorIncident || row.status.toLowerCase() !== "resolved") return null;
+  if (planGated) return "Not on this plan";
+  if (row.reviewStatus === null || row.reviewStatus === "missing_review") return "No review";
+  if (row.actionItemsTotal === 0) return "None";
+  return `${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
+}
+
+function notEvaluatedReason(connection: PagerdutyConnection): string {
+  const run = connection.latestRun;
+  if (!run) {
+    return connection.disconnected
+      ? "No run yet. Reconnect PagerDuty to read incidents and post-incident reviews."
+      : "No run yet. Choose Run now to read PagerDuty incidents, acknowledgement and resolution times, and post-incident reviews.";
+  }
+  if (run.failure !== null) {
+    return "The latest run could not authenticate with PagerDuty, so incidents were not evaluated.";
+  }
+  const reasons = run.incidentTimings.coverageReasons;
+  if (reasons.includes("missing_permission")) {
+    return "PagerDuty refused the incidents.read scope, so incidents were not evaluated.";
+  }
+  if (reasons.includes("rate_limit")) {
+    return "PagerDuty rate-limited the incident listing or log entries, so incidents were not evaluated.";
+  }
+  if (reasons.includes("pagination_gap")) {
+    return "The incident listing ended before all pages were read, so incidents were not evaluated.";
+  }
+  return "The latest run did not read PagerDuty incidents in full.";
+}
+
+function IncidentsTable({
+  incidents,
+  planGated,
+}: {
+  incidents: readonly PagerdutyIncidentOverviewRow[];
+  planGated: boolean;
+}) {
+  const narrowColumns: TableColumn<PagerdutyIncidentOverviewRow>[] = [{
+    key: "incident",
+    header: "Incident",
+    width: proportional(1),
+    renderCell: (row) => {
+      const followUps = followUpsText(row, planGated);
+      return (
+        <TightStack>
+          <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
+          <InlineFacts
+            items={[
+              row.serviceName,
+              urgencyLabel(row),
+              <DateText key="created" value={row.createdAt} withTime />,
+              followUps,
+            ]}
+          />
+          <InlineRow>
+            <LifecycleText kind="pagerduty_timing" state={row.timingStatus} size="supporting" />
+            <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated)} size="supporting" />
+          </InlineRow>
+        </TightStack>
+      );
+    },
+  }];
+
+  const columns: TableColumn<PagerdutyIncidentOverviewRow>[] = [
+    {
+      key: "incident",
+      header: "Incident",
+      width: proportional(1.6, { minWidth: 0 }),
+      renderCell: (row) => (
+        <TightStack>
+          <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
+          <InlineFacts
+            items={[
+              row.serviceName,
+              urgencyLabel(row),
+              row.majorIncident ? "Major incident" : null,
+            ]}
+          />
+        </TightStack>
+      ),
+    },
+    {
+      key: "timing",
+      header: "Lifecycle times",
+      width: proportional(1.4, { minWidth: 0 }),
+      renderCell: (row) => (
+        <TightStack>
+          <LifecycleText kind="pagerduty_timing" state={row.timingStatus} />
+          <InlineFacts
+            items={[
+              <>Created <DateText value={row.createdAt} withTime /></>,
+              row.acknowledgedAt ? <>Acknowledged <DateText value={row.acknowledgedAt} withTime /></> : null,
+              row.resolvedAt ? <>Resolved <DateText value={row.resolvedAt} withTime /></> : null,
+            ]}
+          />
+        </TightStack>
+      ),
+    },
+    {
+      key: "review",
+      header: "Post-incident review",
+      width: proportional(1.0, { minWidth: 0 }),
+      renderCell: (row) => <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated)} />,
+    },
+    {
+      key: "followUps",
+      header: "Follow-ups",
+      width: proportional(0.8, { minWidth: 0 }),
+      renderCell: (row) => {
+        const text = followUpsText(row, planGated);
+        if (!text) return <Text color="secondary">Not required</Text>;
+        const isCounts = row.actionItemsTotal > 0 && !planGated && row.reviewStatus !== null && row.reviewStatus !== "missing_review";
+        return isCounts
+          ? <Text hasTabularNumbers>{text}</Text>
+          : <Text color="secondary">{text}</Text>;
+      },
+    },
+  ];
+
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label="PagerDuty incidents"
+      data={incidents}
+      idKey="incidentId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+/**
+ * Per-incident acknowledgement/resolution timestamps, post-incident review completion,
+ * and follow-up action item counts from the latest PagerDuty run.
+ */
+export default function PagerDutyIncidentsRegion({ connection }: { connection: PagerdutyConnection }) {
+  const { parameters, latestRun: run } = connection;
+  const lookbackDays = run?.incidentTimings.lookbackDays ?? parameters.incidentLookbackDays ?? DEFAULT_LOOKBACK_DAYS;
+  const timingsComplete = run !== null && run.failure === null && run.incidentTimings.coverage === "complete";
+  const reviewsComplete = run !== null && run.failure === null && run.postIncidentReviews.coverage === "complete";
+  const planGated = run?.postIncidentReviews.planGated ?? false;
+  const incidents = run && run.failure === null ? run.incidents : [];
+
+  const meta = timingsComplete
+    ? `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(lookbackDays)}`
+    : undefined;
+
+  return (
+    <Region
+      title="Incidents and post-incident reviews"
+      meta={meta}
+      description="Incidents in the lookback window with acknowledgement and resolution times, post-incident review status and follow-up completion."
+      actions={<Link href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} hasUnderline>Test settings</Link>}
+    >
+      <Facts placement="page" aria-label="Incident and review settings">
+        <MetadataListItem label="Lookback window">{daysText(lookbackDays)}</MetadataListItem>
+        <MetadataListItem label="Major incidents">
+          <BreakAtSeparators value={majorRuleText(parameters.majorIncidentPriorities)} />
+        </MetadataListItem>
+        <MetadataListItem label="Incidents in window">
+          {timingsComplete ? String(run.incidentTimings.totalIncidents) : "Not evaluated"}
+        </MetadataListItem>
+        <MetadataListItem label="Major reviews">
+          {planGated
+            ? "Not on this plan"
+            : reviewsComplete
+              ? `${run.postIncidentReviews.completedReviews} of ${run.postIncidentReviews.majorIncidents} completed`
+              : "Not evaluated"}
+        </MetadataListItem>
+      </Facts>
+
+      {planGated && (
+        <Text color="secondary">
+          Post-incident reviews are not on this PagerDuty plan, so the post-incident review check records insufficient evidence.
+        </Text>
+      )}
+
+      {!timingsComplete && incidents.length === 0 ? (
+        <Text color="secondary">{notEvaluatedReason(connection)}</Text>
+      ) : incidents.length > 0 ? (
+        <IncidentsTable incidents={incidents} planGated={planGated} />
+      ) : (
+        <Text color="secondary">No incidents occurred in the observed lookback window.</Text>
+      )}
+    </Region>
+  );
+}

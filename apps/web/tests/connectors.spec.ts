@@ -13,11 +13,13 @@ type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
 type GoogleCloud = components["schemas"]["GoogleCloudConnection"];
 type Slack = components["schemas"]["SlackConnection"];
 type EmailDomains = components["schemas"]["EmailDomains"];
+type PagerDuty = components["schemas"]["PagerdutyConnection"];
 
 const inventoryPath = /\/api\/connectors\/inventory$/;
 const googleCloudPath = /\/api\/connectors\/google-cloud$/;
 const slackPath = /\/api\/connectors\/slack$/;
 const emailDomainsPath = /\/api\/email-domains$/;
+const pagerdutyPath = /\/api\/connectors\/pagerduty$/;
 
 /** Every connector the API contract names; the Connectors page lists each one. */
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
@@ -217,9 +219,61 @@ const listedEmailDomains = (complete: boolean): EmailDomains => ({
   domains: [emailDomain("northwind.example", ["passed", "failed"]), emailDomain("northwind.test", ["insufficient_evidence"])],
 });
 
+const pagerdutyOff: PagerDuty = {
+  access: operator, configured: false, region: null, subdomain: null, authMode: null, targetId: null,
+  credentialSource: null, health: "not_configured", healthReason: null, disconnected: false,
+  schedule: null, nextRunAt: null, running: false, scopes: [],
+  parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+  latestRun: null,
+};
+const pagerdutyConnected: PagerDuty = {
+  ...pagerdutyOff,
+  configured: true,
+  region: "us",
+  subdomain: "northwind",
+  authMode: "oauth_app",
+  targetId: "https://northwind.pagerduty.com",
+  credentialSource: "OAuth client secret file on the server",
+  health: "verified",
+  schedule: { enabled: true, intervalHours: 24 },
+  nextRunAt: "2026-12-06T09:00:00Z",
+  latestRun: {
+    trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+    complete: true, failure: null,
+    serviceCoverageCheckId: "check-pagerduty-services-1",
+    incidentTimingsCheckId: "check-pagerduty-timings-1",
+    postIncidentReviewsCheckId: "check-pagerduty-reviews-1",
+    auditTrailCheckId: "check-pagerduty-audit-1",
+    tests: [
+      { ruleId: "pagerduty-service-oncall-coverage", title: "PagerDuty services have active on-call schedules and escalation policies", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-services-1" },
+    ],
+    serviceCoverage: {
+      outcome: "passed", coverage: "complete", coverageReasons: [], totalServices: 1, enabledServices: 1,
+      disabledServices: 0, coveredServices: 1, missingEscalationPolicyServices: 0, noScheduleServices: 0,
+      noActiveOncallServices: 0, services: [],
+    },
+    incidentTimings: {
+      outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+      lookbackDays: 30, totalIncidents: 0, recordedResolved: 0, openAcknowledged: 0, openUnacknowledged: 0,
+      missingLifecycleTimestamps: 0, integrityError: null, incidents: [],
+    },
+    postIncidentReviews: {
+      outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+      lookbackDays: 30, majorIncidents: 0, completedReviews: 0, missingReviews: 0, incompleteReviews: 0,
+      incompleteFollowUps: 0, planGated: false, integrityError: null, incidents: [],
+    },
+    auditTrail: {
+      outcome: "passed", coverage: "complete", coverageReasons: [], recordCount: 4,
+      latestExecutionTime: "2026-12-05T08:45:00Z", planGated: false,
+      summary: "Audit trail is enabled and readable.",
+    },
+    incidents: [],
+  },
+};
+
 /** What each connector the inventory does not report on reads on its own screen. */
-type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains };
-const ownDefaults: OwnReads = { googleCloud: googleCloudOff, slack: slackOff, emailDomains: noEmailDomains };
+type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains; pagerduty: PagerDuty };
+const ownDefaults: OwnReads = { googleCloud: googleCloudOff, slack: slackOff, emailDomains: noEmailDomains, pagerduty: pagerdutyOff };
 
 const lostAccess: ResourceCheck[] = [
   { resource: "northwind/payments-api", reachable: true, problem: null, missingPermissions: [] },
@@ -244,6 +298,7 @@ async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   await page.route(googleCloudPath, (route) => route.fulfill({ json: reads.googleCloud }));
   await page.route(slackPath, (route) => route.fulfill({ json: reads.slack }));
   await page.route(emailDomainsPath, (route) => route.fulfill({ json: reads.emailDomains }));
+  await page.route(pagerdutyPath, (route) => route.fulfill({ json: reads.pagerduty }));
 }
 
 async function openNavigation(page: Page): Promise<Locator> {
@@ -921,6 +976,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/gitlab", "GitLab"],
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
+    ["/pagerduty", "PagerDuty"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -983,13 +1039,14 @@ test("an Administrator, who holds only workspace administration, reads every con
     googleCloud: { ...googleCloudOn, access: administrator },
     slack: slackConnected,
     emailDomains: { ...listedEmailDomains(true), access: administrator },
+    pagerduty: { ...pagerdutyConnected, access: administrator },
   });
   await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, okta] } }));
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   // Every read was answered, so no row says it could not be read.
   await expect(page.getByRole("alert")).toHaveCount(0);
-  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains", "Okta"]) {
+  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains", "Okta", "PagerDuty"]) {
     await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "on");
   }
   const rail = await openNavigation(page);
@@ -1013,7 +1070,7 @@ for (const [who, access] of withoutAdministration) {
   test(`${who} is offered no Connectors, and none of its connectors is read for them`, { tag: "@narrow" }, async ({ page }) => {
     await mockSession(page, access);
     const reads: string[] = [];
-    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath]) {
+    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, pagerdutyPath]) {
       await page.route(path, (route) => {
         reads.push(new URL(route.request().url()).pathname);
         return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
@@ -1252,7 +1309,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   const demoOperator = { workspaceId: "demo", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
   await mockSession(page, demoOperator);
   let privateReads = 0;
-  for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath]) {
+  for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, pagerdutyPath]) {
     await page.route(path, (route) => {
       privateReads += 1;
       return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -1412,18 +1469,24 @@ test("loading connector cells stay decorative without unnamed status live region
     await ownReadsHeld;
     return route.fulfill({ json: ownDefaults.emailDomains });
   });
+  await page.route(pagerdutyPath, async (route) => {
+    await ownReadsHeld;
+    return route.fulfill({ json: ownDefaults.pagerduty });
+  });
 
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
   const googleCloudRow = table.getByRole("row").filter({ hasText: "Google Cloud" });
   const slackRow = table.getByRole("row").filter({ hasText: "Slack" });
   const emailDomainsRow = table.getByRole("row").filter({ hasText: "Email domains" });
+  const pagerdutyRow = table.getByRole("row").filter({ hasText: "PagerDuty" });
   await expect(googleCloudRow).toBeVisible();
   await expect(slackRow).toBeVisible();
   await expect(emailDomainsRow).toBeVisible();
+  await expect(pagerdutyRow).toBeVisible();
 
   try {
-    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow]) {
+    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow, pagerdutyRow]) {
       await expect(loadingRow.getByRole("status")).toHaveCount(0);
       await expect(loadingRow.locator('[aria-busy="true"]')).toHaveCount(0);
     }
@@ -1467,4 +1530,17 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Heroku" })).toHaveCount(0);
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
+});
+
+test("an enabled PagerDuty connector reads as connected with its last run and credential source, and opens /pagerduty", async ({ page }) => {
+  await openInventory(page, [github], { pagerduty: pagerdutyConnected });
+  const row = connectorRow(page, "PagerDuty");
+  await expect(row.getByRole("link", { name: "PagerDuty", exact: true })).toHaveAttribute("href", "/pagerduty");
+  await expect(statusOf(page, "PagerDuty")).toHaveAttribute("data-status-form", "on");
+  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(row).toContainText("northwind (US)");
+  await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 640)) {
+    await expect(await settledSecretCell(page, "PagerDuty")).toContainText("OAuth client secret file on the server");
+  }
 });

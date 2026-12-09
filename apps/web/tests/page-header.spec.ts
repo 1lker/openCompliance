@@ -254,6 +254,11 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Microsoft Defender for Endpoint connection actions"],
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
+  {
+    name: "PagerDuty, connected", path: viewPaths.pagerduty, title: "PagerDuty",
+    actions: ["Run again", "PagerDuty connection actions"],
+    mock: (page) => page.route(connections.pagerduty.path, (route) => route.fulfill({ json: connections.pagerduty.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

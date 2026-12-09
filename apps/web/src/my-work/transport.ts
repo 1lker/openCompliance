@@ -128,6 +128,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   gitlab: "gitlab",
   crowdstrike_falcon: "crowdstrike-falcon",
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
+  pagerduty: "pagerduty",
 };
 
 /** The response does not describe the signed-in member's own queue. */

@@ -632,3 +632,29 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists PagerDuty probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const pagerDutyProbes: Probe[] = [
+    ...working,
+    {
+      id: "pagerduty_connection",
+      status: "failed",
+      code: "secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE names a readable secret file before restarting.",
+    },
+    { id: "pagerduty_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(pagerDutyProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const connection = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connection" });
+  await expect(connection.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(connection.locator("[data-mark]")).toHaveCount(1);
+  await expect(connection.locator("code", { hasText: "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE" })).toHaveCount(1);
+
+  const workspace = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connector workspace" });
+  await expect(workspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(workspace.locator("[data-mark]")).toHaveCount(1);
+});

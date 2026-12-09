@@ -551,6 +551,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-08",
   },
+  pagerduty: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "pagerduty",
+    researchDecision: "use-official-mark",
+    owner: "PagerDuty, Inc.",
+    sourceUrl: "https://docs.pagerduty.com/icon.svg",
+    guidelinesUrl: "https://www.pagerduty.com/terms-of-service/",
+    rule: "PagerDuty's official square icon from docs.pagerduty.com/icon.svg (#04ac38 green mark with white P), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -652,6 +663,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-light.svg", "light", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-dark.svg", "dark", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
+  assetOf("connector", "pagerduty", connectorMarks.pagerduty, "pagerduty.svg", "any", 450, 450),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

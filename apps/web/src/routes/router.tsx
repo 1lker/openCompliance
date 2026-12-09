@@ -405,6 +405,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const pagerDutyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.pagerduty,
+    validateSearch: searchParams(),
+    ...screenOptions("pagerduty", () => import("./screens/PagerDutyScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -606,6 +612,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      pagerDutyRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,
