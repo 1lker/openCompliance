@@ -4,6 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, InlineRow } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -60,11 +61,21 @@ export function EvidenceRemediationWorkflow({
     submitProof,
   } = useCheckRemediation({ check, checks, access, onAccessChange });
 
+  const narrow = useIsNarrow();
   const proofPanelShowsRunsError = canRenderPanels && task !== null && !task.proof && runsFetchError !== null;
   const showFeedback = Boolean(feedback)
     && !(editing && task)
     && !(feedback?.source === "runs" && (proofPanelShowsRunsError || isUnconfirmedNonScheduled));
   const feedbackRetryAction = feedback?.retryAction;
+  const refreshAction = isOperator && state.kind !== "unavailable" ? (
+    <Button
+      label="Refresh"
+      variant="secondary"
+      isLoading={reloading}
+      isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
+      onClick={reload}
+    />
+  ) : undefined;
 
   function handleFeedbackRetry(action: CheckRemediationRetryAction) {
     if (action === "reload") {
@@ -82,9 +93,9 @@ export function EvidenceRemediationWorkflow({
     <ContentStack as="section" aria-labelledby="remediation-heading">
       <Divider />
 
-      <InlineRow justify="between">
-        <Heading level={3} id="remediation-heading">Remediation</Heading>
+      <InlineRow justify="between" vAlign="center">
         <InlineRow>
+          <Heading level={3} id="remediation-heading">Remediation</Heading>
           {isOperator && isRemediationIncomplete && (
             <CoverageText coverage="history_incomplete" />
           )}
@@ -94,20 +105,13 @@ export function EvidenceRemediationWorkflow({
           {isOperator && canRenderPanels && (
             <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
           )}
-          {isOperator && state.kind !== "unavailable" && (
-            <Actions stretchBelow="narrow">
-              <Button
-                label="Refresh"
-                variant="secondary"
-                isLoading={reloading}
-                isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
-                onClick={reload}
-              />
-            </Actions>
-          )}
           {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
         </InlineRow>
+        {!narrow && refreshAction}
       </InlineRow>
+      {narrow && refreshAction && (
+        <Actions stretchBelow="narrow">{refreshAction}</Actions>
+      )}
 
       {!isOperator ? (
         <Text as="p" color="secondary">Managed by workspace operators.</Text>
