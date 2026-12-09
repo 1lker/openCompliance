@@ -173,7 +173,6 @@ function FollowUpCard({
             label={inspectedDigest === followUp.evidenceRevisionDigest ? "Hide snapshot" : "Inspect snapshot"}
             aria-expanded={inspectedDigest === followUp.evidenceRevisionDigest}
             variant="ghost"
-            size="sm"
             onClick={() => onInspectSnapshot(followUp.evidenceRevisionDigest, snapshotTriggerRef.current)}
           />
         )}
@@ -203,12 +202,11 @@ function FollowUpCard({
       )}
 
       {isActionable && role === "operator" && responds && !replyOpen && (
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button
             ref={replyTriggerRef}
             label={followUp.responses.length > 0 ? "Add follow-up response" : "Respond to follow-up"}
             variant="secondary"
-            size="sm"
             isDisabled={busy}
             onClick={() => {
               replyRequestRef.current = { id: createRequestId(), attempts: 0 };
@@ -243,18 +241,16 @@ function FollowUpCard({
                 isDisabled={busy}
               />
             </FormLayout>
-            <Actions>
+            <Actions stretchBelow="narrow">
               <Button
                 type="submit"
                 label="Post response"
-                size="sm"
                 isLoading={busy}
                 isDisabled={!replyNote.trim() || busy}
               />
               <Button
                 label="Cancel"
                 variant="ghost"
-                size="sm"
                 isDisabled={busy}
                 onClick={() => {
                   replyRequestRef.current = undefined;
@@ -268,12 +264,11 @@ function FollowUpCard({
       )}
 
       {isActionable && role === "reviewer" && !resolveOpen && (
-        <Actions>
+        <Actions stretchBelow="narrow">
           <Button
             ref={resolveTriggerRef}
             label="Mark resolved"
             variant="secondary"
-            size="sm"
             isDisabled={busy}
             onClick={() => {
               resolveRequestRef.current = { id: createRequestId(), attempts: 0 };
@@ -297,18 +292,16 @@ function FollowUpCard({
                 hasAutoFocus
               />
             </FormLayout>
-            <Actions>
+            <Actions stretchBelow="narrow">
               <Button
                 type="submit"
                 label="Confirm resolution"
-                size="sm"
                 isLoading={busy}
                 isDisabled={busy}
               />
               <Button
                 label="Cancel"
                 variant="ghost"
-                size="sm"
                 isDisabled={busy}
                 onClick={() => {
                   resolveRequestRef.current = undefined;
