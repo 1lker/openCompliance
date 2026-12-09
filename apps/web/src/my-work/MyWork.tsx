@@ -248,6 +248,12 @@ function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
     && !isGroupedRow(item)) || opensTaskInPlace(item, access);
 }
 
+/**
+ * Kinds whose detail is a sentence a person wrote: the request's prompt, the follow-up, the exception's
+ * reason. The row names the kind and the record shows the sentence, so a row stays two layers at any width.
+ */
+const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>(["evidence_request", "review_follow_up", "exception_decision"]);
+
 function ItemTitle({ item, access, onOpen, asLink }: {
   item: QueueRow;
   access: WorkspaceAccess;
@@ -267,24 +273,21 @@ function ItemTitle({ item, access, onOpen, asLink }: {
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
-  const detailText = item.detail && !isGroupedRow(item)
+  const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
     ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
     : null;
+  const kind = <Text as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>;
   return (
     <ItemLines
       lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      supporting={(
+      supporting={detailText ? (
         <InlineFacts
           items={[
-            <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>,
-            detailText && (
-              <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>
-                {detailText}
-              </Text>
-            ),
+            kind,
+            <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>{detailText}</Text>,
           ]}
         />
-      )}
+      ) : kind}
     />
   );
 }
