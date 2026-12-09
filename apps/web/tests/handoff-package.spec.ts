@@ -188,10 +188,11 @@ test("keeps loaded past exports under a refresh banner when loading older export
   await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
 
   await pastSection.getByRole("button", { name: "Show older exports", exact: true }).click();
-  const refreshBanner = pastSection.getByRole("status");
+  const refreshBanner = pastSection.getByRole("status").filter({ has: page.locator("time") });
   await expect(refreshBanner).toBeVisible();
   await expect(refreshBanner.locator("time")).toHaveCount(1);
   await expect(refreshBanner.locator("h3")).toHaveCount(0);
+  await expect(refreshBanner.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(pastSection.getByRole("alert")).toHaveCount(0);
   await expect(pastList.getByRole("listitem")).toHaveCount(1);
   await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
@@ -199,8 +200,9 @@ test("keeps loaded past exports under a refresh banner when loading older export
   await expectAccessible(page);
 
   failOlder = false;
-  await pastSection.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(pastSection.getByRole("status")).toHaveCount(0);
+  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(refreshBanner).toHaveCount(0);
+  await expect(pastSection.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(pastSection.getByRole("alert")).toHaveCount(0);
   await expect(pastList.getByRole("listitem")).toHaveCount(2);
   await expect(pastList.getByRole("listitem").nth(1)).toContainText("Priya Shah");
@@ -234,7 +236,7 @@ test("shows a load failure banner without a duplicate heading when initial past 
   const loadAlert = pastSection.getByRole("alert");
   await expect(loadAlert).toBeVisible();
   await expect(loadAlert.locator("h3")).toHaveCount(0);
-  await expect(pastSection.getByRole("status")).toHaveCount(0);
+  await expect(pastSection.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) })).toHaveCount(0);
   await expect(pastSection.getByRole("list", { name: "Past exports" })).toHaveCount(0);
   await expectAccessible(page);
 
@@ -242,6 +244,7 @@ test("shows a load failure banner without a duplicate heading when initial past 
   failInitial = false;
   await pastSection.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(pastSection.getByRole("alert")).toHaveCount(0);
+  await expect(pastSection.getByRole("button", { name: "Retry" })).toHaveCount(0);
   const pastList = pastSection.getByRole("list", { name: "Past exports" });
   await expect(pastList.getByRole("listitem")).toHaveCount(2);
   await expect(pastList.getByRole("listitem").first()).toContainText("Daniel Okafor");
