@@ -1,8 +1,10 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -10,14 +12,14 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { Actions, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  listAllActiveAudiencePeople,
   reassignPolicyRecipient,
-  type PolicyDirectoryPerson,
   type PolicyDistributionRecipient,
   type PolicyDistributionRoundDetail,
 } from "./transport";
+import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 
 export default function ReassignRecipientDialog({
   access,
@@ -43,16 +45,28 @@ export default function ReassignRecipientDialog({
   const [dueDateRejected, setDueDateRejected] = useState(false);
   const [replacementPersonId, setReplacementPersonId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [people, setPeople] = useState<PolicyDirectoryPerson[]>([]);
-  const [loadingPeople, setLoadingPeople] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
   const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+
+  const handlePickerScopeError = useCallback((failure: unknown) => {
+    onScopeErrorRef.current(failure);
+    onCloseRef.current();
+  }, []);
+
+  const peoplePicker = useAudiencePeoplePicker({
+    access,
+    enabled: isOpen,
+    activeOnly: true,
+    onScopeError: handlePickerScopeError,
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -68,43 +82,40 @@ export default function ReassignRecipientDialog({
   }, []);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
-    const controller = new AbortController();
+    if (!isOpen) return;
     setDueOn(recipient.dueOn as ISODateString);
     setDueDateRejected(false);
     setReplacementPersonId(null);
     setReason("");
     setError("");
-    setLoadingPeople(true);
     requestRef.current = undefined;
+  }, [isOpen, recipient.id, recipient.dueOn]);
 
-    void listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)).then(
-      (loaded) => {
-        if (controller.signal.aborted) return;
-        setPeople(loaded.filter((person) => person.id !== recipient.personId));
-        setLoadingPeople(false);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        setLoadingPeople(false);
-        if (isScopeFailure(failure)) {
-          onScopeErrorRef.current(failure);
-          onCloseRef.current();
-        }
-      },
-    );
-    return () => controller.abort();
-  }, [access, isOpen, recipient.id, recipient.dueOn, recipient.personId]);
-
-  const replacementOptions = useMemo(
-    () =>
-      people.map((person) => ({
+  const replacementOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string; description?: string }> = [];
+    const seen = new Set<string>();
+    for (const person of peoplePicker.people) {
+      if (person.id === recipient.personId) continue;
+      seen.add(person.id);
+      options.push({
         value: person.id,
         label: person.displayName,
         description: [person.email, person.department].filter(Boolean).join(" · ") || undefined,
-      })),
-    [people],
-  );
+      });
+    }
+    if (replacementPersonId && replacementPersonId !== recipient.personId && !seen.has(replacementPersonId)) {
+      const known = peoplePicker.knownById.get(replacementPersonId);
+      options.push({
+        value: replacementPersonId,
+        label: known ? known.displayName : `Person ${replacementPersonId}`,
+        description: known ? [known.email, known.department].filter(Boolean).join(" · ") || undefined : undefined,
+      });
+    }
+    return options;
+  }, [peoplePicker.knownById, peoplePicker.people, recipient.personId, replacementPersonId]);
+
+  const showServerSearch =
+    peoplePicker.hasMultiplePages || peoplePicker.hasMore || peoplePicker.searchQuery.length > 0;
 
   const disabledReason = dueDateRejected || !dueOn ? "Enter a valid UTC due date." : undefined;
   const isDirty =
@@ -149,7 +160,7 @@ export default function ReassignRecipientDialog({
           ? `Reassigned acknowledgement from ${recipient.displayName}.`
           : `Updated due date for ${recipient.displayName}.`,
       );
-      onSaved(updated);
+      onSavedRef.current(updated);
       onCloseRef.current();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -162,6 +173,9 @@ export default function ReassignRecipientDialog({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_recipient_closed") {
         setError("This recipient is already closed or acknowledged and can no longer be reassigned.");
+      } else if (code === "request_id_reused") {
+        requestRef.current = undefined;
+        setError("This request conflicted with a prior reassignment. Review your changes and try again.");
       } else {
         setError("Could not save changes. Check the due date and try again.");
       }
@@ -194,20 +208,62 @@ export default function ReassignRecipientDialog({
         onChange={setDueOn}
         onEntryErrorChange={(entry) => setDueDateRejected(entry !== null)}
       />
-      <Selector
-        label="Reassign to another person"
-        isOptional
-        description="Closes this person's open entry as not required and opens a pending entry for the replacement."
-        placeholder={loadingPeople ? "Loading active people" : "Keep current recipient"}
-        options={replacementOptions}
-        value={replacementPersonId}
-        onChange={setReplacementPersonId}
-        hasClear
-        hasSearch
-        searchPlaceholder="Search active people"
-        emptyText="No other active people in directory"
-        isDisabled={submitting || loadingPeople}
-      />
+      <TightStack>
+        {showServerSearch && (
+          <TextInput
+            label="Search directory people"
+            isOptional
+            type="search"
+            startIcon="search"
+            hasClear
+            placeholder="Search directory by name, email, or department"
+            value={peoplePicker.searchQuery}
+            isDisabled={submitting}
+            onChange={peoplePicker.setSearchQuery}
+          />
+        )}
+        <Selector
+          label="Reassign to another person"
+          isOptional
+          description="Closes this person's open entry as not required and opens a pending entry for the replacement."
+          placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? "Loading active people" : "Keep current recipient"}
+          options={replacementOptions}
+          value={replacementPersonId}
+          onChange={setReplacementPersonId}
+          hasClear
+          hasSearch
+          searchPlaceholder="Search active people"
+          emptyText={
+            peoplePicker.hasMore
+              ? "No other loaded people match. Search or load more people."
+              : "No other active people in directory"
+          }
+          isLoading={peoplePicker.loading}
+          isDisabled={submitting}
+        />
+        {peoplePicker.error && (
+          <Banner
+            status="error"
+            role="alert"
+            title={peoplePicker.error}
+            endContent={
+              <Button type="button" label="Retry" variant="secondary" onClick={peoplePicker.retry} />
+            }
+          />
+        )}
+        {peoplePicker.hasMore && (
+          <Actions>
+            <Button
+              type="button"
+              label="Load more people"
+              variant="ghost"
+              isLoading={peoplePicker.loadingMore}
+              isDisabled={submitting}
+              onClick={peoplePicker.loadMore}
+            />
+          </Actions>
+        )}
+      </TightStack>
       <TextInput
         label="Reason"
         isOptional

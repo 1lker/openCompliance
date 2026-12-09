@@ -7,7 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
 import { routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { person } from "./support/people";
-import { dismissToasts, notifications } from "./support/toast";
+import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -744,7 +744,6 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await followUpDrawer.getByLabel("Follow-up prompt").fill("Where are emergency changes logged?");
     await followUpDrawer.getByRole("button", { name: "Open follow-up", exact: true }).click();
     await expect(notifications(page).getByText("Follow-up opened.", { exact: true })).toBeVisible();
-    await dismissToasts(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -754,6 +753,7 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
       .click();
     const rosterDrawer = page.getByRole("dialog", { name: POLICY_TITLE });
     await expect(rosterDrawer).toBeVisible();
+    await expect(notifications(page).getByText("Follow-up opened.", { exact: true })).toHaveCount(0);
     await expect(rosterDrawer.getByLabel("Acknowledgement roster details")).toContainText("1 of 2");
     await expect(rosterDrawer).toContainText("Marco Alvarez");
     await expect(rosterDrawer).toContainText("Elena Rostova");
@@ -761,14 +761,16 @@ test("reviewer inspects pinned policy version and dated roster, exports roster, 
     await rosterDrawer.getByRole("button", { name: "Export CSV", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv"]);
     await expect(notifications(page).getByText("Roster exported as CSV", { exact: true })).toBeVisible();
-    await dismissToasts(page);
     await rosterDrawer.getByRole("button", { name: "Export JSON", exact: true }).click();
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
     await expect(notifications(page).getByText("Roster exported as JSON", { exact: true })).toBeVisible();
+    await expect(notifications(page).getByText("Roster exported as CSV", { exact: true })).toHaveCount(0);
     await expect(rosterDrawer.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
-    await dismissToasts(page);
 
-    await rosterDrawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+    const recordDisposition = rosterDrawer.getByRole("button", { name: "Record disposition", exact: true });
+    await recordDisposition.focus();
+    await recordDisposition.press("Enter");
+    await expectToastsClearedByForm(page);
     await expect(page.getByRole("dialog")).toHaveCount(1);
     const rosterDispDrawer = page.getByRole("dialog", { name: "Record disposition" });
     await rosterDispDrawer.getByRole("radio", { name: "Accepted", exact: true }).check();

@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -45,9 +46,9 @@ import {
   createAudiencePerson,
   createDirectoryExclusion,
   endDirectoryExclusion,
-  listAllAudienceGroups,
-  listAllDirectoryExclusions,
+  listAudienceGroupsPage,
   listAudiencePeople,
+  listDirectoryExclusionsPage,
   markAudiencePersonLeft,
   removeAudienceGroupMember,
   syncAudiencePeople,
@@ -55,6 +56,7 @@ import {
   type PolicyDirectoryExclusion,
   type PolicyDirectoryPerson,
 } from "./transport";
+import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 
 type DirectoryTab = "groups" | "people" | "exclusions";
 
@@ -88,13 +90,35 @@ export default function AudienceDirectoryDrawer({
 }) {
   const toast = useActionToast();
   const [tab, setTab] = useState<DirectoryTab>("groups");
+
   const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
+  const [groupsNextBefore, setGroupsNextBefore] = useState<string | null>(null);
+  const [groupsPage, setGroupsPage] = useState(1);
+  const [groupsCursors, setGroupsCursors] = useState<Array<string | null>>([null]);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupsHasLoaded, setGroupsHasLoaded] = useState(false);
+  const [groupsError, setGroupsError] = useState("");
+
   const [people, setPeople] = useState<PolicyDirectoryPerson[]>([]);
-  const [exclusions, setExclusions] = useState<PolicyDirectoryExclusion[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [peopleNextBefore, setPeopleNextBefore] = useState<string | null>(null);
+  const [peoplePage, setPeoplePage] = useState(1);
+  const [peopleCursors, setPeopleCursors] = useState<Array<string | null>>([null]);
+  const [peopleLoading, setPeopleLoading] = useState(false);
+  const [peopleHasLoaded, setPeopleHasLoaded] = useState(false);
+  const [peopleError, setPeopleError] = useState("");
   const [peopleQuery, setPeopleQuery] = useState("");
+  const trimmedPeopleQuery = peopleQuery.trim();
+  const peopleQueryRef = useRef(trimmedPeopleQuery);
+  peopleQueryRef.current = trimmedPeopleQuery;
+
+  const [exclusions, setExclusions] = useState<PolicyDirectoryExclusion[]>([]);
+  const [exclusionsNextBefore, setExclusionsNextBefore] = useState<string | null>(null);
+  const [exclusionsPage, setExclusionsPage] = useState(1);
+  const [exclusionsCursors, setExclusionsCursors] = useState<Array<string | null>>([null]);
+  const [exclusionsLoading, setExclusionsLoading] = useState(false);
+  const [exclusionsHasLoaded, setExclusionsHasLoaded] = useState(false);
+  const [exclusionsError, setExclusionsError] = useState("");
+
   const [actionBusy, setActionBusy] = useState(false);
 
   const [dialog, setDialog] = useState<ActiveDialog | null>(null);
@@ -121,7 +145,9 @@ export default function AudienceDirectoryDrawer({
   const [excludeScope, setExcludeScope] = useState<"policy" | "workspace">("policy");
   const [excludeReason, setExcludeReason] = useState("");
 
-  const activeAbort = useRef<AbortController | null>(null);
+  const groupsAbortRef = useRef<AbortController | null>(null);
+  const peopleAbortRef = useRef<AbortController | null>(null);
+  const exclusionsAbortRef = useRef<AbortController | null>(null);
   const mutationAbortRef = useRef<AbortController | null>(null);
   const syncRequestIdRef = useRef<string | undefined>(undefined);
   const endExclusionRequestRef = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -144,52 +170,130 @@ export default function AudienceDirectoryDrawer({
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
 
-  const loadAll = useCallback(() => {
-    activeAbort.current?.abort();
-    const controller = new AbortController();
-    activeAbort.current = controller;
-    setLoading(true);
-    setLoadError("");
+  const handlePickerScopeError = useCallback((failure: unknown) => {
+    onScopeErrorRef.current(failure);
+    onCloseRef.current();
+  }, []);
 
-    async function readDirectory() {
-      const sig = withRequestTimeout(controller.signal);
-      const [loadedGroups, loadedExclusions] = await Promise.all([
-        listAllAudienceGroups(access, sig),
-        listAllDirectoryExclusions(access, { policyId }, sig),
-      ]);
-      const allPeople: PolicyDirectoryPerson[] = [];
-      let before: string | null = null;
-      let pages = 0;
-      do {
-        const page = await listAudiencePeople(access, { before }, sig);
-        allPeople.push(...page.people);
-        before = page.nextBefore;
-        pages += 1;
-      } while (before !== null && pages < 20);
-      return { loadedGroups, allPeople, loadedExclusions };
-    }
+  const subDialogUsesPeoplePicker =
+    isOpen &&
+    (dialog?.kind === "new_group" || dialog?.kind === "add_members" || dialog?.kind === "new_exclusion");
 
-    void readDirectory().then(
-      ({ loadedGroups, allPeople, loadedExclusions }) => {
-        if (controller.signal.aborted) return;
-        setGroups(loadedGroups);
-        setPeople(allPeople);
-        setExclusions(loadedExclusions);
-        setHasLoaded(true);
-        setLoading(false);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        setLoading(false);
-        if (isScopeFailure(failure)) {
-          onScopeErrorRef.current(failure);
-          onCloseRef.current();
-          return;
-        }
-        setLoadError("Could not load the audience directory. Try again.");
-      },
-    );
-  }, [access, policyId]);
+  const dialogPeoplePicker = useAudiencePeoplePicker({
+    access,
+    enabled: subDialogUsesPeoplePicker,
+    activeOnly: true,
+    onScopeError: handlePickerScopeError,
+  });
+
+  const loadGroupsPage = useCallback(
+    (before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      groupsAbortRef.current?.abort();
+      const controller = new AbortController();
+      groupsAbortRef.current = controller;
+      setGroupsLoading(true);
+      setGroupsError("");
+
+      void listAudienceGroupsPage(access, { before }, withRequestTimeout(controller.signal)).then(
+        (page) => {
+          if (controller.signal.aborted) return;
+          setGroups(page.groups);
+          setGroupsNextBefore(page.nextBefore);
+          setGroupsPage(targetPage);
+          setGroupsCursors(nextCursors.slice(0, targetPage));
+          setGroupsHasLoaded(true);
+          setGroupsLoading(false);
+        },
+        (failure: unknown) => {
+          if (controller.signal.aborted) return;
+          setGroupsLoading(false);
+          if (isScopeFailure(failure)) {
+            onScopeErrorRef.current(failure);
+            onCloseRef.current();
+            return;
+          }
+          setGroupsError("Could not load audience groups. Try again.");
+        },
+      );
+    },
+    [access],
+  );
+
+  const loadPeoplePage = useCallback(
+    (query: string, before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      peopleAbortRef.current?.abort();
+      const controller = new AbortController();
+      peopleAbortRef.current = controller;
+      setPeopleLoading(true);
+      setPeopleError("");
+
+      void listAudiencePeople(
+        access,
+        { q: query || undefined, before },
+        withRequestTimeout(controller.signal),
+      ).then(
+        (page) => {
+          if (controller.signal.aborted) return;
+          setPeople(page.people);
+          setPeopleNextBefore(page.nextBefore);
+          setPeoplePage(targetPage);
+          setPeopleCursors(nextCursors.slice(0, targetPage));
+          setPeopleHasLoaded(true);
+          setPeopleLoading(false);
+        },
+        (failure: unknown) => {
+          if (controller.signal.aborted) return;
+          setPeopleLoading(false);
+          if (isScopeFailure(failure)) {
+            onScopeErrorRef.current(failure);
+            onCloseRef.current();
+            return;
+          }
+          setPeopleError("Could not load directory people. Try again.");
+        },
+      );
+    },
+    [access],
+  );
+
+  const loadExclusionsPage = useCallback(
+    (before: string | null = null, targetPage = 1, nextCursors: Array<string | null> = [null]) => {
+      exclusionsAbortRef.current?.abort();
+      const controller = new AbortController();
+      exclusionsAbortRef.current = controller;
+      setExclusionsLoading(true);
+      setExclusionsError("");
+
+      void listDirectoryExclusionsPage(access, { policyId, before }, withRequestTimeout(controller.signal)).then(
+        (page) => {
+          if (controller.signal.aborted) return;
+          setExclusions(page.exclusions);
+          setExclusionsNextBefore(page.nextBefore);
+          setExclusionsPage(targetPage);
+          setExclusionsCursors(nextCursors.slice(0, targetPage));
+          setExclusionsHasLoaded(true);
+          setExclusionsLoading(false);
+        },
+        (failure: unknown) => {
+          if (controller.signal.aborted) return;
+          setExclusionsLoading(false);
+          if (isScopeFailure(failure)) {
+            onScopeErrorRef.current(failure);
+            onCloseRef.current();
+            return;
+          }
+          setExclusionsError("Could not load directory exclusions. Try again.");
+        },
+      );
+    },
+    [access, policyId],
+  );
+
+  const reloadAll = useCallback(() => {
+    loadGroupsPage(null, 1, [null]);
+    loadPeoplePage(peopleQueryRef.current, null, 1, [null]);
+    loadExclusionsPage(null, 1, [null]);
+  }, [loadExclusionsPage, loadGroupsPage, loadPeoplePage]);
 
   useLayoutEffect(() => {
     if (isOpen && !wasDrawerOpenRef.current) {
@@ -210,7 +314,9 @@ export default function AudienceDirectoryDrawer({
   }, [isOpen]);
 
   useEffect(() => () => {
-    activeAbort.current?.abort();
+    groupsAbortRef.current?.abort();
+    peopleAbortRef.current?.abort();
+    exclusionsAbortRef.current?.abort();
     mutationAbortRef.current?.abort();
     mutationAbortRef.current = null;
     const opener = drawerOpenerRef.current;
@@ -226,7 +332,9 @@ export default function AudienceDirectoryDrawer({
 
   useEffect(() => {
     if (!isOpen) {
-      activeAbort.current?.abort();
+      groupsAbortRef.current?.abort();
+      peopleAbortRef.current?.abort();
+      exclusionsAbortRef.current?.abort();
       mutationAbortRef.current?.abort();
       mutationAbortRef.current = null;
       syncRequestIdRef.current = undefined;
@@ -236,13 +344,39 @@ export default function AudienceDirectoryDrawer({
       setDialogSubmitting(false);
       setDialog(null);
       setDialogError("");
-      setHasLoaded(false);
+      setPeopleQuery("");
+      setGroupsHasLoaded(false);
+      setGroupsPage(1);
+      setGroupsCursors([null]);
+      setGroupsNextBefore(null);
+      setGroupsError("");
+      setPeopleHasLoaded(false);
+      setPeoplePage(1);
+      setPeopleCursors([null]);
+      setPeopleNextBefore(null);
+      setPeopleError("");
+      setExclusionsHasLoaded(false);
+      setExclusionsPage(1);
+      setExclusionsCursors([null]);
+      setExclusionsNextBefore(null);
+      setExclusionsError("");
       return undefined;
     }
-    setHasLoaded(false);
-    loadAll();
-    return () => activeAbort.current?.abort();
-  }, [isOpen, loadAll]);
+    setGroupsHasLoaded(false);
+    setExclusionsHasLoaded(false);
+    loadGroupsPage(null, 1, [null]);
+    loadExclusionsPage(null, 1, [null]);
+    return () => {
+      groupsAbortRef.current?.abort();
+      exclusionsAbortRef.current?.abort();
+    };
+  }, [isOpen, loadExclusionsPage, loadGroupsPage]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    loadPeoplePage(trimmedPeopleQuery, null, 1, [null]);
+    return () => peopleAbortRef.current?.abort();
+  }, [isOpen, loadPeoplePage, trimmedPeopleQuery]);
 
   useEffect(() => {
     const hadDialog = hadDialogRef.current;
@@ -268,26 +402,129 @@ export default function AudienceDirectoryDrawer({
     return () => window.cancelAnimationFrame(frame);
   }, [dialog, isOpen, tab]);
 
-  const activePeople = useMemo(() => people.filter((person) => person.active), [people]);
-  const filteredPeople = useMemo(() => {
-    const needle = peopleQuery.trim().toLowerCase();
-    if (!needle) return people;
-    return people.filter(
-      (person) =>
-        person.displayName.toLowerCase().includes(needle) ||
-        (person.email && person.email.toLowerCase().includes(needle)) ||
-        (person.department && person.department.toLowerCase().includes(needle)),
-    );
-  }, [people, peopleQuery]);
+  function goToGroupsPage(target: number) {
+    if (groupsLoading || target < 1 || target === groupsPage) return;
+    if (target === 1) {
+      loadGroupsPage(null, 1, [null]);
+      return;
+    }
+    if (target <= groupsCursors.length) {
+      loadGroupsPage(groupsCursors[target - 1] ?? null, target, groupsCursors.slice(0, target));
+      return;
+    }
+    if (target === groupsPage + 1 && groupsNextBefore) {
+      const nextCursors = [...groupsCursors.slice(0, target - 1), groupsNextBefore];
+      loadGroupsPage(groupsNextBefore, target, nextCursors);
+    }
+  }
 
-  const activePeopleOptions = useMemo(
-    () =>
-      activePeople.map((person) => ({
+  function goToPeoplePage(target: number) {
+    if (peopleLoading || target < 1 || target === peoplePage) return;
+    if (target === 1) {
+      loadPeoplePage(trimmedPeopleQuery, null, 1, [null]);
+      return;
+    }
+    if (target <= peopleCursors.length) {
+      loadPeoplePage(trimmedPeopleQuery, peopleCursors[target - 1] ?? null, target, peopleCursors.slice(0, target));
+      return;
+    }
+    if (target === peoplePage + 1 && peopleNextBefore) {
+      const nextCursors = [...peopleCursors.slice(0, target - 1), peopleNextBefore];
+      loadPeoplePage(trimmedPeopleQuery, peopleNextBefore, target, nextCursors);
+    }
+  }
+
+  function goToExclusionsPage(target: number) {
+    if (exclusionsLoading || target < 1 || target === exclusionsPage) return;
+    if (target === 1) {
+      loadExclusionsPage(null, 1, [null]);
+      return;
+    }
+    if (target <= exclusionsCursors.length) {
+      loadExclusionsPage(exclusionsCursors[target - 1] ?? null, target, exclusionsCursors.slice(0, target));
+      return;
+    }
+    if (target === exclusionsPage + 1 && exclusionsNextBefore) {
+      const nextCursors = [...exclusionsCursors.slice(0, target - 1), exclusionsNextBefore];
+      loadExclusionsPage(exclusionsNextBefore, target, nextCursors);
+    }
+  }
+
+  const newGroupPeopleOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const person of dialogPeoplePicker.people) {
+      seen.add(person.id);
+      options.push({
         value: person.id,
         label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
-      })),
-    [activePeople],
-  );
+      });
+    }
+    for (const personId of pickedPersonIds) {
+      if (seen.has(personId)) continue;
+      seen.add(personId);
+      const known = dialogPeoplePicker.knownById.get(personId);
+      options.push({
+        value: personId,
+        label: known
+          ? (known.email ? `${known.displayName} (${known.email})` : known.displayName)
+          : `Person ${personId}`,
+      });
+    }
+    return options;
+  }, [dialogPeoplePicker.knownById, dialogPeoplePicker.people, pickedPersonIds]);
+
+  const exclusionPeopleOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const person of dialogPeoplePicker.people) {
+      seen.add(person.id);
+      options.push({
+        value: person.id,
+        label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
+      });
+    }
+    if (excludePersonId && !seen.has(excludePersonId)) {
+      const known = dialogPeoplePicker.knownById.get(excludePersonId);
+      options.push({
+        value: excludePersonId,
+        label: known
+          ? (known.email ? `${known.displayName} (${known.email})` : known.displayName)
+          : `Person ${excludePersonId}`,
+      });
+    }
+    return options;
+  }, [dialogPeoplePicker.knownById, dialogPeoplePicker.people, excludePersonId]);
+
+  const addMemberCandidates = useMemo(() => {
+    if (dialog?.kind !== "add_members") return [];
+    const existing = new Set(dialog.group.members.map((member) => member.personId));
+    const options: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const person of dialogPeoplePicker.people) {
+      if (existing.has(person.id)) continue;
+      seen.add(person.id);
+      options.push({
+        value: person.id,
+        label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
+      });
+    }
+    for (const personId of pickedPersonIds) {
+      if (seen.has(personId) || existing.has(personId)) continue;
+      seen.add(personId);
+      const known = dialogPeoplePicker.knownById.get(personId);
+      options.push({
+        value: personId,
+        label: known
+          ? (known.email ? `${known.displayName} (${known.email})` : known.displayName)
+          : `Person ${personId}`,
+      });
+    }
+    return options;
+  }, [dialog, dialogPeoplePicker.knownById, dialogPeoplePicker.people, pickedPersonIds]);
+
+  const showDialogPeopleSearch =
+    dialogPeoplePicker.hasMultiplePages || dialogPeoplePicker.hasMore || dialogPeoplePicker.searchQuery.length > 0;
 
   function closeDialog() {
     if (dialogSubmitting) return;
@@ -361,7 +598,7 @@ export default function AudienceDirectoryDrawer({
       toast.done(
         `Synced directory: ${result.addedCount} added, ${result.updatedCount} updated, ${result.joinersPropagatedCount} joiners propagated, ${result.leaversClosedCount} leavers closed.`,
       );
-      loadAll();
+      reloadAll();
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -370,7 +607,13 @@ export default function AudienceDirectoryDrawer({
         onCloseRef.current();
         return;
       }
-      toast.failed("Could not sync workspace members and HR directory.");
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        syncRequestIdRef.current = undefined;
+        toast.failed("This sync request conflicted with a prior attempt. Try again.");
+      } else {
+        toast.failed("Could not sync workspace members and HR directory.");
+      }
     } finally {
       if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
       if (!controller.signal.aborted) setActionBusy(false);
@@ -386,7 +629,7 @@ export default function AudienceDirectoryDrawer({
       await removeAudienceGroupMember(access, group.id, personId, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       toast.done(`Removed ${displayName} from ${group.name}.`);
-      loadAll();
+      reloadAll();
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -421,7 +664,7 @@ export default function AudienceDirectoryDrawer({
           ? `Ended exclusion for ${exclusion.personDisplayName} and reopened ${result.affectedRecipientsCount} open ${result.affectedRecipientsCount === 1 ? "entry" : "entries"}.`
           : `Ended exclusion for ${exclusion.personDisplayName}.`,
       );
-      loadAll();
+      reloadAll();
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -430,7 +673,13 @@ export default function AudienceDirectoryDrawer({
         onCloseRef.current();
         return;
       }
-      toast.failed(`Could not end exclusion for ${exclusion.personDisplayName}.`);
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        endExclusionRequestRef.current = undefined;
+        toast.failed(`This request conflicted with a prior attempt to end exclusion for ${exclusion.personDisplayName}. Try again.`);
+      } else {
+        toast.failed(`Could not end exclusion for ${exclusion.personDisplayName}.`);
+      }
     } finally {
       if (mutationAbortRef.current === controller) mutationAbortRef.current = null;
       if (!controller.signal.aborted) setActionBusy(false);
@@ -530,7 +779,7 @@ export default function AudienceDirectoryDrawer({
       dialogRequestRef.current = undefined;
       setDialogSubmitting(false);
       setDialog(null);
-      loadAll();
+      reloadAll();
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -545,6 +794,9 @@ export default function AudienceDirectoryDrawer({
         setDialogError("An active audience group with this name already exists.");
       } else if (code === "policy_exclusion_already_active") {
         setDialogError("This person already has an active exclusion for the chosen scope.");
+      } else if (code === "request_id_reused") {
+        dialogRequestRef.current = undefined;
+        setDialogError("This request conflicted with a prior submission. Review your entries and try again.");
       } else {
         setDialogError("Could not save changes. Check the entered values and try again.");
       }
@@ -553,18 +805,23 @@ export default function AudienceDirectoryDrawer({
     }
   }
 
-  const addMemberCandidates = useMemo(() => {
-    if (dialog?.kind !== "add_members") return [];
-    const existing = new Set(dialog.group.members.map((member) => member.personId));
-    return activePeople
-      .filter((person) => !existing.has(person.id))
-      .map((person) => ({
-        value: person.id,
-        label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
-      }));
-  }, [activePeople, dialog]);
+  const groupsTabLabel =
+    groupsHasLoaded && groupsPage === 1 && groupsNextBefore === null ? `Groups (${groups.length})` : "Groups";
+  const peopleTabLabel =
+    peopleHasLoaded && peoplePage === 1 && peopleNextBefore === null && trimmedPeopleQuery === ""
+      ? `People (${people.length})`
+      : "People";
+  const exclusionsTabLabel =
+    exclusionsHasLoaded && exclusionsPage === 1 && exclusionsNextBefore === null
+      ? `Exclusions (${exclusions.filter((e) => e.active).length})`
+      : "Exclusions";
 
-  const showInitialSkeleton = loading && !hasLoaded && !loadError;
+  const peopleCountText =
+    peopleError || (!peopleHasLoaded && peopleLoading)
+      ? undefined
+      : peoplePage > 1 || peopleNextBefore !== null
+        ? `Showing ${people.length} ${people.length === 1 ? "person" : "people"}`
+        : `${people.length} ${people.length === 1 ? "person" : "people"}`;
 
   return (
     <>
@@ -583,94 +840,116 @@ export default function AudienceDirectoryDrawer({
           </Text>
 
           <TabList value={tab} onChange={(value) => setTab(value as DirectoryTab)} aria-label="Audience directory sections">
-            <Tab value="groups" label={`Groups (${groups.length})`} />
-            <Tab value="people" label={`People (${people.length})`} />
-            <Tab value="exclusions" label={`Exclusions (${exclusions.filter((e) => e.active).length})`} />
+            <Tab value="groups" label={groupsTabLabel} />
+            <Tab value="people" label={peopleTabLabel} />
+            <Tab value="exclusions" label={exclusionsTabLabel} />
           </TabList>
         </PeekBlock>
 
         <PeekBlock>
-          {loadError && (
-            <Banner
-              status="error"
-              role="alert"
-              title={loadError}
-              endContent={<Button label="Retry" variant="secondary" onClick={loadAll} />}
-            />
-          )}
-
-          {showInitialSkeleton && <RegionSkeleton label="Loading audience directory" rows={3} />}
-
-          {!showInitialSkeleton && !loadError && tab === "groups" && (
+          {tab === "groups" && (
             <ContentStack>
-              <Actions stretchBelow="narrow">
-                <Button
-                  ref={newGroupBtnRef}
-                  label="New group"
-                  variant="secondary"
-                  isDisabled={actionBusy}
-                  onClick={openNewGroup}
-                />
-              </Actions>
-              {groups.length === 0 ? (
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No audience groups yet"
-                  description="Create a group to target a team or department across policies and automatically include future joiners."
-                />
-              ) : (
-                <Rows aria-label="Audience groups">
-                  {groups.map((group) => (
-                    <ListItem
-                      key={group.id}
-                      label={
-                        <InlineRow justify="between">
-                          <TightStack>
-                            <Text weight="semibold">{group.name}</Text>
-                            <Text type="supporting" color="secondary" hasTabularNumbers>
-                              {group.memberCount} {group.memberCount === 1 ? "member" : "members"}
-                              {group.description ? ` · ${group.description}` : ""}
-                            </Text>
-                          </TightStack>
-                          <Button
-                            ref={(element) => {
-                              if (element) groupAddBtnsRef.current.set(group.id, element);
-                              else groupAddBtnsRef.current.delete(group.id);
-                            }}
-                            label="Add members"
-                            variant="ghost"
-                            isDisabled={actionBusy}
-                            onClick={() => openAddMembers(group)}
-                          />
-                        </InlineRow>
-                      }
-                      description={
-                        group.members.length > 0 ? (
-                          <TokenList aria-label={`Members of ${group.name}`}>
-                            {group.members.map((member) => (
-                              <Token
-                                key={member.personId}
-                                label={member.displayName}
-                                isDisabled={actionBusy}
-                                onRemove={() =>
-                                  void handleRemoveGroupMember(group, member.personId, member.displayName)
-                                }
-                              />
-                            ))}
-                          </TokenList>
-                        ) : (
-                          <Text color="secondary">No active members in this group.</Text>
-                        )
-                      }
+              {groupsError && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={groupsError}
+                  endContent={
+                    <Button
+                      label="Retry"
+                      variant="secondary"
+                      onClick={() => loadGroupsPage(groupsCursors[groupsPage - 1] ?? null, groupsPage, groupsCursors)}
                     />
-                  ))}
-                </Rows>
+                  }
+                />
+              )}
+
+              {groupsLoading && !groupsHasLoaded && !groupsError && (
+                <RegionSkeleton label="Loading audience groups" rows={3} />
+              )}
+
+              {!(groupsLoading && !groupsHasLoaded) && !groupsError && (
+                <>
+                  <Actions stretchBelow="narrow">
+                    <Button
+                      ref={newGroupBtnRef}
+                      label="New group"
+                      variant="secondary"
+                      isDisabled={actionBusy}
+                      onClick={openNewGroup}
+                    />
+                  </Actions>
+                  {groups.length === 0 ? (
+                    <EmptyState
+                      isCompact
+                      headingLevel={3}
+                      title="No audience groups yet"
+                      description="Create a group to target a team or department across policies and automatically include future joiners."
+                    />
+                  ) : (
+                    <Rows aria-label="Audience groups">
+                      {groups.map((group) => (
+                        <ListItem
+                          key={group.id}
+                          label={
+                            <InlineRow justify="between">
+                              <TightStack>
+                                <Text weight="semibold">{group.name}</Text>
+                                <Text type="supporting" color="secondary" hasTabularNumbers>
+                                  {group.memberCount} {group.memberCount === 1 ? "member" : "members"}
+                                  {group.description ? ` · ${group.description}` : ""}
+                                </Text>
+                              </TightStack>
+                              <Button
+                                ref={(element) => {
+                                  if (element) groupAddBtnsRef.current.set(group.id, element);
+                                  else groupAddBtnsRef.current.delete(group.id);
+                                }}
+                                label="Add members"
+                                variant="ghost"
+                                isDisabled={actionBusy}
+                                onClick={() => openAddMembers(group)}
+                              />
+                            </InlineRow>
+                          }
+                          description={
+                            group.members.length > 0 ? (
+                              <TokenList aria-label={`Members of ${group.name}`}>
+                                {group.members.map((member) => (
+                                  <Token
+                                    key={member.personId}
+                                    label={member.displayName}
+                                    isDisabled={actionBusy}
+                                    onRemove={() =>
+                                      void handleRemoveGroupMember(group, member.personId, member.displayName)
+                                    }
+                                  />
+                                ))}
+                              </TokenList>
+                            ) : (
+                              <Text color="secondary">No active members in this group.</Text>
+                            )
+                          }
+                        />
+                      ))}
+                    </Rows>
+                  )}
+                  {(groupsPage > 1 || groupsNextBefore !== null) && (
+                    <Pagination
+                      variant="none"
+                      label="Audience group pages"
+                      page={groupsPage}
+                      hasMore={groupsNextBefore !== null}
+                      isDisabled={groupsLoading}
+                      onChange={goToGroupsPage}
+                    />
+                  )}
+                </>
               )}
             </ContentStack>
           )}
 
-          {!showInitialSkeleton && !loadError && tab === "people" && (
+          {tab === "people" && (
             <ContentStack>
               <Actions stretchBelow="narrow">
                 <Button
@@ -687,10 +966,7 @@ export default function AudienceDirectoryDrawer({
                   onClick={() => void handleSync()}
                 />
               </Actions>
-              <FilterBar
-                label="Filter directory people"
-                count={`${filteredPeople.length} ${filteredPeople.length === 1 ? "person" : "people"}`}
-              >
+              <FilterBar label="Filter directory people" count={peopleCountText}>
                 <TextInput
                   label="Search people"
                   isLabelHidden
@@ -698,152 +974,230 @@ export default function AudienceDirectoryDrawer({
                   startIcon="search"
                   placeholder="Search by name, email, or department"
                   value={peopleQuery}
+                  isDisabled={actionBusy}
                   onChange={setPeopleQuery}
                 />
               </FilterBar>
-              {filteredPeople.length === 0 ? (
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No matching people"
-                  description="Sync workspace members and HR or add a directory person to build your policy audience."
-                />
-              ) : (
-                <Rows aria-label="Directory people">
-                  {filteredPeople.map((person) => (
-                    <ListItem
-                      key={person.id}
-                      label={
-                        <InlineRow justify="between">
-                          <Person
-                            person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
-                            secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
-                          />
-                          {person.active && (
-                            <MoreMenu
-                              ref={(element) => {
-                                if (element) personMenuBtnsRef.current.set(person.id, element);
-                                else personMenuBtnsRef.current.delete(person.id);
-                              }}
-                              label={`Actions for ${person.displayName}`}
-                              alignment="end"
-                              isDisabled={actionBusy}
-                              items={[
-                                {
-                                  label: "Mark left",
-                                  variant: "destructive",
-                                  onClick: () => openMarkLeft(person),
-                                },
-                              ]}
-                            />
-                          )}
-                        </InlineRow>
-                      }
-                      description={
-                        <ItemLines>
-                          <InlineFacts
-                            items={[
-                              <LifecycleText
-                                key="state"
-                                kind="hr_person"
-                                state={person.active ? "active" : "leaver"}
-                                size="supporting"
-                              />,
-                              person.memberRole ? `Role: ${person.memberRole}` : "Directory only",
-                              person.leftOn ? (
-                                <>
-                                  Left <DateText value={person.leftOn} />
-                                </>
-                              ) : person.groups.length > 0 ? (
-                                `Groups: ${person.groups.map((g) => g.name).join(", ")}`
-                              ) : (
-                                "No groups"
-                              ),
-                            ]}
-                          />
-                          {person.activeWorkspaceExclusion && (
-                            <Text type="supporting" color="secondary">
-                              Excluded across workspace: {person.activeWorkspaceExclusion.reason}
-                            </Text>
-                          )}
-                        </ItemLines>
+              {peopleError && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={peopleError}
+                  endContent={
+                    <Button
+                      label="Retry"
+                      variant="secondary"
+                      onClick={() =>
+                        loadPeoplePage(
+                          trimmedPeopleQuery,
+                          peopleCursors[peoplePage - 1] ?? null,
+                          peoplePage,
+                          peopleCursors,
+                        )
                       }
                     />
-                  ))}
-                </Rows>
+                  }
+                />
+              )}
+              {peopleLoading && !peopleHasLoaded && !peopleError && (
+                <RegionSkeleton label="Loading directory people" rows={3} />
+              )}
+              {!(peopleLoading && !peopleHasLoaded) && !peopleError && (
+                <>
+                  {people.length === 0 ? (
+                    <EmptyState
+                      isCompact
+                      headingLevel={3}
+                      title="No matching people"
+                      description="Sync workspace members and HR or add a directory person to build your policy audience."
+                    />
+                  ) : (
+                    <Rows aria-label="Directory people">
+                      {people.map((person) => (
+                        <ListItem
+                          key={person.id}
+                          label={
+                            <InlineRow justify="between">
+                              <Person
+                                person={{ id: person.memberId ?? person.id, displayName: person.displayName, active: person.active }}
+                                secondary={[person.email, person.department].filter(Boolean).join(" · ") || undefined}
+                              />
+                              {person.active && (
+                                <MoreMenu
+                                  ref={(element) => {
+                                    if (element) personMenuBtnsRef.current.set(person.id, element);
+                                    else personMenuBtnsRef.current.delete(person.id);
+                                  }}
+                                  label={`Actions for ${person.displayName}`}
+                                  alignment="end"
+                                  isDisabled={actionBusy}
+                                  items={[
+                                    {
+                                      label: "Mark left",
+                                      variant: "destructive",
+                                      onClick: () => openMarkLeft(person),
+                                    },
+                                  ]}
+                                />
+                              )}
+                            </InlineRow>
+                          }
+                          description={
+                            <ItemLines>
+                              <InlineFacts
+                                items={[
+                                  <LifecycleText
+                                    key="state"
+                                    kind="hr_person"
+                                    state={person.active ? "active" : "leaver"}
+                                    size="supporting"
+                                  />,
+                                  person.memberRole ? `Role: ${person.memberRole}` : "Directory only",
+                                  person.leftOn ? (
+                                    <>
+                                      Left <DateText value={person.leftOn} />
+                                    </>
+                                  ) : person.groups.length > 0 ? (
+                                    `Groups: ${person.groups.map((g) => g.name).join(", ")}`
+                                  ) : (
+                                    "No groups"
+                                  ),
+                                ]}
+                              />
+                              {person.activeWorkspaceExclusion && (
+                                <Text type="supporting" color="secondary">
+                                  Excluded across workspace: {person.activeWorkspaceExclusion.reason}
+                                </Text>
+                              )}
+                            </ItemLines>
+                          }
+                        />
+                      ))}
+                    </Rows>
+                  )}
+                  {(peoplePage > 1 || peopleNextBefore !== null) && (
+                    <Pagination
+                      variant="none"
+                      label="Directory people pages"
+                      page={peoplePage}
+                      hasMore={peopleNextBefore !== null}
+                      isDisabled={peopleLoading}
+                      onChange={goToPeoplePage}
+                    />
+                  )}
+                </>
               )}
             </ContentStack>
           )}
 
-          {!showInitialSkeleton && !loadError && tab === "exclusions" && (
+          {tab === "exclusions" && (
             <ContentStack>
-              <Actions stretchBelow="narrow">
-                <Button
-                  ref={recordExclusionBtnRef}
-                  label="Record exclusion"
-                  variant="secondary"
-                  isDisabled={actionBusy}
-                  onClick={openNewExclusion}
-                />
-              </Actions>
-              {exclusions.length === 0 ? (
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No exclusions recorded"
-                  description="Excluded people remain visible on rosters with their reason and are omitted from overdue counts."
-                />
-              ) : (
-                <Rows aria-label="Directory exclusions">
-                  {exclusions.map((exclusion) => (
-                    <ListItem
-                      key={exclusion.id}
-                      label={
-                        <InlineRow justify="between">
-                          <Person
-                            person={{ id: exclusion.memberId ?? exclusion.personId, displayName: exclusion.personDisplayName }}
-                            secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies"}
-                          />
-                          {exclusion.active && (
-                            <Button
-                              label="End exclusion"
-                              variant="ghost"
-                              isDisabled={actionBusy}
-                              onClick={() => void handleEndExclusion(exclusion)}
-                            />
-                          )}
-                        </InlineRow>
-                      }
-                      description={
-                        <ItemLines
-                          supporting={
-                            <InlineFacts
-                              items={[
-                                exclusion.active ? (
-                                  <LifecycleText
-                                    key="state"
-                                    kind="policy_acknowledgement"
-                                    state="excluded"
-                                    size="supporting"
-                                  />
-                                ) : (
-                                  <LifecycleText key="state" kind="record" state="ended" size="supporting" />
-                                ),
-                                <DateText key="date" value={exclusion.excludedAt} />,
-                                exclusion.endedAt ? (
-                                  <>
-                                    Ended <DateText value={exclusion.endedAt} />
-                                  </>
-                                ) : false,
-                              ]}
-                            />
-                          }
-                          body={exclusion.reason}
-                        />
+              {exclusionsError && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={exclusionsError}
+                  endContent={
+                    <Button
+                      label="Retry"
+                      variant="secondary"
+                      onClick={() =>
+                        loadExclusionsPage(
+                          exclusionsCursors[exclusionsPage - 1] ?? null,
+                          exclusionsPage,
+                          exclusionsCursors,
+                        )
                       }
                     />
-                  ))}
-                </Rows>
+                  }
+                />
+              )}
+
+              {exclusionsLoading && !exclusionsHasLoaded && !exclusionsError && (
+                <RegionSkeleton label="Loading directory exclusions" rows={3} />
+              )}
+
+              {!(exclusionsLoading && !exclusionsHasLoaded) && !exclusionsError && (
+                <>
+                  <Actions stretchBelow="narrow">
+                    <Button
+                      ref={recordExclusionBtnRef}
+                      label="Record exclusion"
+                      variant="secondary"
+                      isDisabled={actionBusy}
+                      onClick={openNewExclusion}
+                    />
+                  </Actions>
+                  {exclusions.length === 0 ? (
+                    <EmptyState
+                      isCompact
+                      headingLevel={3}
+                      title="No exclusions recorded"
+                      description="Excluded people remain visible on rosters with their reason and are omitted from overdue counts."
+                    />
+                  ) : (
+                    <Rows aria-label="Directory exclusions">
+                      {exclusions.map((exclusion) => (
+                        <ListItem
+                          key={exclusion.id}
+                          label={
+                            <InlineRow justify="between">
+                              <Person
+                                person={{ id: exclusion.memberId ?? exclusion.personId, displayName: exclusion.personDisplayName }}
+                                secondary={exclusion.policyTitle ? `Policy: ${exclusion.policyTitle}` : "All policies"}
+                              />
+                              {exclusion.active && (
+                                <Button
+                                  label="End exclusion"
+                                  variant="ghost"
+                                  isDisabled={actionBusy}
+                                  onClick={() => void handleEndExclusion(exclusion)}
+                                />
+                              )}
+                            </InlineRow>
+                          }
+                          description={
+                            <ItemLines
+                              supporting={
+                                <InlineFacts
+                                  items={[
+                                    exclusion.active ? (
+                                      <LifecycleText
+                                        key="state"
+                                        kind="policy_acknowledgement"
+                                        state="excluded"
+                                        size="supporting"
+                                      />
+                                    ) : (
+                                      <LifecycleText key="state" kind="record" state="ended" size="supporting" />
+                                    ),
+                                    <DateText key="date" value={exclusion.excludedAt} />,
+                                    exclusion.endedAt ? (
+                                      <>
+                                        Ended <DateText value={exclusion.endedAt} />
+                                      </>
+                                    ) : false,
+                                  ]}
+                                />
+                              }
+                              body={exclusion.reason}
+                            />
+                          }
+                        />
+                      ))}
+                    </Rows>
+                  )}
+                  {(exclusionsPage > 1 || exclusionsNextBefore !== null) && (
+                    <Pagination
+                      variant="none"
+                      label="Directory exclusion pages"
+                      page={exclusionsPage}
+                      hasMore={exclusionsNextBefore !== null}
+                      isDisabled={exclusionsLoading}
+                      onChange={goToExclusionsPage}
+                    />
+                  )}
+                </>
               )}
             </ContentStack>
           )}
@@ -877,18 +1231,61 @@ export default function AudienceDirectoryDrawer({
             isDisabled={dialogSubmitting}
             onChange={setGroupDescription}
           />
-          <MultiSelector
-            label="Initial members"
-            isOptional
-            placeholder="Select people"
-            options={activePeopleOptions}
-            value={pickedPersonIds}
-            onChange={setPickedPersonIds}
-            hasSearch
-            searchPlaceholder="Search people"
-            hasClear
-            isDisabled={dialogSubmitting}
-          />
+          <TightStack>
+            {showDialogPeopleSearch && (
+              <TextInput
+                label="Search directory people"
+                isOptional
+                type="search"
+                startIcon="search"
+                hasClear
+                placeholder="Search directory by name, email, or department"
+                value={dialogPeoplePicker.searchQuery}
+                isDisabled={dialogSubmitting}
+                onChange={dialogPeoplePicker.setSearchQuery}
+              />
+            )}
+            <MultiSelector
+              label="Initial members"
+              isOptional
+              placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
+              options={newGroupPeopleOptions}
+              value={pickedPersonIds}
+              onChange={setPickedPersonIds}
+              hasSearch
+              searchPlaceholder="Search people"
+              hasClear
+              emptyText={
+                dialogPeoplePicker.searchQuery.trim()
+                  ? "No matching active people"
+                  : "No active people in the directory yet"
+              }
+              isLoading={dialogPeoplePicker.loading}
+              isDisabled={dialogSubmitting}
+            />
+            {dialogPeoplePicker.error && (
+              <Banner
+                status="error"
+                role="alert"
+                title={dialogPeoplePicker.error}
+                endContent={
+                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
+                }
+              />
+            )}
+            {dialogPeoplePicker.hasMore && (
+              <Actions>
+                <Button
+                  type="button"
+                  label="Load more people"
+                  variant="ghost"
+                  isLoading={dialogPeoplePicker.loadingMore}
+                  isDisabled={dialogSubmitting}
+                  onClick={dialogPeoplePicker.loadMore}
+                />
+              </Actions>
+            )}
+          </TightStack>
         </FormDrawer>
       )}
 
@@ -907,18 +1304,60 @@ export default function AudienceDirectoryDrawer({
             New members are automatically added to open distribution rounds of in-force policies that target this group,
             with their own due date.
           </Text>
-          <MultiSelector
-            label="People to add"
-            placeholder="Select people"
-            options={addMemberCandidates}
-            value={pickedPersonIds}
-            onChange={setPickedPersonIds}
-            hasSearch
-            searchPlaceholder="Search people"
-            hasClear
-            emptyText="All active people are already in this group"
-            isDisabled={dialogSubmitting}
-          />
+          <TightStack>
+            {showDialogPeopleSearch && (
+              <TextInput
+                label="Search directory people"
+                isOptional
+                type="search"
+                startIcon="search"
+                hasClear
+                placeholder="Search directory by name, email, or department"
+                value={dialogPeoplePicker.searchQuery}
+                isDisabled={dialogSubmitting}
+                onChange={dialogPeoplePicker.setSearchQuery}
+              />
+            )}
+            <MultiSelector
+              label="People to add"
+              placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
+              options={addMemberCandidates}
+              value={pickedPersonIds}
+              onChange={setPickedPersonIds}
+              hasSearch
+              searchPlaceholder="Search people"
+              hasClear
+              emptyText={
+                dialogPeoplePicker.hasMore
+                  ? "Loaded people are already in this group. Search or load more people."
+                  : "All active people are already in this group"
+              }
+              isLoading={dialogPeoplePicker.loading}
+              isDisabled={dialogSubmitting}
+            />
+            {dialogPeoplePicker.error && (
+              <Banner
+                status="error"
+                role="alert"
+                title={dialogPeoplePicker.error}
+                endContent={
+                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
+                }
+              />
+            )}
+            {dialogPeoplePicker.hasMore && (
+              <Actions>
+                <Button
+                  type="button"
+                  label="Load more people"
+                  variant="ghost"
+                  isLoading={dialogPeoplePicker.loadingMore}
+                  isDisabled={dialogSubmitting}
+                  onClick={dialogPeoplePicker.loadMore}
+                />
+              </Actions>
+            )}
+          </TightStack>
         </FormDialog>
       )}
 
@@ -1040,16 +1479,54 @@ export default function AudienceDirectoryDrawer({
           }
           error={dialogError || undefined}
         >
-          <Selector
-            label="Person"
-            placeholder="Select a person"
-            options={activePeopleOptions}
-            value={excludePersonId ?? undefined}
-            onChange={(value) => setExcludePersonId(value)}
-            hasSearch
-            searchPlaceholder="Search active people"
-            isDisabled={dialogSubmitting}
-          />
+          <TightStack>
+            {showDialogPeopleSearch && (
+              <TextInput
+                label="Search directory people"
+                isOptional
+                type="search"
+                startIcon="search"
+                hasClear
+                placeholder="Search directory by name, email, or department"
+                value={dialogPeoplePicker.searchQuery}
+                isDisabled={dialogSubmitting}
+                onChange={dialogPeoplePicker.setSearchQuery}
+              />
+            )}
+            <Selector
+              label="Person"
+              placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select a person"}
+              options={exclusionPeopleOptions}
+              value={excludePersonId ?? undefined}
+              onChange={(value) => setExcludePersonId(value)}
+              hasSearch
+              searchPlaceholder="Search active people"
+              isLoading={dialogPeoplePicker.loading}
+              isDisabled={dialogSubmitting}
+            />
+            {dialogPeoplePicker.error && (
+              <Banner
+                status="error"
+                role="alert"
+                title={dialogPeoplePicker.error}
+                endContent={
+                  <Button type="button" label="Retry" variant="secondary" onClick={dialogPeoplePicker.retry} />
+                }
+              />
+            )}
+            {dialogPeoplePicker.hasMore && (
+              <Actions>
+                <Button
+                  type="button"
+                  label="Load more people"
+                  variant="ghost"
+                  isLoading={dialogPeoplePicker.loadingMore}
+                  isDisabled={dialogSubmitting}
+                  onClick={dialogPeoplePicker.loadMore}
+                />
+              </Actions>
+            )}
+          </TightStack>
           <RadioList
             label="Scope"
             value={excludeScope}

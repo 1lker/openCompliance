@@ -11,7 +11,7 @@ import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
+import { clearToasts, useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, Facts, InlineFacts, InlineRow, ItemLines, MachineText, RegisterTable, Rows, TightStack } from "../ui/layout";
@@ -168,6 +168,7 @@ export default function PolicyRosterInspectDrawer({
 
   useEffect(() => {
     setExportError("");
+    if (requestKey) clearToasts();
   }, [requestKey]);
 
   useEffect(() => {
@@ -234,6 +235,7 @@ export default function PolicyRosterInspectDrawer({
 
   async function handleExport(format: "csv" | "json") {
     if (!roster || exporting) return;
+    clearToasts();
     exportController.current?.abort();
     const controller = new AbortController();
     exportController.current = controller;

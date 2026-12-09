@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -44,10 +45,26 @@ export default function PolicyDistributionSettingsDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+
+  useEffect(() => {
+    if (!isOpen) {
+      submitAbortRef.current?.abort();
+      submitAbortRef.current = null;
+      setSubmitting(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    submitAbortRef.current?.abort();
+    submitAbortRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -102,24 +119,36 @@ export default function PolicyDistributionSettingsDialog({
     }
     const { id: requestId } = requestRef.current;
 
+    submitAbortRef.current?.abort();
     const controller = new AbortController();
+    submitAbortRef.current = controller;
     setSubmitting(true);
     setError("");
     try {
       await updatePolicyDistributionSettings(access, policyId, input, requestId, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
       requestRef.current = undefined;
       setSubmitting(false);
       toast.done("Distribution settings saved.");
-      onSaved();
-      onClose();
+      onSavedRef.current();
+      onCloseRef.current();
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setSubmitting(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
-      setError("Could not save distribution settings. Try again.");
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        requestRef.current = undefined;
+        setError("This request conflicted with a prior settings update. Review your entries and try again.");
+      } else {
+        setError("Could not save distribution settings. Try again.");
+      }
+    } finally {
+      if (submitAbortRef.current === controller) submitAbortRef.current = null;
     }
   }
 

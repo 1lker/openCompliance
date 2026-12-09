@@ -29,6 +29,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
+  Actions,
   ContentStack,
   Facts,
   FilterBar,
@@ -54,11 +55,9 @@ import {
   exportPolicyDistributionRound,
   getPolicyDistribution,
   getPolicyDistributionRound,
-  listAllActiveAudiencePeople,
   listPolicyAssignments,
   remindPolicyRound,
   type Assignment,
-  type PolicyDirectoryPerson,
   type PolicyDistributionEvent,
   type PolicyDistributionEventKind,
   type PolicyDistributionOverview,
@@ -67,6 +66,7 @@ import {
   type PolicyDistributionRoundSummary,
   type PolicyDistributionTrigger,
 } from "./transport";
+import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 
 type StatusFilter = "all" | PolicyRecipientState;
 
@@ -310,18 +310,23 @@ export default function PolicyAcknowledgements({
   const [excludeBusy, setExcludeBusy] = useState(false);
 
   const [addRecipientsOpen, setAddRecipientsOpen] = useState(false);
-  const [addPeople, setAddPeople] = useState<PolicyDirectoryPerson[]>([]);
-  const [addPeopleLoading, setAddPeopleLoading] = useState(false);
   const [addPersonIds, setAddPersonIds] = useState<string[]>([]);
   const [addDueOn, setAddDueOn] = useState<ISODateString | undefined>(undefined);
   const [addDueDateRejected, setAddDueDateRejected] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState("");
 
+  const overviewRef = useRef<PolicyDistributionOverview | null>(null);
+  const overviewScopeRef = useRef(`${access.workspaceId}:${policy.id}`);
+  const overviewScopeKey = `${access.workspaceId}:${policy.id}`;
+  if (overviewScopeRef.current !== overviewScopeKey) {
+    overviewScopeRef.current = overviewScopeKey;
+    overviewRef.current = null;
+  }
+
   const overviewAbort = useRef<AbortController | null>(null);
   const olderRoundsAbort = useRef<AbortController | null>(null);
   const roundAbort = useRef<AbortController | null>(null);
-  const addPeopleAbort = useRef<AbortController | null>(null);
   const remindAbort = useRef<AbortController | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
   const renewalAbort = useRef<AbortController | null>(null);
@@ -361,7 +366,6 @@ export default function PolicyAcknowledgements({
   useEffect(
     () => () => {
       olderRoundsAbort.current?.abort();
-      addPeopleAbort.current?.abort();
       remindAbort.current?.abort();
       exportAbort.current?.abort();
       renewalAbort.current?.abort();
@@ -374,6 +378,29 @@ export default function PolicyAcknowledgements({
     },
     [policy.id],
   );
+
+  useEffect(() => {
+    overviewRef.current = null;
+    setOverview(null);
+  }, [access.workspaceId, policy.id]);
+
+  const patchOverviewRoundSummary = useCallback((updatedRound: PolicyDistributionRoundSummary) => {
+    setOverview((prev) => {
+      if (!prev || prev.policyId !== updatedRound.policyId) return prev;
+      const index = prev.rounds.findIndex((round) => round.id === updatedRound.id);
+      if (index === -1) return prev;
+      const nextRounds = [...prev.rounds];
+      nextRounds[index] = updatedRound;
+      const next: PolicyDistributionOverview = {
+        ...prev,
+        rounds: nextRounds,
+        latestOpenCounts:
+          prev.latestOpenRoundId === updatedRound.id ? updatedRound.counts : prev.latestOpenCounts,
+      };
+      overviewRef.current = next;
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     setStatusFilter(initialStatus ?? "all");
@@ -390,23 +417,44 @@ export default function PolicyAcknowledgements({
     void getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)).then(
       (data) => {
         if (controller.signal.aborted) return;
-        setOverview(data);
+        const prev = overviewRef.current;
+        const sameScope =
+          prev !== null &&
+          prev.policyId === data.policyId &&
+          prev.access.workspaceId === data.access.workspaceId;
+        const page1Ids = new Set(data.rounds.map((round) => round.id));
+        const overlapsPrevious = sameScope && prev.rounds.some((round) => page1Ids.has(round.id));
+        const preservedOlder = overlapsPrevious
+          ? prev.rounds.filter((round) => !page1Ids.has(round.id))
+          : [];
+        const mergedRounds = [...data.rounds, ...preservedOlder];
+        const mergedNextBefore =
+          preservedOlder.length > 0 && data.nextBefore !== null
+            ? prev!.nextBefore
+            : data.nextBefore;
+        const merged: PolicyDistributionOverview = {
+          ...data,
+          rounds: mergedRounds,
+          nextBefore: mergedNextBefore,
+        };
+        overviewRef.current = merged;
+        setOverview(merged);
         setOverviewStatus("ready");
         const shouldApplyPreferred =
           Boolean(preferredRoundId) &&
           preferredRoundId !== appliedPreferredRoundRef.current &&
-          data.rounds.some((round) => round.id === preferredRoundId);
+          mergedRounds.some((round) => round.id === preferredRoundId);
         if (shouldApplyPreferred && preferredRoundId) {
           appliedPreferredRoundRef.current = preferredRoundId;
           onPreferredRoundAppliedRef.current?.();
         }
         setSelectedRoundId((current) => {
           if (shouldApplyPreferred && preferredRoundId) return preferredRoundId;
-          if (current === LEGACY_ROUND_VALUE && data.legacyAssignmentsCount > 0) return current;
-          if (current && data.rounds.some((round) => round.id === current)) return current;
-          if (data.latestOpenRoundId) return data.latestOpenRoundId;
-          if (data.rounds[0]) return data.rounds[0].id;
-          if (data.legacyAssignmentsCount > 0) return LEGACY_ROUND_VALUE;
+          if (current === LEGACY_ROUND_VALUE && merged.legacyAssignmentsCount > 0) return current;
+          if (current && mergedRounds.some((round) => round.id === current)) return current;
+          if (merged.latestOpenRoundId) return merged.latestOpenRoundId;
+          if (mergedRounds[0]) return mergedRounds[0].id;
+          if (merged.legacyAssignmentsCount > 0) return LEGACY_ROUND_VALUE;
           return null;
         });
       },
@@ -444,14 +492,19 @@ export default function PolicyAcknowledgements({
       );
       if (controller.signal.aborted) return;
       setOverview((prev) => {
-        if (!prev) return data;
+        if (!prev) {
+          overviewRef.current = data;
+          return data;
+        }
         const seen = new Set(prev.rounds.map((round) => round.id));
         const appended = data.rounds.filter((round) => !seen.has(round.id));
-        return {
+        const next: PolicyDistributionOverview = {
           ...prev,
           rounds: [...prev.rounds, ...appended],
           nextBefore: data.nextBefore,
         };
+        overviewRef.current = next;
+        return next;
       });
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -519,6 +572,7 @@ export default function PolicyAcknowledgements({
             historyCursors: historyCursors.slice(0, historyPage),
             detail,
           });
+          patchOverviewRoundSummary(detail.round);
           setRoundStatus("ready");
           setPagingMore(false);
           setHistoryPaging(false);
@@ -537,7 +591,7 @@ export default function PolicyAcknowledgements({
         },
       );
     },
-    [access, policy.id, statusFilter, toast, trimmedSearch],
+    [access, patchOverviewRoundSummary, policy.id, statusFilter, toast, trimmedSearch],
   );
 
   const loadLegacy = useCallback(
@@ -639,6 +693,18 @@ export default function PolicyAcknowledgements({
   const activeRound = matchingRoundDetail?.round ?? selectedRoundSummary;
   const isLegacyView = selectedRoundId === LEGACY_ROUND_VALUE;
   const isRoundClosed = Boolean(activeRound?.closedAt);
+
+  const handleAddPeopleScopeError = useCallback((failure: unknown) => {
+    onScopeErrorRef.current(failure);
+    setAddRecipientsOpen(false);
+  }, []);
+
+  const addPeoplePicker = useAudiencePeoplePicker({
+    access,
+    enabled: addRecipientsOpen && Boolean(activeRound),
+    activeOnly: true,
+    onScopeError: handleAddPeopleScopeError,
+  });
 
   function goToRecipientsPage(target: number) {
     if (!canPageRecipients || !matchingRoundDetail || target < 1 || target === recipientPage) return;
@@ -770,6 +836,7 @@ export default function PolicyAcknowledgements({
   }, [anyDialogOpen]);
 
   function applyRoundMutationDetail(updated: PolicyDistributionRoundDetail) {
+    patchOverviewRoundSummary(updated.round);
     if (statusFilter === "all" && trimmedSearch === "") {
       setLoadedRound({
         key: { roundId: updated.round.id, statusFilter: "all", searchQuery: "" },
@@ -1017,32 +1084,11 @@ export default function PolicyAcknowledgements({
   function openAddRecipientsDialog() {
     sectionMenuRef.current?.focus();
     dialogOpenerRef.current = sectionMenuRef.current;
-    addPeopleAbort.current?.abort();
-    const controller = new AbortController();
-    addPeopleAbort.current = controller;
     setAddPersonIds([]);
     setAddDueOn(undefined);
     setAddDueDateRejected(false);
     setAddError("");
     setAddRecipientsOpen(true);
-    setAddPeopleLoading(true);
-    void listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)).then(
-      (people) => {
-        if (controller.signal.aborted) return;
-        setAddPeople(people);
-        setAddPeopleLoading(false);
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        setAddPeopleLoading(false);
-        if (isScopeFailure(failure)) {
-          onScopeErrorRef.current(failure);
-          setAddRecipientsOpen(false);
-          return;
-        }
-        setAddError("Could not load directory people.");
-      },
-    );
   }
 
   async function handleAddRecipientsSubmit() {
@@ -1074,7 +1120,6 @@ export default function PolicyAcknowledgements({
       if (controller.signal.aborted) return;
       addRequestRef.current = undefined;
       setAddBusy(false);
-      addPeopleAbort.current?.abort();
       setAddRecipientsOpen(false);
       applyRoundMutationDetail(updated);
       toast.done(`Added ${addPersonIds.length} ${addPersonIds.length === 1 ? "person" : "people"} to round ${activeRound.roundNumber}.`);
@@ -1437,14 +1482,37 @@ export default function PolicyAcknowledgements({
   ];
 
   const addCandidateOptions = useMemo(() => {
-    const existing = new Set((matchingRoundDetail?.recipients ?? []).map((recipient) => recipient.personId));
-    return addPeople
-      .filter((person) => !existing.has(person.id))
-      .map((person) => ({
+    const existing = new Set(
+      (matchingRoundDetail?.recipients ?? [])
+        .filter((recipient) => recipient.state !== "not_required")
+        .map((recipient) => recipient.personId),
+    );
+    const options: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const person of addPeoplePicker.people) {
+      if (existing.has(person.id)) continue;
+      seen.add(person.id);
+      options.push({
         value: person.id,
         label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
-      }));
-  }, [addPeople, matchingRoundDetail?.recipients]);
+      });
+    }
+    for (const personId of addPersonIds) {
+      if (seen.has(personId) || existing.has(personId)) continue;
+      seen.add(personId);
+      const known = addPeoplePicker.knownById.get(personId);
+      options.push({
+        value: personId,
+        label: known
+          ? (known.email ? `${known.displayName} (${known.email})` : known.displayName)
+          : `Person ${personId}`,
+      });
+    }
+    return options;
+  }, [addPeoplePicker.knownById, addPeoplePicker.people, addPersonIds, matchingRoundDetail?.recipients]);
+
+  const showAddPeopleServerSearch =
+    addPeoplePicker.hasMultiplePages || addPeoplePicker.hasMore || addPeoplePicker.searchQuery.length > 0;
 
   const hasAnyHistory = Boolean(
     overview && (overview.rounds.length > 0 || overview.legacyAssignmentsCount > 0),
@@ -1861,7 +1929,6 @@ export default function PolicyAcknowledgements({
         isOpen={addRecipientsOpen && Boolean(activeRound)}
         onClose={() => {
           if (!addBusy) {
-            addPeopleAbort.current?.abort();
             addAbort.current?.abort();
             setAddRecipientsOpen(false);
           }
@@ -1869,7 +1936,7 @@ export default function PolicyAcknowledgements({
         onSubmit={() => void handleAddRecipientsSubmit()}
         submitLabel="Add recipients"
         isSubmitting={addBusy}
-        isSubmitDisabled={addPeopleLoading}
+        isSubmitDisabled={!addPeoplePicker.hasLoaded && addPeoplePicker.loading}
         disabledReason={
           addPersonIds.length === 0
             ? "Select at least one person to add."
@@ -1879,19 +1946,60 @@ export default function PolicyAcknowledgements({
         }
         error={addError || undefined}
       >
-        <MultiSelector
-          label="People"
-          placeholder={addPeopleLoading ? "Loading people" : "Select people"}
-          options={addCandidateOptions}
-          value={addPersonIds}
-          onChange={setAddPersonIds}
-          hasSearch
-          searchPlaceholder="Search active people"
-          hasClear
-          emptyText="All active people are already in this round"
-          isLoading={addPeopleLoading}
-          isDisabled={addBusy}
-        />
+        <TightStack>
+          {showAddPeopleServerSearch && (
+            <TextInput
+              label="Search directory people"
+              isOptional
+              type="search"
+              startIcon="search"
+              hasClear
+              placeholder="Search directory by name, email, or department"
+              value={addPeoplePicker.searchQuery}
+              isDisabled={addBusy}
+              onChange={addPeoplePicker.setSearchQuery}
+            />
+          )}
+          <MultiSelector
+            label="People"
+            placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? "Loading people" : "Select people"}
+            options={addCandidateOptions}
+            value={addPersonIds}
+            onChange={setAddPersonIds}
+            hasSearch
+            searchPlaceholder="Search active people"
+            hasClear
+            emptyText={
+              addPeoplePicker.hasMore
+                ? "Loaded people are already in this round. Search or load more people."
+                : "All active people are already in this round"
+            }
+            isLoading={addPeoplePicker.loading}
+            isDisabled={addBusy}
+          />
+          {addPeoplePicker.error && (
+            <Banner
+              status="error"
+              role="alert"
+              title={addPeoplePicker.error}
+              endContent={
+                <Button type="button" label="Retry" variant="secondary" onClick={addPeoplePicker.retry} />
+              }
+            />
+          )}
+          {addPeoplePicker.hasMore && (
+            <Actions>
+              <Button
+                type="button"
+                label="Load more people"
+                variant="ghost"
+                isLoading={addPeoplePicker.loadingMore}
+                isDisabled={addBusy}
+                onClick={addPeoplePicker.loadMore}
+              />
+            </Actions>
+          )}
+        </TightStack>
         <DateField
           label="Due date (UTC)"
           isOptional

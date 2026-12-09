@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
+import {
+  listAudienceGroupsPage,
+  type PolicyAudienceGroup,
+  type PolicyAudienceRuleGroup,
+} from "./transport";
+
+export type AudienceGroupSummary = Pick<PolicyAudienceGroup, "id" | "name" | "memberCount"> &
+  Partial<Pick<PolicyAudienceGroup, "description" | "members">>;
+
+export type UseAudienceGroupsPickerOptions = {
+  access: WorkspaceAccess;
+  enabled: boolean;
+  seedGroups?: readonly PolicyAudienceRuleGroup[];
+  onScopeError: (failure: unknown) => void;
+};
+
+export type AudienceGroupsPickerState = {
+  groups: readonly PolicyAudienceGroup[];
+  knownById: ReadonlyMap<string, AudienceGroupSummary>;
+  hasMore: boolean;
+  loading: boolean;
+  hasLoaded: boolean;
+  loadingMore: boolean;
+  error: string;
+  loadMore: () => void;
+  retry: () => void;
+};
+
+/**
+ * Cursor-paginated audience groups picker with per-request timeouts. Retains loaded groups and
+ * typed seeded rule summaries in `knownById` (upgrading to full group details once their page
+ * loads) without imposing a client-side page cap.
+ */
+export function useAudienceGroupsPicker({
+  access,
+  enabled,
+  seedGroups,
+  onScopeError,
+}: UseAudienceGroupsPickerOptions): AudienceGroupsPickerState {
+  const scopeKey = sessionScopeKey(access).join("\0");
+  const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [failedAction, setFailedAction] = useState<"initial" | "more" | null>(null);
+  const [loadedById, setLoadedById] = useState<Map<string, PolicyAudienceGroup>>(() => new Map());
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const moreAbortRef = useRef<AbortController | null>(null);
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  const onScopeErrorRef = useRef(onScopeError);
+  onScopeErrorRef.current = onScopeError;
+
+  useEffect(() => {
+    setLoadedById(new Map());
+    setGroups([]);
+    setNextBefore(null);
+    setHasLoaded(false);
+    setError("");
+    setFailedAction(null);
+  }, [scopeKey]);
+
+  useEffect(() => () => {
+    fetchAbortRef.current?.abort();
+    fetchAbortRef.current = null;
+    moreAbortRef.current?.abort();
+    moreAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+      moreAbortRef.current?.abort();
+      moreAbortRef.current = null;
+      setLoading(false);
+      setLoadingMore(false);
+      setError("");
+      setFailedAction(null);
+      setHasLoaded(false);
+      setGroups([]);
+      setNextBefore(null);
+      return undefined;
+    }
+
+    fetchAbortRef.current?.abort();
+    moreAbortRef.current?.abort();
+    moreAbortRef.current = null;
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    setLoading(true);
+    setLoadingMore(false);
+    setError("");
+    setFailedAction(null);
+
+    void listAudienceGroupsPage(
+      accessRef.current,
+      { before: null },
+      withRequestTimeout(controller.signal),
+    ).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setGroups(page.groups);
+        setNextBefore(page.nextBefore);
+        setLoadedById((prev) => {
+          const next = new Map(prev);
+          for (const group of page.groups) {
+            next.set(group.id, group);
+          }
+          return next;
+        });
+        setHasLoaded(true);
+        setLoading(false);
+        setError("");
+        setFailedAction(null);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        if (isScopeFailure(failure)) {
+          onScopeErrorRef.current(failure);
+          return;
+        }
+        setFailedAction("initial");
+        setError("Could not load audience groups. Try again.");
+      },
+    );
+
+    return () => {
+      controller.abort();
+      if (fetchAbortRef.current === controller) fetchAbortRef.current = null;
+    };
+  }, [enabled, reloadNonce, scopeKey]);
+
+  const loadMore = useCallback(() => {
+    if (!enabled || loading || loadingMore || nextBefore === null) return;
+    const cursor = nextBefore;
+    moreAbortRef.current?.abort();
+    const controller = new AbortController();
+    moreAbortRef.current = controller;
+    setLoadingMore(true);
+    setError("");
+    setFailedAction(null);
+
+    void listAudienceGroupsPage(
+      accessRef.current,
+      { before: cursor },
+      withRequestTimeout(controller.signal),
+    ).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setGroups((prev) => {
+          const seen = new Set(prev.map((group) => group.id));
+          const appended = page.groups.filter((group) => !seen.has(group.id));
+          return appended.length > 0 ? [...prev, ...appended] : prev;
+        });
+        setNextBefore(page.nextBefore);
+        setLoadedById((prev) => {
+          const next = new Map(prev);
+          for (const group of page.groups) {
+            next.set(group.id, group);
+          }
+          return next;
+        });
+        setLoadingMore(false);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadingMore(false);
+        if (isScopeFailure(failure)) {
+          onScopeErrorRef.current(failure);
+          return;
+        }
+        setFailedAction("more");
+        setError("Could not load more audience groups. Try again.");
+      },
+    ).finally(() => {
+      if (moreAbortRef.current === controller) moreAbortRef.current = null;
+    });
+  }, [enabled, loading, loadingMore, nextBefore]);
+
+  const retry = useCallback(() => {
+    if (failedAction === "more" && nextBefore !== null) {
+      loadMore();
+      return;
+    }
+    setReloadNonce((value) => value + 1);
+  }, [failedAction, loadMore, nextBefore]);
+
+  const knownById = useMemo<ReadonlyMap<string, AudienceGroupSummary>>(() => {
+    const merged = new Map<string, AudienceGroupSummary>();
+    if (seedGroups) {
+      for (const group of seedGroups) {
+        merged.set(group.id, group);
+      }
+    }
+    for (const [id, group] of loadedById) {
+      merged.set(id, group);
+    }
+    return merged;
+  }, [loadedById, seedGroups]);
+
+  return {
+    groups,
+    knownById,
+    hasMore: nextBefore !== null,
+    loading,
+    hasLoaded,
+    loadingMore,
+    error,
+    loadMore,
+    retry,
+  };
+}

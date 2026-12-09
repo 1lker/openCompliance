@@ -11,7 +11,7 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
+import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, ItemLines, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -85,6 +85,10 @@ export default function PolicyRosterDrawer({
       : null;
 
   useEffect(() => {
+    if (isOpen) clearToasts();
+  }, [isOpen, targetKey]);
+
+  useEffect(() => {
     if (!isOpen) {
       exportAbortRef.current?.abort();
       exportAbortRef.current = null;
@@ -143,6 +147,7 @@ export default function PolicyRosterDrawer({
 
   async function handleExport(format: "csv" | "json") {
     if (exporting || !roster) return;
+    clearToasts();
     exportAbortRef.current?.abort();
     const controller = new AbortController();
     exportAbortRef.current = controller;

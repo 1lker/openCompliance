@@ -55,6 +55,8 @@ export type PolicyAudienceGroupMembersAddedResponse = Schemas["PolicyAudienceGro
 export type PolicyDirectoryLeaverResponse = Schemas["PolicyDirectoryLeaverResponse"];
 export type PolicyDirectoryExclusionResponse = Schemas["PolicyDirectoryExclusionResponse"];
 
+export type PolicyAudienceRuleGroup = Schemas["PolicyAudienceRuleGroup"];
+export type PolicyAudienceRulePerson = Schemas["PolicyAudienceRulePerson"];
 export type PolicyAudienceRules = Schemas["PolicyAudienceRules"];
 export type PolicyDistributionSettings = Schemas["PolicyDistributionSettings"];
 export type PolicyDistributionTrigger = Schemas["PolicyDistributionTrigger"];
@@ -597,22 +599,6 @@ export async function listAudiencePeople(
   };
 }
 
-export async function listAllActiveAudiencePeople(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<PolicyDirectoryPerson[]> {
-  const collected: PolicyDirectoryPerson[] = [];
-  let before: string | null = null;
-  let pages = 0;
-  do {
-    const page = await listAudiencePeople(access, { active: true, before }, signal);
-    collected.push(...page.people);
-    before = page.nextBefore;
-    pages += 1;
-  } while (before !== null && pages < 20);
-  return collected;
-}
-
 export async function createAudiencePerson(
   access: WorkspaceAccess,
   input: CreateAudiencePersonInput,
@@ -725,29 +711,6 @@ export async function listAudienceGroupsPage(
   };
 }
 
-export async function listAllAudienceGroups(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<PolicyAudienceGroup[]> {
-  const collected: PolicyAudienceGroup[] = [];
-  let before: string | null = null;
-  let pages = 0;
-  do {
-    const page = await listAudienceGroupsPage(access, { before }, signal);
-    collected.push(...page.groups);
-    before = page.nextBefore;
-    pages += 1;
-  } while (before !== null && pages < 20);
-  return collected;
-}
-
-export function listAudienceGroups(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<PolicyAudienceGroup[]> {
-  return listAllAudienceGroups(access, signal);
-}
-
 export async function createAudienceGroup(
   access: WorkspaceAccess,
   input: CreateAudienceGroupInput,
@@ -846,31 +809,6 @@ export async function listDirectoryExclusionsPage(
     exclusions: payload.exclusions.map(decodeDirectoryExclusion),
     nextBefore: payload.nextBefore,
   };
-}
-
-export async function listAllDirectoryExclusions(
-  access: WorkspaceAccess,
-  options: { policyId?: string; activeOnly?: boolean },
-  signal: AbortSignal,
-): Promise<PolicyDirectoryExclusion[]> {
-  const collected: PolicyDirectoryExclusion[] = [];
-  let before: string | null = null;
-  let pages = 0;
-  do {
-    const page = await listDirectoryExclusionsPage(access, { ...options, before }, signal);
-    collected.push(...page.exclusions);
-    before = page.nextBefore;
-    pages += 1;
-  } while (before !== null && pages < 20);
-  return collected;
-}
-
-export function listDirectoryExclusions(
-  access: WorkspaceAccess,
-  options: { policyId?: string; activeOnly?: boolean },
-  signal: AbortSignal,
-): Promise<PolicyDirectoryExclusion[]> {
-  return listAllDirectoryExclusions(access, options, signal);
 }
 
 export async function createDirectoryExclusion(

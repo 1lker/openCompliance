@@ -10,6 +10,7 @@ import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
+import { clearToasts } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, Facts, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -89,6 +90,10 @@ export default function PolicyInspectDrawer({
   const requestKey = policyId !== null && targetRevision !== null
     ? `${access.workspaceId}:${access.memberId}:${access.role}:${engagementId}:${policyId}:${targetRevision}`
     : null;
+
+  useEffect(() => {
+    if (requestKey) clearToasts();
+  }, [requestKey]);
 
   useEffect(() => {
     if (policyId === null || targetRevision === null || !requestKey) {

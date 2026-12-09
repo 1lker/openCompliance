@@ -3,7 +3,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import type { Policy, PolicyRevision } from "../policies/transport";
@@ -17,12 +17,10 @@ import AudiencePicker from "./AudiencePicker";
 import {
   createPolicyDistributionRound,
   getPolicyDistribution,
-  listAllActiveAudiencePeople,
-  listAllAudienceGroups,
-  type PolicyAudienceGroup,
-  type PolicyDirectoryPerson,
   type PolicyDistributionOverview,
 } from "./transport";
+import { useAudienceGroupsPicker } from "./useAudienceGroupsPicker";
+import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 
 type DueMode = "days" | "date";
 
@@ -55,10 +53,8 @@ export default function PolicyAssignDrawer({
   onScopeError: (failure: unknown) => void;
 }) {
   const toast = useActionToast();
-  const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
-  const [people, setPeople] = useState<PolicyDirectoryPerson[]>([]);
   const [overview, setOverview] = useState<PolicyDistributionOverview | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [overviewLoading, setOverviewLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
 
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
@@ -74,15 +70,59 @@ export default function PolicyAssignDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
+  const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onAssignedRef = useRef(onAssigned);
+  onAssignedRef.current = onAssigned;
   const onScopeErrorRef = useRef(onScopeError);
   onScopeErrorRef.current = onScopeError;
+
+  const handlePickerScopeError = useCallback((failure: unknown) => {
+    onScopeErrorRef.current(failure);
+    onCloseRef.current();
+  }, []);
+
+  const seedGroups = useMemo(() => overview?.audienceRules.groups, [overview]);
+  const seedPeople = useMemo(
+    () => overview?.audienceRules.people.filter((person) => person.active),
+    [overview],
+  );
+
+  const groupsPicker = useAudienceGroupsPicker({
+    access,
+    enabled: isOpen,
+    seedGroups,
+    onScopeError: handlePickerScopeError,
+  });
+  const peoplePicker = useAudiencePeoplePicker({
+    access,
+    enabled: isOpen,
+    activeOnly: true,
+    seedPeople,
+    onScopeError: handlePickerScopeError,
+  });
+
+  useEffect(() => {
+    if (!isOpen) {
+      submitAbortRef.current?.abort();
+      submitAbortRef.current = null;
+      setSubmitting(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => () => {
+    submitAbortRef.current?.abort();
+    submitAbortRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return undefined;
     const controller = new AbortController();
-    setLoading(true);
+    setOverview(null);
+    setSelectedGroupIds([]);
+    setSelectedPersonIds([]);
+    setOverviewLoading(true);
     setLoadError("");
     setSubmitError("");
     setDirty(false);
@@ -90,18 +130,12 @@ export default function PolicyAssignDrawer({
     setDueDateRejected(false);
     requestRef.current = undefined;
 
-    void Promise.all([
-      listAllAudienceGroups(access, withRequestTimeout(controller.signal)),
-      listAllActiveAudiencePeople(access, withRequestTimeout(controller.signal)),
-      getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)),
-    ]).then(
-      ([loadedGroups, loadedPeople, loadedOverview]) => {
+    void getPolicyDistribution(access, policy.id, withRequestTimeout(controller.signal)).then(
+      (loadedOverview) => {
         if (controller.signal.aborted) return;
-        setGroups(loadedGroups);
-        setPeople(loadedPeople);
         setOverview(loadedOverview);
         setSelectedGroupIds(loadedOverview.audienceRules.groups.map((group) => group.id));
-        setSelectedPersonIds(loadedOverview.audienceRules.people.filter((p) => p.active).map((p) => p.id));
+        setSelectedPersonIds(loadedOverview.audienceRules.people.filter((person) => person.active).map((person) => person.id));
         setDueMode("days");
         setDueDaysText(loadedOverview.settings.dueDays !== null ? String(loadedOverview.settings.dueDays) : "");
         setRenewalText(
@@ -110,11 +144,11 @@ export default function PolicyAssignDrawer({
             : "",
         );
         setSaveAsDefaults(true);
-        setLoading(false);
+        setOverviewLoading(false);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        setLoading(false);
+        setOverviewLoading(false);
         if (isScopeFailure(failure)) {
           onScopeErrorRef.current(failure);
           onCloseRef.current();
@@ -132,7 +166,7 @@ export default function PolicyAssignDrawer({
   const hasAudience = selectedGroupIds.length > 0 || selectedPersonIds.length > 0;
 
   let disabledReason: string | undefined;
-  if (loading) {
+  if (overviewLoading) {
     disabledReason = undefined;
   } else if (!hasAudience) {
     disabledReason = "Select at least one group or person.";
@@ -148,7 +182,7 @@ export default function PolicyAssignDrawer({
   }
 
   async function handleSubmit() {
-    if (submitting || loading || disabledReason) return;
+    if (submitting || overviewLoading || disabledReason) return;
     const trigger = overview && overview.rounds.length > 0 ? "reissue" : "initial";
     const input = {
       trigger: trigger as "initial" | "reissue",
@@ -165,22 +199,32 @@ export default function PolicyAssignDrawer({
     }
     const { id: requestId } = requestRef.current;
 
+    submitAbortRef.current?.abort();
     const controller = new AbortController();
+    submitAbortRef.current = controller;
     setSubmitting(true);
     setSubmitError("");
     try {
-      const detail = await createPolicyDistributionRound(access, policy.id, input, requestId, withRequestTimeout(controller.signal));
+      const detail = await createPolicyDistributionRound(
+        access,
+        policy.id,
+        input,
+        requestId,
+        withRequestTimeout(controller.signal),
+      );
+      if (controller.signal.aborted) return;
       requestRef.current = undefined;
       setSubmitting(false);
       toast.done(
         `Round ${detail.round.roundNumber} issued to ${detail.counts.requiredTotal} ${detail.counts.requiredTotal === 1 ? "person" : "people"}.`,
       );
-      onAssigned(detail.round.id);
+      onAssignedRef.current(detail.round.id);
     } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
       setSubmitting(false);
       if (isScopeFailure(failure)) {
-        onScopeError(failure);
-        onClose();
+        onScopeErrorRef.current(failure);
+        onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -196,6 +240,8 @@ export default function PolicyAssignDrawer({
       } else {
         setSubmitError("Could not distribute this policy revision. Try again.");
       }
+    } finally {
+      if (submitAbortRef.current === controller) submitAbortRef.current = null;
     }
   }
 
@@ -209,7 +255,7 @@ export default function PolicyAssignDrawer({
       onSubmit={() => void handleSubmit()}
       submitLabel="Assign policy"
       isSubmitting={submitting}
-      isSubmitDisabled={loading || Boolean(loadError)}
+      isSubmitDisabled={overviewLoading || Boolean(loadError)}
       disabledReason={disabledReason}
       isDirty={dirty}
       error={submitError || loadError || undefined}
@@ -220,8 +266,10 @@ export default function PolicyAssignDrawer({
       </Text>
 
       <AudiencePicker
-        groups={groups}
-        people={people}
+        groups={groupsPicker.groups}
+        people={peoplePicker.people}
+        knownGroupsById={groupsPicker.knownById}
+        knownPeopleById={peoplePicker.knownById}
         selectedGroupIds={selectedGroupIds}
         selectedPersonIds={selectedPersonIds}
         onGroupsChange={(next) => {
@@ -232,14 +280,28 @@ export default function PolicyAssignDrawer({
           setSelectedPersonIds(next);
           setDirty(true);
         }}
-        isLoading={loading}
+        groupsHasMore={groupsPicker.hasMore}
+        groupsLoadingMore={groupsPicker.loadingMore}
+        onLoadMoreGroups={groupsPicker.loadMore}
+        groupsError={groupsPicker.error || undefined}
+        onRetryGroups={groupsPicker.retry}
+        peopleHasMore={peoplePicker.hasMore}
+        peopleHasMultiplePages={peoplePicker.hasMultiplePages}
+        peopleLoading={peoplePicker.loading}
+        peopleLoadingMore={peoplePicker.loadingMore}
+        onLoadMorePeople={peoplePicker.loadMore}
+        peopleSearchQuery={peoplePicker.searchQuery}
+        onPeopleSearchChange={peoplePicker.setSearchQuery}
+        peopleError={peoplePicker.error || undefined}
+        onRetryPeople={peoplePicker.retry}
+        isLoading={overviewLoading || (!groupsPicker.hasLoaded && groupsPicker.loading)}
         isDisabled={submitting || Boolean(loadError)}
       />
 
       <RadioList
         label="Due date"
         value={dueMode}
-        isDisabled={submitting || loading}
+        isDisabled={submitting || overviewLoading}
         onChange={(next) => {
           setDueMode(next as DueMode);
           setDueDateRejected(false);
@@ -267,7 +329,7 @@ export default function PolicyAssignDrawer({
           inputMode="numeric"
           placeholder="For example 14"
           value={dueDaysText}
-          isDisabled={submitting || loading}
+          isDisabled={submitting || overviewLoading}
           onChange={(value) => {
             setDueDaysText(value);
             setDirty(true);
@@ -284,7 +346,7 @@ export default function PolicyAssignDrawer({
           description="Recipients who have not acknowledged by the day after this date become overdue."
           presentation="popover"
           value={dueOn}
-          isDisabled={submitting || loading}
+          isDisabled={submitting || overviewLoading}
           onChange={(value) => {
             setDueOn(value);
             setDirty(true);
@@ -300,7 +362,7 @@ export default function PolicyAssignDrawer({
         inputMode="numeric"
         placeholder="Leave empty for no periodic renewal"
         value={renewalText}
-        isDisabled={submitting || loading}
+        isDisabled={submitting || overviewLoading}
         onChange={(value) => {
           setRenewalText(value);
           setDirty(true);
@@ -316,7 +378,7 @@ export default function PolicyAssignDrawer({
         label="Save audience and due window as policy defaults"
         description="Reused automatically when a material revision takes effect or a renewal round opens."
         value={saveAsDefaults}
-        isDisabled={submitting || loading}
+        isDisabled={submitting || overviewLoading}
         onChange={(checked) => {
           setSaveAsDefaults(checked);
           setDirty(true);

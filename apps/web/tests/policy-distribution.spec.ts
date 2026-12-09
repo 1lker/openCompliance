@@ -597,11 +597,16 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
       (route) => route.fulfill({ json: currentDetail() }),
     );
 
+    let failReassignConflictOnce = true;
     await page.route(
       `**/api/program/policies/${POLICY_ID}/distribution/rounds/801/recipients/902/reassign`,
       (route) => {
         const body = route.request().postDataJSON() as Schemas["ReassignPolicyRecipient"];
         reassignPayloads.push(body);
+        if (failReassignConflictOnce) {
+          failReassignConflictOnce = false;
+          return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+        }
         recipients = [
           recipients[0]!,
           {
@@ -722,10 +727,13 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
     await page.getByRole("option", { name: /Nadia Patel/ }).click();
     await reassignDialog.getByLabel("Reason").fill("Role transfer to legal");
     await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(reassignDialog.getByRole("alert")).toBeVisible();
+    await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(reassignDialog).toHaveCount(0);
 
-    expect(reassignPayloads).toHaveLength(1);
-    expect(reassignPayloads[0]).toMatchObject({
+    expect(reassignPayloads).toHaveLength(2);
+    expect(reassignPayloads[1]!.requestId).not.toBe(reassignPayloads[0]!.requestId);
+    expect(reassignPayloads[1]).toMatchObject({
       workspaceId: operator.workspaceId,
       memberId: operator.memberId,
       dueOn: "2026-12-24",
@@ -1302,6 +1310,36 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   });
 
   await page.route(
+    new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`),
+    (route) => {
+      const detail: RoundDetail = {
+        access: operator,
+        policyId: POLICY_ID,
+        policyTitle: POLICY_TITLE,
+        round: round1Summary,
+        counts: round1Summary.counts,
+        recipients,
+        nextBefore: null,
+        snapshotHistory: [
+          {
+            id: "700",
+            roundId: "801",
+            recipientId: null,
+            kind: "round_issued",
+            detail: "Issued round 1 initial snapshot",
+            actorMemberId: operator.memberId,
+            actor: person(operator.memberId, "Priya Shah"),
+            recordedAt: "2026-11-01T09:05:00Z",
+          },
+        ],
+        nextHistoryBefore: null,
+        snapshotHistoryTotal: 1,
+      };
+      return route.fulfill({ json: detail });
+    },
+  );
+
+  await page.route(
     new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/802(?:\\?|$)`),
     (route) => {
       const historyBefore = new URL(route.request().url()).searchParams.get("historyBefore");
@@ -1338,7 +1376,7 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
   expect(historyCursors).toEqual([null, "702", null]);
 
-  // Load older rounds using the overview `nextBefore` cursor.
+  // Load older rounds using the overview `nextBefore` cursor and select page-2 Round 1.
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   const loadOlderRoundsButton = ackRegion.getByRole("button", { name: "Load older rounds", exact: true });
   await expect(loadOlderRoundsButton).toBeVisible();
@@ -1346,10 +1384,16 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(loadOlderRoundsButton).toHaveCount(0);
   expect(distributionCursors).toEqual([null, "802"]);
   await ackRegion.getByRole("combobox", { name: "Distribution round", exact: true }).click();
-  await expect(page.getByRole("option", { name: /Round 1/ })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const round1Option = page.getByRole("option", { name: /Round 1/ });
+  await expect(round1Option).toBeVisible();
+  await round1Option.click();
+  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+  await expect(page.getByRole("table", { name: "Audience snapshot history" })).toContainText(
+    "Issued round 1 initial snapshot",
+  );
 
-  // Distribution settings accept due windows > 365 days and renewal intervals > 60 months.
+  // Distribution settings accept due windows > 365 days and renewal intervals > 60 months,
+  // and refreshing overview keeps page-2 Round 1 loaded and selected without re-showing Load older rounds.
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Distribution settings" }).click();
   const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });
@@ -1364,4 +1408,484 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
     dueDays: 400,
     renewalIntervalMonths: 72,
   });
+  await expect.poll(() => distributionCursors.length).toBeGreaterThanOrEqual(3);
+  await expect(ackRegion.getByLabel("Round acknowledgement summary")).toContainText("Round 1");
+  await expect(page.getByRole("table", { name: "Audience snapshot history" })).toContainText(
+    "Issued round 1 initial snapshot",
+  );
+  await expect(loadOlderRoundsButton).toHaveCount(0);
+});
+
+test("pages directory groups, people, and exclusions via cursors, searches people server-side, rotates 409 request IDs, and aborts in-flight submits on unmount", async ({
+  page,
+}) => {
+  await routePolicyBase(page);
+
+  const securityGroup: AudienceGroup = {
+    id: "302",
+    name: "Security",
+    description: "Security operations",
+    createdAt: "2026-01-05T09:00:00Z",
+    createdByMemberId: operator.memberId,
+    memberCount: 1,
+    members: [
+      {
+        personId: "505",
+        memberId: "omar-farooq",
+        displayName: "Omar Farooq",
+        email: "omar@northwind.example",
+        active: true,
+        addedAt: "2026-01-05T09:00:00Z",
+      },
+    ],
+  };
+
+  const omarPerson: DirectoryPerson = {
+    id: "505",
+    memberId: "omar-farooq",
+    memberRole: "participant",
+    externalRef: "hr-505",
+    displayName: "Omar Farooq",
+    email: "omar@northwind.example",
+    department: "Security",
+    active: true,
+    joinedOn: "2025-07-01",
+    leftOn: null,
+    leftAt: null,
+    groups: [{ id: securityGroup.id, name: securityGroup.name }],
+    activeWorkspaceExclusion: null,
+  };
+
+  const page1People: DirectoryPerson[] = [directoryPeople[0]!, directoryPeople[1]!];
+  const page2People: DirectoryPerson[] = [directoryPeople[2]!, directoryPeople[3]!, omarPerson];
+  const allPeople: DirectoryPerson[] = [...page1People, ...page2People];
+
+  const exclusion1: Schemas["PolicyDirectoryExclusion"] = {
+    id: "601",
+    personId: "503",
+    memberId: null,
+    personDisplayName: "Samira Khan",
+    personEmail: "samira@northwind.example",
+    policyId: POLICY_ID,
+    policyTitle: POLICY_TITLE,
+    reason: "External finance advisor",
+    active: true,
+    excludedAt: "2026-11-10T09:00:00Z",
+    excludedByMemberId: operator.memberId,
+    excludedBy: person(operator.memberId, "Priya Shah"),
+    endedAt: null,
+    endedByMemberId: null,
+    endedBy: null,
+  };
+  const exclusion2: Schemas["PolicyDirectoryExclusion"] = {
+    id: "602",
+    personId: "504",
+    memberId: "nadia-patel",
+    personDisplayName: "Nadia Patel",
+    personEmail: "nadia@northwind.example",
+    policyId: null,
+    policyTitle: null,
+    reason: "On parental leave",
+    active: true,
+    excludedAt: "2026-11-05T09:00:00Z",
+    excludedByMemberId: operator.memberId,
+    excludedBy: person(operator.memberId, "Priya Shah"),
+    endedAt: null,
+    endedByMemberId: null,
+    endedBy: null,
+  };
+
+  let recipients: RoundRecipient[] = makeRound1Recipients().map((recipient) =>
+    recipient.personId === "503"
+      ? {
+          ...recipient,
+          state: "not_required",
+          closedReason: "Person left the workspace",
+          closedAt: "2026-11-05T09:00:00Z",
+        }
+      : recipient,
+  );
+  const currentRoundDetail = (): RoundDetail => {
+    const summary = makeRoundSummary("801", 1, recipients, "initial");
+    return {
+      access: operator,
+      policyId: POLICY_ID,
+      policyTitle: POLICY_TITLE,
+      round: summary,
+      counts: summary.counts,
+      recipients,
+      nextBefore: null,
+      snapshotHistory: [],
+      nextHistoryBefore: null,
+      snapshotHistoryTotal: 0,
+    };
+  };
+
+  const groupQueries: Array<string | null> = [];
+  const peopleQueries: Array<{ q: string | null; before: string | null; active: string | null }> = [];
+  const exclusionQueries: Array<string | null> = [];
+  const createGroupRequestIds: string[] = [];
+  const endExclusionRequestIds: string[] = [];
+  const assignPayloads: Schemas["CreatePolicyDistributionRound"][] = [];
+  const reassignPayloads: Schemas["ReassignPolicyRecipient"][] = [];
+  const addRecipientsPayloads: Schemas["AddPolicyRoundRecipients"][] = [];
+  let failCreateGroupConflictOnce = true;
+  let failEndExclusionConflictOnce = true;
+  let holdAssignSubmit = false;
+  let holdSettingsSubmit = false;
+  let releaseAssignSubmit: (() => void) | null = null;
+  let releaseSettingsSubmit: (() => void) | null = null;
+  let assignPostArrived = false;
+  let settingsPutArrived = false;
+
+  await page.route(/\/api\/program\/policy-audience\/groups(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Schemas["CreatePolicyAudienceGroup"];
+      createGroupRequestIds.push(body.requestId);
+      if (failCreateGroupConflictOnce) {
+        failCreateGroupConflictOnce = false;
+        return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+      }
+      const created: AudienceGroup = {
+        id: "303",
+        name: body.name,
+        description: body.description ?? null,
+        createdAt: "2026-12-03T10:00:00Z",
+        createdByMemberId: operator.memberId,
+        memberCount: 0,
+        members: [],
+      };
+      return route.fulfill({ status: 201, json: { access: operator, group: created } });
+    }
+    const before = new URL(route.request().url()).searchParams.get("before");
+    groupQueries.push(before);
+    if (before === "301") {
+      return route.fulfill({ json: { access: operator, groups: [securityGroup], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, groups: [engineeringGroup], nextBefore: "301" } });
+  });
+
+  await page.route(/\/api\/program\/policy-audience\/people(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const q = url.searchParams.get("q");
+    const before = url.searchParams.get("before");
+    const active = url.searchParams.get("active");
+    peopleQueries.push({ q, before, active });
+    if (q) {
+      const needle = q.toLowerCase();
+      const matched = allPeople.filter(
+        (item) =>
+          item.displayName.toLowerCase().includes(needle) ||
+          (item.email && item.email.toLowerCase().includes(needle)) ||
+          (item.department && item.department.toLowerCase().includes(needle)),
+      );
+      return route.fulfill({ json: { access: operator, people: matched, nextBefore: null } });
+    }
+    if (before === "502") {
+      return route.fulfill({ json: { access: operator, people: page2People, nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, people: page1People, nextBefore: "502" } });
+  });
+
+  await page.route(/\/api\/program\/policy-audience\/exclusions(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    exclusionQueries.push(before);
+    if (before === "601") {
+      return route.fulfill({ json: { access: operator, exclusions: [exclusion2], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, exclusions: [exclusion1], nextBefore: "601" } });
+  });
+
+  await page.route("**/api/program/policy-audience/exclusions/601/end", (route) => {
+    const body = route.request().postDataJSON() as Schemas["EndPolicyDirectoryExclusion"];
+    endExclusionRequestIds.push(body.requestId);
+    if (failEndExclusionConflictOnce) {
+      failEndExclusionConflictOnce = false;
+      return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        affectedRecipientsCount: 0,
+        exclusion: { ...exclusion1, active: false, endedAt: "2026-12-03T10:30:00Z" },
+      },
+    });
+  });
+
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution(?:\\?|$)`), (route) => {
+    const summary = makeRoundSummary("801", 1, recipients, "initial");
+    return route.fulfill({
+      json: {
+        access: operator,
+        policyId: POLICY_ID,
+        inForceRevision: 2,
+        settings: {
+          dueDays: 14,
+          renewalIntervalMonths: 12,
+          updatedAt: null,
+          updatedByMemberId: null,
+          updatedBy: null,
+        },
+        audienceRules: {
+          groups: [{ id: securityGroup.id, name: securityGroup.name, memberCount: securityGroup.memberCount }],
+          people: [],
+        },
+        rounds: [summary],
+        nextBefore: null,
+        latestOpenRoundId: summary.id,
+        latestOpenCounts: summary.counts,
+        renewalDueOn: null,
+        legacyAssignmentsCount: 0,
+        legacyAcknowledgedCount: 0,
+      },
+    });
+  });
+
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`), (route) =>
+    route.fulfill({ json: currentRoundDetail() }),
+  );
+
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/rounds`, async (route) => {
+    const body = route.request().postDataJSON() as Schemas["CreatePolicyDistributionRound"];
+    assignPayloads.push(body);
+    if (holdAssignSubmit) {
+      assignPostArrived = true;
+      await new Promise<void>((resolve) => {
+        releaseAssignSubmit = resolve;
+      });
+    }
+    try {
+      await route.fulfill({ status: 201, json: currentRoundDetail() });
+    } catch {
+      // Request was aborted on unmount before fulfillment.
+    }
+  });
+
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/settings`, async (route) => {
+    if (holdSettingsSubmit) {
+      settingsPutArrived = true;
+      await new Promise<void>((resolve) => {
+        releaseSettingsSubmit = resolve;
+      });
+    }
+    const summary = makeRoundSummary("801", 1, recipients, "initial");
+    try {
+      await route.fulfill({
+        json: {
+          access: operator,
+          policyId: POLICY_ID,
+          inForceRevision: 2,
+          settings: {
+            dueDays: 14,
+            renewalIntervalMonths: 12,
+            updatedAt: "2026-12-03T11:00:00Z",
+            updatedByMemberId: operator.memberId,
+            updatedBy: person(operator.memberId, "Priya Shah"),
+          },
+          audienceRules: { groups: [], people: [] },
+          rounds: [summary],
+          nextBefore: null,
+          latestOpenRoundId: summary.id,
+          latestOpenCounts: summary.counts,
+          renewalDueOn: null,
+          legacyAssignmentsCount: 0,
+          legacyAcknowledgedCount: 0,
+        },
+      });
+    } catch {
+      // Request was aborted on unmount before fulfillment.
+    }
+  });
+
+  await page.route(
+    `**/api/program/policies/${POLICY_ID}/distribution/rounds/801/recipients/902/reassign`,
+    (route) => {
+      const body = route.request().postDataJSON() as Schemas["ReassignPolicyRecipient"];
+      reassignPayloads.push(body);
+      return route.fulfill({ json: currentRoundDetail() });
+    },
+  );
+
+  await page.route(
+    `**/api/program/policies/${POLICY_ID}/distribution/rounds/801/recipients`,
+    (route) => {
+      const body = route.request().postDataJSON() as Schemas["AddPolicyRoundRecipients"];
+      addRecipientsPayloads.push(body);
+      return route.fulfill({ json: currentRoundDetail() });
+    },
+  );
+
+  // Start from /policies so browser Back cleanly unmounts PolicyRecord for abort checks later.
+  await page.goto("/policies");
+  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
+  const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
+  await expect(recipientsTable).toContainText("Elena Rostova");
+
+  // 1. AudienceDirectoryDrawer cursor pagination across all 3 tabs, server-side People ?q= search, and 409 request_id_reused rotation.
+  await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
+  const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
+  await expect(dirDrawer).toBeVisible();
+  await expect(dirDrawer).toContainText("Engineering");
+  await expect(dirDrawer).not.toContainText("Security");
+
+  await dirDrawer
+    .getByRole("navigation", { name: "Audience group pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(dirDrawer).toContainText("Security");
+  expect(groupQueries).toContain("301");
+
+  // 409 request_id_reused rotates requestId on retry in New group sub-drawer.
+  await dirDrawer.getByRole("button", { name: "New group", exact: true }).click();
+  const newGroupDrawer = page.getByRole("dialog", { name: "New audience group" });
+  await newGroupDrawer.getByLabel("Group name").fill("Operations");
+  await newGroupDrawer.getByRole("button", { name: "Create group", exact: true }).click();
+  await expect(newGroupDrawer.getByRole("alert")).toBeVisible();
+  await newGroupDrawer.getByRole("button", { name: "Create group", exact: true }).click();
+  await expect(newGroupDrawer).toHaveCount(0);
+  expect(createGroupRequestIds).toHaveLength(2);
+  expect(createGroupRequestIds[1]).not.toBe(createGroupRequestIds[0]);
+
+  // People tab pages via cursor and queries the server with ?q= without losing input focus.
+  await dirDrawer.getByRole("tab", { name: /^People/ }).click();
+  await expect(dirDrawer).toContainText("Marco Alvarez");
+  await expect(dirDrawer).not.toContainText("Omar Farooq");
+  await dirDrawer
+    .getByRole("navigation", { name: "Directory people pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(dirDrawer).toContainText("Omar Farooq");
+  expect(peopleQueries.some((entry) => entry.before === "502")).toBe(true);
+
+  const dirPeopleSearch = dirDrawer.getByRole("searchbox", { name: "Search people", exact: true });
+  await dirPeopleSearch.fill("Omar");
+  await expect(dirDrawer).toContainText("Omar Farooq");
+  await expect(dirDrawer).not.toContainText("Marco Alvarez");
+  await expect(dirPeopleSearch).toBeFocused();
+  expect(peopleQueries.some((entry) => entry.q === "Omar")).toBe(true);
+
+  // Exclusions tab pages via cursor and rotates requestId on 409 request_id_reused for End exclusion.
+  await dirDrawer.getByRole("tab", { name: /^Exclusions/ }).click();
+  await expect(dirDrawer).toContainText("External finance advisor");
+  await expect(dirDrawer).not.toContainText("On parental leave");
+  await dirDrawer
+    .getByRole("navigation", { name: "Directory exclusion pages" })
+    .getByRole("button", { name: "Go to next page" })
+    .click();
+  await expect(dirDrawer).toContainText("On parental leave");
+  expect(exclusionQueries).toContain("601");
+
+  await dirDrawer
+    .getByRole("navigation", { name: "Directory exclusion pages" })
+    .getByRole("button", { name: "Go to previous page" })
+    .click();
+  await expect(dirDrawer).toContainText("External finance advisor");
+  const endExclusionBtn = dirDrawer.getByRole("button", { name: "End exclusion", exact: true });
+  await endExclusionBtn.click();
+  await expect.poll(() => endExclusionRequestIds.length).toBe(1);
+  await expect(endExclusionBtn).toBeEnabled();
+  await endExclusionBtn.click();
+  await expect.poll(() => endExclusionRequestIds.length).toBe(2);
+  expect(endExclusionRequestIds[1]).not.toBe(endExclusionRequestIds[0]);
+
+  await page.keyboard.press("Escape");
+  await expect(dirDrawer).toHaveCount(0);
+
+  // 2. PolicyAssignDrawer: seeded page-2 group never shows 0 people, loads page 2 groups, searches active people, preserves page-1 selection.
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
+  await expect(assignDrawer).toBeVisible();
+  await expect(assignDrawer).toContainText("Group: Security");
+  await expect(assignDrawer).not.toContainText("0 people");
+
+  await assignDrawer.getByRole("button", { name: "Load more groups", exact: true }).click();
+  await expect(assignDrawer.getByRole("button", { name: "Load more groups", exact: true })).toHaveCount(0);
+
+  await assignDrawer.getByRole("button", { name: /^People/ }).click();
+  await page.getByRole("option", { name: /Marco Alvarez/ }).click();
+  await page.keyboard.press("Escape");
+
+  const assignPeopleSearch = assignDrawer.getByRole("searchbox", { name: /^Search directory people/ });
+  await assignPeopleSearch.fill("Omar");
+  await expect.poll(() => peopleQueries.some((entry) => entry.active === "true" && entry.q === "Omar")).toBe(true);
+  await expect(assignPeopleSearch).toBeFocused();
+
+  await assignDrawer.getByRole("button", { name: /^People/ }).click();
+  await page.getByRole("option", { name: /Omar Farooq/ }).click();
+  await page.keyboard.press("Escape");
+
+  await assignDrawer.getByRole("button", { name: "Assign policy", exact: true }).click();
+  await expect(assignDrawer).toHaveCount(0);
+  expect(assignPayloads).toHaveLength(1);
+  expect(assignPayloads[0]!.groupIds).toContain("302");
+  expect(assignPayloads[0]!.personIds).toEqual(expect.arrayContaining(["501", "505"]));
+
+  // 3. ReassignRecipientDialog reaches page-2 person via server ?q= search.
+  await recipientsTable.getByRole("button", { name: "Actions for Elena Rostova", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign / change due date" }).click();
+  const reassignDialog = page.getByRole("dialog", { name: "Reassign or change due date" });
+  await expect(reassignDialog).toBeVisible();
+  const reassignSearch = reassignDialog.getByRole("searchbox", { name: /^Search directory people/ });
+  await reassignSearch.fill("Omar");
+  await expect(reassignSearch).toBeFocused();
+  await reassignDialog.getByRole("button", { name: /^Reassign to another person/ }).click();
+  await page.getByRole("option", { name: /Omar Farooq/ }).click();
+  await reassignDialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(reassignDialog).toHaveCount(0);
+  expect(reassignPayloads).toHaveLength(1);
+  expect(reassignPayloads[0]!.replacementPersonId).toBe("505");
+
+  // 4. Add recipients to round loads page-2 people via Load more people and allows re-enrolling not_required re-joiner Samira Khan.
+  await ackRegion.getByRole("button", { name: "More acknowledgement actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add recipients to round" }).click();
+  const addDialog = page.getByRole("dialog", { name: "Add recipients to round 1" });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByRole("button", { name: "Load more people", exact: true }).click();
+  await expect(addDialog.getByRole("button", { name: "Load more people", exact: true })).toHaveCount(0);
+  await addDialog.getByRole("button", { name: /^People/ }).click();
+  await expect(page.getByRole("option", { name: /Samira Khan/ })).toBeVisible();
+  await page.getByRole("option", { name: /Omar Farooq/ }).click();
+  await page.keyboard.press("Escape");
+  await addDialog.getByRole("button", { name: "Add recipients", exact: true }).click();
+  await expect(addDialog).toHaveCount(0);
+  expect(addRecipientsPayloads).toHaveLength(1);
+  expect(addRecipientsPayloads[0]!.personIds).toEqual(["505"]);
+
+  // 5. Unmounting PolicyAssignDrawer and PolicyDistributionSettingsDialog while a submit is pending aborts without post-close toasts.
+  const failedUrls: string[] = [];
+  page.on("requestfailed", (request) => {
+    failedUrls.push(request.url());
+  });
+
+  holdAssignSubmit = true;
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(assignDrawer).toBeVisible();
+  const assignSubmitBtn = assignDrawer.getByRole("button", { name: "Assign policy", exact: true });
+  await expect(assignSubmitBtn).toBeEnabled();
+  await assignSubmitBtn.click();
+  await expect.poll(() => assignPostArrived).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect.poll(() => failedUrls.some((url) => url.includes(`/policies/${POLICY_ID}/distribution/rounds`))).toBe(true);
+  releaseAssignSubmit?.();
+  await expect(notifications(page).getByText(/Round \d+ issued/)).toHaveCount(0);
+
+  holdSettingsSubmit = true;
+  await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Distribution settings" }).click();
+  const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });
+  await expect(settingsDialog).toBeVisible();
+  const saveSettingsBtn = settingsDialog.getByRole("button", { name: "Save settings", exact: true });
+  await expect(saveSettingsBtn).toBeEnabled();
+  await saveSettingsBtn.click();
+  await expect.poll(() => settingsPutArrived).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/policies$/);
+  await expect.poll(() => failedUrls.some((url) => url.includes(`/policies/${POLICY_ID}/distribution/settings`))).toBe(true);
+  releaseSettingsSubmit?.();
+  await expect(notifications(page).getByText("Distribution settings saved.", { exact: true })).toHaveCount(0);
 });

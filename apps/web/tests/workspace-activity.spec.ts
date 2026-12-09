@@ -1285,6 +1285,19 @@ test("renders policy distribution and audit policy activity events without expos
   await expect(deniedRow).toContainText("Audit engagement: 2026 SOC 2 audit");
   await expect(deniedRow).not.toContainText("Audit item");
   await expect(table.getByRole("button", { name: /^Copy (policy|audit item|audit engagement)/ })).toHaveCount(0);
+
+  // Filtering by audit policy viewed kinds with default reads=exclude reports viewed events in Export scope.
+  for (const kind of ["audit_policy_read", "audit_policy_roster_read"] as const) {
+    await page.goto(`/activity?kind=${kind}`);
+    const exportButton = page.getByRole("button", { name: "Export", exact: true });
+    await expect(exportButton).toBeEnabled();
+    await exportButton.click();
+    const exportDialog = page.getByRole("dialog", { name: "Export activity" });
+    await expect(exportDialog).toBeVisible();
+    await expect(exportDialog).toContainText("Selected event types (includes viewed)");
+    await page.keyboard.press("Escape");
+    await expect(exportDialog).toHaveCount(0);
+  }
 });
 
 test("rejects invalid targets on policy distribution and audit policy activity events", async ({ page }) => {
