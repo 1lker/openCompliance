@@ -6,24 +6,13 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { ApiError } from "../shared/apiError";
 import { DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { CONNECTOR_HEALTH_FORMS, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import { formOf, StatusMark } from "../ui/status/StatusMark";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { NO_AUTOMATED_TEST } from "./counting";
 import { CONNECTOR_STATES, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { useConnectorCoverage } from "./useConnectorCoverage";
 
 type Tester = { connector: CoverageConnector; test: CoverageTest };
-
-/**
- * Connection health drawn at supporting size for a test entry's supporting line.
- * Reads forms and labels directly from `CONNECTOR_HEALTH_FORMS` so plain `Not connected` and
- * warning/error `Needs attention` stay in one vocabulary with `ConnectorHealthText`.
- */
-function SupportingConnectionHealth({ state, reason }: { state: ConnectionHealthState; reason?: string }) {
-  const { label, form } = formOf(CONNECTOR_HEALTH_FORMS, state);
-  return <StatusMark form={form} label={label} detail={reason} size="supporting" />;
-}
 
 /**
  * The connectors whose tests map directly to one requirement of a shipped framework, each with its
@@ -63,7 +52,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
                     {" · "}{test.title}
                   </Text>
                 </Mark>
-                <SupportingConnectionHealth state={health} reason={detail} />
+                <ConnectorHealthText state={health} reason={detail} size="supporting" />
               </TightStack>
             );
           })}
