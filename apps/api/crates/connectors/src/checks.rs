@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
@@ -171,6 +171,49 @@ pub enum CheckStatus {
     NotApplicable,
 }
 
+/// What date on an open audit engagement the next audit milestone names.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditMilestoneKind {
+    /// Point-in-time engagement's as-of date (`as_of_on`).
+    AsOf,
+    /// First day of an operating period that has not started yet (`period_from`).
+    PeriodStarts,
+    /// End of an operating period that has not ended yet (`period_until`).
+    PeriodEnds,
+    /// First day of audit team access that has not started yet (`access_starts_on`).
+    AccessStarts,
+    /// Last day of audit team access (`access_ends_on`, excluding the open-ended `9999-12-31` sentinel).
+    AccessEnds,
+}
+
+impl TryFrom<String> for AuditMilestoneKind {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "as_of" => Ok(Self::AsOf),
+            "period_starts" => Ok(Self::PeriodStarts),
+            "period_ends" => Ok(Self::PeriodEnds),
+            "access_starts" => Ok(Self::AccessStarts),
+            "access_ends" => Ok(Self::AccessEnds),
+            _ => Err("unknown audit milestone kind"),
+        }
+    }
+}
+
+/// Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
+/// description line.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NextAuditMilestone {
+    pub engagement_id: String,
+    pub engagement_title: String,
+    #[sqlx(try_from = "String")]
+    pub kind: AuditMilestoneKind,
+    pub date: NaiveDate,
+}
+
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
@@ -187,6 +230,11 @@ pub struct Overview {
     latest_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
     recent_checks: Vec<CheckSummary>,
+    /// Nearest upcoming date of an open audit engagement visible to the caller; absent when no
+    /// open engagement has an upcoming date or the caller cannot read engagements.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_audit_milestone: Option<NextAuditMilestone>,
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Member>,

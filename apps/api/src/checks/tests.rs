@@ -930,3 +930,372 @@ async fn only_the_first_unfiltered_page_and_an_opened_check_record_evidence_view
     assert_eq!(status, StatusCode::OK);
     assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 3);
 }
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_engagement(
+    pool: &PgPool,
+    workspace: &str,
+    request_id: &str,
+    title: &str,
+    assurance_type: &str,
+    as_of_on: Option<chrono::NaiveDate>,
+    period_from: chrono::NaiveDate,
+    period_until: chrono::NaiveDate,
+    access_starts_on: Option<chrono::NaiveDate>,
+    access_ends_on: Option<chrono::NaiveDate>,
+    released: bool,
+    completed: bool,
+    revoked: bool,
+) -> String {
+    sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+             (workspace_id, title, assurance_type, as_of_on, period_from, period_until,
+              access_starts_on, access_ends_on, created_by_member_id, request_id, request_digest,
+              released_at, released_by_member_id, completed_at, completed_by_member_id,
+              revoked_at, revoked_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'operator', $9, decode(repeat('a', 64), 'hex'),
+                 CASE WHEN $10 THEN statement_timestamp() END,
+                 CASE WHEN $10 THEN 'operator' END,
+                 CASE WHEN $11 THEN statement_timestamp() END,
+                 CASE WHEN $11 THEN 'operator' END,
+                 CASE WHEN $12 THEN statement_timestamp() END,
+                 CASE WHEN $12 THEN 'operator' END)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(title)
+    .bind(assurance_type)
+    .bind(as_of_on)
+    .bind(period_from)
+    .bind(period_until)
+    .bind(access_starts_on)
+    .bind(access_ends_on)
+    .bind(request_id)
+    .bind(released)
+    .bind(completed)
+    .bind(revoked)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn overview_returns_nearest_open_audit_milestone_and_ignores_closed_or_revoked_engagements() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let control_owner = sign_in(&app, &pool, &workspace, "owner-only", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&workspace)
+    .bind("owner-only")
+    .bind(&[crate::capabilities::Preset::ControlOwner][..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let invited_reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let uninvited_reviewer =
+        sign_in(&app, &pool, &workspace, "other-auditor", Role::Reviewer, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let _foreign_operator =
+        sign_in(&app, &pool, &other_workspace, "operator", Role::Operator, None).await;
+
+    let today: chrono::NaiveDate = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let day = |offset: i64| today + chrono::Duration::days(offset);
+    let open_ended = chrono::NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
+
+    // 1. With no open engagements, nextAuditMilestone is omitted.
+    let (status, empty) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert!(empty.get("nextAuditMilestone").is_none(), "{empty}");
+
+    // 2. Foreign workspace, completed, revoked, past-only, and open-ended sentinel (9999-12-31)
+    // engagements are all ignored.
+    insert_engagement(
+        &pool,
+        &other_workspace,
+        "foreign-open",
+        "Foreign workspace audit",
+        "unspecified",
+        None,
+        day(-10),
+        day(2),
+        Some(day(-1)),
+        Some(day(5)),
+        true,
+        false,
+        false,
+    )
+    .await;
+    insert_engagement(
+        &pool,
+        &workspace,
+        "completed-near",
+        "Completed SOC 2",
+        "unspecified",
+        None,
+        day(-10),
+        day(3),
+        Some(day(-1)),
+        Some(day(6)),
+        true,
+        true,
+        false,
+    )
+    .await;
+    insert_engagement(
+        &pool,
+        &workspace,
+        "revoked-near",
+        "Revoked SOC 2",
+        "unspecified",
+        None,
+        day(-10),
+        day(4),
+        Some(day(-1)),
+        Some(day(7)),
+        true,
+        false,
+        true,
+    )
+    .await;
+    insert_engagement(
+        &pool,
+        &workspace,
+        "open-ended-past",
+        "Example past period with open access",
+        "unspecified",
+        None,
+        day(-60),
+        day(-30),
+        Some(day(-60)),
+        Some(open_ended),
+        true,
+        false,
+        false,
+    )
+    .await;
+
+    let (status, ignored) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{ignored}");
+    assert!(ignored.get("nextAuditMilestone").is_none(), "{ignored}");
+
+    // 3. Open engagement with a future operating period reports period_starts.
+    let far_id = insert_engagement(
+        &pool,
+        &workspace,
+        "far-period",
+        "2027 SOC 2 Type 2",
+        "soc2_type2",
+        None,
+        day(20),
+        day(90),
+        Some(day(95)),
+        Some(day(120)),
+        false,
+        false,
+        false,
+    )
+    .await;
+    let (_, body) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(
+        body["nextAuditMilestone"],
+        json!({
+            "engagementId": far_id,
+            "engagementTitle": "2027 SOC 2 Type 2",
+            "kind": "period_starts",
+            "date": day(20).to_string(),
+        })
+    );
+
+    // 4. Nearer active-fieldwork engagement (past period, upcoming access_ends) wins for both
+    // operator and invited reviewer; control_owner, uninvited_reviewer, and tester get none.
+    let fieldwork_id = insert_engagement(
+        &pool,
+        &workspace,
+        "active-fieldwork",
+        "Q4 SOC 2 review",
+        "soc2_type2",
+        None,
+        day(-60),
+        day(-5),
+        Some(day(-2)),
+        Some(day(12)),
+        true,
+        false,
+        false,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
+         VALUES ($1, $2, 'auditor')",
+    )
+    .bind(&workspace)
+    .bind(&fieldwork_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let expected_fieldwork = json!({
+        "engagementId": fieldwork_id,
+        "engagementTitle": "Q4 SOC 2 review",
+        "kind": "access_ends",
+        "date": day(12).to_string(),
+    });
+    let (_, op_fieldwork) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(op_fieldwork["nextAuditMilestone"], expected_fieldwork);
+    let (_, rev_fieldwork) = get(&app, "/api/overview", Some(&invited_reviewer)).await;
+    assert_eq!(rev_fieldwork["nextAuditMilestone"], expected_fieldwork);
+    for hidden_cookie in [&control_owner, &uninvited_reviewer, &tester] {
+        let (status, hidden) = get(&app, "/api/overview", Some(hidden_cookie)).await;
+        assert_eq!(status, StatusCode::OK, "{hidden}");
+        assert!(hidden.get("nextAuditMilestone").is_none(), "{hidden}");
+    }
+
+    // 5. Point-in-time draft engagement nearer than fieldwork wins for operator (as_of) while
+    // staying hidden from the reviewer, who keeps their invited active engagement.
+    let pit_id = insert_engagement(
+        &pool,
+        &workspace,
+        "pit-draft",
+        "SOC 2 Type 1 readiness",
+        "soc2_type1",
+        Some(day(7)),
+        day(7),
+        day(8),
+        Some(day(9)),
+        Some(day(30)),
+        false,
+        false,
+        false,
+    )
+    .await;
+    let (_, op_pit) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(
+        op_pit["nextAuditMilestone"],
+        json!({
+            "engagementId": pit_id,
+            "engagementTitle": "SOC 2 Type 1 readiness",
+            "kind": "as_of",
+            "date": day(7).to_string(),
+        })
+    );
+    let (_, rev_still_fieldwork) = get(&app, "/api/overview", Some(&invited_reviewer)).await;
+    assert_eq!(rev_still_fieldwork["nextAuditMilestone"], expected_fieldwork);
+
+    // 6. Completing pit_id shifts operator to an in-progress operating period's period_ends, then
+    // to access_starts, and finally back to absent once all open engagements are closed/revoked.
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET completed_at = statement_timestamp(), completed_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(&pit_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let period_ends_id = insert_engagement(
+        &pool,
+        &workspace,
+        "in-progress-period",
+        "ISO 27001 surveillance",
+        "iso27001_surveillance",
+        None,
+        day(-10),
+        day(10),
+        Some(day(15)),
+        Some(day(40)),
+        true,
+        false,
+        false,
+    )
+    .await;
+    let (_, op_period_ends) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(
+        op_period_ends["nextAuditMilestone"],
+        json!({
+            "engagementId": period_ends_id,
+            "engagementTitle": "ISO 27001 surveillance",
+            "kind": "period_ends",
+            "date": day(10).to_string(),
+        })
+    );
+
+    let access_starts_id = insert_engagement(
+        &pool,
+        &workspace,
+        "scheduled-access",
+        "GDPR annual review",
+        "gdpr_review",
+        None,
+        day(-30),
+        day(-1),
+        Some(day(8)),
+        Some(day(25)),
+        true,
+        false,
+        false,
+    )
+    .await;
+    let (_, op_access_starts) = get(&app, "/api/overview", Some(&operator)).await;
+    assert_eq!(
+        op_access_starts["nextAuditMilestone"],
+        json!({
+            "engagementId": access_starts_id,
+            "engagementTitle": "GDPR annual review",
+            "kind": "access_starts",
+            "date": day(8).to_string(),
+        })
+    );
+
+    let open_ids = [
+        far_id.as_str(),
+        fieldwork_id.as_str(),
+        period_ends_id.as_str(),
+        access_starts_id.as_str(),
+    ];
+    sqlx::query(
+        "UPDATE audit_engagements
+         SET completed_at = statement_timestamp(), completed_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&workspace)
+    .bind(&open_ids[..])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, cleared) = get(&app, "/api/overview", Some(&operator)).await;
+    assert!(cleared.get("nextAuditMilestone").is_none(), "{cleared}");
+
+    // 7. Public demo mode never returns a milestone.
+    seed_demo(&pool).await.unwrap();
+    let demo = crate::app(
+        AppState {
+            access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+            ..state
+        },
+        Path::new("unused"),
+    );
+    let (status, demo_overview) = get(&demo, "/api/overview", None).await;
+    assert_eq!(status, StatusCode::OK, "{demo_overview}");
+    assert!(demo_overview.get("nextAuditMilestone").is_none(), "{demo_overview}");
+}
