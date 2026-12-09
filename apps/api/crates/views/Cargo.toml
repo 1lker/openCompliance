@@ -40,6 +40,7 @@ open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
 open-compliance-crowdstrike-falcon.workspace = true
 open-compliance-microsoft-defender-endpoint.workspace = true
+open-compliance-pagerduty.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true

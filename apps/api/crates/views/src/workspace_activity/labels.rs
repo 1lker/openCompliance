@@ -510,6 +510,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "microsoft_defender_endpoint_schedule_configured",
         "Microsoft Defender for Endpoint schedule updated",
     ),
+    ("pagerduty_collected", "PagerDuty check run"),
+    ("pagerduty_schedule_configured", "PagerDuty schedule updated"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -554,9 +556,26 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0164_edr_device_coverage.sql");
-        let start = migration
-            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
+        let migrations_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&migrations_dir)
+            .expect("migrations directory readable")
+            .map(|entry| entry.expect("migration entry").path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("sql"))
+            .collect();
+        files.sort();
+        let (path, migration, start) = files
+            .into_iter()
+            .rev()
+            .find_map(|path| {
+                let sql = std::fs::read_to_string(&path).expect("migration readable");
+                let start = sql
+                    .rfind(
+                        "ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK (kind IN (",
+                    )
+                    .or_else(|| sql.rfind("ALTER TABLE access_events ADD CHECK (kind IN ("))?;
+                Some((path, sql, start))
+            })
             .expect("kind check in latest migration");
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
@@ -570,11 +589,17 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+        assert!(
+            !db_kinds.is_empty(),
+            "no event kinds parsed from {}",
+            path.display()
+        );
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
             missing.is_empty(),
-            "event kinds in migration missing from EVENT_LABELS: {missing:?}"
+            "event kinds in {} missing from EVENT_LABELS: {missing:?}",
+            path.display()
         );
     }
 }

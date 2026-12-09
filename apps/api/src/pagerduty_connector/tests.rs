@@ -18,19 +18,22 @@ use super::{
     rules::{INCIDENT_LOOKBACK_DAYS, MAJOR_INCIDENT_PRIORITIES, Outcome, Receipt, RuleSettings},
     run_scheduled,
     test_support::{
-        ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN, CLIENT_ID,
-        CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE, ONCALLS_FIRST_PAGE, Page,
-        REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE, api_key_file, classic_page, client_secret_file,
-        cursor_page, incident_json, log_entries_first_page, log_entry_json,
+        ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
+        AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
+        ONCALLS_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE, api_key_file,
+        classic_page, client_secret_file, cursor_page, incident_json, log_entries_first_page,
+        log_entry_json,
     },
 };
 use crate::{
-    access::{self, Role},
-    connector_contract::{Outcome as ContractOutcome, portable},
+    AppState,
+    access::{self, AccessPolicy, Role},
+    connector_contract::{Outcome as ContractOutcome, Provider, portable},
     test_catalog::{
         replay_judges, replayable_rules,
         tests::{app, get, post, sign_in},
     },
+    workspace_activity,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -1086,6 +1089,481 @@ async fn operator_test_settings_validate_bounds_and_drive_evaluation_and_replay(
     )
     .unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Failed);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn shared_views_inventory_coverage_activity_my_work_and_metrics_wire_pagerduty() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakePagerduty::start().await;
+    fake.serve_all_covered(Utc::now());
+    let (_key_dir, key_path) = api_key_file();
+    let config = Config::fixture_api_key(
+        &workspace,
+        Region::Us,
+        Some("northwind"),
+        fake.origin.clone(),
+        key_path,
+    );
+    let target_id = config.target_id();
+    let target_name = config.target_name();
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // 1. Inventory lists PagerDuty with its account target; /validate returns 409 (not 404).
+    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let listed = inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "pagerduty")
+        .expect("pagerduty missing from connector inventory");
+    assert_eq!(listed["collection"], "connected");
+    assert_eq!(listed["resources"], json!([target_id]));
+    assert_eq!(listed["secretReference"]["source"], "file");
+
+    let (status, validate_err) = post(
+        &deployment,
+        "/api/connectors/inventory/pagerduty/validate",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{validate_err}");
+    assert_eq!(validate_err["error"], "unsupported_for_provider");
+
+    // 2. Test catalog shows configured health before runs and scheduled cadence after scheduling.
+    let (status, catalog) = get(&deployment, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    for rule_id in [
+        SERVICE_ONCALL_COVERAGE.id,
+        INCIDENT_TIMINGS.id,
+        POST_INCIDENT_REVIEWS.id,
+        AUDIT_TRAIL.id,
+    ] {
+        let entry = catalog["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ruleId"] == rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from test catalog"));
+        assert_eq!(entry["connectorHealth"], "configured", "{rule_id}");
+        assert_eq!(entry["state"], "never_run", "{rule_id}");
+        assert_eq!(entry["cadence"], json!({ "kind": "on_request" }), "{rule_id}");
+    }
+
+    let (status, sched) = post(
+        &deployment,
+        "/api/connectors/pagerduty/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sched}");
+
+    let (status, rule_detail) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", SERVICE_ONCALL_COVERAGE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rule_detail}");
+    assert_eq!(rule_detail["entry"]["connectorHealth"], "configured");
+    assert_eq!(
+        rule_detail["entry"]["cadence"],
+        json!({ "kind": "scheduled", "intervalHours": 24 })
+    );
+
+    // 3. Complete run marks all 4 rules covered in connector coverage and records workspace
+    //    activity filterable by kind and by recordType=connector.
+    let run_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 1).await;
+    // Backdate Run 1's checks by 2 hours so Run 2 and Run 3 have strictly newer checked_at values
+    // even when all runs finish within the same whole second.
+    sqlx::query(
+        "UPDATE checks SET checked_at = checked_at - interval '2 hours' WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, rule_after_run) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", SERVICE_ONCALL_COVERAGE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rule_after_run}");
+    assert_eq!(rule_after_run["entry"]["connectorHealth"], "verified");
+    assert_eq!(rule_after_run["entry"]["state"], "run");
+    assert_eq!(
+        rule_after_run["entry"]["cadence"],
+        json!({ "kind": "scheduled", "intervalHours": 24 })
+    );
+
+    let (status, coverage) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let pd_cov = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "pagerduty")
+        .expect("pagerduty missing from connector coverage");
+    assert_eq!(pd_cov["state"], "healthy");
+    let first_complete_at = pd_cov["lastCompleteRunAt"]
+        .as_str()
+        .expect("pagerduty lastCompleteRunAt missing")
+        .to_owned();
+    for rule_id in [
+        SERVICE_ONCALL_COVERAGE.id,
+        INCIDENT_TIMINGS.id,
+        POST_INCIDENT_REVIEWS.id,
+        AUDIT_TRAIL.id,
+    ] {
+        let test = pd_cov["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ruleId"] == rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from connector coverage"));
+        assert_eq!(test["covers"], true, "{rule_id}");
+        assert_eq!(test["partialReasons"], json!([]), "{rule_id}");
+        assert_eq!(test["unreadScopes"], json!([]), "{rule_id}");
+        assert!(test["lastCompleteRunAt"].is_string(), "{rule_id}");
+    }
+
+    let (status, by_kind) = get(
+        &deployment,
+        "/api/workspace/activity?kind=pagerduty_collected,pagerduty_schedule_configured",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_kind}");
+    let kind_events: Vec<&str> = by_kind["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ev| ev["kind"].as_str().unwrap())
+        .collect();
+    assert!(kind_events.contains(&"pagerduty_collected"), "{by_kind}");
+    assert!(
+        kind_events.contains(&"pagerduty_schedule_configured"),
+        "{by_kind}"
+    );
+    assert_eq!(
+        workspace_activity::event_label("pagerduty_collected"),
+        "PagerDuty check run"
+    );
+    assert_eq!(
+        workspace_activity::event_label("pagerduty_schedule_configured"),
+        "PagerDuty schedule updated"
+    );
+
+    let (status, by_type) = get(
+        &deployment,
+        "/api/workspace/activity?recordType=connector",
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_type}");
+    let connector_events: Vec<&str> = by_type["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ev| ev["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        connector_events.contains(&"pagerduty_collected"),
+        "{by_type}"
+    );
+    assert!(
+        connector_events.contains(&"pagerduty_schedule_configured"),
+        "{by_type}"
+    );
+
+    // 4. Plan-gated run keeps connection healthy while preserving unreadScopes, partialReasons,
+    //    and the earlier lastCompleteRunAt on the plan-gated rules.
+    fake.serve_plan_gated_free_tier(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 2).await;
+
+    let (status, plan_cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{plan_cov}");
+    let pd_plan = plan_cov["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "pagerduty")
+        .unwrap();
+    assert_eq!(pd_plan["state"], "healthy");
+    for rule_id in [SERVICE_ONCALL_COVERAGE.id, INCIDENT_TIMINGS.id] {
+        let test = pd_plan["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ruleId"] == rule_id)
+            .unwrap();
+        assert_eq!(test["covers"], true, "{rule_id}");
+    }
+    for rule_id in [POST_INCIDENT_REVIEWS.id, AUDIT_TRAIL.id] {
+        let test = pd_plan["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ruleId"] == rule_id)
+            .unwrap();
+        assert_eq!(test["covers"], false, "{rule_id}");
+        assert_eq!(
+            test["partialReasons"],
+            json!(["out_of_licence"]),
+            "{rule_id}"
+        );
+        assert_eq!(
+            test["lastCompleteRunAt"].as_str(),
+            Some(first_complete_at.as_str()),
+            "{rule_id} must preserve earlier lastCompleteRunAt"
+        );
+        assert_eq!(
+            test["unreadScopes"],
+            json!([{
+                "targetId": target_id,
+                "targetName": target_name,
+                "kind": "account",
+                "hasRun": true,
+                "reasons": ["out_of_licence"],
+                "runReason": null,
+            }]),
+            "{rule_id}"
+        );
+    }
+
+    // 5. Degraded run (missing_permission on /audit/records) surfaces "PagerDuty" in My work,
+    //    preserves unreadScopes/lastCompleteRunAt, and reports failed/due/lag in ops_metrics.
+    sqlx::query(
+        "UPDATE checks
+         SET checked_at = checked_at - interval '1 hour'
+         WHERE workspace_id = $1 AND checked_at > statement_timestamp() - interval '30 minutes'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    fake.serve_all_covered(Utc::now());
+    fake.set(
+        AUDIT_RECORDS_FIRST_PAGE,
+        vec![Page::pd_error(StatusCode::FORBIDDEN, 2010, "Access Denied")],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 3).await;
+
+    let (status, my_work) = get(&deployment, "/api/my-work", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{my_work}");
+    let attention = my_work["groups"]["waiting"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "connector_attention" && item["id"] == "pagerduty")
+        .expect("degraded pagerduty missing from my-work");
+    assert_eq!(attention["title"], "PagerDuty");
+
+    let (status, deg_cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{deg_cov}");
+    let pd_deg = deg_cov["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "pagerduty")
+        .unwrap();
+    assert_eq!(pd_deg["state"], "degraded");
+    let audit_deg = pd_deg["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ruleId"] == AUDIT_TRAIL.id)
+        .unwrap();
+    assert_eq!(audit_deg["covers"], false);
+    assert_eq!(audit_deg["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        audit_deg["lastCompleteRunAt"].as_str(),
+        Some(first_complete_at.as_str())
+    );
+    assert_eq!(audit_deg["unreadScopes"][0]["targetId"], target_id);
+    assert_eq!(audit_deg["unreadScopes"][0]["targetName"], target_name);
+    assert_eq!(audit_deg["unreadScopes"][0]["kind"], "account");
+    assert_eq!(
+        audit_deg["unreadScopes"][0]["reasons"],
+        json!(["missing_permission"])
+    );
+
+    sqlx::query(
+        "UPDATE pagerduty_check_schedules
+         SET next_due_at = statement_timestamp() - interval '10 minutes', lease_until = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let metrics_state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ROUTER_ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let snapshot = open_compliance_views::ops_metrics::collect(&metrics_state)
+        .await
+        .unwrap();
+    let pd_metrics = snapshot
+        .connectors
+        .iter()
+        .find(|item| item.provider == Provider::Pagerduty)
+        .expect("Provider::Pagerduty missing from ops_metrics connector snapshots");
+    assert!(pd_metrics.last_complete_collection_timestamp_seconds > 0.0);
+    assert!(pd_metrics.failed_runs_total >= 1);
+    assert!(pd_metrics.due_schedules >= 1);
+    assert!(pd_metrics.scheduler_lag_seconds >= 300.0);
+    let rendered = open_compliance_views::ops_metrics::render(&snapshot);
+    assert!(rendered.contains("open_compliance_scheduler_lag_seconds{connector=\"pagerduty\"}"));
+    assert!(rendered.contains("open_compliance_connector_failed_runs_total{connector=\"pagerduty\"}"));
+
+    // 6. Disconnect via inventory disables catalog/coverage and refuses runs; reconnect restores.
+    let (status, disconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/pagerduty/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    assert_eq!(disconnected["connector"]["collection"], "disconnected");
+
+    let (status, disabled_rule) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", SERVICE_ONCALL_COVERAGE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disabled_rule}");
+    assert_eq!(disabled_rule["entry"]["connectorHealth"], "not_configured");
+    assert_eq!(disabled_rule["entry"]["state"], "disabled");
+    assert_eq!(
+        disabled_rule["entry"]["cadence"],
+        json!({ "kind": "on_request" })
+    );
+
+    let (status, disc_cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{disc_cov}");
+    let pd_disc = disc_cov["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["provider"] == "pagerduty")
+        .unwrap();
+    assert_eq!(pd_disc["state"], "not_set_up");
+    for test in pd_disc["tests"].as_array().unwrap() {
+        assert_eq!(test["covers"], false);
+    }
+
+    let (status, refused) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "connector_disconnected");
+
+    let (status, reconnected) = post(
+        &deployment,
+        "/api/connectors/inventory/pagerduty/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reconnected}");
+    assert_eq!(reconnected["connector"]["collection"], "connected");
+
+    sqlx::query(
+        "UPDATE checks
+         SET checked_at = checked_at - interval '10 minutes'
+         WHERE workspace_id = $1 AND checked_at > statement_timestamp() - interval '5 minutes'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    fake.serve_all_covered(Utc::now());
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/runs",
+        &operator,
+        run_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_pagerduty_runs(&pool, &workspace, 4).await;
+
+    let (status, restored_rule) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", SERVICE_ONCALL_COVERAGE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored_rule}");
+    assert_eq!(restored_rule["entry"]["connectorHealth"], "verified");
+    assert_eq!(restored_rule["entry"]["state"], "run");
+    assert_eq!(
+        restored_rule["entry"]["cadence"],
+        json!({ "kind": "scheduled", "intervalHours": 24 })
+    );
+
+    // Disable the schedule before exit so shared steady-state test DB does not retain an overdue
+    // schedule for this workspace.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/pagerduty/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": false,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[test]

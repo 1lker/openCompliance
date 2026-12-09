@@ -3800,6 +3800,7 @@ dependencies = [
  "open-compliance-mongodb-atlas",
  "open-compliance-netlify",
  "open-compliance-okta",
+ "open-compliance-pagerduty",
  "open-compliance-remediation",
  "open-compliance-render",
  "open-compliance-supabase",
