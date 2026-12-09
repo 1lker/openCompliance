@@ -62,15 +62,18 @@ pub enum Capability {
     /// Data subject requests: reading restricted identifying requester details, logging and
     /// managing requests, and running retention anonymisation.
     Privacy,
+    /// Legal holds overriding evidence retention rules until explicitly released with a reason.
+    LegalHold,
 }
 
-pub const CAPABILITIES: [Capability; 6] = [
+pub const CAPABILITIES: [Capability; 7] = [
     Capability::WorkspaceAdministration,
     Capability::ProgramManagement,
     Capability::Contribution,
     Capability::Approval,
     Capability::TestSettings,
     Capability::Privacy,
+    Capability::LegalHold,
 ];
 
 /// How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -107,6 +110,10 @@ pub const MATRIX: [(Preset, &[Grant]); 4] = [
             },
             Grant {
                 capability: Capability::TestSettings,
+                reach: Reach::Workspace,
+            },
+            Grant {
+                capability: Capability::LegalHold,
                 reach: Reach::Workspace,
             },
         ],

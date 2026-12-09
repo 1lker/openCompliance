@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 use super::{AuditEngagement, AuditTarget, engagement_in_scope, event};
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
         ControlQuery,
@@ -19,7 +19,7 @@ use crate::{
             read_header, read_page,
         },
     },
-    errors::{self, invalid, not_found},
+    errors::{self, conflict, invalid, not_found},
     validation::positive_id,
 };
 
@@ -30,6 +30,26 @@ pub(super) async fn attach(
     statement_id: i64,
 ) -> Result<(), AppError> {
     selected_header(connection, member, statement_id).await?;
+    let tombstoned_checks: Vec<bool> = sqlx::query_scalar(
+        "SELECT c.tombstoned_at IS NOT NULL
+         FROM checks c
+         WHERE c.workspace_id = $1
+           AND c.id IN (
+               SELECT asrl.check_id
+               FROM applicability_statement_receipt_links asrl
+               WHERE asrl.workspace_id = $1 AND asrl.statement_id = $2
+           )
+         ORDER BY c.id COLLATE \"C\" ASC
+         FOR SHARE OF c",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(statement_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if tombstoned_checks.into_iter().any(|tombstoned| tombstoned) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     sqlx::query(
         "INSERT INTO audit_engagement_applicability_statements (workspace_id,engagement_id,statement_id)
          VALUES ($1,$2,$3)",
@@ -114,6 +134,7 @@ pub(super) async fn selected_receipt_links(
            ON (selected.workspace_id,selected.engagement_id,selected.check_id,selected.evidence_revision_digest)
             = (statement.workspace_id,statement.engagement_id,frozen.check_id,frozen.evidence_revision_digest)
          WHERE statement.workspace_id=$1 AND statement.engagement_id=$2
+           AND selected.withdrawn_at IS NULL
          ORDER BY frozen.control_id,frozen.link_id LIMIT $3",
     )
     .bind(&engagement.workspace_id)

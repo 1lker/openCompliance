@@ -102,6 +102,9 @@ pub(crate) struct PlannedEvidenceVersion {
     pub(crate) content_digest: String,
     pub(crate) bytes: Vec<u8>,
     pub(crate) governing_date: NaiveDate,
+    /// Preview-time live-version reuse hint; `execute.rs` re-verifies live versions under
+    /// `L2(S, UD)` + `FOR SHARE` before deciding whether to write bytes to `EvidenceStore`.
+    #[allow(dead_code)]
     pub(crate) existing_version: Option<i32>,
     pub(crate) source_metadata: Value,
 }
@@ -450,6 +453,7 @@ pub(crate) async fn load_workspace_snapshot_for(
         "SELECT document_id, content_digest, version
          FROM evidence_document_versions
          WHERE workspace_id = $1
+           AND tombstoned_at IS NULL
          ORDER BY version ASC",
     )
     .bind(&member.workspace_id)
@@ -462,10 +466,14 @@ pub(crate) async fn load_workspace_snapshot_for(
     }
 
     let pin_rows = sqlx::query_as::<_, (i64, i64, String, NaiveDate, i64, i32)>(
-        "SELECT control_id, document_id, content_digest, evidence_on, id, document_version
-         FROM control_document_pins
-         WHERE workspace_id = $1
-         ORDER BY id ASC",
+        "SELECT p.control_id, p.document_id, p.content_digest, p.evidence_on, p.id, p.document_version
+         FROM control_document_pins p
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version)
+            = (p.workspace_id, p.document_id, p.document_version)
+         WHERE p.workspace_id = $1
+           AND v.tombstoned_at IS NULL
+         ORDER BY p.id ASC",
     )
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)

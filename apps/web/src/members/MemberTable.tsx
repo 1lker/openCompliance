@@ -5,6 +5,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { DateText } from "../ui/DateText";
 import { InlineFacts, InlineRow, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -97,10 +98,42 @@ function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNod
   return <LifecycleText kind="member" state={member.role ? "active" : "ended"} detail={detail} />;
 }
 
-/** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end of an ended one. */
-function narrowDetail(member: MemberRow) {
+/** Scheduled retention date or tombstone marker shown on deactivated member rows. */
+function MemberRetentionLine({ member }: { member: MemberRow }) {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <LifecycleText kind="retention" state="tombstoned" date={member.tombstonedAt} size="supporting" />;
+  }
+  if (member.retentionDueAt) {
+    return (
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        Retention due <DateText value={member.retentionDueAt} />
+      </Text>
+    );
+  }
+  return null;
+}
+
+function narrowRetentionSummary(member: MemberRow): ReactNode {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <>Tombstoned <DateText value={member.tombstonedAt} /></>;
+  }
+  if (member.retentionDueAt) {
+    return <>Retention due <DateText value={member.retentionDueAt} /></>;
+  }
+  return null;
+}
+
+/** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end and retention state of an ended one. */
+function narrowDetail(member: MemberRow): ReactNode {
   if (member.role) return <LastSignIn member={member} />;
-  return member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : undefined;
+  const deactivated = member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : null;
+  const retention = narrowRetentionSummary(member);
+  if (deactivated && retention) {
+    return <>{deactivated}{" · "}{retention}</>;
+  }
+  return deactivated ?? retention ?? undefined;
 }
 
 function LastSignIn({ member }: { member: MemberRow }) {
@@ -190,6 +223,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
         <TightStack>
           <MemberStatus member={member} />
           {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}
+          <MemberRetentionLine member={member} />
         </TightStack>
       ),
     },

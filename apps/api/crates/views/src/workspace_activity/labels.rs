@@ -623,6 +623,21 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("jira_schedule_configured", "Jira Cloud schedule updated"),
     ("linear_collected", "Linear check run"),
     ("linear_schedule_configured", "Linear schedule updated"),
+    ("retention_rule_updated", "Evidence retention rule updated"),
+    (
+        "retention_run_completed",
+        "Evidence retention run completed",
+    ),
+    ("legal_hold_placed", "Legal hold placed"),
+    ("legal_hold_released", "Legal hold released"),
+    ("evidence_redacted", "Redacted derivative created"),
+    (
+        "audit_export_restriction_updated",
+        "Audit export restrictions updated",
+    ),
+    ("audit_record_withdrawn", "Shared audit record withdrawn"),
+    ("audit_record_access_denied", "Audit record access refused"),
+    ("dsr_erasure_executed", "DSR erasure executed"),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -667,7 +682,8 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0177_kandji_and_jumpcloud_mdm.sql");
+        let migration =
+            include_str!("../../../../migrations/0178_evidence_retention_redaction.sql");
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");

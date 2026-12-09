@@ -143,7 +143,13 @@ pub(crate) const VISIBLE: &str = concat!(
     JOIN audit_engagement_reviewers assigned
       ON (assigned.workspace_id, assigned.engagement_id) = (engagement.workspace_id, engagement.id)
     WHERE selection.workspace_id = record.workspace_id AND selection.check_id = record.check_id
-      AND assigned.member_id = $2 AND assigned.removed_at IS NULL AND ",
+      AND assigned.member_id = $2 AND assigned.removed_at IS NULL
+      AND selection.withdrawn_at IS NULL
+      AND NOT (
+          'check_receipts' = ANY(engagement.restricted_export_classes)
+          OR selection.redaction_id IS NOT NULL
+      )
+      AND ",
     team_open!(engagement),
     "
 ))"
