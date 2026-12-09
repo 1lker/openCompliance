@@ -618,8 +618,6 @@ test("opening a document title marks the row selected, opens the peek with facts
     route.fulfill({ json: { access: operator, limits, document: reviewedDocument, versions: [version(5), version(4)], nextBefore: null } }));
 
   await page.goto("/evidence?section=documents");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Evidence" }) });
-  await expect(header.getByText("Documents your team stored or referenced as evidence.", { exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Documents" });
   const firstRow = table.getByRole("row").filter({ hasText: "Access review" });
@@ -735,4 +733,71 @@ test("choosing a different owner in the upload drawer uses the person picker and
   await expect(drawer).toBeHidden();
   expect(api.uploads).toHaveLength(1);
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe("alex-kim");
+});
+
+async function headerDescription(page: Page) {
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  return header.evaluate((element) => {
+    const h1 = element.querySelector("h1");
+    if (!h1) return "";
+    const titleRow = (h1.closest(".oc-mark") ?? h1).parentElement;
+    if (!titleRow) return "";
+    const lines: string[] = [];
+    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
+      if (text) lines.push(text);
+    }
+    return lines.join("\n");
+  });
+}
+
+test("switching between Checks, Documents and Requests keeps one shared Evidence header description while a focused exception has none", async ({ page }) => {
+  await sessions(page, operator);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { access: operator, limits, documents: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/workspace\/evidence-requests(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        asOf: "2026-12-06",
+        counts: { collected: 0, dueSoon: 0, overdue: 0, stale: 0, neverProvided: 0, total: 0 },
+        matching: 0,
+        requests: [],
+        nextAfter: null,
+        owners: [],
+        controls: [],
+        frameworks: [],
+      },
+    }));
+  await page.route("**/api/checks/*/exceptions*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/evidence");
+  await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  const checksDescription = await headerDescription(page);
+  expect(checksDescription).not.toBe("");
+
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence\?section=documents$/);
+  await expect(page.getByRole("heading", { name: "No documents yet", exact: true })).toBeVisible();
+  await expect.poll(() => headerDescription(page)).toBe(checksDescription);
+
+  await page.getByRole("link", { name: "Requests", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence\?section=requests$/);
+  await expect(page.getByRole("heading", { name: "No evidence requests yet", exact: true })).toBeVisible();
+  await expect.poll(() => headerDescription(page)).toBe(checksDescription);
+
+  await page.getByRole("link", { name: "Checks", exact: true }).click();
+  await expect(page).toHaveURL(/\/evidence$/);
+  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  await expect.poll(() => headerDescription(page)).toBe(checksDescription);
+
+  const digest = `sha256:${"b".repeat(64)}`;
+  const exceptionRead = page.waitForResponse(/\/api\/checks\/release-approval\/exceptions/);
+  await page.goto(`/evidence?${new URLSearchParams({ check: "release-approval", revision: digest, exception: "9" })}`);
+  await exceptionRead;
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect.poll(() => headerDescription(page)).toBe("");
 });

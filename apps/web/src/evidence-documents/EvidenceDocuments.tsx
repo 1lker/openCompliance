@@ -26,8 +26,6 @@ import { classificationLabels, type Classification, type EvidenceDocument } from
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { useEvidenceDocuments } from "./useEvidenceDocuments";
 
-const DOCUMENTS_DESCRIPTION = "Documents your team stored or referenced as evidence.";
-
 function DocumentTitleLink({ document, selectedId }: { document: EvidenceDocument; selectedId: string | null }) {
   return (
     <Link
@@ -269,7 +267,6 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   return (
     <Page
       type="register"
-      description={DOCUMENTS_DESCRIPTION}
       tabs={<EvidenceSections current="documents" hasDivider={false} />}
       notice={notice}
       overlays={overlays}
