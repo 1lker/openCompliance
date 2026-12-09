@@ -1189,6 +1189,11 @@ impl TestHarness {
             secret_path.clone(),
             secret_path.clone(),
         )))
+        .layer(Extension(crate::knowbe4::Config::fixture(
+            &workspace,
+            synthetic_origin.clone(),
+            secret_path.clone(),
+        )))
         .layer(Extension(crate::jira::Config::fixture(
             &workspace,
             synthetic_origin.clone(),
@@ -2259,7 +2264,28 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 28h. jira
+    // 28h. knowbe4 / knowbe4
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "knowbe4",
+            table: "knowbe4_check_schedules",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/schedule",
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 28i. jira
     assert_check_constraint_returns_400(
         pool,
         workspace,
@@ -2280,7 +2306,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 28i. linear
+    // 28j. linear
     assert_check_constraint_returns_400(
         pool,
         workspace,
@@ -3369,6 +3395,25 @@ async fn internal_write_and_read_constraint_failures_return_500_and_log() {
             check_expr: ws_reject.clone(),
             method: Method::POST,
             path: "/api/connectors/datadog/runs",
+            cookie: operator,
+            body: json!({
+                "workspaceId": workspace,
+                "memberId": "priya"
+            }),
+            expected_code: "access_unavailable",
+        },
+    )
+    .await;
+    assert_constraint_returns_500_and_logs(
+        pool,
+        workspace,
+        app,
+        InternalConstraintCase {
+            label: "knowbe4_claim_now",
+            table: "knowbe4_check_schedules",
+            check_expr: ws_reject.clone(),
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/runs",
             cookie: operator,
             body: json!({
                 "workspaceId": workspace,

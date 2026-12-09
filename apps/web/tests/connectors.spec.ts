@@ -922,6 +922,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/crowdstrike-falcon", "CrowdStrike Falcon"],
     ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
     ["/datadog", "Datadog"],
+    ["/knowbe4", "KnowBe4"],
     ["/jira", "Jira Cloud"],
     ["/linear", "Linear"],
   ];
@@ -1359,6 +1360,12 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud a
     resources: ["datadoghq.com"],
     secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
   };
+  const knowbe4: Connector = {
+    ...intune,
+    provider: "knowbe4",
+    resources: ["https://us.api.knowbe4.com"],
+    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
+  };
   const jira: Connector = {
     ...intune,
     provider: "jira",
@@ -1371,12 +1378,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud a
     resources: ["northwind-eng"],
     secretReference: { source: "file", reference: "/run/secrets/linear_token" },
   };
-  await openInventory(page, [github, falcon, defender, datadog, jira, linear]);
+  await openInventory(page, [github, falcon, defender, datadog, knowbe4, jira, linear]);
 
   const cases = [
     { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
     { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
     { label: "Datadog", href: "/datadog", resourceText: "1 site", secretFile: "…/datadog_app_key" },
+    { label: "KnowBe4", href: "/knowbe4", resourceText: "1 account", secretFile: "…/knowbe4_reporting_api_key" },
     { label: "Jira Cloud", href: "/jira", resourceText: "1 site", secretFile: "…/jira_token" },
     { label: "Linear", href: "/linear", resourceText: "1 workspace", secretFile: "…/linear_token" },
   ] as const;

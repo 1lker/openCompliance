@@ -551,6 +551,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud a
         item({ kind: "connector_attention", id: "crowdstrike_falcon", title: "CrowdStrike Falcon", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "microsoft_defender_endpoint", title: "Microsoft Defender for Endpoint", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "datadog", title: "Datadog", waitingSince: "2026-12-02" }),
+        item({ kind: "connector_attention", id: "knowbe4", title: "KnowBe4", waitingSince: "2026-12-02" }),
         item({ kind: "connector_attention", id: "jira", title: "Jira Cloud", waitingSince: "2026-12-08" }),
         item({ kind: "connector_attention", id: "linear", title: "Linear", waitingSince: "2026-12-08" }),
       ]),
@@ -564,6 +565,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud a
   await expect(rowLink(page, defenderRow, "Microsoft Defender for Endpoint", "Open connection")).toHaveAttribute("href", "/microsoft-defender-endpoint");
   const datadogRow = waiting.getByRole("row").filter({ hasText: "Datadog" });
   await expect(rowLink(page, datadogRow, "Datadog", "Open connection")).toHaveAttribute("href", "/datadog");
+  const knowbe4Row = waiting.getByRole("row").filter({ hasText: "KnowBe4" });
+  await expect(rowLink(page, knowbe4Row, "KnowBe4", "Open connection")).toHaveAttribute("href", "/knowbe4");
   const jiraRow = waiting.getByRole("row").filter({ hasText: "Jira Cloud" });
   await expect(rowLink(page, jiraRow, "Jira Cloud", "Open connection")).toHaveAttribute("href", "/jira");
   const linearRow = waiting.getByRole("row").filter({ hasText: "Linear" });

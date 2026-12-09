@@ -41,6 +41,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "crowdstrike_falcon_",
   "microsoft_defender_endpoint_",
   "datadog_",
+  "knowbe4_",
   "jira_",
   "linear_",
 ] as const;

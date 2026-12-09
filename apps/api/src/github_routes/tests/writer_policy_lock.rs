@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 110] {
+fn writers() -> [Writer; 112] {
     [
         Writer {
             name: "record a remediation fix",
@@ -458,6 +458,20 @@ fn writers() -> [Writer; 110] {
             path: "/api/connectors/datadog/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("datadog_schedule_configured"),
+        },
+        Writer {
+            name: "run the KnowBe4 check",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("knowbe4_collected"),
+        },
+        Writer {
+            name: "configure the KnowBe4 schedule",
+            method: Method::POST,
+            path: "/api/connectors/knowbe4/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("knowbe4_schedule_configured"),
         },
         Writer {
             name: "run the Jira Cloud check",

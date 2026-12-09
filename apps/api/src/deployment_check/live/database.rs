@@ -224,6 +224,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let knowbe4 = match &target.knowbe4 {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let jira = match &target.jira {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -261,6 +265,7 @@ pub(super) async fn connector_workspaces(
             microsoft_defender_endpoint,
         ),
         (ProbeId::DatadogWorkspace, datadog),
+        (ProbeId::Knowbe4Workspace, knowbe4),
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
     ] {

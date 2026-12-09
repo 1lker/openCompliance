@@ -86,6 +86,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   crowdstrike_falcon: ({ resources }) => count(resources.length, "tenant", "tenants"),
   microsoft_defender_endpoint: ({ resources }) => count(resources.length, "tenant", "tenants"),
   datadog: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.datadog.resources),
+  knowbe4: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.knowbe4.resources),
   jira: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.jira.resources),
   linear: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.linear.resources),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.

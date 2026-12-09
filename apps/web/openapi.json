@@ -13920,7 +13920,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -13992,7 +13992,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -14064,7 +14064,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -14156,7 +14156,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -14258,7 +14258,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, jira or linear",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, jira or linear",
             "required": true,
             "schema": {
               "type": "string"
@@ -15260,6 +15260,239 @@
           },
           "502": {
             "description": "JumpCloud was unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/knowbe4": {
+      "get": {
+        "tags": [
+          "knowbe4::routes"
+        ],
+        "operationId": "readKnowbe4Connection",
+        "responses": {
+          "200": {
+            "description": "The workspace's KnowBe4 connection, permissions, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowbe4Connection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/knowbe4/runs": {
+      "post": {
+        "tags": [
+          "knowbe4::routes"
+        ],
+        "operationId": "runKnowbe4Now",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Knowbe4OperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowbe4Connection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No KnowBe4 console is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (knowbe4_run_in_progress), collection is paused (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/knowbe4/schedule": {
+      "post": {
+        "tags": [
+          "knowbe4::routes"
+        ],
+        "operationId": "configureKnowbe4Schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Knowbe4ScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Knowbe4Connection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No KnowBe4 console is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -61934,6 +62167,7 @@
           "crowdstrike_falcon",
           "microsoft_defender_endpoint",
           "datadog",
+          "knowbe4",
           "jira",
           "linear"
         ]
@@ -74322,6 +74556,7 @@
           "jumpcloud_run_unavailable",
           "jumpcloud_seal_unavailable",
           "jumpcloud_unavailable",
+          "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
           "library_changed",
@@ -87004,6 +87239,659 @@
         },
         "additionalProperties": false
       },
+      "Knowbe4Assessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the KnowBe4 connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "sourceError",
+          "anonymizedConsole",
+          "accountName",
+          "subscriptionLevel",
+          "rosterSource",
+          "rosterComplete",
+          "campaignsObserved",
+          "cancelledCampaignsIgnored",
+          "inScope",
+          "completed",
+          "withinOnboardingGrace",
+          "overdue",
+          "incomplete",
+          "notEnrolled",
+          "undecided",
+          "excluded",
+          "people",
+          "unmatchedRosterPeople",
+          "unmatchedKnowbe4Users"
+        ],
+        "properties": {
+          "accountName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "anonymizedConsole": {
+            "type": "boolean",
+            "description": "True when KnowBe4 returned anonymized or unidentifiable user/enrolment records."
+          },
+          "campaignsObserved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "cancelledCampaignsIgnored": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incomplete": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of unset parameters that block deciding."
+          },
+          "notEnrolled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Knowbe4Outcome"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowbe4PersonResult"
+            }
+          },
+          "rosterComplete": {
+            "type": "boolean",
+            "description": "Whether the latest HR people roster was read in full."
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable name of the HR connector that supplied the people roster, if any."
+          },
+          "sourceError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Knowbe4SourceError",
+                "description": "Reporting API error that stopped collection, if any."
+              }
+            ]
+          },
+          "subscriptionLevel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedKnowbe4Users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowbe4UnmatchedUser"
+            }
+          },
+          "unmatchedRosterPeople": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowbe4UnmatchedRosterPerson"
+            }
+          },
+          "withinOnboardingGrace": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4Connection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "baseUrl",
+          "regionLabel",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The console's KnowBe4 regional Reporting API base URL, such as `https://us.api.knowbe4.com`."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a KnowBe4 console connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Knowbe4Run"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Knowbe4Parameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "regionLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regional identifier (`us`, `eu`, `ca`, `uk`, `de`)."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Knowbe4Schedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Knowbe4Scope"
+            }
+          }
+        }
+      },
+      "Knowbe4OperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4Outcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "Knowbe4Parameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "trainingWindowDays",
+          "onboardingGraceDays",
+          "excludedEmails"
+        ],
+        "properties": {
+          "excludedEmails": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized excluded work emails (`None` while unset; `Some([])` when confirmed none)."
+          },
+          "onboardingGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days of new-hire onboarding grace (`>= 0`); null while unset.",
+            "minimum": 0
+          },
+          "trainingWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum whole days (`>= 1`) since completion; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4PersonResult": {
+        "type": "object",
+        "description": "Per-person training evaluation result stored in the full DB receipt and shown on the KnowBe4\nconnection page.",
+        "required": [
+          "rosterPersonId",
+          "workEmail",
+          "department",
+          "startDate",
+          "knowbe4UserId",
+          "knowbe4Status",
+          "campaignName",
+          "moduleName",
+          "enrollmentStatus",
+          "latestCompletionAt",
+          "enrollmentCount",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "campaignName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enrollmentCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "enrollmentStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "knowbe4Status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "knowbe4UserId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "latestCompletionAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "moduleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rosterPersonId": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/Knowbe4PersonStanding"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4PersonStanding": {
+        "type": "string",
+        "description": "What the training completion rule established for one active HR person.",
+        "enum": [
+          "completed",
+          "within_onboarding_grace",
+          "overdue",
+          "incomplete",
+          "not_enrolled",
+          "completion_date_unknown",
+          "unknown_status",
+          "no_work_email",
+          "ambiguous",
+          "not_decided",
+          "excluded"
+        ]
+      },
+      "Knowbe4Run": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/Knowbe4Assessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Knowbe4RunFailure",
+                "description": "Why no API key could be read before calling KnowBe4; null when a key was read."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Knowbe4Outcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/Knowbe4RunTrigger"
+          }
+        }
+      },
+      "Knowbe4RunFailure": {
+        "type": "string",
+        "description": "Why a run failed before calling KnowBe4.",
+        "enum": [
+          "secret_unreadable"
+        ]
+      },
+      "Knowbe4RunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "Knowbe4Schedule": {
+        "type": "object",
+        "description": "The workspace's KnowBe4 schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "Knowbe4ScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4Scope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's Reporting API reads were permitted; null before the first run or\nwhen authentication failed before KnowBe4 answered on permissions."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "Knowbe4SourceError": {
+        "type": "string",
+        "description": "Why reading KnowBe4's Reporting API did not finish cleanly.",
+        "enum": [
+          "authentication",
+          "access_denied",
+          "out_of_licence",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
+      },
+      "Knowbe4UnmatchedRosterPerson": {
+        "type": "object",
+        "description": "Non-excluded active HR person who matched no active KnowBe4 user and no non-cancelled\nenrolment.",
+        "required": [
+          "rosterPersonId",
+          "workEmail",
+          "department",
+          "startDate",
+          "archivedKnowbe4UserId",
+          "standing"
+        ],
+        "properties": {
+          "archivedKnowbe4UserId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rosterPersonId": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/Knowbe4PersonStanding"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Knowbe4UnmatchedUser": {
+        "type": "object",
+        "description": "Active KnowBe4 user whose email and aliases matched no active HR roster person.",
+        "required": [
+          "userId",
+          "email",
+          "status",
+          "department",
+          "hrRosterStatus"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hrRosterStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrPersonStatus"
+              }
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "LibraryEntry": {
         "type": "object",
         "required": [
@@ -99300,6 +100188,8 @@
           "microsoft_defender_endpoint_workspace",
           "datadog_connection",
           "datadog_workspace",
+          "knowbe4_connection",
+          "knowbe4_workspace",
           "jira_connection",
           "jira_workspace",
           "linear_connection",

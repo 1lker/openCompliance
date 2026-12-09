@@ -59,6 +59,7 @@ export type WorkspaceView =
   | "crowdstrike-falcon"
   | "microsoft-defender-endpoint"
   | "datadog"
+  | "knowbe4"
   | "jira"
   | "linear"
   | "setup-check"

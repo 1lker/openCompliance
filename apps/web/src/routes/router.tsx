@@ -411,6 +411,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
   });
+  const knowBe4Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.knowbe4,
+    validateSearch: searchParams(),
+    ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
+  });
   const jiraRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.jira,
@@ -625,6 +631,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
       datadogRoute,
+      knowBe4Route,
       jiraRoute,
       linearRoute,
       setupCheckRoute,

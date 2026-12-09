@@ -54,6 +54,7 @@ pub enum Provider {
     CrowdstrikeFalcon,
     MicrosoftDefenderEndpoint,
     Datadog,
+    Knowbe4,
     Jira,
     Linear,
 }
@@ -88,6 +89,7 @@ impl Provider {
             Self::CrowdstrikeFalcon => "crowdstrike_falcon",
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
             Self::Datadog => "datadog",
+            Self::Knowbe4 => "knowbe4",
             Self::Jira => "jira",
             Self::Linear => "linear",
         }

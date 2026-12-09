@@ -23,7 +23,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, linear,
+    google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
@@ -172,6 +172,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::CrowdstrikeFalcon => ScopeKind::Tenant,
         Provider::MicrosoftDefenderEndpoint => ScopeKind::Tenant,
         Provider::Datadog => ScopeKind::Organization,
+        Provider::Knowbe4 => ScopeKind::Account,
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
     }
@@ -180,9 +181,9 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, Datadog, Jira Cloud, and Linear track decidedness separately
-/// so partial or unset-setting runs still report unread scopes, partial reasons, unset settings,
-/// and earlier complete run times.
+/// Microsoft Defender for Endpoint, Datadog, KnowBe4, Jira Cloud, and Linear track decidedness
+/// separately so partial or unset-setting runs still report unread scopes, partial reasons, unset
+/// settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
@@ -192,6 +193,7 @@ pub(super) struct Configured {
     crowdstrike_decided: bool,
     defender_decided: bool,
     datadog_decided: bool,
+    knowbe4_decided: bool,
     jira_decided: bool,
     linear_decided: bool,
     sending_domains: BTreeSet<String>,
@@ -454,6 +456,29 @@ impl Configured {
                     .await?;
         }
         listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
+        // KnowBe4 reads the deployment's regional base URL. Keeping that target in scope preserves
+        // unread scopes, partial reasons, unset settings, and earlier complete run times while
+        // `knowbe4_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut knowbe4_scopes = BTreeSet::new();
+        let mut knowbe4_decided = false;
+        if let Some(config) = knowbe4::routes::configured_for(&platforms.knowbe4, workspace) {
+            names.insert(
+                (
+                    Provider::Knowbe4.as_str(),
+                    ScopeKind::Account,
+                    config.base_url().to_owned(),
+                ),
+                config.target_name(),
+            );
+            knowbe4_scopes.insert(config.base_url().to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &knowbe4::PARAMETERS).await?;
+            knowbe4_decided =
+                knowbe4::latest_run_decided(connection, workspace, config.base_url(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
         // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
         // preserves unread scopes, partial reasons, unset settings, and earlier complete run times
         // while `jira_decided` keeps the test uncovered unless the latest run replays to a
@@ -676,6 +701,7 @@ impl Configured {
             crowdstrike_decided,
             defender_decided,
             datadog_decided,
+            knowbe4_decided,
             jira_decided,
             linear_decided,
             sending_domains,
@@ -717,6 +743,7 @@ impl Configured {
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,
+            Provider::Knowbe4 => self.knowbe4_decided,
             Provider::Jira => self.jira_decided,
             Provider::Linear => self.linear_decided,
             _ => true,
