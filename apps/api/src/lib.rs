@@ -1,4 +1,6 @@
 mod approval_example;
+mod azure_entra_groups;
+mod crates;
 mod deployment_check;
 mod installation_cli;
 mod logging;
@@ -11,608 +13,84 @@ mod setup_check;
 #[cfg(test)]
 mod test_support;
 
-/// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
-mod oidc_store {
-    pub(crate) use open_compliance_core::oidc_store::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_core::signin_throttle`, with the sign-in throttling tests that drive the
-/// router.
-mod signin_throttle {
-    pub(crate) use open_compliance_core::signin_throttle::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_core::page_cursor`, with the paging tests that drive the router.
-mod page_cursor {
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_core::people`, with the naming tests that drive the router.
-mod people {
-    #[cfg(test)]
-    pub(crate) use open_compliance_core::people::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_connectors::connector_contract`, with the contract tests that need the
-/// router's test helpers.
-mod connector_contract {
-    pub(crate) use open_compliance_connectors::connector_contract::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_connectors::connector_inventory`, with the inventory tests that hand the
-/// router a GitHub connection.
-mod connector_inventory {
-    pub(crate) use open_compliance_connectors::connector_inventory::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_github::github_repositories`, with the selection tests that hand the router a
-/// GitHub connection.
-mod github_repositories {
-    pub(crate) use open_compliance_github::github_repositories::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_github::github_routes`, with the GitHub route tests that hand the router a
-/// GitHub connection, and their harness other modules' tests use.
-mod github_routes {
-    pub(crate) use open_compliance_github::github_routes::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, crate::access::AccessPolicy,
-        crate::github_transport::AppCredentials, crate::github_transport::GitHubTransport,
-        crate::github_transport::Repository, crate::github_transport::SourceError,
-        crate::github_transport::WindowCaptures, crate::github_window_store, axum::Json,
-        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, chrono::DateTime,
-        chrono::Utc, std::num::NonZeroU64, std::time::Duration,
-    };
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_github::github_schedule`, with the catch-up tests that hand the router a
-/// GitHub connection.
-mod github_schedule {
-    pub(crate) use open_compliance_github::github_schedule::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, crate::collection_catch_up::CatchUpSettings,
-        crate::collection_catch_up::Step, crate::collection_catch_up::WindowCollector,
-        crate::github_approval::Outcome, crate::github_routes::Connection,
-        crate::github_schedule_store as schedules, crate::github_schedule_store::Scope,
-        crate::github_window_store as windows, axum::Json, axum::http::StatusCode,
-        chrono::DateTime, chrono::Utc, std::time::Duration,
-    };
-    #[cfg(test)]
-    mod catch_up_tests;
-}
-/// `open_compliance_github::github_tests`, with the settings tests that hand the router a GitHub
-/// connection and read the test catalogue.
-mod github_tests {
-    pub(crate) use open_compliance_github::github_tests::*;
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
+mod api_tokens;
+mod assignment_members;
+mod audit_engagement;
+mod aws_connector;
+mod azure;
+mod azure_devops;
+mod bamboohr;
+mod bitbucket;
+mod change_records;
+mod check_drafts;
+mod check_review;
+mod checks;
+mod cloudflare;
+mod connector_contract;
+mod connector_coverage;
+mod connector_inventory;
+mod control_register;
+mod crowdstrike_falcon;
+mod custom_rules;
+mod data_subject_requests;
+mod datadog;
+mod deel;
+mod digitalocean_connector;
+mod email_domain;
+mod entra;
+mod evidence_documents;
+mod evidence_retention;
+mod evidence_upload;
+mod external_findings;
+mod framework_packs;
+mod github_remediation;
+mod github_repositories;
+mod github_routes;
+mod github_schedule;
+mod github_tests;
+mod gitlab;
+mod google_cloud;
+mod google_routes;
+mod governance;
+mod handoff_package;
+mod heroku_connector;
+mod incidents;
+mod intune;
+mod jamf_pro;
+mod jira;
+mod jumpcloud_connector;
+mod kandji;
+mod knowbe4;
+mod linear;
+pub mod members;
+mod microsoft_defender_endpoint;
+mod mongodb_atlas_connector;
+mod my_work;
+mod netlify;
+mod notifications;
+mod oidc_store;
+mod okta_connector;
+mod onepassword;
+mod page_cursor;
+mod pagerduty_connector;
+mod people;
+mod platform_migration;
+mod processing_activities;
+mod prowler_imports;
+mod remediation_tasks;
+mod render_connector;
+mod rippling;
+mod setup_checklist;
+mod signin_throttle;
+mod slack_connector;
+mod supabase;
+mod test_catalog;
+mod trust_center;
+mod vendors;
+mod vercel;
+mod vulnerabilities;
+mod workspace_activity;
 
-/// `open_compliance_google::google_routes`, with the Google Workspace tests that drive the router
-/// with a connector configuration of their own or call handlers through the router's helper.
-mod google_routes {
-    pub(crate) use open_compliance_google::google_routes::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, axum::Extension, axum::Form, axum::Json,
-        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, axum::http::header,
-    };
-    #[cfg(test)]
-    mod tests;
-}
-mod azure_entra_groups;
-/// `open_compliance_azure::azure`, with the Azure tests that call handlers through the router's
-/// helper and read the records through router-package modules.
-mod azure {
-    pub(crate) use open_compliance_azure::azure::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_google_cloud::google_cloud`, with the Google Cloud tests that call handlers
-/// through the router's helper and read the catalogue through a router-package module.
-mod google_cloud {
-    pub(crate) use open_compliance_google_cloud::google_cloud::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_email_domain::email_domain`, with the email domain tests that hand the router a
-/// DNS resolver of their own.
-mod email_domain {
-    pub(crate) use open_compliance_email_domain::email_domain::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_slack::slack_connector`, with the Slack tests that call handlers through the
-/// router's helper, and the fake Slack other modules' tests use.
-mod slack_connector {
-    pub(crate) use open_compliance_slack::slack_connector::*;
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_aws::aws_connector`, with the AWS tests that call handlers through the
-/// router's helper.
-mod aws_connector {
-    pub(crate) use open_compliance_aws::aws_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_entra::entra`, with the Microsoft Entra ID tests that call handlers through
-/// the router's helper.
-mod entra {
-    pub(crate) use open_compliance_entra::entra::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_okta::okta_connector`, with the Okta tests that call handlers through the
-/// router's helper.
-mod okta_connector {
-    pub(crate) use open_compliance_okta::okta_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_hr::rippling`, with the Rippling tests that call handlers through the
-/// router's helper.
-mod rippling {
-    pub(crate) use open_compliance_hr::rippling::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_hr::bamboohr`, with the BambooHR tests that drive the router.
-mod bamboohr {
-    pub(crate) use open_compliance_hr::bamboohr::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_hr::deel`, with the Deel tests that drive the router.
-mod deel {
-    pub(crate) use open_compliance_hr::deel::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_jumpcloud::jumpcloud_connector`, with the JumpCloud tests that call handlers
-/// through the router's helper.
-mod jumpcloud_connector {
-    pub(crate) use open_compliance_jumpcloud::jumpcloud_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_supabase::supabase`, with the Supabase tests that call handlers through the
-/// router's helper.
-mod supabase {
-    pub(crate) use open_compliance_supabase::supabase::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_vercel::vercel`, with the Vercel tests that call handlers through the
-/// router's helper.
-mod vercel {
-    pub(crate) use open_compliance_vercel::vercel::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_cloudflare::cloudflare`, with the Cloudflare tests that call handlers through
-/// the router's helper.
-mod cloudflare {
-    pub(crate) use open_compliance_cloudflare::cloudflare::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_netlify::netlify`, with the Netlify tests that call handlers through the
-/// router's helper.
-mod netlify {
-    pub(crate) use open_compliance_netlify::netlify::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_heroku::heroku_connector`, with the Heroku router tests.
-mod heroku_connector {
-    pub(crate) use open_compliance_heroku::heroku_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_render::render_connector`, with the Render router tests.
-mod render_connector {
-    pub(crate) use open_compliance_render::render_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_digitalocean::digitalocean_connector`, with the DigitalOcean router tests.
-mod digitalocean_connector {
-    pub(crate) use open_compliance_digitalocean::digitalocean_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_mongodb_atlas::mongodb_atlas_connector`, with the MongoDB Atlas router tests.
-mod mongodb_atlas_connector {
-    pub(crate) use open_compliance_mongodb_atlas::mongodb_atlas_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_intune::intune`, with the Microsoft Intune tests that call handlers through
-/// the router's helper.
-mod intune {
-    pub(crate) use open_compliance_intune::intune::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_jamf_pro::jamf_pro`, with the Jamf Pro tests that call handlers through the
-/// router's helper.
-mod jamf_pro {
-    pub(crate) use open_compliance_jamf_pro::jamf_pro::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_kandji::kandji`, with the Kandji (Iru) tests that call handlers through the
-/// router's helper.
-mod kandji {
-    pub(crate) use open_compliance_kandji::kandji::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_azure_devops::azure_devops`, with router tests for Azure DevOps routes.
-mod azure_devops {
-    pub(crate) use open_compliance_azure_devops::azure_devops::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_bitbucket::bitbucket`, with router tests for Bitbucket Cloud routes.
-mod bitbucket {
-    pub(crate) use open_compliance_bitbucket::bitbucket::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_gitlab::gitlab`, with router tests for GitLab routes.
-mod gitlab {
-    pub(crate) use open_compliance_gitlab::gitlab::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_crowdstrike_falcon::crowdstrike_falcon`, with the CrowdStrike Falcon tests
-/// that drive the router.
-mod crowdstrike_falcon {
-    pub(crate) use open_compliance_crowdstrike_falcon::crowdstrike_falcon::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint`, with the Microsoft
-/// Defender for Endpoint tests that drive the router.
-mod microsoft_defender_endpoint {
-    pub(crate) use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
-mod datadog {
-    pub(crate) use open_compliance_datadog::datadog::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_knowbe4::knowbe4`, with the KnowBe4 tests that drive the router.
-mod knowbe4 {
-    pub(crate) use open_compliance_knowbe4::knowbe4::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_onepassword::onepassword`, with the 1Password tests that drive the router.
-mod onepassword {
-    pub(crate) use open_compliance_onepassword::onepassword::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_pagerduty::pagerduty_connector`, with the PagerDuty tests that drive the
-/// router.
-mod pagerduty_connector {
-    pub(crate) use open_compliance_pagerduty::pagerduty_connector::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_jira::jira`, with the Jira Cloud + JSM tests that drive the router.
-mod jira {
-    pub(crate) use open_compliance_jira::jira::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_linear::linear`, with the Linear tests that drive the router.
-mod linear {
-    pub(crate) use open_compliance_linear::linear::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
-mod api_tokens {
-    pub(crate) use open_compliance_identity::api_tokens::*;
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_controls::custom_rules`, with the custom rule tests that drive the router.
-mod custom_rules {
-    pub(crate) use open_compliance_controls::custom_rules::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::change_records`, with the non-code change register tests that drive
-/// the router.
-mod change_records {
-    pub(crate) use open_compliance_controls::change_records::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::evidence_upload`, with the token evidence upload tests that drive
-/// the router.
-mod evidence_upload {
-    pub(crate) use open_compliance_controls::evidence_upload::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
-pub mod members {
-    pub use open_compliance_identity::members::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::control_register`, with the control register tests that drive the
-/// router with other modules' test helpers, and the helpers other modules' tests use.
-mod control_register {
-    pub(crate) use open_compliance_controls::control_register::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, crate::access::Role, axum::http::HeaderMap,
-        axum::http::StatusCode, chrono::DateTime, chrono::NaiveDate, chrono::Utc,
-    };
-    /// `open_compliance_controls::control_register::starter_controls`, with the starter library
-    /// tests that use the control register's test helpers.
-    pub(crate) mod starter_controls {
-        pub(crate) use open_compliance_controls::control_register::starter_controls::*;
-        #[cfg(test)]
-        mod tests;
-    }
-    /// `open_compliance_controls::control_register::evidence_items`, with the evidence item tests
-    /// that adopt starter entries and link documents through the router.
-    pub(crate) mod evidence_items {
-        pub(crate) use open_compliance_controls::control_register::evidence_items::*;
-        #[cfg(test)]
-        mod tests;
-    }
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_controls::external_findings`, with the finding tests that drive the router,
-/// and its report file module.
-mod external_findings {
-    pub(crate) use open_compliance_controls::external_findings::*;
-    #[cfg(test)]
-    use {crate::AppState, crate::access, crate::access::Role};
-    #[cfg(test)]
-    mod tests;
-    /// `open_compliance_controls::external_findings::report_files`, with the report file tests that
-    /// hand the router upload limits of their own and open the database the way the CLI does.
-    pub(crate) mod report_files {
-        pub(crate) use open_compliance_controls::external_findings::report_files::*;
-        #[cfg(test)]
-        use {
-            crate::AppState, crate::access, crate::evidence_documents::settings::DocumentLimits,
-            axum::Extension, axum::http::HeaderMap, axum::http::StatusCode,
-            axum::response::Response,
-        };
-        #[cfg(test)]
-        mod tests;
-    }
-}
-/// `open_compliance_controls::framework_packs`, with the framework pack tests that use the control
-/// register's test helpers.
-mod framework_packs {
-    pub(crate) use open_compliance_controls::framework_packs::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::check_review`, with the check review tests that seed the approval
-/// example.
-mod check_review {
-    pub(crate) use open_compliance_controls::check_review::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::prowler_imports`, with the full-scan import acceptance tests that
-/// drive the router, PostgreSQL, and `EvidenceStore`.
-mod prowler_imports {
-    pub(crate) use open_compliance_controls::prowler_imports::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::check_drafts`, with the draft tests that hand the router a provider
-/// of their own.
-mod check_drafts {
-    pub(crate) use open_compliance_controls::check_drafts::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::evidence_documents`, with the document tests that hand the router
-/// upload limits of their own.
-mod evidence_documents {
-    pub(crate) use open_compliance_controls::evidence_documents::*;
-    #[cfg(test)]
-    use {
-        self::settings::DocumentLimits, crate::AppState, crate::access, crate::access::Role,
-        crate::evidence_store, crate::evidence_store::EvidenceStore, crate::people::PersonRef,
-        axum::Extension, axum::body::Bytes, axum::http::StatusCode, axum::response::Response,
-        chrono::Utc,
-    };
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_controls::test_catalog`, with the catalogue tests that hand the router a GitHub
-/// connection, and the helpers other modules' tests use.
-mod test_catalog {
-    pub(crate) use open_compliance_controls::test_catalog::*;
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_controls::vulnerabilities`, with the vulnerability register tests that drive
-/// the router.
-mod vulnerabilities {
-    pub(crate) use open_compliance_controls::vulnerabilities::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_remediation::remediation_tasks`, with the task tests that drive the router, and
-/// the helpers other modules' tests use.
-mod remediation_tasks {
-    pub(crate) use open_compliance_remediation::remediation_tasks::*;
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_audit::audit_engagement`, with the engagement tests that use the handoff
-/// package's test helpers.
-mod audit_engagement {
-    pub(crate) use open_compliance_audit::audit_engagement::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, crate::github_store, axum::http::StatusCode,
-        chrono::NaiveDate, sha2::Digest, sha2::Sha256,
-    };
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::handoff_package`, with the router with package signing set up that
-/// other modules' route tests use.
-mod handoff_package {
-    pub(crate) use open_compliance_audit::handoff_package::*;
-    #[cfg(test)]
-    mod signed_app;
-    #[cfg(test)]
-    pub(crate) use signed_app::signed_app;
-}
-/// `open_compliance_audit::platform_migration`, with the migration tests that drive the router.
-mod platform_migration {
-    pub(crate) use open_compliance_audit::platform_migration::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::governance`, with the governance tests that drive the router.
-mod governance {
-    pub(crate) use open_compliance_audit::governance::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::processing_activities`, with the processing register tests that drive
-/// the router.
-mod processing_activities {
-    pub(crate) use open_compliance_audit::processing_activities::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::incidents`, with the incident register tests that drive the router.
-mod incidents {
-    pub(crate) use open_compliance_audit::incidents::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::trust_center`, with the Trust Center tests that drive the router.
-mod trust_center {
-    pub(crate) use open_compliance_audit::trust_center::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
-/// helpers and the GitHub test harness.
-mod vendors {
-    pub(crate) use open_compliance_audit::vendors::*;
-    #[cfg(test)]
-    use {
-        crate::AppState, crate::access, crate::access::Member, crate::access::Role,
-        crate::config::DueSoonWindow, crate::control_register::PAGE_SIZE,
-        crate::control_register::TEXT_MAX, crate::control_register::TODAY_UTC,
-        axum::http::StatusCode, chrono::Utc,
-    };
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::data_subject_requests`, with the DSR API integration tests that drive
-/// the router.
-mod data_subject_requests {
-    pub(crate) use open_compliance_audit::data_subject_requests::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_audit::evidence_retention`, with the evidence retention, legal hold,
-/// redaction, restricted export, withdrawal, and DSR erasure integration tests that drive the
-/// router.
-mod evidence_retention {
-    pub(crate) use open_compliance_audit::evidence_retention::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_views::my_work`, with the work queue tests that use the control register's
-/// test helpers, and the helpers other modules' tests use.
-mod my_work {
-    pub(crate) use open_compliance_views::my_work::*;
-    #[cfg(test)]
-    use {
-        self::sources::SOURCES, crate::AppState, crate::access, crate::access::Role,
-        crate::config::DueSoonWindow, crate::control_register::PAGE_SIZE,
-        crate::control_register::TODAY_UTC,
-    };
-    #[cfg(test)]
-    pub(crate) mod tests;
-}
-/// `open_compliance_views::notifications`, with the notification tests that use the control
-/// register's test helpers.
-mod notifications {
-    pub(crate) use open_compliance_views::notifications::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_views::connector_coverage`, with the coverage tests that use the test
-/// catalogue's test helpers.
-mod connector_coverage {
-    pub(crate) use open_compliance_views::connector_coverage::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_views::setup_checklist`, with the checklist tests that drive the router.
-mod setup_checklist {
-    pub(crate) use open_compliance_views::setup_checklist::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_connectors::checks`, with the check tests that drive the router.
-mod checks {
-    pub(crate) use open_compliance_connectors::checks::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_github::github_remediation`, with the remediation tests that drive the router.
-mod github_remediation {
-    pub(crate) use open_compliance_github::github_remediation::*;
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_identity::assignment_members`, with the member picker tests that drive the
-/// router.
-mod assignment_members {
-    pub(crate) use open_compliance_identity::assignment_members::*;
-    #[cfg(test)]
-    use {crate::AppState, crate::access, crate::access::Role, axum::http::StatusCode};
-    #[cfg(test)]
-    mod tests;
-}
-/// `open_compliance_views::workspace_activity`, with the activity tests that drive the router.
-mod workspace_activity {
-    pub(crate) use open_compliance_views::workspace_activity::*;
-    #[cfg(test)]
-    use {crate::AppState, crate::access, axum::http::StatusCode};
-    #[cfg(test)]
-    mod tests;
-}
 use std::{
     any::Any,
     env,
@@ -641,32 +119,11 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
-#[cfg(test)]
-use open_compliance_connectors::{collection_catch_up, hr_roster};
-#[cfg(test)]
-use open_compliance_controls::check_review_store;
-use open_compliance_controls::{connector_record, restore_drills};
-#[cfg(test)]
-use open_compliance_core::capabilities;
-use open_compliance_core::{
-    access, api_core, api_tokens::Scope, config, errors, evidence_store, installation_identity,
-    limits, oidc_provider, route_guard, server_secret,
-};
-use open_compliance_github::{github_inventory, github_store, portable_bundle};
-#[cfg(test)]
-use open_compliance_github::{github_schedule_store, github_window_store};
-use open_compliance_github_client::{github_approval, github_transport};
-use open_compliance_google::google_schedule;
-use open_compliance_identity::oidc_routes;
-#[cfg(test)]
-use open_compliance_views::test_catalog_view;
-use open_compliance_views::{
-    connector_inventory_routes, iso27001_isms, needs_attention, policy_reminders,
-    test_catalog_routes, test_settings_routes,
-};
+use open_compliance_core::api_tokens::Scope;
+
+pub(crate) use crates::*;
 
 use access::{AccessPolicy, Role};
-use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
 use checks::{
     Check, CheckCursor, CheckDetail, CheckSummaries, Overview,
     export::{ExportRequest, finish_export, scoped_export},
