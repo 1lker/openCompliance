@@ -1055,12 +1055,15 @@ test.describe("Google Workspace Directory operator screen", () => {
     // 5. Latest 404 -> Google Workspace unavailable
     latestMode = 404;
     await page.reload();
+    const unavailableAlert = page.getByRole("main").getByRole("alert").filter({ hasText: "Google Workspace is unavailable" });
     await expect(
-      page.getByRole("heading", {
+      unavailableAlert.getByRole("heading", {
         name: "Google Workspace is unavailable",
         exact: true,
       }),
     ).toBeVisible();
+    await expect(unavailableAlert.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
+    await expect(unavailableAlert.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);

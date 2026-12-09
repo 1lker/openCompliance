@@ -1,8 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useId, useState } from "react";
@@ -16,7 +14,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -81,12 +79,11 @@ function PageNotice({
 }) {
   if (refreshFailed) {
     return (
-      <Banner
-        status="warning"
-        role="status"
+      <PageFailure
+        kind="refresh"
         title="Google Workspace data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={onRefresh} />}
+        loadedAt={loadedAt}
+        onRetry={onRefresh}
       />
     );
   }
@@ -194,17 +191,18 @@ export default function GoogleWorkspaceConnector({
   if (viewState.kind === "scope_unavailable") {
     return (
       <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
-        <EmptyState
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
           title="Google Workspace is unavailable"
           description="This workspace cannot run Google Workspace collections."
-          headingLevel={2}
-          actions={
+          action={(
             <Button
               label="Check again"
               variant="secondary"
               onClick={() => onAccessChange()}
             />
-          }
+          )}
         />
       </Page>
     );
@@ -213,12 +211,12 @@ export default function GoogleWorkspaceConnector({
   if (viewState.kind === "error") {
     return (
       <Page type="connection" mark={GWS_MARK} breadcrumbs={GOOGLE_WORKSPACE_BREADCRUMBS} actions={null}>
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>Could not load Google Workspace</Heading>}
+        <PageFailure
+          kind="load"
+          headingLevel={2}
+          title="Could not load Google Workspace"
           description="The latest collection could not be retrieved. Try again."
-          endContent={<Button label="Retry" onClick={refresh} />}
+          onRetry={refresh}
         />
       </Page>
     );
@@ -243,12 +241,11 @@ export default function GoogleWorkspaceConnector({
         headingId={headingId}
         actions={null}
         notice={viewState.refreshFailed ? (
-          <Banner
-            status="warning"
-            role="status"
+          <PageFailure
+            kind="refresh"
             title="Google Workspace data could not be refreshed"
-            description={<>Showing results loaded at <DateText value={viewState.loadedAt} withTime />.</>}
-            endContent={<Button label="Retry" onClick={refresh} />}
+            loadedAt={viewState.loadedAt}
+            onRetry={refresh}
           />
         ) : undefined}
       >

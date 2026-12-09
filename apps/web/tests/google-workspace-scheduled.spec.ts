@@ -625,7 +625,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
   test("shows NotSetUp with no server variable name when scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
     await openScreen(page, () => googleStatusReply({ unattended: "not_set_up" }));
     const access = page.getByRole("region", { name: "Access", exact: true });
-    await expectNotSetUp(access.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true });
+    await expectNotSetUp(access.getByRole("group", { name: "Scheduled collection", exact: true }), { isOperator: true, inSetupCheck: false });
     await expect(page.getByRole("region", { name: "Scheduled collection" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /Schedule/i })).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);

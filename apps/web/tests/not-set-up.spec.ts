@@ -37,6 +37,7 @@ const notSetUpConnectors: ReadonlyArray<{
   name: string;
   path: string;
   apiPath: string;
+  inSetupCheck?: boolean;
   payload: Record<string, unknown>;
 }> = [
   {
@@ -360,6 +361,7 @@ const notSetUpConnectors: ReadonlyArray<{
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",
+    inSetupCheck: false,
     payload: {
       configured: false, installMethod: "oauth", requiredScopes: ["users:read"], connection: null, latestRun: null,
       health: "not_configured", enterpriseInstallOffered: false,
@@ -462,7 +464,7 @@ for (const connector of notSetUpConnectors) {
     expect(headingId, `${connector.name} page h1 carries an id`).toBeTruthy();
 
     const group = page.getByRole("group", { name: connector.name, exact: true });
-    await expectNotSetUp(group, { isOperator: true });
+    await expectNotSetUp(group, { isOperator: true, inSetupCheck: connector.inSetupCheck });
     await expect(group).toHaveAttribute("aria-labelledby", headingId!);
     await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
