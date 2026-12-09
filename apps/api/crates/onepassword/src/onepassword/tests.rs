@@ -54,7 +54,11 @@ fn day(value: &str) -> NaiveDate {
     value.parse().unwrap()
 }
 
-fn base_inputs(observed_at: DateTime<Utc>, users: Vec<User>, roster: Option<RosterSnapshot>) -> Inputs {
+fn base_inputs(
+    observed_at: DateTime<Utc>,
+    users: Vec<User>,
+    roster: Option<RosterSnapshot>,
+) -> Inputs {
     Inputs {
         observed_at,
         window_from: observed_at - chrono::Duration::days(120),
@@ -85,14 +89,21 @@ fn config_validates_regions_account_id_policy_and_redacts_secrets() {
     let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
     // Disabled when no settings are present.
-    assert!(Config::from_settings(&policy, true, lookup(&[])).unwrap().is_none());
+    assert!(
+        Config::from_settings(&policy, true, lookup(&[]))
+            .unwrap()
+            .is_none()
+    );
 
     // Accepts all four official regional HTTPS origins.
     for (url, expected_label) in [
         ("https://api.1password.com", "1Password.com (US)"),
         ("https://api.1password.ca", "1Password.ca (CA)"),
         ("https://api.1password.eu", "1Password.eu (EU)"),
-        ("https://api.ent.1password.com", "ent.1password.com (Enterprise)"),
+        (
+            "https://api.ent.1password.com",
+            "ent.1password.com (Enterprise)",
+        ),
     ] {
         let (parsed, label) = parse_region_origin(url).expect(url);
         assert_eq!(label, expected_label);
@@ -125,10 +136,16 @@ fn config_validates_regions_account_id_policy_and_redacts_secrets() {
 
     let valid_entries = [
         ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
-        ("OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL", "https://api.1password.com"),
+        (
+            "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+            "https://api.1password.com",
+        ),
         ("OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID", ACCOUNT_ID),
         ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", CLIENT_ID),
-        ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE", "/run/secrets/op-secret"),
+        (
+            "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+            "/run/secrets/op-secret",
+        ),
     ];
 
     // Refuses public demo and missing shared OIDC.
@@ -212,7 +229,10 @@ async fn oauth_uses_basic_auth_only_and_classifies_token_failures() {
     assert_eq!(refused.failure, Some(Failure::TokenRefused));
     assert_eq!(refused.health.state, HealthState::Revoked);
     assert_eq!(refused.health.reason, None);
-    assert_eq!(refused.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        refused.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
 
     // 429 retry recovers on second attempt.
     fake.set_token_pages(vec![
@@ -242,12 +262,18 @@ async fn oauth_uses_basic_auth_only_and_classifies_token_failures() {
         StatusCode::TOO_MANY_REQUESTS,
         json!({ "error": "slow_down" }),
     )]);
-    let err = client.token(CLIENT_ID, &secret, deadline).await.unwrap_err();
+    let err = client
+        .token(CLIENT_ID, &secret, deadline)
+        .await
+        .unwrap_err();
     assert_eq!(err, TokenFailure::RateLimited);
 
     // 500 -> TokenFailure::Unavailable.
     fake.set_token_pages(vec![Page::raw(StatusCode::INTERNAL_SERVER_ERROR, "down")]);
-    let err = client.token(CLIENT_ID, &secret, deadline).await.unwrap_err();
+    let err = client
+        .token(CLIENT_ID, &secret, deadline)
+        .await
+        .unwrap_err();
     assert_eq!(err, TokenFailure::Unavailable);
 }
 
@@ -274,7 +300,12 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
         USERS_FIRST_PAGE,
         vec![Page::ok(users_page(
             vec![
-                op_user("U1", "ana@northwind.example", Some("Ana"), Some("SUSPENDED")),
+                op_user(
+                    "U1",
+                    "ana@northwind.example",
+                    Some("Ana"),
+                    Some("SUSPENDED"),
+                ),
                 op_user("U2", "ben@northwind.example", Some("Ben"), Some("ACTIVE")),
             ],
             Some("cursor-u-2"),
@@ -416,7 +447,10 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
     // Empty `{}` users response -> InsufficientEvidence (SourceUnavailable), never Passed.
     fake.set(USERS_FIRST_PAGE, vec![Page::ok(json!({}))]);
     let empty_users = observe(&config, Some(roster.clone()), &settings, deadline).await;
-    assert_eq!(empty_users.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        empty_users.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(
         empty_users.receipt.assessment.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
@@ -435,10 +469,16 @@ async fn pagination_dedup_cursor_loop_empty_users_scim_and_events_v3_quirks() {
         )],
     );
     let scim = observe(&config, Some(roster.clone()), &settings, deadline).await;
-    assert_eq!(scim.receipt.inputs.users_error, Some(SourceError::ScimUnsupported));
+    assert_eq!(
+        scim.receipt.inputs.users_error,
+        Some(SourceError::ScimUnsupported)
+    );
     assert_eq!(scim.receipt.inputs.audit_events_error, None); // ran independently!
     assert!(scim.receipt.assessment.scim_unsupported);
-    assert_eq!(scim.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        scim.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
     assert_eq!(scim.health.state, HealthState::Degraded);
     assert_eq!(scim.health.reason, Some(CoverageReason::SourceUnavailable));
 
@@ -546,8 +586,18 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
         now,
         vec![
             hr_person("p1", HrStatus::Active, Some("ana@northwind.example"), None),
-            hr_person("p-miss", HrStatus::Active, Some("dan@northwind.example"), None),
-            hr_person("p-new", HrStatus::NotStarted, Some("newbie@northwind.example"), None),
+            hr_person(
+                "p-miss",
+                HrStatus::Active,
+                Some("dan@northwind.example"),
+                None,
+            ),
+            hr_person(
+                "p-new",
+                HrStatus::NotStarted,
+                Some("newbie@northwind.example"),
+                None,
+            ),
         ],
     ));
     let inputs = base_inputs(now, users.clone(), Some(roster_missing));
@@ -576,9 +626,17 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
     let roster_suspended = RosterSnapshot::from_recorded(complete_roster(
         Provider::Rippling,
         now,
-        vec![hr_person("p2", HrStatus::Active, Some("ben@northwind.example"), None)],
+        vec![hr_person(
+            "p2",
+            HrStatus::Active,
+            Some("ben@northwind.example"),
+            None,
+        )],
     ));
-    let assessment_susp = assess(&base_inputs(now, users.clone(), Some(roster_suspended)), &settings);
+    let assessment_susp = assess(
+        &base_inputs(now, users.clone(), Some(roster_suspended)),
+        &settings,
+    );
     assert_eq!(assessment_susp.outcome, Outcome::Failed);
     assert_eq!(
         assessment_susp.people[0].standing,
@@ -631,14 +689,22 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
     assert_eq!(check_unset.blocking_settings(), [LEAVER_GRACE_DAYS.key]);
     let bundle_unset = portable::export("northwind", &check_unset).unwrap();
     let verified_unset = bundle_unset.replay_judged([RULE], &[JUDGE]).unwrap();
-    assert_eq!(verified_unset.outcome, ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        verified_unset.outcome,
+        ContractOutcome::InsufficientEvidence
+    );
 
     // 5. Mixed Fail + LeaverGraceNotSet MUST strip SettingNotSet, clear missing_parameters & blocking_settings!
     let roster_mixed = RosterSnapshot::from_recorded(complete_roster(
         Provider::Rippling,
         now,
         vec![
-            hr_person("p-miss", HrStatus::Active, Some("dan@northwind.example"), None),
+            hr_person(
+                "p-miss",
+                HrStatus::Active,
+                Some("dan@northwind.example"),
+                None,
+            ),
             hr_person(
                 "p3",
                 HrStatus::Leaver,
@@ -706,11 +772,22 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
     let roster_ambig = RosterSnapshot::from_recorded(complete_roster(
         Provider::Rippling,
         now,
-        vec![hr_person("p1", HrStatus::Active, Some("ana@northwind.example"), None)],
+        vec![hr_person(
+            "p1",
+            HrStatus::Active,
+            Some("ana@northwind.example"),
+            None,
+        )],
     ));
-    let assessment_ambig = assess(&base_inputs(now, collided_users, Some(roster_ambig)), &settings);
+    let assessment_ambig = assess(
+        &base_inputs(now, collided_users, Some(roster_ambig)),
+        &settings,
+    );
     assert_eq!(assessment_ambig.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(assessment_ambig.people[0].standing, PersonStanding::Ambiguous);
+    assert_eq!(
+        assessment_ambig.people[0].standing,
+        PersonStanding::Ambiguous
+    );
     assert!(assessment_ambig.unmatched_accounts.is_empty());
 
     // 8. Missing/incomplete HR roster leaves 1Password health Verified and outcomes InsufficientEvidence.
@@ -726,7 +803,10 @@ fn evaluation_truth_table_mixed_fail_grace_unmatched_and_replay() {
         assess(&inputs_incomplete, &settings).outcome,
         Outcome::InsufficientEvidence
     );
-    assert_eq!(run_health(&inputs_incomplete, None).state, HealthState::Verified);
+    assert_eq!(
+        run_health(&inputs_incomplete, None).state,
+        HealthState::Verified
+    );
 
     // 9. Calendar overflow safety on NaiveDate::MAX + grace days.
     let overflow_inputs = JudgedInputs {

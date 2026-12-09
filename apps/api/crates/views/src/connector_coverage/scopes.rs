@@ -293,8 +293,7 @@ impl Configured {
         // latest run for that account and base URL did not reach a decided outcome under current
         // settings, no result counts.
         let mut onepassword_scopes = BTreeSet::new();
-        if let Some(config) =
-            onepassword::routes::configured_for(&platforms.onepassword, workspace)
+        if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace)
         {
             let settings =
                 test_settings::resolve(connection, workspace, &onepassword::PARAMETERS).await?;

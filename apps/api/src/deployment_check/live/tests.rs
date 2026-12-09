@@ -4158,7 +4158,10 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
                 "WX52YXL2MVEPBK43P3R4XMWKXI",
             ),
             ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
-            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE", secret_file),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                secret_file,
+            ),
         ]),
     );
 
@@ -4198,7 +4201,11 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
             .unwrap()
             .contains("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE")
     );
-    assert!(!serde_json::to_string(&ready).unwrap().contains(secret_sentinel));
+    assert!(
+        !serde_json::to_string(&ready)
+            .unwrap()
+            .contains(secret_sentinel)
+    );
     assert_probe(
         &onepassword::probes(&configured, Scope::Workspace("other")).await[0],
         ProbeId::OnepasswordConnection,

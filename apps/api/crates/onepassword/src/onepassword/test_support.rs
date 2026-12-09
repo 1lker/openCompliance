@@ -180,12 +180,7 @@ pub fn incomplete_roster(provider: Provider, as_of: DateTime<Utc>) -> Recorded {
 }
 
 /// Builds one 1Password user JSON object as returned by `GET /v1/accounts/{account}/users`.
-pub fn op_user(
-    id: &str,
-    email: &str,
-    display_name: Option<&str>,
-    state: Option<&str>,
-) -> Value {
+pub fn op_user(id: &str, email: &str, display_name: Option<&str>, state: Option<&str>) -> Value {
     let mut obj = serde_json::Map::new();
     obj.insert("id".to_owned(), json!(id));
     obj.insert("email".to_owned(), json!(email));
@@ -557,7 +552,8 @@ async fn handle(
         let has_time_window = params
             .iter()
             .any(|(k, _)| k == "start_time" || k == "end_time");
-        if empty_page_token || (uri.path() == AUDIT_EVENTS_PATH && has_page_token && has_time_window)
+        if empty_page_token
+            || (uri.path() == AUDIT_EVENTS_PATH && has_page_token && has_time_window)
         {
             return Page::json_status(
                 StatusCode::BAD_REQUEST,
@@ -592,8 +588,8 @@ async fn handle(
     {
         inner.first_events_hits += 1;
         let hit = inner.first_events_hits;
-        let page = inner.first_events_pages[(hit - 1).min(inner.first_events_pages.len() - 1)]
-            .clone();
+        let page =
+            inner.first_events_pages[(hit - 1).min(inner.first_events_pages.len() - 1)].clone();
         return page.into_response();
     }
 

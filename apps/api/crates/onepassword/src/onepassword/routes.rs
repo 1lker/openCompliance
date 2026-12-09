@@ -260,11 +260,8 @@ async fn read_connection(
             });
             if failure.is_none() {
                 let token_scopes = receipt.inputs.token_scopes.as_deref();
-                scopes[0].granted = scope_granted(
-                    receipt.inputs.users_error,
-                    token_scopes,
-                    rules::USERS_SCOPE,
-                );
+                scopes[0].granted =
+                    scope_granted(receipt.inputs.users_error, token_scopes, rules::USERS_SCOPE);
                 scopes[1].granted = scope_granted(
                     receipt.inputs.audit_events_error,
                     token_scopes,

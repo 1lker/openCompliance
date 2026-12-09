@@ -846,13 +846,15 @@ pub(crate) async fn sources(
             .await
             .map_err(errors::database_unavailable)?
         {
-            CollectionState::Connected => match health::current(tx, workspace, Provider::Onepassword)
-                .await
-                .map_err(errors::database_unavailable)?
-            {
-                HealthState::NotConfigured => HealthState::Configured,
-                recorded => recorded,
-            },
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::Onepassword)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
             CollectionState::NotConfigured | CollectionState::Disconnected => {
                 HealthState::NotConfigured
             }

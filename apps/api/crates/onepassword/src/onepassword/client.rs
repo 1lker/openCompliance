@@ -31,7 +31,10 @@ pub const REGION_ORIGINS: [(&str, &str); 4] = [
     ("https://api.1password.com", "1Password.com (US)"),
     ("https://api.1password.ca", "1Password.ca (CA)"),
     ("https://api.1password.eu", "1Password.eu (EU)"),
-    ("https://api.ent.1password.com", "ent.1password.com (Enterprise)"),
+    (
+        "https://api.ent.1password.com",
+        "ent.1password.com (Enterprise)",
+    ),
 ];
 
 /// OAuth 2.0 client-credentials token endpoint path.
@@ -384,10 +387,7 @@ fn error_text_lower(bytes: &[u8]) -> (Option<String>, String) {
         let joined = parts.join(" ").to_ascii_lowercase();
         return (code, joined);
     }
-    (
-        None,
-        String::from_utf8_lossy(bytes).to_ascii_lowercase(),
-    )
+    (None, String::from_utf8_lossy(bytes).to_ascii_lowercase())
 }
 
 fn mentions_scim(text: &str) -> bool {
@@ -945,12 +945,8 @@ impl OnePassword {
         loop {
             page_number += 1;
             let first = page_number == 1;
-            let url = self.audit_events_url(
-                account_id,
-                window_from,
-                end_time,
-                page_token.as_deref(),
-            );
+            let url =
+                self.audit_events_url(account_id, window_from, end_time, page_token.as_deref());
             let bytes = match self.fetch_events_page(url, token, deadline).await {
                 Ok(bytes) => bytes,
                 Err(error) => {
@@ -1063,9 +1059,12 @@ impl OnePassword {
                     }
                     // For user.mfa.* (and non-account MFA events), prefer target with type == "user"
                     // (covers admin modifying a user's MFA), falling back to actor.
-                    let user_target = event.targets.as_deref().unwrap_or(&[]).iter().find(|t| {
-                        t.kind.as_deref().map(str::trim) == Some("user")
-                    });
+                    let user_target = event
+                        .targets
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .find(|t| t.kind.as_deref().map(str::trim) == Some("user"));
                     let target_id = user_target
                         .and_then(|t| t.id.as_deref())
                         .map(str::trim)

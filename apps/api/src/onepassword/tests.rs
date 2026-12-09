@@ -70,7 +70,12 @@ async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (Sta
     )
 }
 
-async fn post_raw(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
+async fn post_raw(
+    deployment: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Vec<u8>) {
     let response = deployment
         .clone()
         .oneshot(
@@ -279,8 +284,18 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
         Provider::Rippling,
         now,
         vec![
-            hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
-            hr_person("p-ben", HrStatus::Active, Some("ben@northwind.example"), None),
+            hr_person(
+                "p-ana",
+                HrStatus::Active,
+                Some("ana@northwind.example"),
+                None,
+            ),
+            hr_person(
+                "p-ben",
+                HrStatus::Active,
+                Some("ben@northwind.example"),
+                None,
+            ),
             hr_person(
                 "p-cleo",
                 HrStatus::Leaver,
@@ -309,7 +324,10 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
         .iter()
         .filter_map(|item| item["entryId"].as_str())
         .collect();
-    assert!(starter_ids.contains(&"leavers-and-movers"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"leavers-and-movers"),
+        "{starter_ids:?}"
+    );
     assert!(starter_ids.contains(&"access-requests"), "{starter_ids:?}");
 
     let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
@@ -374,11 +392,23 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
     assert_eq!(connection["latestRun"]["assessment"]["activeEnrolled"], 2);
     assert_eq!(connection["latestRun"]["assessment"]["leaversTotal"], 1);
     assert_eq!(connection["latestRun"]["assessment"]["leaversSatisfied"], 1);
-    assert_eq!(connection["latestRun"]["assessment"]["rosterSource"], "Rippling");
-    assert_eq!(connection["latestRun"]["assessment"]["rosterComplete"], true);
-    assert_eq!(connection["latestRun"]["assessment"]["scimUnsupported"], false);
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterSource"],
+        "Rippling"
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterComplete"],
+        true
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["scimUnsupported"],
+        false
+    );
     assert_eq!(connection["latestRun"]["assessment"]["lookbackDays"], 120);
-    assert_eq!(connection["latestRun"]["assessment"]["signInEventsTotal"], 2);
+    assert_eq!(
+        connection["latestRun"]["assessment"]["signInEventsTotal"],
+        2
+    );
     assert_eq!(connection["latestRun"]["assessment"]["mfaEventsTotal"], 1);
     let check_id = connection["latestRun"]["checkId"]
         .as_str()
@@ -535,14 +565,29 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
         Provider::Rippling,
         now + chrono::Duration::seconds(1),
         vec![
-            hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
-            hr_person("p-ben", HrStatus::Leaver, Some("ben@northwind.example"), Some(past_date)),
+            hr_person(
+                "p-ana",
+                HrStatus::Active,
+                Some("ana@northwind.example"),
+                None,
+            ),
+            hr_person(
+                "p-ben",
+                HrStatus::Leaver,
+                Some("ben@northwind.example"),
+                Some(past_date),
+            ),
         ],
     );
     let mut conn = pool.acquire().await.unwrap();
-    hr_roster::record(&mut conn, &workspace, roster_overdue.provider, &roster_overdue.roster)
-        .await
-        .unwrap();
+    hr_roster::record(
+        &mut conn,
+        &workspace,
+        roster_overdue.provider,
+        &roster_overdue.roster,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let (status, _) = post(
         &deployment,
@@ -596,10 +641,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     recorded_onepassword_runs(&pool, &workspace, 4).await;
     let (_, r4) = get(&deployment, "/api/connectors/onepassword", &operator).await;
     assert_eq!(r4["latestRun"]["outcome"], "failed");
-    assert_eq!(
-        r4["latestRun"]["assessment"]["leaversActivePastGrace"],
-        1
-    );
+    assert_eq!(r4["latestRun"]["assessment"]["leaversActivePastGrace"], 1);
     let r4_check = r4["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, r4_check).await;
     assert_eq!(
@@ -615,14 +657,29 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
         Provider::Rippling,
         now + chrono::Duration::seconds(2),
         vec![
-            hr_person("p-ana", HrStatus::Active, Some("ana@northwind.example"), None),
-            hr_person("p-dan", HrStatus::Active, Some("dan@northwind.example"), None),
+            hr_person(
+                "p-ana",
+                HrStatus::Active,
+                Some("ana@northwind.example"),
+                None,
+            ),
+            hr_person(
+                "p-dan",
+                HrStatus::Active,
+                Some("dan@northwind.example"),
+                None,
+            ),
         ],
     );
     let mut conn = pool.acquire().await.unwrap();
-    hr_roster::record(&mut conn, &workspace, roster_no_vault.provider, &roster_no_vault.roster)
-        .await
-        .unwrap();
+    hr_roster::record(
+        &mut conn,
+        &workspace,
+        roster_no_vault.provider,
+        &roster_no_vault.roster,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let (status, _) = post(
         &deployment,
@@ -635,10 +692,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
     recorded_onepassword_runs(&pool, &workspace, 5).await;
     let (_, r5) = get(&deployment, "/api/connectors/onepassword", &operator).await;
     assert_eq!(r5["latestRun"]["outcome"], "failed");
-    assert_eq!(
-        r5["latestRun"]["assessment"]["activeMissingOrSuspended"],
-        1
-    );
+    assert_eq!(r5["latestRun"]["assessment"]["activeMissingOrSuspended"], 1);
 
     // Run 6: SCIM automated provisioning unsupported -> insufficient_evidence, scimUnsupported=true,
     // users.view stays granted=true (not falsely false!), audit-events.view granted=true!
@@ -722,10 +776,7 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
     let other = access::random_token().unwrap();
 
     let fake = FakeOnePassword::start().await;
-    fake.set(
-        USERS_FIRST_PAGE,
-        vec![Page::ok(users_page(vec![], None))],
-    );
+    fake.set(USERS_FIRST_PAGE, vec![Page::ok(users_page(vec![], None))]);
     fake.set_first_events_pages(vec![Page::ok(events_page(vec![], None))]);
     let (_dir, secret_path) = secret_file();
     let config = Config::fixture(
@@ -796,8 +847,20 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
     assert_eq!(parsed_get["scopes"][1]["granted"], Value::Null);
 
     let omar_run = json!({ "workspaceId": other, "memberId": "omar" });
-    let seen_run = post_raw(&deployment, "/api/connectors/onepassword/runs", &omar, omar_run.clone()).await;
-    let none_run = post_raw(&unconfigured, "/api/connectors/onepassword/runs", &omar, omar_run).await;
+    let seen_run = post_raw(
+        &deployment,
+        "/api/connectors/onepassword/runs",
+        &omar,
+        omar_run.clone(),
+    )
+    .await;
+    let none_run = post_raw(
+        &unconfigured,
+        "/api/connectors/onepassword/runs",
+        &omar,
+        omar_run,
+    )
+    .await;
     assert_eq!(seen_run.0, StatusCode::NOT_FOUND);
     assert_eq!(seen_run, none_run);
 
@@ -807,8 +870,20 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
         "intervalHours": 24,
         "enabled": true,
     });
-    let seen_sched = post_raw(&deployment, "/api/connectors/onepassword/schedule", &omar, omar_sched.clone()).await;
-    let none_sched = post_raw(&unconfigured, "/api/connectors/onepassword/schedule", &omar, omar_sched).await;
+    let seen_sched = post_raw(
+        &deployment,
+        "/api/connectors/onepassword/schedule",
+        &omar,
+        omar_sched.clone(),
+    )
+    .await;
+    let none_sched = post_raw(
+        &unconfigured,
+        "/api/connectors/onepassword/schedule",
+        &omar,
+        omar_sched,
+    )
+    .await;
     assert_eq!(seen_sched.0, StatusCode::NOT_FOUND);
     assert_eq!(seen_sched, none_sched);
 
@@ -887,11 +962,13 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["error"], "onepassword_run_in_progress");
 
-    sqlx::query("UPDATE onepassword_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(&owner)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE onepassword_check_schedules SET lease_until = NULL WHERE workspace_id = $1",
+    )
+    .bind(&owner)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Run once, then disconnect.
     let (status, _) = post(

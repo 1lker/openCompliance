@@ -1450,9 +1450,8 @@ mod tests {
                 op_secret.to_str().unwrap(),
             ),
         ];
-        let load_op = || {
-            crate::onepassword::Config::from_settings(&policy, true, lookup(&op_entries))
-        };
+        let load_op =
+            || crate::onepassword::Config::from_settings(&policy, true, lookup(&op_entries));
         assert_eq!(
             OptionalConfiguration::onepassword(load_op()).await,
             OptionalConfiguration::Invalid

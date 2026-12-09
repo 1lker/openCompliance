@@ -776,7 +776,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
         match person.status {
             HrStatus::NotStarted => {
-                let unique = (matched_slice.len() == 1 && hr_holders == 1).then(|| matched_slice[0]);
+                let unique =
+                    (matched_slice.len() == 1 && hr_holders == 1).then(|| matched_slice[0]);
                 person_results.push(PersonResult {
                     person_id: person.id.clone(),
                     work_email: person.work_email.clone(),
@@ -951,8 +952,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                         vault_state: None,
                         vault_raw_state: None,
                         standing: PersonStanding::NoWorkEmail,
-                        reason: "Leaver has no work email on the HR roster to match against 1Password."
-                            .to_owned(),
+                        reason:
+                            "Leaver has no work email on the HR roster to match against 1Password."
+                                .to_owned(),
                         events: UserEventMetadata::default(),
                     });
                     continue;
@@ -1005,8 +1007,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                         let (standing, reason) = match user.state {
                             VaultState::Suspended => {
                                 leavers_satisfied = leavers_satisfied.saturating_add(1);
-                                judged.leaver_satisfied =
-                                    judged.leaver_satisfied.saturating_add(1);
+                                judged.leaver_satisfied = judged.leaver_satisfied.saturating_add(1);
                                 (
                                     PersonStanding::LeaverSuspended,
                                     "Leaver's 1Password vault account is SUSPENDED.".to_owned(),
@@ -1155,10 +1156,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         missing_parameters.clear();
     }
 
-    let unmatched_accounts_count = unmatched_accounts
-        .len()
-        .try_into()
-        .unwrap_or(u32::MAX);
+    let unmatched_accounts_count = unmatched_accounts.len().try_into().unwrap_or(u32::MAX);
 
     (
         Assessment {
