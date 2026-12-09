@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, apiErrorCode } from "../shared/apiError";
+import { apiErrorCode } from "../shared/apiError";
 import { emailDomainKeys, emailDomainsQuery, isAccessFailure } from "./queries";
 import {
   addEmailDomain, clearEmailDomainSchedule, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
@@ -26,7 +26,7 @@ export function isFailure<T>(result: T | Failure): result is Failure {
   return typeof result === "object" && result !== null && "failed" in result;
 }
 
-export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useEmailDomains(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const key = emailDomainKeys.list(access);
   const keyRef = useRef(key);
@@ -39,9 +39,8 @@ export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    if (failure instanceof ApiError) onAccessChange(failure);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [queryClient]);
 
   const readFailure = query.error;
   useLayoutEffect(() => {

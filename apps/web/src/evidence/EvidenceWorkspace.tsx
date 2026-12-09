@@ -59,7 +59,7 @@ export default function EvidenceWorkspace({
 }) {
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const selectedButtonRef = useRef<HTMLButtonElement>(null);
+  const selectedLinkRef = useRef<HTMLAnchorElement>(null);
   const focusDetailRef = useRef(false);
   const detailId = check?.id;
   useRecordTitle(openDetail ? check?.title : undefined);
@@ -76,7 +76,7 @@ export default function EvidenceWorkspace({
       if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) {
         headingRef.current?.focus();
       } else {
-        selectedButtonRef.current?.focus();
+        selectedLinkRef.current?.focus();
       }
       onFocusRestored();
       return;
@@ -84,16 +84,19 @@ export default function EvidenceWorkspace({
     if (focusOnMount.current) focusCompactDetail(headingRef.current);
   }, [onFocusRestored, restoreSelectionFocus]);
 
+  const checksHref = hrefForViewSearch(evidencePageSearch(cursor));
+
   return (
     <Page type="split" tabs={tabs}>
       <SplitView
         list={(
           <CheckTable
             checks={checks}
+            cursor={cursor}
             selectedId={openingId ?? check?.id ?? ""}
             newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null)) : undefined}
             olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor)) : undefined}
-            selectedButtonRef={selectedButtonRef}
+            selectedLinkRef={selectedLinkRef}
             onSelect={(selected) => {
               onSelect(selected);
               focusDetailRef.current = true;
@@ -110,12 +113,13 @@ export default function EvidenceWorkspace({
             key={check.id}
             check={check}
             checks={checks}
+            checksHref={checksHref}
             retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
             access={access}
             followUpId={followUpId}
             confirmedReview404={confirmedReview404}
             headingRef={headingRef}
-            onBack={() => selectedButtonRef.current?.focus()}
+            onBack={() => (selectedLinkRef.current ?? document.getElementById("checks-heading"))?.focus()}
             onEvidenceSynced={onEvidenceSynced}
             onReviewNotFound={onReviewNotFound}
             onAccessChange={onAccessChange}

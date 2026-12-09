@@ -88,18 +88,6 @@ export const processingActivityKeys = {
   exports: (access: WorkspaceAccess) => [...processingActivityKeys.all(access), "exports"] as const,
 };
 
-function notifySessionAuthError(failure: unknown, onAccessError: (error?: ApiError) => void): void {
-  if (
-    failure instanceof ApiError
-    && failure.code === "independent_approver_required"
-  ) {
-    return;
-  }
-  if (isAuthError(failure)) {
-    onAccessError(failure);
-  }
-}
-
 function nextUniqueCursor<T extends { nextBefore: string | null }>(last: T, allPages: readonly T[]): string | undefined {
   if (!last.nextBefore) return undefined;
   return allPages.slice(0, -1).some((page) => page.nextBefore === last.nextBefore)
@@ -129,7 +117,7 @@ export function useProcessingActivitiesQuery(
 
   const handleScopeFailure = useCallback((failure: unknown) => {
     queryClient.removeQueries({ queryKey: processingActivityKeys.lastGood(access), exact: true });
-    onAccessError(failure instanceof ApiError ? failure : undefined);
+    if (!isAuthError(failure)) onAccessError(failure instanceof ApiError ? failure : undefined);
   }, [access, onAccessError, queryClient]);
 
   const queryKey = useMemo(
@@ -188,20 +176,12 @@ export function useProcessingActivitiesQuery(
 export function useProcessingActivityDetailQuery(
   access: WorkspaceAccess,
   activityId: string | null,
-  onAccessError: (error?: ApiError) => void,
 ) {
   const query = useQuery({
     queryKey: processingActivityKeys.detail(access, activityId ?? ""),
     queryFn: ({ signal }) => getProcessingActivity(access, activityId!, withRequestTimeout(signal)),
     enabled: activityId !== null && activityId.length > 0,
   });
-
-  useLayoutEffect(() => {
-    const failure = query.error;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessError(failure);
-    }
-  }, [query.error, onAccessError]);
 
   const notFound = query.error instanceof ApiError && query.error.status === 404;
 
@@ -255,7 +235,6 @@ export function useProcessingActivityRevisionsPageQuery(
 export function useProcessingActivityRevisionsQuery(
   access: WorkspaceAccess,
   activityId: string | null,
-  onAccessError: (error?: ApiError) => void,
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.revisionsStream(access, activityId ?? ""),
@@ -264,13 +243,6 @@ export function useProcessingActivityRevisionsQuery(
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
-
-  useLayoutEffect(() => {
-    const failure = query.error;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessError(failure);
-    }
-  }, [query.error, onAccessError]);
 
   const revisions = useMemo(() => {
     const all = (query.data?.pages ?? []).flatMap((page) => page.revisions);
@@ -294,7 +266,6 @@ export function useProcessingActivityRevisionsQuery(
 export function useDpiaScreeningsQuery(
   access: WorkspaceAccess,
   activityId: string | null,
-  onAccessError: (error?: ApiError) => void,
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.dpiaScreenings(access, activityId ?? ""),
@@ -303,13 +274,6 @@ export function useDpiaScreeningsQuery(
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
-
-  useLayoutEffect(() => {
-    const failure = query.error;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessError(failure);
-    }
-  }, [query.error, onAccessError]);
 
   const screenings = useMemo(() => {
     const seen = new Set<string>();
@@ -340,7 +304,6 @@ export function useDpiaScreeningsQuery(
 export function useDpiaRecordsQuery(
   access: WorkspaceAccess,
   activityId: string | null,
-  onAccessError: (error?: ApiError) => void,
 ) {
   const query = useInfiniteQuery({
     queryKey: processingActivityKeys.dpiaRecords(access, activityId ?? ""),
@@ -349,13 +312,6 @@ export function useDpiaRecordsQuery(
     getNextPageParam: nextUniqueCursor,
     enabled: activityId !== null && activityId.length > 0,
   });
-
-  useLayoutEffect(() => {
-    const failure = query.error;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessError(failure);
-    }
-  }, [query.error, onAccessError]);
 
   const records = useMemo(() => {
     const seen = new Set<string>();
@@ -385,7 +341,6 @@ export function useDpiaRecordsQuery(
 /** Loads cursor-paged saved processing activity register exports. */
 export function useProcessingActivityExportsQuery(
   access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
   enabled = true,
 ) {
   const query = useInfiniteQuery({
@@ -395,13 +350,6 @@ export function useProcessingActivityExportsQuery(
     getNextPageParam: (last) => last.nextBefore,
     enabled,
   });
-
-  useLayoutEffect(() => {
-    const failure = query.error;
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessError(failure);
-    }
-  }, [query.error, onAccessError]);
 
   const exports = useMemo(
     () => (query.data?.pages ?? []).flatMap((page) => page.exports),
@@ -491,10 +439,7 @@ function syncActivityCaches(
   }
 }
 
-export function useCreateProcessingActivityMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useCreateProcessingActivityMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -509,16 +454,10 @@ export function useCreateProcessingActivityMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { insertIfMissing: true, invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useReviseProcessingActivityMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useReviseProcessingActivityMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -535,16 +474,10 @@ export function useReviseProcessingActivityMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useRecordActivityReviewMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useRecordActivityReviewMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -561,16 +494,10 @@ export function useRecordActivityReviewMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useChangeActivityOwnerMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useChangeActivityOwnerMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -587,16 +514,10 @@ export function useChangeActivityOwnerMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useChangeActivityReviewIntervalMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useChangeActivityReviewIntervalMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -613,16 +534,10 @@ export function useChangeActivityReviewIntervalMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useChangeActivityStatusMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useChangeActivityStatusMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -639,16 +554,10 @@ export function useChangeActivityStatusMutation(
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useCreateDpiaScreeningMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useCreateDpiaScreeningMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -670,16 +579,10 @@ export function useCreateDpiaScreeningMutation(
         invalidateDpias: true,
       });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useCreateDpiaRecordMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useCreateDpiaRecordMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -699,16 +602,10 @@ export function useCreateDpiaRecordMutation(
         invalidateDpias: true,
       });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useCreateProcessingExportMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useCreateProcessingExportMutation(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -723,16 +620,10 @@ export function useCreateProcessingExportMutation(
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: processingActivityKeys.exports(access) });
     },
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }
 
-export function useSelectEngagementExportMutation(
-  access: WorkspaceAccess,
-  onAccessError: (error?: ApiError) => void,
-) {
+export function useSelectEngagementExportMutation(access: WorkspaceAccess) {
   return useMutation({
     mutationFn: ({
       engagementId,
@@ -743,8 +634,5 @@ export function useSelectEngagementExportMutation(
       exportId: string;
       signal?: AbortSignal;
     }) => selectProcessingExportForEngagement(access, engagementId, exportId, signal ?? new AbortController().signal),
-    onError: (failure) => {
-      notifySessionAuthError(failure, onAccessError);
-    },
   });
 }

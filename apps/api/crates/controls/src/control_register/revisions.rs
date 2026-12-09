@@ -103,6 +103,12 @@ enum ControlFieldChange {
         #[schema(required = true)]
         after: Option<PersonRef>,
     },
+    ReviewIntervalMonths {
+        #[schema(required = true)]
+        before: Option<i32>,
+        #[schema(required = true)]
+        after: Option<i32>,
+    },
 }
 
 #[derive(Serialize, ToSchema)]
@@ -273,6 +279,25 @@ fn field_changes(previous: &Control, current: &Control) -> Vec<ControlFieldChang
             after: current.evidence_assignee.clone(),
         });
     }
+    let interval_change = if previous.review_interval_recorded && current.review_interval_recorded {
+        (previous.review_interval_months != current.review_interval_months).then_some((
+            previous.review_interval_months,
+            current.review_interval_months,
+        ))
+    } else if current.review_interval_recorded && current.previous_review_interval_recorded {
+        (current.previous_review_interval_months != current.review_interval_months).then_some((
+            current.previous_review_interval_months,
+            current.review_interval_months,
+        ))
+    } else {
+        None
+    };
+    if let Some((before_interval, after_interval)) = interval_change {
+        changes.push(ControlFieldChange::ReviewIntervalMonths {
+            before: before_interval,
+            after: after_interval,
+        });
+    }
     changes
 }
 
@@ -413,11 +438,12 @@ pub async fn append(
         return finish_write(tx, member, saved, &input.definition, StatusCode::OK).await;
     }
 
-    let current = current_revision(&mut tx, &member, id).await?;
-    if current != request.expected_revision {
+    let head = current_head(&mut tx, &member, id).await?;
+    if head.revision != request.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    let revision = current
+    let revision = head
+        .revision
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     access::require_admitted_member(
@@ -433,6 +459,7 @@ pub async fn append(
         id,
         revision,
         &input.definition,
+        head.review_interval_months,
         &input.request_id,
     )
     .await?;
@@ -457,14 +484,40 @@ fn batch_control_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
     Ok(ids)
 }
 
-async fn current_definition(
+pub(super) struct CurrentRevision {
+    pub(super) revision: i32,
+    pub(super) definition: ControlDefinition,
+    pub(super) review_interval_months: Option<i32>,
+    pub(super) review_interval_recorded: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredRevisionDefinition<'a> {
+    #[serde(flatten)]
+    definition: &'a ControlDefinition,
+    review_interval_months: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_review_interval_months: Option<Option<i32>>,
+}
+
+/// The current revision of a control, its definition, its effective review interval, and whether
+/// the current revision explicitly recorded `reviewIntervalMonths` in its definition JSONB.
+pub(super) async fn current_head(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(i32, ControlDefinition), AppError> {
-    let (revision, DbJson(definition)) =
-        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>)>(&format!(
-            "SELECT COALESCE(latest.revision, 1), COALESCE(latest.definition, {ORIGINAL_DEFINITION})
+) -> Result<CurrentRevision, AppError> {
+    let (revision, DbJson(definition), review_interval_months, review_interval_recorded) =
+        sqlx::query_as::<_, (i32, DbJson<ControlDefinition>, Option<i32>, bool)>(&format!(
+            "SELECT COALESCE(latest.revision, 1),
+                    COALESCE(latest.definition, {ORIGINAL_DEFINITION}),
+                    CASE
+                        WHEN latest.definition IS NOT NULL AND latest.definition ? 'reviewIntervalMonths'
+                            THEN (latest.definition->>'reviewIntervalMonths')::integer
+                        ELSE c.review_interval_months
+                    END,
+                    (latest.definition IS NULL OR latest.definition ? 'reviewIntervalMonths')
              FROM program_controls c
              {LATEST_CONTROL_REVISION}
              WHERE c.workspace_id = $1 AND c.id = $2"
@@ -475,7 +528,12 @@ async fn current_definition(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
-    Ok((revision, definition))
+    Ok(CurrentRevision {
+        revision,
+        definition,
+        review_interval_months,
+        review_interval_recorded,
+    })
 }
 
 async fn replay_batch(
@@ -593,25 +651,27 @@ pub async fn bulk_reassign_owner(
     }
     let mut result = BulkOwnerResult::default();
     for control_id in control_ids {
-        let (current, mut definition) = current_definition(&mut tx, &member, control_id).await?;
-        if definition.owner_member_id == input.owner_member_id {
+        let mut head = current_head(&mut tx, &member, control_id).await?;
+        if head.definition.owner_member_id == input.owner_member_id {
             result.skipped.push(SkippedControlOwner {
                 id: control_id.to_string(),
                 reason: ControlOwnerSkipReason::Unchanged,
             });
             continue;
         }
-        let next_rev = current
+        let next_rev = head
+            .revision
             .checked_add(1)
             .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-        definition.owner_member_id = input.owner_member_id.clone();
+        head.definition.owner_member_id = input.owner_member_id.clone();
         let per_control_req_id = format!("{}:control:{control_id}", input.request_id);
         insert_revision_row(
             &mut tx,
             &member,
             control_id,
             next_rev,
-            &definition,
+            &head.definition,
+            head.review_interval_months,
             &per_control_req_id,
         )
         .await?;
@@ -640,13 +700,23 @@ pub(super) async fn insert_revision(
     id: i64,
     revision: i32,
     definition: &ControlDefinition,
+    review_interval_months: Option<i32>,
     request_id: &str,
 ) -> Result<(), AppError> {
     definition
         .evidence
         .require_assignee(&mut *connection, &member.workspace_id)
         .await?;
-    insert_revision_row(connection, member, id, revision, definition, request_id).await
+    insert_revision_row(
+        connection,
+        member,
+        id,
+        revision,
+        definition,
+        review_interval_months,
+        request_id,
+    )
+    .await
 }
 
 /// Appends a revision of a control whose row the caller has locked, without checking the people
@@ -657,8 +727,41 @@ pub(super) async fn insert_revision_row(
     id: i64,
     revision: i32,
     definition: &ControlDefinition,
+    review_interval_months: Option<i32>,
     request_id: &str,
 ) -> Result<(), AppError> {
+    insert_revision_with_previous_interval(
+        connection,
+        member,
+        id,
+        revision,
+        definition,
+        review_interval_months,
+        None,
+        request_id,
+    )
+    .await
+    .map_err(errors::database_input)
+}
+
+/// Inserts a control revision row, optionally recording `previous_review_interval_months` when
+/// changing the review interval directly on top of a legacy revision that lacked the field.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn insert_revision_with_previous_interval(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+    definition: &ControlDefinition,
+    review_interval_months: Option<i32>,
+    previous_review_interval_months: Option<Option<i32>>,
+    request_id: &str,
+) -> Result<(), sqlx::Error> {
+    let stored = StoredRevisionDefinition {
+        definition,
+        review_interval_months,
+        previous_review_interval_months,
+    };
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
@@ -667,12 +770,11 @@ pub(super) async fn insert_revision_row(
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
-    .bind(DbJson(definition))
+    .bind(DbJson(&stored))
     .bind(&member.member_id)
     .bind(request_id)
     .execute(connection)
-    .await
-    .map_err(errors::database_input)?;
+    .await?;
     Ok(())
 }
 
@@ -811,7 +913,7 @@ async fn by_revision_request(
 #[cfg(test)]
 mod tests {
     use chrono::{DateTime, Utc};
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::control_register::evidence_schedule::EvidenceSchedule;
@@ -844,6 +946,9 @@ mod tests {
             owner,
             evidence_assignee,
             review_interval_months: None,
+            review_interval_recorded: true,
+            previous_review_interval_months: None,
+            previous_review_interval_recorded: false,
             review_due_on: None,
             review_state: None,
             freshness: None,
@@ -978,5 +1083,119 @@ mod tests {
         for bad in ["", "0", "-1", "01", "abc"] {
             assert!(batch_control_ids(&[bad.to_owned()]).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn review_interval_changes_are_reported_for_set_update_and_clear() {
+        let mut rev1 = sample_control(1, base_definition(), sample_person("alice", "Alice Chen"));
+        rev1.review_interval_months = None;
+        rev1.review_interval_recorded = true;
+
+        let mut rev2 = sample_control(2, base_definition(), sample_person("alice", "Alice Chen"));
+        rev2.review_interval_months = Some(12);
+        rev2.review_interval_recorded = true;
+
+        let mut rev3 = sample_control(3, base_definition(), sample_person("alice", "Alice Chen"));
+        rev3.review_interval_months = Some(6);
+        rev3.review_interval_recorded = true;
+
+        let mut rev4 = sample_control(4, base_definition(), sample_person("alice", "Alice Chen"));
+        rev4.review_interval_months = None;
+        rev4.review_interval_recorded = true;
+
+        assert_eq!(
+            field_changes(&rev1, &rev2),
+            vec![ControlFieldChange::ReviewIntervalMonths {
+                before: None,
+                after: Some(12),
+            }]
+        );
+        assert_eq!(
+            field_changes(&rev2, &rev3),
+            vec![ControlFieldChange::ReviewIntervalMonths {
+                before: Some(12),
+                after: Some(6),
+            }]
+        );
+        assert_eq!(
+            field_changes(&rev3, &rev4),
+            vec![ControlFieldChange::ReviewIntervalMonths {
+                before: Some(6),
+                after: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn legacy_revisions_without_recorded_review_interval_report_no_false_change() {
+        let mut legacy_old =
+            sample_control(2, base_definition(), sample_person("alice", "Alice Chen"));
+        legacy_old.review_interval_months = None;
+        legacy_old.review_interval_recorded = false;
+
+        let mut legacy_head =
+            sample_control(3, base_definition(), sample_person("alice", "Alice Chen"));
+        legacy_head.review_interval_months = Some(12);
+        legacy_head.review_interval_recorded = false;
+
+        let mut recorded_same =
+            sample_control(4, base_definition(), sample_person("alice", "Alice Chen"));
+        recorded_same.review_interval_months = Some(12);
+        recorded_same.review_interval_recorded = true;
+
+        assert_eq!(field_changes(&legacy_old, &legacy_head), vec![]);
+        assert_eq!(field_changes(&legacy_head, &recorded_same), vec![]);
+        assert_eq!(field_changes(&recorded_same, &legacy_old), vec![]);
+    }
+
+    #[test]
+    fn review_interval_change_from_legacy_predecessor_reports_recorded_previous_value() {
+        let mut legacy_prev =
+            sample_control(2, base_definition(), sample_person("alice", "Alice Chen"));
+        legacy_prev.review_interval_months = None;
+        legacy_prev.review_interval_recorded = false;
+
+        let mut updated =
+            sample_control(3, base_definition(), sample_person("alice", "Alice Chen"));
+        updated.review_interval_months = Some(6);
+        updated.review_interval_recorded = true;
+        updated.previous_review_interval_months = Some(12);
+        updated.previous_review_interval_recorded = true;
+
+        assert_eq!(
+            field_changes(&legacy_prev, &updated),
+            vec![ControlFieldChange::ReviewIntervalMonths {
+                before: Some(12),
+                after: Some(6),
+            }]
+        );
+    }
+
+    #[test]
+    fn stored_revision_definition_serializes_null_interval_and_omits_absent_previous() {
+        let def = base_definition();
+        let plain = serde_json::to_value(StoredRevisionDefinition {
+            definition: &def,
+            review_interval_months: None,
+            previous_review_interval_months: None,
+        })
+        .unwrap();
+        assert_eq!(plain.get("reviewIntervalMonths"), Some(&Value::Null));
+        assert!(plain.get("previousReviewIntervalMonths").is_none());
+
+        let from_legacy_none = serde_json::to_value(StoredRevisionDefinition {
+            definition: &def,
+            review_interval_months: Some(12),
+            previous_review_interval_months: Some(None),
+        })
+        .unwrap();
+        assert_eq!(
+            from_legacy_none.get("reviewIntervalMonths"),
+            Some(&json!(12))
+        );
+        assert_eq!(
+            from_legacy_none.get("previousReviewIntervalMonths"),
+            Some(&Value::Null)
+        );
     }
 }

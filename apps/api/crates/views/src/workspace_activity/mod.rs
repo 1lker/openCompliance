@@ -113,6 +113,22 @@ pub(crate) struct ActivityEvent {
     /// The reason the operator gave for the roster decision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) google_roster_reason: Option<String>,
+    /// The Okta administrator a roster decision is about: the login, else the user ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_administrator: Option<String>,
+    /// The Okta roster decision: expected, excluded or removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_decision: Option<String>,
+    /// The reason the operator gave for the Okta roster decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_reason: Option<String>,
+    /// The last UTC date an Okta roster exclusion covers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) okta_roster_expires_on: Option<NaiveDate>,
     /// Title of the check the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) check_title: Option<String>,
@@ -186,6 +202,15 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) exception_decision: Option<ActivityExceptionDecision>,
+    /// Structured reason code of a check exception proposal or decision, when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) exception_reason_code:
+        Option<crate::control_register::program_risks::acceptances::RiskAcceptanceReason>,
+    /// Free-text rationale recorded on a check exception proposal or decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) exception_reason: Option<String>,
     /// The risk a risk acceptance event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) risk_id: Option<String>,
@@ -352,6 +377,8 @@ impl ActivityEvent {
         }
         if self.check_id.is_none() {
             self.check_title = None;
+            self.exception_reason_code = None;
+            self.exception_reason = None;
         }
         if self.external_finding_id.is_none() {
             self.external_finding_title = None;
@@ -411,6 +438,11 @@ fn select_prefix() -> String {
                     AS google_administrator,
                 roster_decision.decision AS google_roster_decision,
                 roster_decision.reason AS google_roster_reason,
+                COALESCE(okta_account.login, okta_decision.user_id)
+                    AS okta_administrator,
+                okta_decision.decision AS okta_roster_decision,
+                okta_decision.reason AS okta_roster_reason,
+                okta_decision.expires_on AS okta_roster_expires_on,
                 check_record.title AS check_title,
                 finding.title AS external_finding_title,
                 CASE WHEN a.control_revision = 1 THEN control.title
@@ -434,6 +466,10 @@ fn select_prefix() -> String {
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
+                COALESCE(exception_proposal.reason_code, proposed_exception.reason_code)
+                    AS exception_reason_code,
+                COALESCE(exception_decision.reason, proposed_exception.reason)
+                    AS exception_reason,
                 a.risk_id::text AS risk_id,
                 resolved.risk_title,
                 {risk_acceptance},
@@ -497,6 +533,13 @@ fn select_prefix() -> String {
          LEFT JOIN google_admin_accounts google_account
            ON (google_account.workspace_id, google_account.user_id)
             = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN okta_roster_decisions okta_decision
+           ON a.kind = 'okta_roster_changed'
+          AND (okta_decision.workspace_id, okta_decision.id::text)
+            = (a.workspace_id, a.audit_item_id)
+         LEFT JOIN okta_admin_accounts okta_account
+           ON (okta_account.workspace_id, okta_account.user_id)
+            = (okta_decision.workspace_id, okta_decision.user_id)
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
@@ -517,6 +560,23 @@ fn select_prefix() -> String {
            ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
             = (exception_decision.workspace_id, exception_decision.check_id,
                exception_decision.exception_id)
+         LEFT JOIN LATERAL (
+              SELECT proposal.reason_code, proposal.reason
+              FROM check_exception_proposals proposal
+              WHERE a.kind = 'check_exception_proposed'
+                AND (proposal.workspace_id, proposal.check_id, proposal.proposed_by_member_id)
+                  = (a.workspace_id, a.check_id, a.member_id)
+                AND (
+                    (a.audit_item_id ~ '^[1-9][0-9]*$' AND proposal.id = a.audit_item_id::bigint)
+                    OR a.audit_item_id IS NULL
+                )
+              ORDER BY
+                CASE WHEN a.audit_item_id ~ '^[1-9][0-9]*$' AND proposal.id = a.audit_item_id::bigint THEN 0 ELSE 1 END,
+                CASE WHEN proposal.proposed_at <= a.occurred_at THEN 0 ELSE 1 END,
+                abs(extract(epoch FROM (a.occurred_at - proposal.proposed_at))),
+                proposal.id DESC
+              LIMIT 1
+         ) proposed_exception ON true
          LEFT JOIN program_risk_acceptances risk_acceptance
            ON (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
             = (a.workspace_id, a.risk_id, a.risk_acceptance_id)
@@ -868,6 +928,10 @@ mod tests {
             google_administrator: None,
             google_roster_decision: None,
             google_roster_reason: None,
+            okta_administrator: None,
+            okta_roster_decision: None,
+            okta_roster_reason: None,
+            okta_roster_expires_on: None,
             check_title: None,
             external_finding_title: None,
             control_title: None,
@@ -890,6 +954,8 @@ mod tests {
             due_change_reason: None,
             evidence_request_prompt: None,
             exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
             risk_id: None,
             risk_title: None,
             risk_acceptance: None,

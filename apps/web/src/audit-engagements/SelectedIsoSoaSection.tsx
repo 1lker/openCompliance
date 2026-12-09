@@ -102,15 +102,11 @@ function SelectIsoSoaDrawer({
     controllerRef.current = null;
   }, [scopeKey]);
 
-  const onAccessError = useCallback((failure: unknown) => {
-    if (isAuthError(failure)) onAuthFailure(failure);
-  }, [onAuthFailure]);
-
   const readVersions = useCallback(
     (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
     [access],
   );
-  const versions = usePagedRecordsQuery(assuranceChoiceKeys.iso27001SoaVersions(access), readVersions, onAccessError);
+  const versions = usePagedRecordsQuery(assuranceChoiceKeys.iso27001SoaVersions(access), readVersions);
   const cursor = versions.page?.nextBefore ?? null;
   const load = useRef(versions.load);
   load.current = versions.load;
@@ -141,8 +137,9 @@ function SelectIsoSoaDrawer({
       onSelected();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure) || failure instanceof ControlScopeError) {
-        onAuthFailure(isAuthError(failure) ? failure : undefined);
+      if (isAuthError(failure)) return;
+      if (failure instanceof ControlScopeError) {
+        onAuthFailure();
         return;
       }
       if (isNotFoundError(failure)) {
@@ -228,7 +225,6 @@ function IsoSoaInspectorDrawer({
   useEffect(() => {
     if (!queryError) return;
     if (queryError instanceof ControlScopeError) onAuthFailure();
-    else if (isAuthError(queryError)) onAuthFailure(queryError);
     else if (isNotFoundError(queryError)) onEngagementMissing();
   }, [queryError, onAuthFailure, onEngagementMissing]);
 
@@ -425,8 +421,9 @@ export default function SelectedIsoSoaSection({
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure) || failure instanceof ControlScopeError) {
-        onAuthFailure(isAuthError(failure) ? failure : undefined);
+      if (isAuthError(failure)) return;
+      if (failure instanceof ControlScopeError) {
+        onAuthFailure();
         return;
       }
       if (isNotFoundError(failure)) {

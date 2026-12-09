@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
   ChangeApiError,
@@ -72,9 +72,7 @@ export function useChangeRegisterQuery(
 
   const onAccessError = useCallback((failure: unknown) => {
     keptRef.current = null;
-    if (isAuthError(failure)) {
-      onAccessChange(failure);
-    } else if (failure instanceof ChangeScopeError) {
+    if (failure instanceof ChangeScopeError) {
       onAccessChange();
     }
   }, [onAccessChange]);
@@ -158,8 +156,7 @@ export function useChangeRecordQuery(
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey });
     queryClient.removeQueries({ queryKey });
-    if (failure instanceof ApiError) onAccessChange(failure);
-    else onAccessChange();
+    if (failure instanceof ChangeScopeError) onAccessChange();
   }, [failure, onAccessChange, queryClient, queryKey, unavailable]);
 
   const notFound = failure instanceof ChangeApiError && (failure.status === 404 || failure.status === 400);

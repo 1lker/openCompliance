@@ -27,9 +27,6 @@ const CURSOR_KEYS = { dueOn: "afterDueOn", controlId: "afterControlId", id: "aft
 
 export const requestsSearch = "?view=evidence&section=requests";
 
-/** The line under the Evidence title on the Requests tab (DESIGN.md 4.7). */
-export const REQUESTS_DESCRIPTION = "Every evidence request in the workspace, with its owner, state and due date.";
-
 export function isEvidenceRequestsRoute(search: string): boolean {
   const params = new URLSearchParams(search);
   return params.get("view") === "evidence" && params.get("section") === "requests";

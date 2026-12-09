@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -35,7 +35,6 @@ export type ProwlerFindingVerificationDrawerProps = {
   onPrevious?: () => void;
   onNext?: () => void;
   hasNavigation?: boolean;
-  onAccessChange: (error?: ApiError) => void;
 };
 
 function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
@@ -88,10 +87,9 @@ export function ProwlerFindingVerificationDrawer({
   onPrevious,
   onNext,
   hasNavigation,
-  onAccessChange,
 }: ProwlerFindingVerificationDrawerProps) {
   const toast = useActionToast();
-  const verification = useProwlerFindingVerification(access, scanId, findingId, onAccessChange);
+  const verification = useProwlerFindingVerification(access, scanId, findingId);
   const isOpen = Boolean(findingId);
 
   const receipt = verification.state.kind === "ready" ? verification.state.receipt : null;
