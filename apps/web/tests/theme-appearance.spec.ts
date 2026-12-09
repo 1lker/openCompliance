@@ -1408,12 +1408,14 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
     const checksTable = page.getByRole("table", { name: "Checks", exact: true });
+    const selectedLinkSpec = page.locator('a[aria-controls="check-detail"][aria-current="true"]');
+    const unselectedLinkSpec = page.locator('a[aria-controls="check-detail"]:not([aria-current="true"])');
     const selectedRow = checksTable.locator('a[aria-controls="check-detail"][aria-current="true"]').first();
     const selectedTitle = selectedRow;
-    const selectedRepo = checksTable.getByRole("row").filter({ has: selectedRow }).getByText("example/infra", { exact: true });
+    const selectedRepo = checksTable.getByRole("row").filter({ has: selectedLinkSpec }).first().getByText("example/infra", { exact: true });
     const unselectedRow = checksTable.locator('a[aria-controls="check-detail"]:not([aria-current="true"])').first();
     const unselectedTitle = unselectedRow;
-    const unselectedRepo = checksTable.getByRole("row").filter({ has: unselectedRow }).getByText("example/dispatch", { exact: true });
+    const unselectedRepo = checksTable.getByRole("row").filter({ has: unselectedLinkSpec }).first().getByText("example/dispatch", { exact: true });
 
     const readSemanticBadges = () =>
       page.evaluate(() => {

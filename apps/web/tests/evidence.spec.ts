@@ -401,6 +401,7 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   await appearance.press("Enter");
   await choose("Teal");
   await expect(activeTitle).not.toHaveCSS("color", monochrome);
+  await activeTitle.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))));
   const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
   await expect(failed).toHaveCSS("background-color", failureColor);
   await expect(warning).toHaveCSS("background-color", warningColor);

@@ -337,12 +337,14 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
 
   await page.goto("/evidence");
   const table = page.getByRole("table", { name: "Checks", exact: true });
+  const passedLinkSpec = page.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
   const passedLink = table.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true });
   await expect(passedLink).toHaveAttribute("href", `/evidence?check=${passed.id}`);
-  await expect(table.getByRole("row").filter({ has: passedLink })).toContainText("Self-reported");
+  await expect(table.getByRole("row").filter({ has: passedLinkSpec })).toContainText("Self-reported");
+  const connectorLinkSpec = page.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
   const connectorLink = table.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true });
   await expect(connectorLink).toHaveAttribute("href", `/evidence?check=${connector.id}`);
-  await expect(table.getByRole("row").filter({ has: connectorLink })).not.toContainText("Self-reported");
+  await expect(table.getByRole("row").filter({ has: connectorLinkSpec })).not.toContainText("Self-reported");
 });
 
 test("operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
@@ -407,9 +409,10 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
       .toBeVisible();
     const table = page.getByRole("table", { name: "Checks", exact: true });
+    const rowLinkSpec = page.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     const rowLink = table.getByRole("link", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     await expect(rowLink).toHaveAttribute("aria-current", "true");
-    await expect(table.getByRole("row").filter({ has: rowLink })).toContainText("Self-reported");
+    await expect(table.getByRole("row").filter({ has: rowLinkSpec })).toContainText("Self-reported");
     expect(remediationReads).toEqual([]);
   });
 }
