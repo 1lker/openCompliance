@@ -10,7 +10,8 @@ use open_compliance_google_workspace::portable::digest as sha256_hex;
 use serde_json::json;
 
 use super::{
-    Config, Failure, SETTINGS,
+    AuthMode, Config, Failure, SETTINGS,
+    auth::ClientSecret,
     client::{
         ApiToken, PAGE_SIZE, QUERY_ISSUE_ATTACHMENTS, QUERY_ISSUE_DETAILS, QUERY_ISSUE_HISTORY,
         QUERY_ISSUE_LABELS, QUERY_ISSUES, TokenParseError, parse_linear_timestamp,
@@ -24,7 +25,8 @@ use super::{
         valid_team_key,
     },
     test_support::{
-        APPROVER_ID, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION, Page, attachment_json,
+        APPROVER_ID, CLIENT_ID, CLIENT_SECRET, CREATOR_ID, FakeLinear, OAUTH_TOKEN, ORGANIZATION,
+        Page, PageBody, attachment_json, client_secret_file, client_secret_file_with,
         default_settings, issue_details_data, issue_json, issue_json_with_labels_page, issues_data,
         linear_ts, page_info_json, query_field_includes_archived, settings_with,
         state_transition_json, team_json, teams_data, token_file, token_file_with, unset_settings,
@@ -170,9 +172,10 @@ fn config_validation_enforces_modes_organization_and_token_file() {
     assert_eq!(loaded.workspace(), "northwind");
     assert_eq!(loaded.organization(), "northwind-ops");
     assert_eq!(loaded.target_name(), "Linear (northwind-ops)");
+    assert_eq!(loaded.auth_mode(), AuthMode::TokenFile);
     let debug = format!("{loaded:?}");
     assert!(!debug.contains("linear-secret-path"));
-    assert_eq!(SETTINGS.len(), 3);
+    assert_eq!(SETTINGS.len(), 5);
 }
 
 #[test]
@@ -3460,4 +3463,535 @@ fn multi_reopen_inside_window_evaluates_every_cycle() {
         missing_then_unapproved.assessment.tickets[0].implemented_at,
         Some(t4)
     );
+}
+
+#[test]
+fn config_validation_supports_oauth_client_credentials_and_enforces_mutual_exclusivity() {
+    let policy = private_policy();
+
+    // Missing both credential modes is refused.
+    assert!(
+        config_from(
+            &policy,
+            true,
+            &[
+                ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+            ]
+        )
+        .is_err()
+    );
+
+    // Setting both TOKEN_FILE and CLIENT_ID/CLIENT_SECRET_FILE is refused.
+    assert!(
+        config_from(
+            &policy,
+            true,
+            &[
+                ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+                (
+                    "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                    "/run/secrets/linear-token"
+                ),
+                ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", CLIENT_ID),
+                (
+                    "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                    "/run/secrets/linear-client-secret"
+                ),
+            ]
+        )
+        .is_err()
+    );
+
+    // Partial or whitespace OAuth client credentials are refused.
+    for entries in [
+        vec![
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", CLIENT_ID),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                "/run/secrets/linear-client-secret",
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "bad client id"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                "/run/secrets/linear-client-secret",
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", ORGANIZATION),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", CLIENT_ID),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE", "   "),
+        ],
+    ] {
+        assert!(config_from(&policy, true, &entries).is_err());
+    }
+
+    // Valid OAuth client_credentials mode loads cleanly and redacts file paths in Debug.
+    let loaded = config_from(
+        &policy,
+        true,
+        &[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "  Northwind-Ops "),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", CLIENT_ID),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                "/run/secrets/linear-secret-path-never-logged",
+            ),
+        ],
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(loaded.auth_mode(), AuthMode::OauthApp);
+    assert_eq!(loaded.credentials().client_id(), Some(CLIENT_ID));
+    assert_eq!(loaded.organization(), "northwind-ops");
+    let debug = format!("{loaded:?}");
+    assert!(!debug.contains("linear-secret-path-never-logged"));
+    let creds_debug = format!("{:?}", loaded.credentials());
+    assert!(!creds_debug.contains("linear-secret-path-never-logged"));
+
+    // ClientSecret::parse rejects blank, control chars, and > MAX_TOKEN_LENGTH, and redacts Debug.
+    assert!(ClientSecret::parse("   ").is_none());
+    assert!(ClientSecret::parse("bad\nsecret").is_none());
+    assert!(ClientSecret::parse(&"s".repeat(8193)).is_none());
+    let parsed = ClientSecret::parse(CLIENT_SECRET).expect("valid client secret");
+    assert_eq!(format!("{parsed:?}"), "ClientSecret(..)");
+}
+
+#[tokio::test]
+async fn oauth_app_consecutive_runs_survive_token_expiry_and_client_secret_rotation() {
+    let fake = FakeLinear::start().await;
+    fake.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake.set_oauth_issued_tokens(vec!["lin-app-tok-day1", "lin-app-tok-day31"]);
+    fake.serve_approved(Utc::now());
+
+    let (_dir, secret_path) = client_secret_file();
+    let config = Config::fixture_oauth(
+        "northwind",
+        fake.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        secret_path.clone(),
+    );
+    let settings = default_settings();
+
+    // Run 1 obtains a fresh app token (`lin-app-tok-day1`) and passes.
+    let run1 = observe(&config, &settings, super::deadline()).await;
+    assert_eq!(run1.failure, None);
+    assert_eq!(run1.health.state, HealthState::Verified);
+    assert_eq!(run1.receipt.assessment.outcome, Outcome::Passed);
+    assert!(fake.only_read_only_metadata_queries());
+    assert!(
+        fake.observed_auth_headers()
+            .iter()
+            .all(|header| header == "Bearer lin-app-tok-day1")
+    );
+
+    // Simulate the 30-day app token expiring on Linear's side without touching any file on disk.
+    fake.expire_current_token();
+
+    // Run 2 automatically exchanges client_id + client_secret for a new token (`lin-app-tok-day31`)
+    // and passes without manual rotation.
+    let run2 = observe(&config, &settings, super::deadline()).await;
+    assert_eq!(run2.failure, None);
+    assert_eq!(run2.health.state, HealthState::Verified);
+    assert_eq!(run2.receipt.assessment.outcome, Outcome::Passed);
+    assert!(
+        fake.observed_auth_headers()
+            .iter()
+            .any(|header| header == "Bearer lin-app-tok-day31")
+    );
+
+    // Every token exchange used x-www-form-urlencoded, grant_type=client_credentials, scope=read.
+    let token_reqs = fake.oauth_token_requests();
+    assert_eq!(token_reqs.len(), 2);
+    for req in &token_reqs {
+        assert_eq!(
+            req.content_type.as_deref(),
+            Some("application/x-www-form-urlencoded")
+        );
+        assert_eq!(req.grant_type.as_deref(), Some("client_credentials"));
+        assert_eq!(req.scope.as_deref(), Some("read"));
+        assert_eq!(req.client_id.as_deref(), Some(CLIENT_ID));
+        assert_eq!(req.client_secret.as_deref(), Some(CLIENT_SECRET));
+    }
+
+    // Zero secret or bearer token material ever enters stored receipts or portable check records.
+    let receipt_json = serde_json::to_string(&run2.receipt).unwrap();
+    let check = rules::result(
+        "northwind",
+        ORGANIZATION,
+        &config.target_name(),
+        &run2.receipt.inputs,
+        &run2.receipt.assessment,
+        &settings,
+        run2.started_at,
+    );
+    let check_json = serde_json::to_string(&check).unwrap();
+    assert_eq!(verify_portable("northwind", &check), Outcome::Passed);
+    for secret in [
+        CLIENT_SECRET,
+        "lin-app-tok-day1",
+        "lin-app-tok-day31",
+        "Bearer ",
+    ] {
+        assert!(!receipt_json.contains(secret));
+        assert!(!check_json.contains(secret));
+    }
+
+    // Rotating the client secret file on disk is picked up on Run 3 with no restart.
+    let rotated_secret = "linear-rotated-client-secret-9e8d7c6b";
+    std::fs::write(&secret_path, format!("{rotated_secret}\n")).unwrap();
+    fake.enable_oauth_client(CLIENT_ID, rotated_secret);
+    fake.set_oauth_issued_tokens(vec!["lin-app-tok-rotated"]);
+    let run3 = observe(&config, &settings, super::deadline()).await;
+    assert_eq!(run3.failure, None);
+    assert_eq!(run3.health.state, HealthState::Verified);
+    assert_eq!(run3.receipt.assessment.outcome, Outcome::Passed);
+}
+
+#[tokio::test]
+async fn oauth_app_accepts_pre_dec_2023_array_scope_and_rejects_missing_read_or_bad_token() {
+    let settings = default_settings();
+
+    // 1. Pre-Dec 1, 2023 Linear OAuth app returns `"scope": ["read"]` as a JSON array -> succeeds.
+    let fake_array = FakeLinear::start().await;
+    fake_array.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_array.set_oauth_scope_as_array(true);
+    fake_array.serve_approved(Utc::now());
+    let (_d1, p1) = client_secret_file();
+    let cfg1 = Config::fixture_oauth(
+        "northwind",
+        fake_array.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p1,
+    );
+    let ok = observe(&cfg1, &settings, super::deadline()).await;
+    assert_eq!(ok.failure, None);
+    assert_eq!(ok.health.state, HealthState::Verified);
+    assert_eq!(ok.receipt.assessment.outcome, Outcome::Passed);
+
+    // 2. Token response omitting `read` scope (`"scope": "write"` or `"scope": []`) ->
+    //    ScopeDenied -> Degraded (MissingPermission), failure=None, zero GraphQL calls.
+    for bad_scope in [json!("write"), json!([])] {
+        let fake_scope = FakeLinear::start().await;
+        fake_scope.set_oauth_token_pages(vec![Page::ok(json!({
+            "access_token": "lin-missing-read-token",
+            "token_type": "Bearer",
+            "expires_in": 2_591_999,
+            "scope": bad_scope,
+        }))]);
+        let (_d, p) = client_secret_file();
+        let cfg = Config::fixture_oauth(
+            "northwind",
+            fake_scope.origin.clone(),
+            ORGANIZATION,
+            CLIENT_ID,
+            p,
+        );
+        let res = observe(&cfg, &settings, super::deadline()).await;
+        assert_eq!(res.failure, None);
+        assert!(res.receipt.inputs.queried);
+        assert_eq!(res.receipt.inputs.listing_error, Some(SourceError::ScopeDenied));
+        assert_eq!(res.receipt.inputs.missing_scopes, vec!["read"]);
+        assert_eq!(res.health.state, HealthState::Degraded);
+        assert_eq!(res.health.reason, Some(CoverageReason::MissingPermission));
+        assert_eq!(res.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+        assert!(fake_scope.queries().is_empty());
+    }
+
+    // 3. Non-Bearer `token_type` or `lin_api_` `access_token` -> Unavailable (Degraded), 0 GraphQL.
+    for bad_body in [
+        json!({
+            "access_token": "lin-valid-looking-token",
+            "token_type": "Basic",
+            "expires_in": 2_591_999,
+            "scope": "read",
+        }),
+        json!({
+            "access_token": "lin_api_forged_personal_key",
+            "token_type": "Bearer",
+            "expires_in": 2_591_999,
+            "scope": "read",
+        }),
+    ] {
+        let fake_bad = FakeLinear::start().await;
+        fake_bad.set_oauth_token_pages(vec![Page::ok(bad_body)]);
+        let (_d, p) = client_secret_file();
+        let cfg = Config::fixture_oauth(
+            "northwind",
+            fake_bad.origin.clone(),
+            ORGANIZATION,
+            CLIENT_ID,
+            p,
+        );
+        let res = observe(&cfg, &settings, super::deadline()).await;
+        assert_eq!(res.failure, Some(Failure::Unavailable));
+        assert_eq!(res.health.state, HealthState::Degraded);
+        assert_eq!(res.health.reason, Some(CoverageReason::SourceUnavailable));
+        assert!(fake_bad.queries().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn oauth_app_refreshes_once_on_mid_run_401_and_fails_closed_when_persistent() {
+    let settings = default_settings();
+
+    // 1. Mid-run HTTP 401 after resolve_teams -> refreshes once via POST /oauth/token -> Passed.
+    let fake_401 = FakeLinear::start().await;
+    fake_401.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_401.set_oauth_issued_tokens(vec!["lin-tok-initial", "lin-tok-refreshed"]);
+    fake_401.serve_approved(Utc::now());
+    fake_401.expire_after_graphql_hits(1, false);
+    let (_d1, p1) = client_secret_file();
+    let cfg1 = Config::fixture_oauth(
+        "northwind",
+        fake_401.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p1,
+    );
+    let res1 = observe(&cfg1, &settings, super::deadline()).await;
+    assert_eq!(res1.failure, None);
+    assert_eq!(res1.health.state, HealthState::Verified);
+    assert_eq!(res1.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake_401.oauth_token_requests().len(), 2);
+    assert!(
+        fake_401
+            .observed_auth_headers()
+            .iter()
+            .any(|h| h == "Bearer lin-tok-refreshed")
+    );
+
+    // 2. Mid-run HTTP 200 GraphQL AUTHENTICATION_ERROR after resolve_teams -> refreshes once ->
+    //    Passed.
+    let fake_gql = FakeLinear::start().await;
+    fake_gql.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_gql.set_oauth_issued_tokens(vec!["lin-tok-gql-1", "lin-tok-gql-2"]);
+    fake_gql.serve_approved(Utc::now());
+    fake_gql.expire_after_graphql_hits(1, true);
+    let (_d2, p2) = client_secret_file();
+    let cfg2 = Config::fixture_oauth(
+        "northwind",
+        fake_gql.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p2,
+    );
+    let res2 = observe(&cfg2, &settings, super::deadline()).await;
+    assert_eq!(res2.failure, None);
+    assert_eq!(res2.health.state, HealthState::Verified);
+    assert_eq!(res2.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake_gql.oauth_token_requests().len(), 2);
+
+    // 3. Persistent 401 on GraphQL even after refresh -> refreshes at most once, fails closed to
+    //    TokenRefused + Revoked (never MissingPermission).
+    let fake_persist = FakeLinear::start().await;
+    fake_persist.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake_persist.set_oauth_issued_tokens(vec!["lin-tok-p1", "lin-tok-p2"]);
+    fake_persist.serve_approved(Utc::now());
+    fake_persist.refuse_auth();
+    let (_d3, p3) = client_secret_file();
+    let cfg3 = Config::fixture_oauth(
+        "northwind",
+        fake_persist.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p3,
+    );
+    let res3 = observe(&cfg3, &settings, super::deadline()).await;
+    assert_eq!(res3.failure, Some(Failure::TokenRefused));
+    assert_eq!(res3.health.state, HealthState::Revoked);
+    assert_eq!(res3.health.reason, None);
+    assert_eq!(res3.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        res3.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(fake_persist.oauth_token_requests().len(), 2);
+}
+
+#[tokio::test]
+async fn oauth_app_classifies_unreadable_refused_grant_disabled_scope_rate_limit_and_unavailable() {
+    let settings = default_settings();
+
+    // 1. Unreadable / control-char client secret file -> TokenUnreadable + Revoked, 0 HTTP calls.
+    let fake_unread = FakeLinear::start().await;
+    fake_unread.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    let (_d_bad, p_bad) = client_secret_file_with("bad\nsecret");
+    let cfg_unread = Config::fixture_oauth(
+        "northwind",
+        fake_unread.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p_bad,
+    );
+    let res_unread = observe(&cfg_unread, &settings, super::deadline()).await;
+    assert_eq!(res_unread.failure, Some(Failure::TokenUnreadable));
+    assert_eq!(res_unread.health.state, HealthState::Revoked);
+    assert!(fake_unread.oauth_token_requests().is_empty());
+
+    // 2. Unset settings with readable client secret file -> 0 HTTP calls, Configured + SettingNotSet.
+    let fake_unset = FakeLinear::start().await;
+    fake_unset.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    let (_d_ok, p_ok) = client_secret_file();
+    let cfg_unset = Config::fixture_oauth(
+        "northwind",
+        fake_unset.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p_ok,
+    );
+    let res_unset = observe(&cfg_unset, &unset_settings(), super::deadline()).await;
+    assert_eq!(res_unset.failure, None);
+    assert_eq!(res_unset.health.state, HealthState::Configured);
+    assert_eq!(
+        res_unset.receipt.assessment.coverage_reasons,
+        vec![CoverageReason::SettingNotSet]
+    );
+    assert!(fake_unset.oauth_token_requests().is_empty());
+    assert!(fake_unset.queries().is_empty());
+
+    // 3. Linear's documented 400 error when client_credentials is not enabled on the OAuth2 app
+    //    AND HTTP 401 invalid_client -> TokenRefused + Revoked (never MissingPermission).
+    let grant_disabled_page = Page {
+        status: StatusCode::BAD_REQUEST,
+        body: PageBody::Json(json!({
+            "error": "Error",
+            "error_description": "Client does not support the client_credentials grant type"
+        })),
+        headers: Vec::new(),
+    };
+    for page in [grant_disabled_page, Page::status(StatusCode::UNAUTHORIZED)] {
+        let fake_refused = FakeLinear::start().await;
+        fake_refused.set_oauth_token_pages(vec![page]);
+        let (_d, p) = client_secret_file();
+        let cfg = Config::fixture_oauth(
+            "northwind",
+            fake_refused.origin.clone(),
+            ORGANIZATION,
+            CLIENT_ID,
+            p,
+        );
+        let res = observe(&cfg, &settings, super::deadline()).await;
+        assert_eq!(res.failure, Some(Failure::TokenRefused));
+        assert_eq!(res.health.state, HealthState::Revoked);
+        assert_eq!(res.health.reason, None);
+        assert_eq!(
+            res.receipt.assessment.coverage_reasons,
+            vec![CoverageReason::SourceUnavailable]
+        );
+    }
+
+    // 4. Token endpoint 400 invalid_scope and 403 scope error -> Degraded (MissingPermission),
+    //    failure=None, missing_scopes=["read"].
+    for page in [
+        Page {
+            status: StatusCode::BAD_REQUEST,
+            body: PageBody::Json(json!({
+                "error": "invalid_scope",
+                "error_description": "Scope read is not permitted"
+            })),
+            headers: Vec::new(),
+        },
+        Page {
+            status: StatusCode::FORBIDDEN,
+            body: PageBody::Json(json!({
+                "error": "access_denied",
+                "error_description": "Missing required read scope"
+            })),
+            headers: Vec::new(),
+        },
+    ] {
+        let fake_scope = FakeLinear::start().await;
+        fake_scope.set_oauth_token_pages(vec![page]);
+        let (_d, p) = client_secret_file();
+        let cfg = Config::fixture_oauth(
+            "northwind",
+            fake_scope.origin.clone(),
+            ORGANIZATION,
+            CLIENT_ID,
+            p,
+        );
+        let res = observe(&cfg, &settings, super::deadline()).await;
+        assert_eq!(res.failure, None);
+        assert_eq!(res.health.state, HealthState::Degraded);
+        assert_eq!(res.health.reason, Some(CoverageReason::MissingPermission));
+        assert_eq!(res.receipt.inputs.missing_scopes, vec!["read"]);
+        assert_eq!(
+            res.receipt.assessment.coverage_reasons,
+            vec![CoverageReason::MissingPermission]
+        );
+    }
+
+    // 5. Token endpoint 429 retries and succeeds; persistent 429 -> RateLimited; 503 -> Unavailable.
+    let fake_429_ok = FakeLinear::start().await;
+    fake_429_ok.serve_approved(Utc::now());
+    fake_429_ok.set_oauth_token_pages(vec![
+        Page::status(StatusCode::TOO_MANY_REQUESTS),
+        Page::ok(json!({
+            "access_token": "lin-tok-after-429",
+            "token_type": "Bearer",
+            "expires_in": 2_591_999,
+            "scope": "read",
+        })),
+    ]);
+    let (_d4, p4) = client_secret_file();
+    let cfg4 = Config::fixture_oauth_with_backoff(
+        "northwind",
+        fake_429_ok.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p4,
+        Duration::from_millis(1),
+    );
+    let res4 = observe(&cfg4, &settings, super::deadline()).await;
+    assert_eq!(res4.failure, None);
+    assert_eq!(res4.health.state, HealthState::Verified);
+    assert_eq!(res4.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(fake_429_ok.oauth_token_requests().len(), 2);
+
+    let fake_429_fail = FakeLinear::start().await;
+    fake_429_fail.set_oauth_token_pages(vec![Page::status(StatusCode::TOO_MANY_REQUESTS)]);
+    let (_d5, p5) = client_secret_file();
+    let cfg5 = Config::fixture_oauth_with_backoff(
+        "northwind",
+        fake_429_fail.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p5,
+        Duration::from_millis(1),
+    );
+    let res5 = observe(&cfg5, &settings, super::deadline()).await;
+    assert_eq!(res5.failure, Some(Failure::RateLimited));
+    assert_eq!(res5.health.state, HealthState::Degraded);
+    assert_eq!(res5.health.reason, Some(CoverageReason::RateLimit));
+
+    let fake_503 = FakeLinear::start().await;
+    fake_503.set_oauth_token_pages(vec![Page::status(StatusCode::SERVICE_UNAVAILABLE)]);
+    let (_d6, p6) = client_secret_file();
+    let cfg6 = Config::fixture_oauth(
+        "northwind",
+        fake_503.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        p6,
+    );
+    let res6 = observe(&cfg6, &settings, super::deadline()).await;
+    assert_eq!(res6.failure, Some(Failure::Unavailable));
+    assert_eq!(res6.health.state, HealthState::Degraded);
+    assert_eq!(res6.health.reason, Some(CoverageReason::SourceUnavailable));
 }

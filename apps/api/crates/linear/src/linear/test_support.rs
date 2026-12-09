@@ -1,7 +1,7 @@
-//! Synthetic Linear GraphQL server and fixture builders for tests.
-//! Serves `POST /graphql` for `TicketingTeams`, `TicketingIssues`, `TicketingIssueLabels`,
-//! `TicketingIssueDetails`, `TicketingIssueHistory`, and `TicketingIssueAttachments`. No test
-//! calls a live Linear API.
+//! Synthetic Linear GraphQL and OAuth 2.0 token server and fixture builders for tests.
+//! Serves `POST /oauth/token` (`client_credentials`) and `POST /graphql` for `TicketingTeams`,
+//! `TicketingIssues`, `TicketingIssueLabels`, `TicketingIssueDetails`, `TicketingIssueHistory`,
+//! and `TicketingIssueAttachments`. No test calls a live Linear API.
 
 use std::{
     collections::HashMap,
@@ -10,7 +10,6 @@ use std::{
 };
 
 use axum::{
-    Json,
     extract::State,
     handler::Handler,
     http::{HeaderMap, Method, StatusCode, Uri, header},
@@ -27,9 +26,12 @@ use super::rules::{
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
-/// Synthetic Linear organization slug and read-only OAuth bearer token for fixtures.
+/// Synthetic Linear organization slug, OAuth bearer token, and `client_credentials` app
+/// credentials for fixtures.
 pub const ORGANIZATION: &str = "northwind";
 pub const OAUTH_TOKEN: &str = "linear-fixture-oauth-read-token-9b3e7a1c";
+pub const CLIENT_ID: &str = "linear-fixture-client-id-4f8a";
+pub const CLIENT_SECRET: &str = "linear-fixture-client-secret-7c2d9e1b";
 
 /// Synthetic creator and independent approver Linear user IDs.
 pub const CREATOR_ID: &str = "usr-alice-0001";
@@ -123,6 +125,19 @@ pub fn token_file() -> (tempfile::TempDir, PathBuf) {
 pub fn token_file_with(contents: &str) -> (tempfile::TempDir, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("linear-oauth-token");
+    std::fs::write(&path, contents).unwrap();
+    (directory, path)
+}
+
+/// Writes [`CLIENT_SECRET`] to a temporary regular file on disk.
+pub fn client_secret_file() -> (tempfile::TempDir, PathBuf) {
+    client_secret_file_with(&format!("{CLIENT_SECRET}\n"))
+}
+
+/// Writes custom `contents` to a temporary regular OAuth client secret file on disk.
+pub fn client_secret_file_with(contents: &str) -> (tempfile::TempDir, PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("linear-oauth-client-secret");
     std::fs::write(&path, contents).unwrap();
     (directory, path)
 }
@@ -409,10 +424,29 @@ struct GraphQlRequest {
     variables: Value,
 }
 
+/// One observed `POST /oauth/token` request recorded by [`FakeLinear`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OauthTokenRequest {
+    pub content_type: Option<String>,
+    pub grant_type: Option<String>,
+    pub scope: Option<String>,
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+}
+
 #[derive(Default)]
 struct Inner {
     expected_auth: Option<String>,
     refuse_auth: bool,
+    expected_oauth_client: Option<(String, String)>,
+    oauth_token_pages: Vec<Page>,
+    oauth_issued_tokens: Vec<String>,
+    oauth_expires_in: u64,
+    oauth_scope_as_array: bool,
+    oauth_token_requests: Vec<OauthTokenRequest>,
+    graphql_hits: usize,
+    expire_after_graphql_hits: Option<(usize, bool)>,
+    next_auth_failure_is_graphql_error: bool,
     teams: HashMap<String, Vec<Page>>,
     issues: HashMap<String, Vec<Page>>,
     issue_labels: HashMap<(String, String), Vec<Page>>,
@@ -426,7 +460,7 @@ struct Inner {
     observed_auth_headers: Vec<String>,
 }
 
-/// Synthetic Linear GraphQL HTTP server bound to a loopback port.
+/// Synthetic Linear GraphQL and OAuth 2.0 HTTP server bound to a loopback port.
 #[derive(Clone)]
 pub struct FakeLinear {
     inner: Arc<Mutex<Inner>>,
@@ -437,6 +471,7 @@ impl FakeLinear {
     pub async fn start() -> Self {
         let inner = Inner {
             expected_auth: Some(format!("Bearer {OAUTH_TOKEN}")),
+            oauth_expires_in: 2_591_999,
             ..Inner::default()
         };
         let inner = Arc::new(Mutex::new(inner));
@@ -451,12 +486,62 @@ impl FakeLinear {
         Self { inner, origin }
     }
 
+    /// Enables `POST /oauth/token` (`grant_type=client_credentials`, `scope=read`) for
+    /// `(client_id, client_secret)` and clears any static Bearer expectation until a token is
+    /// minted.
+    pub fn enable_oauth_client(&self, client_id: &str, client_secret: &str) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.expected_oauth_client = Some((client_id.to_owned(), client_secret.to_owned()));
+        inner.expected_auth = None;
+    }
+
+    /// Scripts the exact bearer tokens returned by successive `POST /oauth/token` exchanges.
+    pub fn set_oauth_issued_tokens(&self, tokens: Vec<&str>) {
+        self.inner.lock().unwrap().oauth_issued_tokens =
+            tokens.into_iter().map(str::to_owned).collect();
+    }
+
+    /// Configures `expires_in` seconds returned by auto-issued `POST /oauth/token` responses.
+    pub fn set_oauth_expires_in(&self, seconds: u64) {
+        self.inner.lock().unwrap().oauth_expires_in = seconds;
+    }
+
+    /// Returns `scope` as a JSON array (`["read"]`, pre-Dec 2023 Linear apps) instead of a string.
+    pub fn set_oauth_scope_as_array(&self, as_array: bool) {
+        self.inner.lock().unwrap().oauth_scope_as_array = as_array;
+    }
+
+    /// Scripts raw responses for `POST /oauth/token` (overrides automatic token issuance).
+    pub fn set_oauth_token_pages(&self, pages: Vec<Page>) {
+        self.inner.lock().unwrap().oauth_token_pages = pages;
+    }
+
+    /// Invalidates the currently active bearer token so GraphQL refuses it with HTTP 401 until a
+    /// fresh token is minted via `POST /oauth/token`.
+    pub fn expire_current_token(&self) {
+        self.inner.lock().unwrap().expected_auth = None;
+    }
+
+    /// Invalidates the current bearer token after `after_hits` successful GraphQL requests so the
+    /// next GraphQL request fails with HTTP 401 (`graphql_error == false`) or HTTP 200 GraphQL
+    /// `AUTHENTICATION_ERROR` (`graphql_error == true`).
+    pub fn expire_after_graphql_hits(&self, after_hits: usize, graphql_error: bool) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.graphql_hits = 0;
+        inner.expire_after_graphql_hits = Some((after_hits, graphql_error));
+    }
+
+    /// Recorded `POST /oauth/token` requests observed by this synthetic server.
+    pub fn oauth_token_requests(&self) -> Vec<OauthTokenRequest> {
+        self.inner.lock().unwrap().oauth_token_requests.clone()
+    }
+
     /// Expects a specific OAuth Bearer token.
     pub fn expect_bearer_auth(&self, token: &str) {
         self.inner.lock().unwrap().expected_auth = Some(format!("Bearer {token}"));
     }
 
-    /// Forces HTTP 401 Unauthorized on every request.
+    /// Forces HTTP 401 Unauthorized on every GraphQL request.
     pub fn refuse_auth(&self) {
         self.inner.lock().unwrap().refuse_auth = true;
     }
@@ -779,9 +864,116 @@ async fn handle(
     method: Method,
     uri: Uri,
     headers: HeaderMap,
-    Json(payload): Json<GraphQlRequest>,
+    body: String,
 ) -> Response {
     let mut inner = inner.lock().unwrap();
+
+    if uri.path() == "/oauth/token" {
+        if method != Method::POST {
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        }
+        let content_type = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let form: HashMap<String, String> = url::form_urlencoded::parse(body.as_bytes())
+            .into_owned()
+            .collect();
+        let recorded = OauthTokenRequest {
+            content_type: content_type.clone(),
+            grant_type: form.get("grant_type").cloned(),
+            scope: form.get("scope").cloned(),
+            client_id: form.get("client_id").cloned(),
+            client_secret: form.get("client_secret").cloned(),
+        };
+        inner.oauth_token_requests.push(recorded.clone());
+
+        if !inner.oauth_token_pages.is_empty() {
+            let pages = inner.oauth_token_pages.clone();
+            let hit = {
+                let count = inner.hits.entry("oauth_token".to_owned()).or_default();
+                *count += 1;
+                *count
+            };
+            let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+            if page.status.is_success()
+                && let PageBody::Json(value) = &page.body
+                && let Some(token) = value.get("access_token").and_then(Value::as_str)
+            {
+                inner.expected_auth = Some(format!("Bearer {token}"));
+            }
+            return page.into_response();
+        }
+
+        let Some((expected_id, expected_secret)) = inner.expected_oauth_client.clone() else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let valid_ct = content_type
+            .as_deref()
+            .is_some_and(|ct| ct.starts_with("application/x-www-form-urlencoded"));
+        let valid_grant = recorded.grant_type.as_deref() == Some("client_credentials");
+        let valid_scope = recorded.scope.as_deref() == Some("read");
+        let valid_creds = recorded.client_id.as_deref() == Some(expected_id.as_str())
+            && recorded.client_secret.as_deref() == Some(expected_secret.as_str());
+        if !valid_ct || !valid_grant {
+            return Page {
+                status: StatusCode::BAD_REQUEST,
+                body: PageBody::Json(json!({
+                    "error": "unsupported_grant_type",
+                    "error_description": "Expected grant_type=client_credentials"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
+        }
+        if !valid_scope {
+            return Page {
+                status: StatusCode::BAD_REQUEST,
+                body: PageBody::Json(json!({
+                    "error": "invalid_scope",
+                    "error_description": "Only read scope is granted"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
+        }
+        if !valid_creds {
+            return Page {
+                status: StatusCode::UNAUTHORIZED,
+                body: PageBody::Json(json!({
+                    "error": "invalid_client",
+                    "error_description": "Invalid client credentials"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
+        }
+
+        let hit = {
+            let count = inner.hits.entry("oauth_token".to_owned()).or_default();
+            *count += 1;
+            *count
+        };
+        let token = if inner.oauth_issued_tokens.is_empty() {
+            format!("linear-oauth-issued-token-{hit}")
+        } else {
+            inner.oauth_issued_tokens[(hit - 1).min(inner.oauth_issued_tokens.len() - 1)].clone()
+        };
+        inner.expected_auth = Some(format!("Bearer {token}"));
+        let scope_json = if inner.oauth_scope_as_array {
+            json!(["read"])
+        } else {
+            json!("read")
+        };
+        return Page::ok(json!({
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": inner.oauth_expires_in,
+            "scope": scope_json,
+        }))
+        .into_response();
+    }
+
     inner.methods.push(method.clone());
 
     let auth_header = headers
@@ -793,10 +985,32 @@ async fn handle(
     }
 
     if inner.refuse_auth || auth_header != inner.expected_auth {
+        if inner.next_auth_failure_is_graphql_error {
+            inner.next_auth_failure_is_graphql_error = false;
+            return Page::graphql_error(
+                StatusCode::OK,
+                "AUTHENTICATION_ERROR",
+                "OAuth token expired",
+            )
+            .into_response();
+        }
         return Page::status(StatusCode::UNAUTHORIZED).into_response();
     }
     if method != Method::POST || uri.path() != "/graphql" {
         return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let Ok(payload) = serde_json::from_str::<GraphQlRequest>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+
+    inner.graphql_hits += 1;
+    if let Some((trigger_after, is_graphql_error)) = inner.expire_after_graphql_hits
+        && inner.graphql_hits >= trigger_after
+    {
+        inner.expire_after_graphql_hits = None;
+        inner.expected_auth = None;
+        inner.next_auth_failure_is_graphql_error = is_graphql_error;
     }
 
     inner.queries.push(payload.query.clone());

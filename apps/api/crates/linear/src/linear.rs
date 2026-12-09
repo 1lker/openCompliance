@@ -1,9 +1,11 @@
 //! Linear connector: a read-only GraphQL client verifies the workspace organization slug, resolves
 //! accessible teams, lists sampled change and access request issues, reads their workflow state
 //! transitions and sanitized linked pull requests, and evaluates independent pre-implementation
-//! approval on demand and on the schedule an operator enables. Every run keeps a full receipt that
-//! replays offline.
+//! approval on demand and on the schedule an operator enables. Supports both OAuth 2.0
+//! `client_credentials` apps (`POST https://api.linear.app/oauth/token`) and backwards-compatible
+//! OAuth 2.0 bearer token files. Every run keeps a full receipt that replays offline.
 
+pub mod auth;
 pub mod client;
 pub mod routes;
 pub mod rules;
@@ -19,6 +21,10 @@ use url::Url;
 use utoipa::ToSchema;
 
 use self::{
+    auth::{
+        AuthSession, CLIENT_ID, CLIENT_SECRET_FILE, ClientSecret, ORGANIZATION, TOKEN_FILE,
+        TokenFailure, WORKSPACE, read_client_secret_file, valid_client_id,
+    },
     client::{API_ORIGIN, ApiToken, LinearClient, TeamsError},
     rules::{
         AttachmentsFetch, HistoryFetch, Inputs, ObservedTicket, Outcome, Parameters, Receipt,
@@ -39,30 +45,26 @@ use crate::{
     test_settings::{self, Settings},
 };
 
-pub use self::rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE};
+pub use self::{
+    auth::{AuthMode, Credentials, SETTINGS},
+    rules::{CATALOG, JUDGE, PARAMETER_INPUTS, PARAMETERS, RULE},
+};
 
 /// Connector provider identity for Linear.
 pub const PROVIDER: Provider = Provider::Linear;
 /// Collector version recorded on every contract check run.
 pub const COLLECTOR_VERSION: &str = rules::COLLECTOR_VERSION;
 
-const WORKSPACE: &str = "OPEN_COMPLIANCE_LINEAR_WORKSPACE";
-const ORGANIZATION: &str = "OPEN_COMPLIANCE_LINEAR_ORGANIZATION";
-const TOKEN_FILE: &str = "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE";
-
-/// Every Linear deployment setting; the connector is configured when any is set.
-pub const SETTINGS: [&str; 3] = [WORKSPACE, ORGANIZATION, TOKEN_FILE];
-
 /// The Activity event recorded when an operator triggers a manual Linear run.
 pub const COLLECTED: &str = "linear_collected";
 
-/// Deployment settings for one workspace's Linear connection. The OAuth token file is read fresh
-/// at run time via `secret_file::read` so rotation requires no restart; neither the file path nor
-/// token contents ever print in `Debug`.
+/// Deployment settings for one workspace's Linear connection. Credential files are read fresh at
+/// run time via `secret_file::read` so rotation requires no restart; neither file paths nor
+/// secret contents ever print in `Debug`.
 pub struct Config {
     workspace: String,
     organization: String,
-    token_file: PathBuf,
+    credentials: Credentials,
     client: LinearClient,
 }
 
@@ -72,6 +74,7 @@ impl fmt::Debug for Config {
             .debug_struct("Config")
             .field("workspace", &self.workspace)
             .field("organization", &self.organization)
+            .field("auth_mode", &self.credentials.mode())
             .finish_non_exhaustive()
     }
 }
@@ -95,14 +98,19 @@ impl Config {
         format!("Linear ({})", self.organization)
     }
 
-    /// Where the Linear OAuth bearer token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> &std::path::Path {
-        &self.token_file
+    /// Server-side authentication mode (`TokenFile` or `OauthApp`).
+    pub const fn auth_mode(&self) -> AuthMode {
+        self.credentials.mode()
+    }
+
+    /// Server-side credentials configuration (internal; paths never emitted in HTTP or `Debug`).
+    pub fn credentials(&self) -> &Credentials {
+        &self.credentials
     }
 
     /// Connector inventory secret reference for this deployment bootstrap.
     pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.token_file.display().to_string())
+        SecretReference::file(self.credentials.file_path_string())
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when none of the Linear settings
@@ -147,16 +155,62 @@ impl Config {
                     "must be the Linear organization urlKey slug (lowercase ASCII letters, digits, and hyphens, max 64 characters)",
                 )
             })?;
-        let token_file = read(TOKEN_FILE)
-            .map(|file| file.trim().to_owned())
-            .filter(|file| !file.is_empty())
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                invalid(
+
+        let token_file_raw = read(TOKEN_FILE);
+        let client_id_raw = read(CLIENT_ID);
+        let client_secret_raw = read(CLIENT_SECRET_FILE);
+
+        let has_token_file = token_file_raw.is_some();
+        let has_oauth = client_id_raw.is_some() || client_secret_raw.is_some();
+
+        if has_token_file && has_oauth {
+            return Err(io::Error::other(format!(
+                "{TOKEN_FILE} and {CLIENT_ID}/{CLIENT_SECRET_FILE} are both set; configure either an OAuth bearer token file or an OAuth client_credentials app, not both"
+            )));
+        }
+        if !has_token_file && !has_oauth {
+            return Err(io::Error::other(format!(
+                "set {TOKEN_FILE} or both {CLIENT_ID} and {CLIENT_SECRET_FILE}"
+            )));
+        }
+
+        let credentials = if let Some(raw_file) = token_file_raw {
+            let file = raw_file.trim().to_owned();
+            if file.is_empty() {
+                return Err(invalid(
                     TOKEN_FILE,
                     "must name the Linear OAuth token file on the server",
-                )
-            })?;
+                ));
+            }
+            Credentials::TokenFile {
+                file: PathBuf::from(file),
+            }
+        } else {
+            let client_id = client_id_raw
+                .map(|id| id.trim().to_owned())
+                .filter(|id| valid_client_id(id))
+                .ok_or_else(|| {
+                    invalid(
+                        CLIENT_ID,
+                        "must be the Linear OAuth 2.0 app client ID with no whitespace",
+                    )
+                })?;
+            let client_secret_file = client_secret_raw
+                .map(|file| file.trim().to_owned())
+                .filter(|file| !file.is_empty())
+                .map(PathBuf::from)
+                .ok_or_else(|| {
+                    invalid(
+                        CLIENT_SECRET_FILE,
+                        "must name the Linear OAuth 2.0 client secret file on the server",
+                    )
+                })?;
+            Credentials::OauthApp {
+                client_id,
+                client_secret_file,
+            }
+        };
+
         let origin = Url::parse(API_ORIGIN)
             .map_err(|_| io::Error::other("invalid Linear GraphQL API origin"))?;
         let client = LinearClient::new(origin)
@@ -164,12 +218,12 @@ impl Config {
         Ok(Some(Arc::new(Self {
             workspace,
             organization,
-            token_file,
+            credentials,
             client,
         })))
     }
 
-    /// A connector served from a local synthetic HTTP origin in tests.
+    /// A bearer-token-file connector served from a local synthetic HTTP origin in tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture(
         workspace: &str,
@@ -182,12 +236,13 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             organization: canonical_org,
-            token_file,
+            credentials: Credentials::TokenFile { file: token_file },
             client: LinearClient::new(origin).unwrap(),
         })
     }
 
-    /// A fixture connector with a custom retry backoff unit so rate-limit tests run quickly.
+    /// A bearer-token-file fixture connector with a custom retry backoff unit so rate-limit tests
+    /// run quickly.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture_with_backoff(
         workspace: &str,
@@ -201,7 +256,56 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             organization: canonical_org,
-            token_file,
+            credentials: Credentials::TokenFile { file: token_file },
+            client: LinearClient::new(origin)
+                .unwrap()
+                .with_backoff_unit(backoff_unit),
+        })
+    }
+
+    /// An OAuth 2.0 `client_credentials` connector served from a local synthetic HTTP origin in
+    /// tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_oauth(
+        workspace: &str,
+        origin: Url,
+        organization: &str,
+        client_id: &str,
+        client_secret_file: PathBuf,
+    ) -> Arc<Self> {
+        let canonical_org =
+            client::parse_organization(organization).expect("valid fixture organization");
+        Arc::new(Self {
+            workspace: workspace.to_owned(),
+            organization: canonical_org,
+            credentials: Credentials::OauthApp {
+                client_id: client_id.to_owned(),
+                client_secret_file,
+            },
+            client: LinearClient::new(origin).unwrap(),
+        })
+    }
+
+    /// An OAuth 2.0 `client_credentials` fixture connector with custom retry backoff for fast
+    /// rate-limit tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_oauth_with_backoff(
+        workspace: &str,
+        origin: Url,
+        organization: &str,
+        client_id: &str,
+        client_secret_file: PathBuf,
+        backoff_unit: Duration,
+    ) -> Arc<Self> {
+        let canonical_org =
+            client::parse_organization(organization).expect("valid fixture organization");
+        Arc::new(Self {
+            workspace: workspace.to_owned(),
+            organization: canonical_org,
+            credentials: Credentials::OauthApp {
+                client_id: client_id.to_owned(),
+                client_secret_file,
+            },
             client: LinearClient::new(origin)
                 .unwrap()
                 .with_backoff_unit(backoff_unit),
@@ -223,11 +327,12 @@ pub enum RunTrigger {
 #[serde(rename_all = "snake_case")]
 #[schema(as = LinearRunFailure)]
 pub enum Failure {
-    /// The OAuth token file could not be read, held no usable token, or held a `lin_api_` Personal
-    /// API Key.
+    /// The OAuth token file or client secret file could not be read, held no usable credential,
+    /// or held a `lin_api_` Personal API Key.
     TokenUnreadable,
-    /// Linear refused the OAuth token (HTTP 401 / `AUTHENTICATION_ERROR`) or `organization.urlKey`
-    /// did not match `OPEN_COMPLIANCE_LINEAR_ORGANIZATION`.
+    /// Linear refused the OAuth token or `client_credentials` app credentials (HTTP 401 /
+    /// `AUTHENTICATION_ERROR` / refused grant) or `organization.urlKey` did not match
+    /// `OPEN_COMPLIANCE_LINEAR_ORGANIZATION`.
     TokenRefused,
     /// Linear rate-limited requests (HTTP 429 / `RATELIMITED`) beyond the retry budget or deadline.
     RateLimited,
@@ -270,6 +375,173 @@ fn push_scope(scopes: &mut Vec<String>, scope: &str) {
     }
 }
 
+enum LoadedCredential<'a> {
+    Static(ApiToken),
+    Oauth {
+        client_id: &'a str,
+        secret: ClientSecret,
+    },
+}
+
+async fn collect_with_auth(
+    config: &Config,
+    auth: &mut AuthSession<'_>,
+    parameters: &Parameters,
+    started_at: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+    inputs: &mut Inputs,
+    failure: &mut Option<Failure>,
+) {
+    inputs.queried = true;
+    let team_keys = parameters.team_keys.as_deref().unwrap_or(&[]);
+    let ticket_labels = parameters.ticket_labels.as_deref().unwrap_or(&[]);
+    let lookback_days = parameters.lookback_days.unwrap_or(1);
+
+    match config
+        .client
+        .resolve_teams(auth, config.organization(), team_keys, deadline)
+        .await
+    {
+        Err(TeamsError::OrganizationMismatch) => {
+            inputs.organization_mismatch = true;
+            inputs.listing_error = Some(SourceError::Authentication);
+            *failure = Some(Failure::TokenRefused);
+        }
+        Err(TeamsError::MissingTeams(missing)) => {
+            inputs.missing_teams = missing;
+            inputs.listing_error = Some(SourceError::ScopeDenied);
+        }
+        Err(TeamsError::Source(error)) => {
+            inputs.listing_error = Some(error);
+            match error {
+                SourceError::Authentication => {
+                    *failure = Some(Failure::TokenRefused);
+                }
+                SourceError::ScopeDenied => {
+                    push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+                }
+                SourceError::RateLimited => {
+                    *failure = Some(Failure::RateLimited);
+                }
+                SourceError::Unavailable => {
+                    *failure = Some(Failure::Unavailable);
+                }
+                SourceError::PaginationGap | SourceError::InvalidResponse => {}
+            }
+        }
+        Ok(resolved) => {
+            let window = ChronoDuration::try_days(i64::from(lookback_days))
+                .unwrap_or_else(ChronoDuration::zero);
+            let skew = ChronoDuration::seconds(i64::from(LEASE_SECONDS));
+            let updated_after = started_at
+                .checked_sub_signed(window)
+                .and_then(|start| start.checked_sub_signed(skew))
+                .unwrap_or(started_at);
+
+            let listing = config
+                .client
+                .list_issues(auth, &resolved.team_ids, updated_after, deadline)
+                .await;
+            inputs.listing_error = listing.error;
+
+            let mut auth_revoked = false;
+            match listing.error {
+                Some(SourceError::Authentication) => {
+                    auth_revoked = true;
+                    *failure = Some(Failure::TokenRefused);
+                }
+                Some(SourceError::ScopeDenied) => {
+                    push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+                }
+                Some(SourceError::RateLimited) if listing.items.is_empty() => {
+                    *failure = Some(Failure::RateLimited);
+                }
+                Some(SourceError::Unavailable) if listing.items.is_empty() => {
+                    *failure = Some(Failure::Unavailable);
+                }
+                _ => {}
+            }
+
+            let team_set: BTreeSet<String> = team_keys.iter().cloned().collect();
+            let label_set: BTreeSet<String> = ticket_labels.iter().cloned().collect();
+
+            for listed in listing.items {
+                let team_norm = listed.team_key.trim().to_ascii_lowercase();
+                if !team_set.contains(&team_norm) {
+                    continue;
+                }
+                if !label_set.is_empty()
+                    && !listed
+                        .labels
+                        .iter()
+                        .any(|label| label_set.contains(&label.trim().to_ascii_lowercase()))
+                {
+                    continue;
+                }
+
+                if auth_revoked {
+                    inputs.tickets.push(ObservedTicket {
+                        issue_id: listed.issue_id,
+                        identifier: listed.identifier,
+                        team_key: listed.team_key,
+                        labels: listed.labels,
+                        title: listed.title,
+                        current_state: listed.current_state,
+                        created_at: listed.created_at,
+                        completed_at: listed.completed_at,
+                        requester: listed.requester,
+                        history: HistoryFetch::Error {
+                            error: SourceError::Authentication,
+                        },
+                        attachments: AttachmentsFetch::NotRequested,
+                    });
+                    continue;
+                }
+
+                let details = config
+                    .client
+                    .issue_details(auth, &listed.issue_id, deadline)
+                    .await;
+
+                for err in [
+                    match details.history {
+                        HistoryFetch::Error { error } => Some(error),
+                        HistoryFetch::Ok { .. } => None,
+                    },
+                    match details.attachments {
+                        AttachmentsFetch::Error { error } => Some(error),
+                        AttachmentsFetch::NotRequested | AttachmentsFetch::Ok { .. } => None,
+                    },
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if err == SourceError::ScopeDenied {
+                        push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
+                    } else if err == SourceError::Authentication {
+                        auth_revoked = true;
+                        *failure = Some(Failure::TokenRefused);
+                    }
+                }
+
+                inputs.tickets.push(ObservedTicket {
+                    issue_id: listed.issue_id,
+                    identifier: listed.identifier,
+                    team_key: listed.team_key,
+                    labels: listed.labels,
+                    title: listed.title,
+                    current_state: listed.current_state,
+                    created_at: listed.created_at,
+                    completed_at: listed.completed_at,
+                    requester: listed.requester,
+                    history: details.history,
+                    attachments: details.attachments,
+                });
+            }
+        }
+    }
+}
+
 /// Performs one Linear GraphQL collection without database access, evaluating under `settings`
 /// within `deadline`.
 pub async fn observe(
@@ -288,178 +560,89 @@ pub async fn observe(
         tickets: Vec::new(),
     };
 
-    let token = secret_file::read(&config.token_file)
-        .await
-        .ok()
-        .and_then(|buffer| ApiToken::parse(buffer.as_str()));
+    let loaded = match &config.credentials {
+        Credentials::TokenFile { file } => secret_file::read(file)
+            .await
+            .ok()
+            .and_then(|buffer| ApiToken::parse(buffer.as_str()))
+            .map(LoadedCredential::Static),
+        Credentials::OauthApp {
+            client_id,
+            client_secret_file,
+        } => read_client_secret_file(client_secret_file)
+            .await
+            .map(|secret| LoadedCredential::Oauth {
+                client_id: client_id.as_str(),
+                secret,
+            }),
+    };
 
     let mut failure = None;
     let parameters = Parameters::from_settings(settings).normalized();
 
-    match token {
+    match loaded {
         None => {
             inputs.listing_error = Some(SourceError::Authentication);
             failure = Some(Failure::TokenUnreadable);
         }
-        Some(token) => {
+        Some(credential) => {
             if parameters.blocking_keys().is_empty() && parameters.overlapping_states().is_empty() {
-                match token.authorization_header() {
-                    Err(_) => {
-                        inputs.listing_error = Some(SourceError::Authentication);
-                        failure = Some(Failure::TokenUnreadable);
-                    }
-                    Ok(auth) => {
-                        inputs.queried = true;
-                        let team_keys = parameters.team_keys.as_deref().unwrap_or(&[]);
-                        let ticket_labels = parameters.ticket_labels.as_deref().unwrap_or(&[]);
-                        let lookback_days = parameters.lookback_days.unwrap_or(1);
-
+                match credential {
+                    LoadedCredential::Static(token) => match token.authorization_header() {
+                        Err(_) => {
+                            inputs.listing_error = Some(SourceError::Authentication);
+                            failure = Some(Failure::TokenUnreadable);
+                        }
+                        Ok(header) => {
+                            let mut auth = AuthSession::from_static(header);
+                            collect_with_auth(
+                                config,
+                                &mut auth,
+                                &parameters,
+                                started_at,
+                                deadline,
+                                &mut inputs,
+                                &mut failure,
+                            )
+                            .await;
+                        }
+                    },
+                    LoadedCredential::Oauth { client_id, secret } => {
                         match config
                             .client
-                            .resolve_teams(&auth, config.organization(), team_keys, deadline)
+                            .request_oauth_token(client_id, &secret, deadline)
                             .await
                         {
-                            Err(TeamsError::OrganizationMismatch) => {
-                                inputs.organization_mismatch = true;
+                            Ok(oauth_token) => {
+                                let mut auth =
+                                    AuthSession::from_oauth(client_id, &secret, oauth_token);
+                                collect_with_auth(
+                                    config,
+                                    &mut auth,
+                                    &parameters,
+                                    started_at,
+                                    deadline,
+                                    &mut inputs,
+                                    &mut failure,
+                                )
+                                .await;
+                            }
+                            Err(TokenFailure::Refused) => {
                                 inputs.listing_error = Some(SourceError::Authentication);
                                 failure = Some(Failure::TokenRefused);
                             }
-                            Err(TeamsError::MissingTeams(missing)) => {
-                                inputs.missing_teams = missing;
+                            Err(TokenFailure::ScopeDenied) => {
+                                inputs.queried = true;
                                 inputs.listing_error = Some(SourceError::ScopeDenied);
+                                push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
                             }
-                            Err(TeamsError::Source(error)) => {
-                                inputs.listing_error = Some(error);
-                                match error {
-                                    SourceError::Authentication => {
-                                        failure = Some(Failure::TokenRefused);
-                                    }
-                                    SourceError::ScopeDenied => {
-                                        push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
-                                    }
-                                    SourceError::RateLimited => {
-                                        failure = Some(Failure::RateLimited);
-                                    }
-                                    SourceError::Unavailable => {
-                                        failure = Some(Failure::Unavailable);
-                                    }
-                                    SourceError::PaginationGap | SourceError::InvalidResponse => {}
-                                }
+                            Err(TokenFailure::RateLimited) => {
+                                inputs.listing_error = Some(SourceError::RateLimited);
+                                failure = Some(Failure::RateLimited);
                             }
-                            Ok(resolved) => {
-                                let window = ChronoDuration::try_days(i64::from(lookback_days))
-                                    .unwrap_or_else(ChronoDuration::zero);
-                                let skew = ChronoDuration::seconds(i64::from(LEASE_SECONDS));
-                                let updated_after = started_at
-                                    .checked_sub_signed(window)
-                                    .and_then(|start| start.checked_sub_signed(skew))
-                                    .unwrap_or(started_at);
-
-                                let listing = config
-                                    .client
-                                    .list_issues(&auth, &resolved.team_ids, updated_after, deadline)
-                                    .await;
-                                inputs.listing_error = listing.error;
-
-                                let mut auth_revoked = false;
-                                match listing.error {
-                                    Some(SourceError::Authentication) => {
-                                        auth_revoked = true;
-                                        failure = Some(Failure::TokenRefused);
-                                    }
-                                    Some(SourceError::ScopeDenied) => {
-                                        push_scope(&mut inputs.missing_scopes, rules::READ_SCOPE);
-                                    }
-                                    Some(SourceError::RateLimited) if listing.items.is_empty() => {
-                                        failure = Some(Failure::RateLimited);
-                                    }
-                                    Some(SourceError::Unavailable) if listing.items.is_empty() => {
-                                        failure = Some(Failure::Unavailable);
-                                    }
-                                    _ => {}
-                                }
-
-                                let team_set: BTreeSet<String> =
-                                    team_keys.iter().cloned().collect();
-                                let label_set: BTreeSet<String> =
-                                    ticket_labels.iter().cloned().collect();
-
-                                for listed in listing.items {
-                                    let team_norm = listed.team_key.trim().to_ascii_lowercase();
-                                    if !team_set.contains(&team_norm) {
-                                        continue;
-                                    }
-                                    if !label_set.is_empty()
-                                        && !listed.labels.iter().any(|label| {
-                                            label_set.contains(&label.trim().to_ascii_lowercase())
-                                        })
-                                    {
-                                        continue;
-                                    }
-
-                                    if auth_revoked {
-                                        inputs.tickets.push(ObservedTicket {
-                                            issue_id: listed.issue_id,
-                                            identifier: listed.identifier,
-                                            team_key: listed.team_key,
-                                            labels: listed.labels,
-                                            title: listed.title,
-                                            current_state: listed.current_state,
-                                            created_at: listed.created_at,
-                                            completed_at: listed.completed_at,
-                                            requester: listed.requester,
-                                            history: HistoryFetch::Error {
-                                                error: SourceError::Authentication,
-                                            },
-                                            attachments: AttachmentsFetch::NotRequested,
-                                        });
-                                        continue;
-                                    }
-
-                                    let details = config
-                                        .client
-                                        .issue_details(&auth, &listed.issue_id, deadline)
-                                        .await;
-
-                                    for err in [
-                                        match details.history {
-                                            HistoryFetch::Error { error } => Some(error),
-                                            HistoryFetch::Ok { .. } => None,
-                                        },
-                                        match details.attachments {
-                                            AttachmentsFetch::Error { error } => Some(error),
-                                            AttachmentsFetch::NotRequested
-                                            | AttachmentsFetch::Ok { .. } => None,
-                                        },
-                                    ]
-                                    .into_iter()
-                                    .flatten()
-                                    {
-                                        if err == SourceError::ScopeDenied {
-                                            push_scope(
-                                                &mut inputs.missing_scopes,
-                                                rules::READ_SCOPE,
-                                            );
-                                        } else if err == SourceError::Authentication {
-                                            auth_revoked = true;
-                                            failure = Some(Failure::TokenRefused);
-                                        }
-                                    }
-
-                                    inputs.tickets.push(ObservedTicket {
-                                        issue_id: listed.issue_id,
-                                        identifier: listed.identifier,
-                                        team_key: listed.team_key,
-                                        labels: listed.labels,
-                                        title: listed.title,
-                                        current_state: listed.current_state,
-                                        created_at: listed.created_at,
-                                        completed_at: listed.completed_at,
-                                        requester: listed.requester,
-                                        history: details.history,
-                                        attachments: details.attachments,
-                                    });
-                                }
+                            Err(TokenFailure::Unavailable) => {
+                                inputs.listing_error = Some(SourceError::Unavailable);
+                                failure = Some(Failure::Unavailable);
                             }
                         }
                     }

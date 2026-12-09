@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, PROVIDER, RunTrigger,
+    AuthMode, Config, Failure, PROVIDER, RunTrigger,
     rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
 };
 use crate::{
@@ -103,6 +103,13 @@ pub struct Connection {
     /// Canonical lowercase Linear organization `urlKey` slug; null while unconfigured.
     #[schema(required = true)]
     organization: Option<String>,
+    /// Server-side authentication mode (`token_file` or `oauth_app`); null while unconfigured.
+    #[schema(required = true)]
+    auth_mode: Option<AuthMode>,
+    /// Static display hint describing where the server reads the credential; never a raw host
+    /// filesystem path or secret value.
+    #[schema(required = true)]
+    credential_source: Option<&'static str>,
     health: HealthState,
     /// True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused.
     disconnected: bool,
@@ -219,6 +226,8 @@ async fn read_connection(
             access: member,
             configured: false,
             organization: None,
+            auth_mode: None,
+            credential_source: None,
             health: HealthState::NotConfigured,
             disconnected: false,
             schedule: None,
@@ -282,6 +291,8 @@ async fn read_connection(
         access: member,
         configured: true,
         organization: Some(config.organization().to_owned()),
+        auth_mode: Some(config.auth_mode()),
+        credential_source: Some(config.auth_mode().credential_source_hint()),
         health,
         disconnected,
         schedule,

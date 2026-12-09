@@ -5732,4 +5732,122 @@ async fn linear_probe_reports_configured_personal_api_key_unreadable_and_workspa
         Status::Skipped,
         "not_enabled",
     );
+
+    // OAuth client_credentials mode: mutual exclusivity, missing halves, unreadable secret,
+    // configured probe without leaking secrets, and workspace scope isolation.
+    let secret_path = dir.path().join("linear-oauth-client-secret");
+    let both_modes = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                token_path.to_str().unwrap(),
+            ),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&both_modes, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let creds_missing = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&creds_missing, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "credentials_missing",
+    );
+
+    let missing_client_id = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&missing_client_id, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_id_missing",
+    );
+
+    let missing_secret_file = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&missing_secret_file, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_secret_file_missing",
+    );
+
+    let oauth_setup = linear::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_ORGANIZATION", "northwind"),
+            ("OPEN_COMPLIANCE_LINEAR_CLIENT_ID", "linear-client-1"),
+            (
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                secret_path.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &linear::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::LinearConnection,
+        Status::Failed,
+        "client_secret_unreadable",
+    );
+
+    let oauth_secret = "linear-live-probe-oauth-secret-sentinel";
+    std::fs::write(&secret_path, format!("{oauth_secret}\n")).unwrap();
+    let oauth_probe = &linear::probes(&oauth_setup, Scope::Workspace("northwind")).await[0];
+    assert_probe(
+        oauth_probe,
+        ProbeId::LinearConnection,
+        Status::Ok,
+        "oauth_configured",
+    );
+    assert!(
+        !serde_json::to_string(oauth_probe)
+            .unwrap()
+            .contains(oauth_secret)
+    );
+    assert_probe(
+        &linear::probes(&oauth_setup, Scope::Workspace("other")).await[0],
+        ProbeId::LinearConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
 }

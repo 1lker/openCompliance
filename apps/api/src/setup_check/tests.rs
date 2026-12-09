@@ -2051,4 +2051,94 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         "personal_api_key_rejected hint must not claim read/write access: {hint}"
     );
     assert!(!pak_json.to_string().contains(personal_key_secret));
+
+    // 4. Linear OAuth client_credentials mode: reports oauth_configured for own workspace only,
+    // fails with client_secret_unreadable when blank, and never leaks the client secret.
+    let linear_oauth_file = directory.path().join("linear-client-secret");
+    let linear_oauth_secret = "linear-setup-check-oauth-client-secret-sentinel";
+    std::fs::write(&linear_oauth_file, format!("{linear_oauth_secret}\n")).unwrap();
+    let linear_oauth_entries = [
+        ("OPEN_COMPLIANCE_LINEAR_WORKSPACE", workspace.as_str()),
+        (
+            "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+            crate::linear::test_support::ORGANIZATION,
+        ),
+        (
+            "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
+            crate::linear::test_support::CLIENT_ID,
+        ),
+        (
+            "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+            linear_oauth_file.to_str().unwrap(),
+        ),
+    ];
+    let oauth_target = Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        kandji: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
+        bamboohr: ConnectorSetup::Disabled,
+        deel: ConnectorSetup::Disabled,
+        jira: ConnectorSetup::Disabled,
+        linear: live::linear::load_with(&policy, true, |key| {
+            linear_oauth_entries
+                .iter()
+                .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
+        }),
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let Ok(with_oauth) = serve(&oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let oauth_json = serde_json::to_value(&with_oauth).unwrap();
+    assert_eq!(
+        status_of(&oauth_json, "linear_connection"),
+        ("ok", "oauth_configured")
+    );
+    assert_eq!(
+        status_of(&oauth_json, "linear_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert!(!oauth_json.to_string().contains(linear_oauth_secret));
+
+    std::fs::write(&linear_oauth_file, "   \n").unwrap();
+    let Ok(with_blank_oauth) = serve(&oauth_target).await else {
+        panic!("the operator reads the setup check");
+    };
+    let blank_oauth_json = serde_json::to_value(&with_blank_oauth).unwrap();
+    assert_eq!(
+        status_of(&blank_oauth_json, "linear_connection"),
+        ("failed", "client_secret_unreadable")
+    );
+    assert!(!blank_oauth_json.to_string().contains(linear_oauth_secret));
 }

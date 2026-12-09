@@ -21,8 +21,11 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 use url::Url;
 
-use super::rules::{
-    Actor, AttachmentsFetch, HistoryFetch, LinkedPullRequest, SourceError, StateTransition,
+use super::{
+    auth::{AuthSession, ClientSecret, OauthAccessToken, TokenFailure, request_oauth_token},
+    rules::{
+        Actor, AttachmentsFetch, HistoryFetch, LinkedPullRequest, SourceError, StateTransition,
+    },
 };
 use crate::{evidence_store, limits, secret_file};
 
@@ -322,12 +325,21 @@ pub struct IssueDetails {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FetchError {
+pub(crate) enum FetchError {
     Authentication,
     ScopeDenied,
     RateLimited,
     Unavailable,
     InvalidResponse,
+}
+
+fn map_token_failure(error: TokenFailure) -> FetchError {
+    match error {
+        TokenFailure::Refused => FetchError::Authentication,
+        TokenFailure::ScopeDenied => FetchError::ScopeDenied,
+        TokenFailure::RateLimited => FetchError::RateLimited,
+        TokenFailure::Unavailable => FetchError::Unavailable,
+    }
 }
 
 #[derive(Deserialize)]
@@ -761,7 +773,31 @@ pub(crate) fn parse_reset_header(value: &str, now: DateTime<Utc>) -> Option<Dura
     (!wait.is_zero()).then_some(wait)
 }
 
-async fn read_bounded_body(
+pub(crate) fn wait_for_retry(
+    headers: &header::HeaderMap,
+    backoff_unit: Duration,
+    retries: u32,
+) -> Duration {
+    let now = Utc::now();
+    if let Some(wait) = headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| retry_after(value, now))
+        .filter(|wait| !wait.is_zero())
+    {
+        return wait;
+    }
+    let reset_wait = RATE_LIMIT_BUCKETS
+        .iter()
+        .filter(|(remaining, _)| bucket_exhausted(headers, remaining))
+        .filter_map(|(_, reset)| headers.get(*reset))
+        .filter_map(|value| value.to_str().ok())
+        .filter_map(|value| parse_reset_header(value, now))
+        .max();
+    reset_wait.unwrap_or_else(|| backoff_unit.saturating_mul(2u32.saturating_pow(retries)))
+}
+
+pub(crate) async fn read_bounded_body(
     mut response: Response,
     deadline: Instant,
     max_bytes: usize,
@@ -847,29 +883,32 @@ impl LinearClient {
         Ok(url)
     }
 
+    /// Exchanges OAuth 2.0 `client_credentials` at `POST {origin}/oauth/token` for a strictly
+    /// read-only (`scope=read`) bearer access token.
+    pub async fn request_oauth_token(
+        &self,
+        client_id: &str,
+        secret: &ClientSecret,
+        deadline: Instant,
+    ) -> Result<OauthAccessToken, TokenFailure> {
+        request_oauth_token(
+            &self.client,
+            &self.origin,
+            client_id,
+            secret,
+            self.backoff_unit,
+            deadline,
+        )
+        .await
+    }
+
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
-        let now = Utc::now();
-        if let Some(wait) = headers
-            .get(header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| retry_after(value, now))
-            .filter(|wait| !wait.is_zero())
-        {
-            return wait;
-        }
-        let reset_wait = RATE_LIMIT_BUCKETS
-            .iter()
-            .filter(|(remaining, _)| bucket_exhausted(headers, remaining))
-            .filter_map(|(_, reset)| headers.get(*reset))
-            .filter_map(|value| value.to_str().ok())
-            .filter_map(|value| parse_reset_header(value, now))
-            .max();
-        reset_wait.unwrap_or_else(|| self.backoff_unit * 2u32.pow(retries))
+        wait_for_retry(headers, self.backoff_unit, retries)
     }
 
     async fn query<T: DeserializeOwned>(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         query: &'static str,
         variables: Value,
         deadline: Instant,
@@ -890,11 +929,24 @@ impl LinearClient {
                     FetchError::Unavailable
                 });
             }
+            if let AuthSession::Oauth {
+                client_id,
+                secret,
+                token,
+                ..
+            } = auth
+                && token.is_expired()
+            {
+                *token = self
+                    .request_oauth_token(client_id, secret, deadline)
+                    .await
+                    .map_err(map_token_failure)?;
+            }
             let request = self
                 .client
                 .post(url.clone())
                 .header(header::ACCEPT, "application/json")
-                .header(header::AUTHORIZATION, auth.clone())
+                .header(header::AUTHORIZATION, auth.header().clone())
                 .json(&body);
             let response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
@@ -906,7 +958,24 @@ impl LinearClient {
             let headers = response.headers().clone();
 
             match status {
-                StatusCode::UNAUTHORIZED => return Err(FetchError::Authentication),
+                StatusCode::UNAUTHORIZED => {
+                    if let AuthSession::Oauth {
+                        client_id,
+                        secret,
+                        token,
+                        refreshed_on_auth_error,
+                    } = auth
+                        && !*refreshed_on_auth_error
+                    {
+                        *refreshed_on_auth_error = true;
+                        *token = self
+                            .request_oauth_token(client_id, secret, deadline)
+                            .await
+                            .map_err(map_token_failure)?;
+                        continue;
+                    }
+                    return Err(FetchError::Authentication);
+                }
                 StatusCode::FORBIDDEN => return Err(FetchError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
@@ -935,6 +1004,21 @@ impl LinearClient {
                     {
                         match classify_graphql_errors(&errors) {
                             GraphQlErrorClass::Authentication => {
+                                if let AuthSession::Oauth {
+                                    client_id,
+                                    secret,
+                                    token,
+                                    refreshed_on_auth_error,
+                                } = auth
+                                    && !*refreshed_on_auth_error
+                                {
+                                    *refreshed_on_auth_error = true;
+                                    *token = self
+                                        .request_oauth_token(client_id, secret, deadline)
+                                        .await
+                                        .map_err(map_token_failure)?;
+                                    continue;
+                                }
                                 return Err(FetchError::Authentication);
                             }
                             GraphQlErrorClass::ScopeDenied => return Err(FetchError::ScopeDenied),
@@ -968,10 +1052,10 @@ impl LinearClient {
     /// Verifies `organization.urlKey` matches `expected_org` (case-insensitively), paginates all
     /// accessible `teams(first: 50)`, and resolves every configured `team_key` to its canonical
     /// Linear team ID. Fails closed if the organization mismatches or any configured team key is
-    /// missing or hidden (private team without token user membership).
+    /// missing or hidden (private team without token user or app access).
     pub async fn resolve_teams(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         expected_org: &str,
         configured_team_keys: &[String],
         deadline: Instant,
@@ -1072,7 +1156,7 @@ impl LinearClient {
 
     async fn remaining_issue_labels(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         deadline: Instant,
@@ -1122,7 +1206,7 @@ impl LinearClient {
     /// returning, and fails closed on cursor anomalies or deadline expiry.
     pub async fn list_issues(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         team_ids: &[String],
         updated_after: DateTime<Utc>,
         deadline: Instant,
@@ -1348,7 +1432,7 @@ impl LinearClient {
 
     async fn continue_history(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         transitions: &mut Vec<StateTransition>,
@@ -1386,7 +1470,7 @@ impl LinearClient {
 
     async fn continue_attachments(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         first_cursor: String,
         links: &mut BTreeMap<String, Option<String>>,
@@ -1428,7 +1512,7 @@ impl LinearClient {
     /// deadline expiry.
     pub async fn issue_details(
         &self,
-        auth: &header::HeaderValue,
+        auth: &mut AuthSession<'_>,
         issue_id: &str,
         deadline: Instant,
     ) -> IssueDetails {

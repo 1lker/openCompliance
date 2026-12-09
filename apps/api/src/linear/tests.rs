@@ -15,12 +15,16 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_due,
+    Config, claim_due, deadline,
     rules::{
         APPROVED_STATES, IMPLEMENTED_STATES, LOOKBACK_DAYS, Outcome, RULE, Receipt, TEAM_KEYS,
         TICKET_LABELS,
     },
-    test_support::{FakeLinear, OAUTH_TOKEN, ORGANIZATION, token_file},
+    run_scheduled,
+    test_support::{
+        CLIENT_ID, CLIENT_SECRET, FakeLinear, OAUTH_TOKEN, ORGANIZATION, client_secret_file,
+        token_file,
+    },
 };
 use crate::{
     access::{self, Role},
@@ -404,6 +408,11 @@ async fn end_to_end_linear_fixtures_pass_fail_insufficient_replay_and_cover() {
     assert_eq!(status, StatusCode::OK, "{connection}");
     assert_eq!(connection["configured"], true);
     assert_eq!(connection["organization"], ORGANIZATION);
+    assert_eq!(connection["authMode"], "token_file");
+    assert_eq!(
+        connection["credentialSource"],
+        "OAuth 2.0 bearer token file on the server"
+    );
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["scopes"][0]["scope"], "read");
     assert_eq!(connection["scopes"][0]["granted"], true);
@@ -579,6 +588,8 @@ async fn wrong_role_refused_403_and_other_workspace_isolated_404() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(other_read["configured"], false);
     assert_eq!(other_read["organization"], Value::Null);
+    assert_eq!(other_read["authMode"], Value::Null);
+    assert_eq!(other_read["credentialSource"], Value::Null);
 
     let run_payload = json!({ "workspaceId": other_workspace, "memberId": "sam" });
     let (status_a, bytes_a) = post_raw(
@@ -1103,4 +1114,151 @@ async fn overlapping_states_surface_across_connection_catalog_coverage_and_check
     )
     .unwrap();
     assert_eq!(both_verified.outcome.as_str(), "insufficient_evidence");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn scheduled_linear_oauth_app_runs_past_token_expiry_without_manual_rotation() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeLinear::start().await;
+    fake.enable_oauth_client(CLIENT_ID, CLIENT_SECRET);
+    fake.set_oauth_issued_tokens(vec!["lin-sched-tok-day1", "lin-sched-tok-day31"]);
+    fake.serve_approved(Utc::now());
+
+    let (_dir, secret_path) = client_secret_file();
+    let secret_path_str = secret_path.to_str().unwrap().to_owned();
+    let config = Config::fixture_oauth(
+        &workspace,
+        fake.origin.clone(),
+        ORGANIZATION,
+        CLIENT_ID,
+        secret_path,
+    );
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    configure_linear_settings(&deployment, &operator).await;
+
+    // Enable daily (24h) Linear schedule.
+    let (status, scheduled) = post(
+        &deployment,
+        "/api/connectors/linear/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    assert_eq!(scheduled["authMode"], "oauth_app");
+    assert_eq!(
+        scheduled["credentialSource"],
+        "OAuth 2.0 client secret file on the server"
+    );
+
+    // Day 1 scheduled run obtains `lin-sched-tok-day1` automatically and passes.
+    sqlx::query(
+        "UPDATE linear_check_schedules
+         SET next_due_at = '2026-01-01T00:00:00Z'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claim1 = claim_due(&pool, &workspace)
+        .await
+        .unwrap()
+        .expect("day 1 scheduled claim");
+    let run1 = run_scheduled(&pool, &config, &claim1, deadline())
+        .await
+        .unwrap();
+    assert_eq!(run1.outcome, Outcome::Passed);
+    assert!(run1.complete);
+
+    // Simulate Day 1 token expiring after 30 days without touching any file on disk.
+    fake.expire_current_token();
+
+    // Day 31 scheduled run obtains `lin-sched-tok-day31` automatically and passes.
+    sqlx::query(
+        "UPDATE linear_check_schedules
+         SET next_due_at = '2026-01-01T00:00:00Z'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claim2 = claim_due(&pool, &workspace)
+        .await
+        .unwrap()
+        .expect("day 31 scheduled claim");
+    let run2 = run_scheduled(&pool, &config, &claim2, deadline())
+        .await
+        .unwrap();
+    assert_eq!(run2.outcome, Outcome::Passed);
+    assert!(run2.complete);
+    assert_eq!(fake.oauth_token_requests().len(), 2);
+
+    let (status, connection) = get(&deployment, "/api/connectors/linear", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{connection}");
+    assert_eq!(connection["authMode"], "oauth_app");
+    assert_eq!(
+        connection["credentialSource"],
+        "OAuth 2.0 client secret file on the server"
+    );
+    assert_eq!(connection["health"], "verified");
+    assert_eq!(connection["scopes"][0]["granted"], true);
+    assert_eq!(connection["latestRun"]["trigger"], "scheduled");
+    assert_eq!(connection["latestRun"]["outcome"], "passed");
+
+    let (bytes, digest) = export_check(&deployment, &operator, &workspace, &run2.check_id).await;
+    let verified =
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
+    assert_eq!(verified.outcome.as_str(), "passed");
+
+    let stored_receipt: Value = sqlx::query_scalar(
+        "SELECT receipt FROM linear_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
+    assert_eq!(receipt.replay().unwrap().outcome, Outcome::Passed);
+
+    let stored_record: Value = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&run2.check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_no_secrets_leaked(
+        &[
+            connection.to_string(),
+            stored_receipt.to_string(),
+            stored_record.to_string(),
+            String::from_utf8_lossy(&bytes).into_owned(),
+        ],
+        &[
+            CLIENT_SECRET,
+            &secret_path_str,
+            "lin-sched-tok-day1",
+            "lin-sched-tok-day31",
+            "Bearer ",
+            "Authorization",
+        ],
+    );
+
+    let covered = linear_coverage_test(&deployment, &operator).await;
+    assert_eq!(covered["covers"], true, "{covered}");
 }
