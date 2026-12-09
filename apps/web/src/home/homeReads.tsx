@@ -18,6 +18,8 @@ const homeParts = {
   queue: "the queue",
   checklist: "the setup checklist",
   counts: "the framework counts",
+  activity: "recent activity",
+  remediations: "GitHub remediations",
   overdue: "the overdue evidence requests",
   overduePolicies: "the overdue policy acknowledgements",
 } as const;

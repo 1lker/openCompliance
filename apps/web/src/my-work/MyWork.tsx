@@ -14,6 +14,7 @@ import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
+  InlineFacts,
   InlineRow,
   ItemLines,
   Page,
@@ -266,16 +267,25 @@ function ItemTitle({ item, access, onOpen, asLink }: {
   ) : (
     <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
+  const detailText = item.detail && !isGroupedRow(item)
+    ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
+    : null;
   return (
-    <ItemLines>
-      {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
-      <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
-      {item.detail && !isGroupedRow(item) && (
-        <Text type="supporting" color="secondary" maxLines={2}>
-          {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
-        </Text>
+    <ItemLines
+      lead={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
+      supporting={(
+        <InlineFacts
+          items={[
+            <Text key="kind" as="span" type="supporting" color="secondary">{kindLabels[item.kind]}</Text>,
+            detailText && (
+              <Text key="detail" as="span" type="supporting" color="secondary" maxLines={2}>
+                {detailText}
+              </Text>
+            ),
+          ]}
+        />
       )}
-    </ItemLines>
+    />
   );
 }
 

@@ -185,8 +185,7 @@ test("retains the authenticated workspace shell across native navigation links",
   };
 
   await expect(heading("Home")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true })
-    .getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("1 of 1 check")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
@@ -1143,9 +1142,6 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
 
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
   await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
-  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
-  const recentRegion = page.getByRole("region", { name: "Recent checks", exact: true });
-  await expect(recentRegion.getByRole("listitem")).toHaveCount(5);
 
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
@@ -1186,12 +1182,12 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
     await clickNav("Home");
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+    await expect(results).toHaveCount(0);
   } finally {
     holdOverview = undefined;
     releaseOverview?.();
   }
-  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
+  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   expect(checksCalls).toBe(checksAfterEvidence);
 
   // 5. Audit engagements -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
@@ -1200,7 +1196,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   const overviewBeforeBack = overviewCalls;
   await page.goBack();
   await expect(page).toHaveURL("/");
-  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
+  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   expect(overviewCalls).toBeGreaterThan(overviewBeforeBack);
   expect(checksCalls).toBe(checksAfterEvidence);
   expect(await readSpaInstance(page)).toBe(spaInstance);
@@ -1218,17 +1214,19 @@ test("offers a retry when an Overview timestamp cannot be rendered", async ({ pa
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
+  await expect(results).toHaveCount(0);
   valid = true;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Recent checks", exact: true }).getByRole("link", { name: new RegExp(check.title) })).toBeVisible();
+  await expect(results.getByText("1 of 1 check")).toBeVisible();
 });
 
 test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", async ({ page }) => {
-  const reviewerIdentity = {
+  const operatorIdentity = {
     workspaceId: "alpha",
-    memberId: "external-reviewer",
-    role: "reviewer",
+    memberId: "scoped-operator",
+    role: "operator",
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
   } satisfies WorkspaceAccess;
   const revokedCheck = {
     ...check,
@@ -1254,8 +1252,24 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
   const sessionGates: Array<() => void> = [];
   const heldOverviews: HeldOverviewHandle[] = [];
 
+  await mockOptionalOperatorPanels(page);
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await mockReviewEndpoint(page, () => ({ access: reviewerIdentity, checks: [revokedCheck, sharedCheck] }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: operatorIdentity,
+      asOf: "2026-10-15T14:20:32Z",
+      dueSoonDays: 7,
+      asked: [],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
+  await mockReviewEndpoint(page, () => ({ access: operatorIdentity, checks: [revokedCheck, sharedCheck] }));
   await page.route("**/api/session", async (route) => {
     if (sessionBehavior === "503") {
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
@@ -1264,11 +1278,11 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
       await new Promise<void>((resolve) => { sessionGates.push(resolve); });
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
-    return route.fulfill({ json: reviewerIdentity });
+    return route.fulfill({ json: operatorIdentity });
   });
   await routeChecks(page, (route) => {
     checksCalls += 1;
-    return route.fulfill({ json: { access: reviewerIdentity, checks: [revokedCheck, sharedCheck] } });
+    return route.fulfill({ json: { access: operatorIdentity, checks: [revokedCheck, sharedCheck] } });
   });
   await page.route(overviewPath, async (route) => {
     const mode = overviewPlan;
@@ -1276,10 +1290,10 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
     }
     if (mode === "broad_200") {
-      return route.fulfill({ json: toOverviewPayload([revokedCheck, sharedCheck], reviewerIdentity) });
+      return route.fulfill({ json: toOverviewPayload([revokedCheck, sharedCheck], operatorIdentity) });
     }
     if (mode === "narrow_200") {
-      return route.fulfill({ json: toOverviewPayload([sharedCheck], reviewerIdentity) });
+      return route.fulfill({ json: toOverviewPayload([sharedCheck], operatorIdentity) });
     }
     let releaseGate!: () => void;
     let markSettled!: () => void;
@@ -1294,8 +1308,8 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     await gate;
     try {
       const payload = mode === "hold_broad_200"
-        ? toOverviewPayload([revokedCheck, sharedCheck], reviewerIdentity)
-        : toOverviewPayload([sharedCheck], reviewerIdentity);
+        ? toOverviewPayload([revokedCheck, sharedCheck], operatorIdentity)
+        : toOverviewPayload([sharedCheck], operatorIdentity);
       await route.fulfill({ json: payload });
     } catch {
       // Client AbortController cancellation may settle the request before fulfill completes.
@@ -1311,7 +1325,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     globalState.__leaks = leaks;
     const observer = new MutationObserver(() => {
       const text = document.body.textContent ?? "";
-      if (text.includes("Revoked overview check") || text.includes("example/revoked-overview")) {
+      if (text.includes("1 of 2 checks") || text.includes("Revoked overview check") || text.includes("example/revoked-overview")) {
         leaks.push("Revoked overview check");
       }
     });
@@ -1337,6 +1351,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
       await sidebar.getByRole("link", { name, exact: true }).click();
     }
   };
+  const checkResults = () => page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
 
   try {
     // 1. Initial Overview 503 fails closed to error banner + Retry recovery (checksCalls === 0).
@@ -1346,25 +1361,25 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     overviewPlan = "broad_200";
     await evidenceLoadErrorRetry(page).click();
-    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
     expect(checksCalls).toBe(0);
 
-    // 2. Evidence -> Overview navigation 503 fails closed to error banner + Retry recovery.
+    // 2. Evidence -> Home navigation 503 fails closed to error banner + Retry recovery.
     await clickNav("Evidence");
     await expect(page).toHaveURL("/evidence");
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
     const checksAfterEvidence = checksCalls;
 
     overviewPlan = "503";
-    await clickNav("Overview");
+    await clickNav("Home");
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+    await expect(checkResults()).toHaveCount(0);
     expect(checksCalls).toBe(checksAfterEvidence);
 
     overviewPlan = "broad_200";
     await evidenceLoadErrorRetry(page).click();
-    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
 
     // 3. Same-view Overview refresh 503 shows stale warning banner + Retry; then held broader Overview #1 is superseded after 401 -> 200!
     sessionBehavior = "503";
@@ -1379,7 +1394,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     await staleRetry.click();
     expect((await failedSameViewRefresh).status()).toBe(503);
     await expect(staleRetry).toBeVisible();
-    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
 
     sessionBehavior = "hold_401";
     const probe1Started = page.waitForRequest("**/api/session");
@@ -1396,7 +1411,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     sessionGates.shift()?.();
     expect((await probe1Done).status()).toBe(401);
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
-    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
+    await expect(checkResults()).toHaveCount(0);
 
     await startLeakWatch();
     overviewPlan = "hold_narrow_200";
@@ -1408,21 +1423,21 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     await freshOverview2Started;
     await expect.poll(() => heldOverviews.length).toBe(2);
 
-    // Release broader GET /api/overview #1 (200) while fresh #2 is still held -> gate stays closed, revoked check never renders!
+    // Release broader GET /api/overview #1 (200) while fresh #2 is still held -> gate stays closed, broader counts never render!
     await heldOverviews.shift()!.release();
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
-    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
+    await expect(checkResults()).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
-    // Release fresh post-session GET /api/overview #2 (200 narrower) -> only sharedCheck renders!
+    // Release fresh post-session GET /api/overview #2 (200 narrower) -> only sharedCheck count renders!
     await startLeakWatch();
     const freshOverview2Done = page.waitForResponse(overviewPath);
     await heldOverviews.shift()!.release();
     expect((await freshOverview2Done).status()).toBe(200);
-    await expect(page.getByRole("link", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
-    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
-    await expect(page.getByText("Showing 1 of 1", { exact: true })).toBeVisible();
+    await expect(checkResults().getByText("1 of 1 check")).toHaveCount(1);
+    await expect(checkResults().getByText("0 of 1 check")).toHaveCount(2);
+    await expect(page.getByText("1 of 2 checks")).toHaveCount(0);
     expect(checksCalls).toBe(checksAfterEvidence);
     expect(await readLeaks()).toEqual([]);
     await expectNoHorizontalOverflow(page);
