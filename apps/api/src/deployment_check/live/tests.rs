@@ -4044,8 +4044,9 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     let key_secret = "bamboohr-live-probe-key-sentinel-9a8b7c";
     let token_secret = "bamboohr-live-probe-token-sentinel-1d2e3f";
 
+    let disabled = bamboohr::load_with(&policy, true, lookup(&[]));
     assert_probe(
-        &bamboohr::probes(&bamboohr::load_with(&policy, true, lookup(&[])), Scope::Installation).await[0],
+        &bamboohr::probes(&disabled, Scope::Installation).await[0],
         ProbeId::BamboohrConnection,
         Status::Skipped,
         "not_enabled",
@@ -4157,7 +4158,12 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
     );
     std::fs::write(&key_file, format!("{key_secret}\n")).unwrap();
     let ok_key = bamboohr::probes(&key_setup, Scope::Workspace("northwind")).await;
-    assert_probe(&ok_key[0], ProbeId::BamboohrConnection, Status::Ok, "api_key_configured");
+    assert_probe(
+        &ok_key[0],
+        ProbeId::BamboohrConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
     assert!(!serde_json::to_string(&ok_key).unwrap().contains(key_secret));
     assert_probe(
         &bamboohr::probes(&key_setup, Scope::Workspace("other")).await[0],
@@ -4204,8 +4210,9 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
     let token_file = dir.path().join("deel-token");
     let token_secret = "deel-live-probe-token-sentinel-4f5e6d";
 
+    let disabled = deel::load_with(&policy, true, lookup(&[]));
     assert_probe(
-        &deel::probes(&deel::load_with(&policy, true, lookup(&[])), Scope::Installation).await[0],
+        &deel::probes(&disabled, Scope::Installation).await[0],
         ProbeId::DeelConnection,
         Status::Skipped,
         "not_enabled",
@@ -4258,7 +4265,10 @@ async fn deel_probe_reports_missing_unreadable_valid_and_workspace_scope() {
         true,
         lookup(&[
             ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", token_file.to_str().unwrap()),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
         ]),
     );
     assert_probe(

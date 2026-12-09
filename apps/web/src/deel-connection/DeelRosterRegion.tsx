@@ -66,7 +66,7 @@ function missingSummary(person: DeelPersonResult): string | null {
 
 function personDisplayName(person: { workEmail: string | null; id: string }): ReactNode {
   if (person.workEmail) return <BreakAtSeparators value={person.workEmail} />;
-  return <MachineText><BreakAtSeparators value={person.id} /></MachineText>;
+  return <MachineText as="span"><BreakAtSeparators value={person.id} /></MachineText>;
 }
 
 function RosterPeopleTable({ people }: { people: readonly DeelPersonResult[] }) {
@@ -337,7 +337,7 @@ export default function DeelRosterRegion({
           <Text color="secondary">
             {run.failure !== null
               ? "The latest run could not read people from Deel, so no roster is recorded."
-              : assessment?.totalPeople === 0
+              : assessment?.coverage === "complete" && assessment.totalPeople === 0
                 ? "Deel returned zero people in the latest run, so the roster is incomplete and lists nobody."
                 : "The latest run did not read the Deel people listing in full, so the roster lists nobody."}
           </Text>

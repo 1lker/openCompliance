@@ -65,7 +65,10 @@ impl Page {
     pub fn status(status: StatusCode) -> Self {
         Self {
             status,
-            body: PageBody::Json(json!({ "error": "refused", "detail": "synthetic-secret-body-marker" })),
+            body: PageBody::Json(json!({
+                "error": "refused",
+                "detail": "synthetic-secret-body-marker"
+            })),
             headers: Vec::new(),
         }
     }
@@ -268,7 +271,10 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
     }
 
     let expected = match inner.expected_auth.unwrap_or(ExpectedAuth::ApiKey) {
-        ExpectedAuth::ApiKey => format!("Basic {}", encode_base64(format!("{API_KEY}:x").as_bytes())),
+        ExpectedAuth::ApiKey => format!(
+            "Basic {}",
+            encode_base64(format!("{API_KEY}:x").as_bytes())
+        ),
         ExpectedAuth::AccessToken => format!("Bearer {ACCESS_TOKEN}"),
     };
     let authorized = !inner.revoked

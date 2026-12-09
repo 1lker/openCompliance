@@ -214,7 +214,7 @@ export default function DeelNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title="The Deel people roster is incomplete"
-        description={assessment.totalPeople === 0
+        description={assessment.coverage === "complete" && assessment.totalPeople === 0
           ? "Deel returned zero people, so the check recorded insufficient evidence and withheld the roster. Confirm the Organization token has visibility into workers in the organization, then run again."
           : "Joiners and leavers are withheld until a run reads every person in full."}
       />

@@ -341,6 +341,9 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
             manager_id,
         });
     }
+    if !employees.is_empty() && total < employees.len() {
+        return Err(DecodeError::InvalidResponse);
+    }
     Ok(DecodedPage {
         employees,
         total,
@@ -470,9 +473,10 @@ impl BambooHr {
     }
 
     /// Reads the entire unfiltered employee listing, following `meta.page.nextCursor` until null.
-    /// Detects restricted required fields, cursor loops, page ceiling exhaustion, truncated totals
-    /// (`deduplicated < max(seen_totals)`), empty data with `nextCursor` when `meta.total > 0`,
-    /// and page 2+ pagination gaps without ever echoing raw response bodies.
+    /// Detects restricted required fields, contradictory totals (`total < data.len()`), cursor
+    /// loops, page ceiling exhaustion, truncated totals (`deduplicated < max(seen_totals)`), empty
+    /// pages carrying `nextCursor`, and page 2+ pagination gaps without ever echoing raw response
+    /// bodies.
     pub async fn employees(&self, auth: &AuthHeader, deadline: Instant) -> Listing<Employee> {
         let mut cursor: Option<String> = None;
         let mut seen_cursors: BTreeSet<String> = BTreeSet::new();
@@ -527,10 +531,15 @@ impl BambooHr {
             pages_read += 1;
             max_seen_total = max_seen_total.max(decoded.total);
 
-            if decoded.total > 0 && decoded.employees.is_empty() && decoded.next_cursor.is_some() {
+            if decoded.employees.is_empty() && decoded.next_cursor.is_some() {
+                let error = if first {
+                    SourceError::InvalidResponse
+                } else {
+                    SourceError::PaginationGap
+                };
                 return Listing {
                     items,
-                    error: Some(SourceError::InvalidResponse),
+                    error: Some(error),
                     restricted_fields: Vec::new(),
                 };
             }

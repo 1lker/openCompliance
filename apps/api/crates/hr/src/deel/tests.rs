@@ -54,7 +54,7 @@ fn token_validation_and_debug_redaction() {
 
 #[test]
 fn exact_non_negative_usize_accepts_integers_and_integer_floats_and_rejects_fractions_and_negatives()
-{
+ {
     assert_eq!(parse_exact_non_negative_usize(&json!(0)), Some(0));
     assert_eq!(parse_exact_non_negative_usize(&json!(100)), Some(100));
     assert_eq!(parse_exact_non_negative_usize(&json!(0.0)), Some(0));
@@ -152,7 +152,10 @@ fn config_loading_enforces_oidc_non_demo_and_required_settings() {
         true,
         lookup(&[
             ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", "/run/secrets/deel-super-secret"),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                "/run/secrets/deel-super-secret",
+            ),
         ]),
     )
     .unwrap()
@@ -370,7 +373,13 @@ async fn all_hiring_status_and_person_status_values_map_accurately_and_unknown_f
                     None,
                     Some("ana@northwind.example"),
                 ),
-                person(BEN, None, Some("2024-02-01"), None, Some("ben@northwind.example")),
+                person(
+                    BEN,
+                    None,
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
             ],
             0,
             2,
@@ -482,7 +491,7 @@ async fn active_missing_start_date_or_work_email_fails_and_personal_email_is_nev
 
 #[tokio::test]
 async fn rehire_keeps_active_start_date_clears_historical_and_stale_end_dates_and_extracts_leaver_employment_end_date()
-{
+ {
     let fake = FakeDeel::start().await;
     fake.clear();
     fake.set(
@@ -586,7 +595,10 @@ async fn empty_listing_is_insufficient_evidence_with_incomplete_roster() {
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
     assert!(!collected.receipt.assessment.roster_complete);
     let roster = rules::roster(&collected.receipt.inputs);
     assert!(!roster.complete);
@@ -603,8 +615,20 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
         0,
         vec![Page::ok(json!({
             "data": [
-                person(ANA, Some("active"), Some("2024-01-01"), None, Some("ana@northwind.example")),
-                person(BEN, Some("active"), Some("2024-02-01"), None, Some("ben@northwind.example")),
+                person(
+                    ANA,
+                    Some("active"),
+                    Some("2024-01-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                person(
+                    BEN,
+                    Some("active"),
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
             ],
             "page": { "offset": 0.0, "total_rows": 2.0, "items_per_page": 2.0 }
         }))],
@@ -617,7 +641,13 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
     fake.set(
         0,
         vec![Page::ok(json!({
-            "data": [person(ANA, Some("active"), Some("2024-01-01"), None, Some("ana@northwind.example"))],
+            "data": [person(
+                ANA,
+                Some("active"),
+                Some("2024-01-01"),
+                None,
+                Some("ana@northwind.example"),
+            )],
             "page": { "offset": 0, "total_rows": 2.5, "items_per_page": 1 }
         }))],
     );
@@ -637,8 +667,20 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
         0,
         vec![Page::ok(envelope(
             vec![
-                person(ANA, Some("active"), Some("2024-01-01"), None, Some("ana@northwind.example")),
-                person(BEN, Some("active"), Some("2024-02-01"), None, Some("ben@northwind.example")),
+                person(
+                    ANA,
+                    Some("active"),
+                    Some("2024-01-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                person(
+                    BEN,
+                    Some("active"),
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
             ],
             0,
             4,
@@ -734,7 +776,13 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
     fake.set(
         0,
         vec![Page::ok(envelope(
-            vec![person(ANA, Some("active"), Some("2024-01-01"), None, Some("ana@northwind.example"))],
+            vec![person(
+                ANA,
+                Some("active"),
+                Some("2024-01-01"),
+                None,
+                Some("ana@northwind.example"),
+            )],
             0,
             3,
             1,
@@ -743,7 +791,13 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
     fake.set(
         1,
         vec![Page::ok(envelope(
-            vec![person(BEN, Some("active"), Some("2024-02-01"), None, Some("ben@northwind.example"))],
+            vec![person(
+                BEN,
+                Some("active"),
+                Some("2024-02-01"),
+                None,
+                Some("ben@northwind.example"),
+            )],
             1,
             3,
             1,
@@ -752,7 +806,13 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
     fake.set(
         2,
         vec![Page::ok(envelope(
-            vec![person(CLEO, Some("active"), Some("2024-03-01"), None, Some("cleo@northwind.example"))],
+            vec![person(
+                CLEO,
+                Some("active"),
+                Some("2024-03-01"),
+                None,
+                Some("cleo@northwind.example"),
+            )],
             2,
             3,
             1,
@@ -769,8 +829,142 @@ async fn float_page_metadata_max_seen_totals_offset_mismatch_and_max_pages_ceili
 }
 
 #[tokio::test]
+async fn contradictory_pagination_total_rows_below_page_len_fails_closed() {
+    let fake = FakeDeel::start().await;
+
+    // 1. page.total_rows == 0 with non-empty data must never fail open as Passed / complete.
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![
+                person(
+                    ANA,
+                    Some("active"),
+                    Some("2024-01-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                person(
+                    BEN,
+                    Some("active"),
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
+            ],
+            0,
+            0,
+            2,
+        ))],
+    );
+    let zero_total = collect(&fake).await;
+    assert_eq!(
+        zero_total.receipt.inputs.people_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        zero_total.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!zero_total.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&zero_total.receipt.inputs).complete);
+
+    // 2. page.total_rows < data.len() on page 1 (total_rows=1 with 2 rows) -> InvalidResponse.
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![
+                person(
+                    ANA,
+                    Some("active"),
+                    Some("2024-01-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                person(
+                    BEN,
+                    Some("active"),
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
+            ],
+            0,
+            1,
+            2,
+        ))],
+    );
+    let under_total = collect(&fake).await;
+    assert_eq!(
+        under_total.receipt.inputs.people_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        under_total.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!under_total.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&under_total.receipt.inputs).complete);
+
+    // 3. page.total_rows < data.len() on page 2 maps to PaginationGap and fails closed.
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![person(
+                ANA,
+                Some("active"),
+                Some("2024-01-01"),
+                None,
+                Some("ana@northwind.example"),
+            )],
+            0,
+            3,
+            1,
+        ))],
+    );
+    fake.set(
+        1,
+        vec![Page::ok(envelope(
+            vec![
+                person(
+                    BEN,
+                    Some("active"),
+                    Some("2024-02-01"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
+                person(
+                    CLEO,
+                    Some("active"),
+                    Some("2024-03-01"),
+                    None,
+                    Some("cleo@northwind.example"),
+                ),
+            ],
+            1,
+            1,
+            2,
+        ))],
+    );
+    let page2_under = collect(&fake).await;
+    assert_eq!(
+        page2_under.receipt.inputs.people_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        page2_under.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!page2_under.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&page2_under.receipt.inputs).complete);
+}
+
+#[tokio::test]
 async fn redaction_sentinels_and_population_wide_omission_trigger_fields_redacted_while_single_record_omission_does_not()
-{
+ {
     let fake = FakeDeel::start().await;
 
     // 1. Redaction sentinel in work_email ("***", "[REDACTED]", "REDACTED") -> FieldsRedacted.
@@ -797,7 +991,10 @@ async fn redaction_sentinels_and_population_wide_omission_trigger_fields_redacte
             Some(SourceError::FieldsRedacted),
             "sentinel {sentinel:?} should trigger FieldsRedacted"
         );
-        assert_eq!(run.receipt.assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            run.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence
+        );
         assert_eq!(
             run.receipt.assessment.coverage_reasons,
             vec![CoverageReason::MissingPermission]
@@ -1008,7 +1205,10 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
             Page::status(StatusCode::FOUND).header("location", "https://evil.example/steal"),
             SourceError::Unavailable,
         ),
-        (Page::status(StatusCode::NOT_FOUND), SourceError::Unavailable),
+        (
+            Page::status(StatusCode::NOT_FOUND),
+            SourceError::Unavailable,
+        ),
         (
             Page::status(StatusCode::INTERNAL_SERVER_ERROR),
             SourceError::Unavailable,
@@ -1091,7 +1291,10 @@ async fn rate_limit_429_exponential_backoff_without_retry_after_exhaustion_and_i
         limited.receipt.assessment.coverage_reasons,
         vec![CoverageReason::RateLimit]
     );
-    assert_eq!(fake_exhausted.hits(0), usize::try_from(BACKOFF_DOUBLINGS + 2).unwrap());
+    assert_eq!(
+        fake_exhausted.hits(0),
+        usize::try_from(BACKOFF_DOUBLINGS + 2).unwrap()
+    );
 
     // 3. Inter-page pacing enforces configured request spacing between consecutive pages.
     let fake_paced = FakeDeel::start().await;

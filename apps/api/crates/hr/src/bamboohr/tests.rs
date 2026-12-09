@@ -105,7 +105,10 @@ fn rfc_7617_api_key_and_access_token_validation_and_debug_redaction() {
 
 #[test]
 fn subdomain_validation_prevents_ssrf_and_normalizes_case() {
-    assert_eq!(valid_subdomain("NorthWind-1"), Some("northwind-1".to_owned()));
+    assert_eq!(
+        valid_subdomain("NorthWind-1"),
+        Some("northwind-1".to_owned())
+    );
     assert_eq!(valid_subdomain("  acme  "), Some("acme".to_owned()));
     assert_eq!(valid_subdomain("a"), Some("a".to_owned()));
     assert_eq!(valid_subdomain(&"a".repeat(63)), Some("a".repeat(63)));
@@ -125,7 +128,10 @@ fn subdomain_validation_prevents_ssrf_and_normalizes_case() {
         "acme corp",
         &"a".repeat(64),
     ] {
-        assert!(valid_subdomain(bad).is_none(), "bad subdomain accepted: {bad:?}");
+        assert!(
+            valid_subdomain(bad).is_none(),
+            "bad subdomain accepted: {bad:?}"
+        );
     }
 }
 
@@ -134,7 +140,11 @@ fn config_rejects_public_demo_missing_oidc_dual_credentials_and_bad_subdomain() 
     let policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
-    assert!(Config::from_settings(&policy, true, lookup(&[])).unwrap().is_none());
+    assert!(
+        Config::from_settings(&policy, true, lookup(&[]))
+            .unwrap()
+            .is_none()
+    );
     assert!(
         Config::from_settings(
             &demo,
@@ -306,7 +316,13 @@ async fn active_missing_fields_and_missing_or_unrecognized_status_fail_naming_ex
                     Some("nostart@northwind.example"),
                 ),
                 // Active missing work email
-                employee("e-no-email", Some("Active"), Some("2025-01-10"), None, Some("   ")),
+                employee(
+                    "e-no-email",
+                    Some("Active"),
+                    Some("2025-01-10"),
+                    None,
+                    Some("   "),
+                ),
                 // Missing status
                 employee(
                     "e-no-status",
@@ -344,7 +360,10 @@ async fn active_missing_fields_and_missing_or_unrecognized_status_fail_naming_ex
     assert_eq!(find("e-no-start").missing_fields, [MissingField::StartDate]);
     assert_eq!(find("e-no-email").missing_fields, [MissingField::WorkEmail]);
     assert_eq!(find("e-no-status").missing_fields, [MissingField::Status]);
-    assert_eq!(find("e-other-status").missing_fields, [MissingField::Status]);
+    assert_eq!(
+        find("e-other-status").missing_fields,
+        [MissingField::Status]
+    );
     assert_eq!(find("e-other-status").status, Status::Other);
     assert!(find("e-leaver").missing_fields.is_empty());
 
@@ -406,7 +425,10 @@ async fn empty_http_200_listing_is_insufficient_evidence_and_incomplete_roster()
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
     assert!(!collected.receipt.assessment.roster_complete);
     let roster = rules::roster(&collected.receipt.inputs);
     assert!(!roster.complete);
@@ -429,7 +451,7 @@ async fn empty_http_200_listing_is_insufficient_evidence_and_incomplete_roster()
 }
 
 #[tokio::test]
-async fn auth_401_on_page_1_and_page_2_records_revoked_and_source_unavailable_never_missing_permission() {
+async fn auth_401_pages_1_and_2_record_revoked_and_source_unavailable_never_missing_permission() {
     // 401 on page 1 -> CredentialRefused, Revoked { reason: None }, SourceUnavailable.
     let fake1 = FakeBambooHr::start().await;
     fake1.revoke();
@@ -479,9 +501,15 @@ async fn forbidden_403_records_scope_denied_and_missing_employee_scope() {
     let collected = collect_api_key(&fake).await;
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Degraded);
-    assert_eq!(collected.health.reason, Some(CoverageReason::MissingPermission));
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
     assert_eq!(collected.receipt.inputs.missing_scopes, [EMPLOYEE_SCOPE]);
-    assert_eq!(rules::granted(&collected.receipt.inputs), [(EMPLOYEE_SCOPE, Some(false))]);
+    assert_eq!(
+        rules::granted(&collected.receipt.inputs),
+        [(EMPLOYEE_SCOPE, Some(false))]
+    );
     assert_eq!(
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
@@ -507,13 +535,7 @@ async fn restricted_fields_aborts_on_watched_field_and_ignores_unwatched_photo_u
 
     // Watched field (exact or dot-suffix, case-insensitive) aborts with FieldsRedacted.
     let fake_redacted = FakeBambooHr::start().await;
-    let mut emp_redacted = employee(
-        ANA,
-        Some("Active"),
-        Some("2023-02-01"),
-        None,
-        None,
-    );
+    let mut emp_redacted = employee(ANA, Some("Active"), Some("2023-02-01"), None, None);
     emp_redacted["_restrictedFields"] = json!(["photoUrl", "employee.workEmail", "hireDate"]);
     fake_redacted.set(None, vec![Page::ok(envelope(vec![emp_redacted], 1, None))]);
     let redacted = collect_api_key(&fake_redacted).await;
@@ -572,7 +594,10 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
         vec![Page::status(StatusCode::BAD_GATEWAY)],
     );
     let gap = collect_api_key(&fake_gap).await;
-    assert_eq!(gap.receipt.inputs.employees_error, Some(SourceError::PaginationGap));
+    assert_eq!(
+        gap.receipt.inputs.employees_error,
+        Some(SourceError::PaginationGap)
+    );
     assert_eq!(gap.receipt.inputs.employees.len(), 2);
     assert_eq!(gap.receipt.assessment.coverage, CoverageState::Partial);
     assert_eq!(
@@ -588,8 +613,20 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
         None,
         vec![Page::ok(envelope(
             vec![
-                employee(ANA, Some("Active"), Some("2023-02-01"), None, Some("ana@northwind.example")),
-                employee(BEN, Some("Active"), Some("2026-01-05"), None, Some("ben@northwind.example")),
+                employee(
+                    ANA,
+                    Some("Active"),
+                    Some("2023-02-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                employee(
+                    BEN,
+                    Some("Active"),
+                    Some("2026-01-05"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
             ],
             4,
             Some("cursor-page-2"),
@@ -652,7 +689,13 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
     fake_ceiling.set(
         None,
         vec![Page::ok(envelope(
-            vec![employee(ANA, Some("Active"), Some("2023-02-01"), None, Some("ana@northwind.example"))],
+            vec![employee(
+                ANA,
+                Some("Active"),
+                Some("2023-02-01"),
+                None,
+                Some("ana@northwind.example"),
+            )],
             3,
             Some("c2"),
         ))],
@@ -660,7 +703,13 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
     fake_ceiling.set(
         Some("c2"),
         vec![Page::ok(envelope(
-            vec![employee(BEN, Some("Active"), Some("2026-01-05"), None, Some("ben@northwind.example"))],
+            vec![employee(
+                BEN,
+                Some("Active"),
+                Some("2026-01-05"),
+                None,
+                Some("ben@northwind.example"),
+            )],
             3,
             Some("c3"),
         ))],
@@ -687,7 +736,11 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
             Page::status(StatusCode::FOUND).header("location", "https://evil.example/steal"),
             SourceError::Unavailable,
         ),
-        ("404", Page::status(StatusCode::NOT_FOUND), SourceError::Unavailable),
+        (
+            "404",
+            Page::status(StatusCode::NOT_FOUND),
+            SourceError::Unavailable,
+        ),
         (
             "500",
             Page::status(StatusCode::INTERNAL_SERVER_ERROR),
@@ -701,7 +754,13 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
         (
             "missing-employee-id",
             Page::ok(envelope(
-                vec![employee("   ", Some("Active"), Some("2025-01-01"), None, Some("a@b.test"))],
+                vec![employee(
+                    "   ",
+                    Some("Active"),
+                    Some("2025-01-01"),
+                    None,
+                    Some("a@b.test"),
+                )],
                 1,
                 None,
             )),
@@ -710,7 +769,13 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
         (
             "malformed-date",
             Page::ok(envelope(
-                vec![employee(ANA, Some("Active"), Some("not-a-date"), None, Some("a@b.test"))],
+                vec![employee(
+                    ANA,
+                    Some("Active"),
+                    Some("not-a-date"),
+                    None,
+                    Some("a@b.test"),
+                )],
                 1,
                 None,
             )),
@@ -725,7 +790,10 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
             Some(expected),
             "case={label}"
         );
-        assert!(!rules::roster(&collected.receipt.inputs).complete, "case={label}");
+        assert!(
+            !rules::roster(&collected.receipt.inputs).complete,
+            "case={label}"
+        );
         let check = rules::result(
             WORKSPACE,
             SUBDOMAIN,
@@ -735,8 +803,14 @@ async fn pagination_gaps_truncation_loops_max_pages_redirects_bad_json_and_bad_d
             collected.started_at,
         );
         let serialized = serde_json::to_string(&check).unwrap();
-        assert!(!serialized.contains("synthetic-secret-body-marker"), "case={label}");
-        assert!(!serialized.contains("not-json-body-secret-marker"), "case={label}");
+        assert!(
+            !serialized.contains("synthetic-secret-body-marker"),
+            "case={label}"
+        );
+        assert!(
+            !serialized.contains("not-json-body-secret-marker"),
+            "case={label}"
+        );
     }
 }
 
@@ -767,10 +841,7 @@ async fn rate_limit_429_retries_then_succeeds_or_exhausts_budget() {
 
     // Exhausts retry budget when 429 persists.
     let fake_exhaust = FakeBambooHr::start().await;
-    fake_exhaust.set(
-        None,
-        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
-    );
+    fake_exhaust.set(None, vec![Page::status(StatusCode::TOO_MANY_REQUESTS)]);
     let exhausted = collect_api_key(&fake_exhaust).await;
     assert_eq!(
         exhausted.receipt.inputs.employees_error,
@@ -878,4 +949,208 @@ async fn offline_replay_and_64kib_portable_trimming_and_no_secret_or_pii_leakage
     assert!(big_text.contains("people-not-listed"));
     let big_verified = portable::verify(&big_bytes[..], &big_digest, [RULE]).unwrap();
     assert_eq!(big_verified.outcome.as_str(), "failed");
+}
+
+#[tokio::test]
+async fn contradictory_meta_total_below_data_len_fails_closed() {
+    // 1. Page 1 with meta.total == 0 and non-empty data must never fail open as Passed.
+    let fake_zero = FakeBambooHr::start().await;
+    fake_zero.set(
+        None,
+        vec![Page::ok(envelope(
+            vec![employee(
+                ANA,
+                Some("Active"),
+                Some("2023-02-01"),
+                None,
+                Some("ana@northwind.example"),
+            )],
+            0,
+            None,
+        ))],
+    );
+    let zero = collect_api_key(&fake_zero).await;
+    assert_eq!(zero.failure, None);
+    assert_eq!(
+        zero.receipt.inputs.employees_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        zero.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!zero.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&zero.receipt.inputs).complete);
+
+    // 2. Page 1 with 2 employees and meta.total == 1 fails closed with InvalidResponse.
+    let fake_under = FakeBambooHr::start().await;
+    fake_under.set(
+        None,
+        vec![Page::ok(envelope(
+            vec![
+                employee(
+                    ANA,
+                    Some("Active"),
+                    Some("2023-02-01"),
+                    None,
+                    Some("ana@northwind.example"),
+                ),
+                employee(
+                    BEN,
+                    Some("Active"),
+                    Some("2026-01-05"),
+                    None,
+                    Some("ben@northwind.example"),
+                ),
+            ],
+            1,
+            None,
+        ))],
+    );
+    let under = collect_api_key(&fake_under).await;
+    assert_eq!(under.failure, None);
+    assert_eq!(
+        under.receipt.inputs.employees_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        under.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!under.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&under.receipt.inputs).complete);
+
+    // 3. Page 2 with contradictory meta.total == 0 maps to PaginationGap and stays incomplete.
+    let fake_page2 = FakeBambooHr::start().await;
+    fake_page2.set(
+        Some("cursor-page-2"),
+        vec![Page::ok(envelope(
+            vec![employee(
+                CLEO,
+                Some("Inactive"),
+                Some("2024-06-01"),
+                Some("2026-02-27"),
+                Some("cleo@northwind.example"),
+            )],
+            0,
+            None,
+        ))],
+    );
+    let page2 = collect_api_key(&fake_page2).await;
+    assert_eq!(page2.failure, None);
+    assert_eq!(
+        page2.receipt.inputs.employees_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(page2.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        page2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!page2.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&page2.receipt.inputs).complete);
+}
+
+#[tokio::test]
+async fn empty_page_with_next_cursor_and_zero_total_fails_closed_immediately() {
+    // 1. Page 1 empty data with meta.total == 0 and nextCursor fails immediately on page 1.
+    let fake = FakeBambooHr::start().await;
+    fake.set(None, vec![Page::ok(envelope(Vec::new(), 0, Some("c2")))]);
+    fake.set(
+        Some("c2"),
+        vec![Page::ok(envelope(Vec::new(), 0, Some("c3")))],
+    );
+    let collected = collect_api_key(&fake).await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(
+        collected.receipt.inputs.employees_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!collected.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&collected.receipt.inputs).complete);
+    assert_eq!(fake.hits(None), 1);
+    assert_eq!(fake.hits(Some("c2")), 0);
+
+    // 2. Page 2 empty data with meta.total == 0 and nextCursor fails closed with PaginationGap.
+    let fake2 = FakeBambooHr::start().await;
+    fake2.set(
+        Some("cursor-page-2"),
+        vec![Page::ok(envelope(Vec::new(), 0, Some("c3")))],
+    );
+    let collected2 = collect_api_key(&fake2).await;
+    assert_eq!(collected2.failure, None);
+    assert_eq!(
+        collected2.receipt.inputs.employees_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        collected2.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        collected2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!collected2.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&collected2.receipt.inputs).complete);
+    assert_eq!(fake2.hits(Some("cursor-page-2")), 1);
+    assert_eq!(fake2.hits(Some("c3")), 0);
+}
+
+#[tokio::test]
+async fn unreadable_or_missing_credential_file_records_credential_unreadable() {
+    let fake = FakeBambooHr::start().await;
+    let dir = tempfile::tempdir().unwrap();
+
+    // Missing API key file fails closed before any HTTP request is issued.
+    let missing_path = dir.path().join("missing-bamboohr-api-key");
+    let missing_config = Config::fixture(
+        WORKSPACE,
+        SUBDOMAIN,
+        fake.origin.clone(),
+        FixtureCredentials::ApiKey(missing_path),
+    );
+    let missing = observe(&missing_config, super::deadline()).await;
+    assert_eq!(missing.failure, Some(Failure::CredentialUnreadable));
+    assert_eq!(missing.health.state, HealthState::Revoked);
+    assert_eq!(missing.health.reason, None);
+    assert_eq!(
+        missing.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        missing.receipt.assessment.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(!missing.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&missing.receipt.inputs).complete);
+    assert_eq!(fake.hits(None), 0);
+
+    // File containing an invalid RFC 7617 API key (colon) also yields CredentialUnreadable
+    // without issuing an HTTP request or leaking the file content.
+    let bad_path = dir.path().join("bad-bamboohr-api-key");
+    std::fs::write(&bad_path, "invalid:key-sentinel\n").unwrap();
+    let bad_config = Config::fixture(
+        WORKSPACE,
+        SUBDOMAIN,
+        fake.origin.clone(),
+        FixtureCredentials::ApiKey(bad_path),
+    );
+    let bad = observe(&bad_config, super::deadline()).await;
+    assert_eq!(bad.failure, Some(Failure::CredentialUnreadable));
+    assert_eq!(bad.health.state, HealthState::Revoked);
+    assert_eq!(bad.health.reason, None);
+    assert_eq!(
+        bad.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(!bad.receipt.assessment.roster_complete);
+    assert!(!rules::roster(&bad.receipt.inputs).complete);
+    assert_eq!(fake.hits(None), 0);
+    let receipt_json = serde_json::to_string(&bad.receipt).unwrap();
+    assert!(!receipt_json.contains("invalid:key-sentinel"));
 }

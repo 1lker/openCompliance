@@ -443,11 +443,7 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
                     .find(|emp| !emp.is_ended() && emp.work_email.is_some())
                     .and_then(|emp| emp.work_email.clone())
             })
-            .or_else(|| {
-                employments
-                    .iter()
-                    .find_map(|emp| emp.work_email.clone())
-            });
+            .or_else(|| employments.iter().find_map(|emp| emp.work_email.clone()));
 
         let start_date = top_start_date.or_else(|| {
             if resolved_status == Status::Active {
@@ -482,18 +478,8 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
                         .filter_map(|emp| emp.completion_date)
                         .max()
                 })
-                .or_else(|| {
-                    employments
-                        .iter()
-                        .filter_map(|emp| emp.termination_last_day)
-                        .max()
-                })
-                .or_else(|| {
-                    employments
-                        .iter()
-                        .filter_map(|emp| emp.completion_date)
-                        .max()
-                })
+                .or_else(|| employments.iter().filter_map(|emp| emp.termination_last_day).max())
+                .or_else(|| employments.iter().filter_map(|emp| emp.completion_date).max())
         });
 
         let manager_id = decode_nested_string(obj, "direct_manager", "id")?;
@@ -522,6 +508,9 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
 
     if !redacted.is_empty() {
         return Err(DecodeError::FieldsRedacted(redacted.into_iter().collect()));
+    }
+    if !people.is_empty() && total_rows < people.len() {
+        return Err(DecodeError::InvalidResponse);
     }
 
     Ok(DecodedPage {

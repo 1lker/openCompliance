@@ -413,7 +413,8 @@ async fn deel_routes_run_schedule_joiners_leavers_and_replay_offline() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expected_409_conflicts() {
+async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expected_409_conflicts()
+{
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();

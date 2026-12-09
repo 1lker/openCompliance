@@ -13,9 +13,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use open_compliance_connectors::{
-    connector_contract::{
-        Outcome as ContractOutcome, Provider, google_directory, portable,
-    },
+    connector_contract::{Outcome as ContractOutcome, Provider, google_directory, portable},
     hr_roster::{self, Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
@@ -28,9 +26,7 @@ use super::{
     Config, FixtureCredentials, claim_now,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
     rules::{RULE, Receipt},
-    test_support::{
-        API_KEY, BEN, CLEO, FakeBambooHr, Page, SUBDOMAIN, api_key_file, envelope,
-    },
+    test_support::{API_KEY, BEN, CLEO, FakeBambooHr, Page, SUBDOMAIN, api_key_file, envelope},
 };
 use crate::{
     AppState,
@@ -228,7 +224,11 @@ async fn disconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provi
     .await
     .unwrap();
     open_compliance_connectors::connector_inventory::store::set_connected(
-        &mut tx, workspace, provider, false, "priya",
+        &mut tx,
+        workspace,
+        provider,
+        false,
+        "priya",
     )
     .await
     .unwrap();
@@ -238,7 +238,11 @@ async fn disconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provi
 async fn reconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provider) {
     let mut tx = pool.begin().await.unwrap();
     open_compliance_connectors::connector_inventory::store::set_connected(
-        &mut tx, workspace, provider, true, "priya",
+        &mut tx,
+        workspace,
+        provider,
+        true,
+        "priya",
     )
     .await
     .unwrap();
@@ -316,10 +320,7 @@ async fn bamboohr_routes_run_schedule_joiners_leavers_and_replay_offline() {
             .unwrap();
     let receipt: Receipt = serde_json::from_value(stored.clone()).unwrap();
     assert_eq!(receipt.replay(), Some(receipt.assessment.outcome));
-    assert_eq!(
-        body(receipt.assessment.outcome),
-        run["outcome"]
-    );
+    assert_eq!(body(receipt.assessment.outcome), run["outcome"]);
 
     // Verify exported connector check replays offline via portable::verify(..., replayable_rules()).
     let check_id = run["checkId"].as_str().unwrap().to_owned();
@@ -421,7 +422,8 @@ async fn bamboohr_routes_run_schedule_joiners_leavers_and_replay_offline() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expected_409_conflicts() {
+async fn empty_listing_in_progress_lease_and_disconnected_connector_return_expected_409_conflicts()
+{
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();

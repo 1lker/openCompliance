@@ -1486,7 +1486,8 @@ mod tests {
                 key_file.to_str().unwrap(),
             ),
         ];
-        let load_key = || crate::bamboohr::Config::from_settings(&policy, true, lookup(&key_entries));
+        let load_key =
+            || crate::bamboohr::Config::from_settings(&policy, true, lookup(&key_entries));
         assert_eq!(
             OptionalConfiguration::bamboohr(load_key()).await,
             OptionalConfiguration::Invalid
@@ -1550,7 +1551,10 @@ mod tests {
 
         let entries = [
             ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
-            ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", token_file.to_str().unwrap()),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
         ];
         let load = || crate::deel::Config::from_settings(&policy, true, lookup(&entries));
         assert_eq!(

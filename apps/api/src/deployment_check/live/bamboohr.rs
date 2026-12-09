@@ -7,10 +7,7 @@ use std::sync::Arc;
 
 use crate::{
     access::AccessPolicy,
-    bamboohr::{
-        Config, CredentialSource, SETTINGS,
-        client::AuthHeader,
-    },
+    bamboohr::{Config, CredentialSource, SETTINGS, client::AuthHeader},
 };
 
 use super::{ConnectorSetup, FIX_CONFIGURATION, Probe, ProbeId, Scope, configured_workspace};

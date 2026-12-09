@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { BamboohrConnection, HrPerson } from "../src/bamboohr-connection/transport";
+import type { BamboohrAssessment, BamboohrConnection, HrPerson } from "../src/bamboohr-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, notifications } from "./support/toast";
@@ -169,6 +169,39 @@ function completedConnection(overrides: Partial<BamboohrConnection> = {}): Bambo
   });
 }
 
+function incompleteConnection(
+  coverage: BamboohrAssessment["coverage"],
+  coverageReasons: BamboohrAssessment["coverageReasons"],
+): BamboohrConnection {
+  const finishedAt = "2026-12-08T09:00:00Z";
+  return baseConnection({
+    health: "degraded",
+    latestRun: {
+      trigger: "manual",
+      startedAt: "2026-12-08T08:59:30Z",
+      finishedAt,
+      outcome: "insufficient_evidence",
+      failure: null,
+      checkId: `chk-bamboohr-${coverage}`,
+      assessment: {
+        outcome: "insufficient_evidence",
+        coverage,
+        coverageReasons,
+        rosterComplete: false,
+        totalPeople: 0,
+        active: 0,
+        leavers: 0,
+        notStarted: 0,
+        other: 0,
+        peopleWithMissingFields: 0,
+        leaversWithoutEndDate: 0,
+        people: [],
+      },
+    },
+    roster: { asOf: finishedAt, complete: false, people: [] },
+  });
+}
+
 function catalogEntry(
   ruleId: string,
   title: string,
@@ -316,6 +349,29 @@ test("renders facts, tests, people roster with missing fields and leavers, scope
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
+});
+
+test("distinguishes non-credential listing failures from a complete zero-employee listing", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockCatalog(page);
+
+  let state = incompleteConnection("partial", ["pagination_gap"]);
+  await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+
+  await page.goto("/bamboohr");
+  const rosterRegion = page.getByRole("region", { name: "People roster" });
+  await expect(rosterRegion).toContainText(/did not read .* in full/i);
+  await expect(rosterRegion).not.toContainText(/returned zero/i);
+
+  state = incompleteConnection("unknown", ["source_unavailable"]);
+  await page.reload();
+  await expect(rosterRegion).toContainText(/did not read .* in full/i);
+  await expect(rosterRegion).not.toContainText(/returned zero/i);
+
+  state = incompleteConnection("complete", []);
+  await page.reload();
+  await expect(rosterRegion).toContainText(/returned zero/i);
+  await expect(rosterRegion).not.toContainText(/did not read .* in full/i);
 });
 
 test("starts a manual run and handles 409 run_in_progress, 409 disconnected, and 500 retry", async ({ page }) => {

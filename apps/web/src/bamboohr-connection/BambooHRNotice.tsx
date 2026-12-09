@@ -231,7 +231,7 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title="The BambooHR people roster is incomplete"
-        description={assessment.totalPeople === 0
+        description={assessment.coverage === "complete" && assessment.totalPeople === 0
           ? "BambooHR returned zero employees, so the check recorded insufficient evidence and withheld the roster. Confirm the credential has visibility into active and inactive employees, then run again."
           : "Joiners and leavers are withheld until a run reads every employee in full."}
       />

@@ -137,7 +137,12 @@ pub fn person(
 }
 
 /// Wraps person rows in Deel's `GET /rest/people` JSON envelope.
-pub fn envelope(data: Vec<Value>, offset: usize, total_rows: usize, items_per_page: usize) -> Value {
+pub fn envelope(
+    data: Vec<Value>,
+    offset: usize,
+    total_rows: usize,
+    items_per_page: usize,
+) -> Value {
     json!({
         "data": data,
         "page": {
