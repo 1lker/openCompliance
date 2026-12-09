@@ -10981,17 +10981,23 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
         "{needs_attention}"
     );
 
-    // 2. My work: neither fixed task resurrected; `t_open` stays open.
+    // 2. My work: neither fixed task resurrected; `t_open` stays open; and `fail_held` (already
+    //    proven fixed by tombstoned `pass_deleted`) must NOT reappear as an unhandled `failed_check`.
     let (st, my_work) = send_json(&app, Method::GET, "/api/my-work", &operator, None).await;
     assert_eq!(st, StatusCode::OK, "{my_work}");
     let mut my_work_rem_ids = Vec::new();
+    let mut my_work_failed_check_ids = Vec::new();
     for bucket in ["overdue", "dueSoon", "upcoming", "waiting", "noDate"] {
         if let Some(items) = my_work["groups"][bucket]["items"].as_array() {
             for item in items {
-                if item["kind"] == "remediation"
+                if item["kind"] == "remediation_task"
                     && let Some(id) = item["id"].as_str()
                 {
                     my_work_rem_ids.push(id.to_owned());
+                } else if item["kind"] == "failed_check"
+                    && let Some(check_id) = item["checkId"].as_str()
+                {
+                    my_work_failed_check_ids.push(check_id.to_owned());
                 }
             }
         }
@@ -10999,6 +11005,10 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
     assert!(!my_work_rem_ids.contains(&t_fixed_id), "{my_work}");
     assert!(!my_work_rem_ids.contains(&t_pass_del_id), "{my_work}");
     assert!(my_work_rem_ids.contains(&t_open_id), "{my_work}");
+    assert!(
+        !my_work_failed_check_ids.contains(&fail_held),
+        "live failing check whose proving pass was tombstoned must not resurface as failed_check: {my_work}"
+    );
 
     // 3. Remediation tasks list: fixed tasks remain `verified`/`run` with proofCheckId + verifiedAt;
     //    `t_open` remains `open` and its check is still readable (200 OK).
@@ -11052,6 +11062,32 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
     )
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND, "{tomb_open_resp}");
+
+    // Opening a new remediation task on `fail_held` (live under hold, but already proven fixed by
+    // the now-tombstoned `pass_deleted`) must also be refused with 409 remediation_not_eligible.
+    let (st, settled_open_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "b75c-43-open-settled-held",
+            "sourceKind": "connector_check",
+            "sourceId": fail_held,
+            "ownerMemberId": "operator",
+            "severity": "medium",
+            "dueOn": due_on,
+            "dueReason": "Already fixed by tombstoned pass_deleted",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{settled_open_resp}");
+    assert_eq!(
+        settled_open_resp["error"], "remediation_not_eligible",
+        "{settled_open_resp}"
+    );
 }
 
 #[tokio::test]
@@ -11647,68 +11683,72 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
 
-    // Build a workspace-unique minimal CISO Assistant backup-full archive so the uploaded PDF's
-    // SHA-256 content digest is not shared with parallel tests in the same PostgreSQL database
-    // (allowing `cleanup_unreferenced_blobs` to genuinely unlink the blob after v1 tombstoning).
+    // Build workspace-unique minimal CISO Assistant backup-full archives per migration run: each
+    // run gets a distinct folder name (distinct `archive_digest`, avoiding archive-level replay
+    // short-circuiting) while carrying the exact same control/evidence IDs and identical PDF bytes
+    // (workspace-unique SHA-256 so `cleanup_unreferenced_blobs` genuinely unlinks the blob after v1
+    // is tombstoned even when parallel tests run in the same PostgreSQL database).
     const CTRL_ID: &str = "40000000-0000-4000-8000-000000000001";
     const EV_ID: &str = "50000000-0000-4000-8000-000000000001";
     let unique_pdf = format!("%PDF-1.7\n% b75c-46 unique evidence for {workspace}\n").into_bytes();
-    let objects = vec![
-        json!({
-            "model": "core.folder",
-            "pk": "10000000-0000-4000-8000-000000000001",
-            "fields": { "name": "B75C Migration Program" }
-        }),
-        json!({
-            "model": "iam.user",
-            "pk": "20000000-0000-4000-8000-000000000001",
-            "fields": { "email": "operator@northwind.example" }
-        }),
-        json!({
-            "model": "core.appliedcontrol",
-            "pk": CTRL_ID,
-            "fields": {
-                "ref_id": "AC-01",
-                "name": "Quarterly production access review",
-                "description": "Review privileged production accounts every quarter.",
-                "status": "active",
-                "folder": "10000000-0000-4000-8000-000000000001",
-                "owner": ["20000000-0000-4000-8000-000000000001"],
-                "evidences": [EV_ID]
-            }
-        }),
-        json!({
-            "model": "core.evidence",
-            "pk": EV_ID,
-            "fields": {
-                "name": "Q3 production access review sign-off",
-                "ref_id": "EV-2026-Q3",
-                "owner": ["20000000-0000-4000-8000-000000000001"],
-                "applied_controls": [CTRL_ID],
-                "created_at": "2026-08-15T14:30:00Z"
-            }
-        }),
-        json!({
-            "model": "core.evidencerevision",
-            "pk": "51000000-0000-4000-8000-000000000001",
-            "fields": {
-                "evidence": EV_ID,
-                "version": 1,
-                "original_filename": "q3-access-review.pdf",
-                "attachment_hash": sha256_hex_bytes(&unique_pdf),
-                "created_at": "2026-08-15T14:30:00Z"
-            }
-        }),
-    ];
+    let pdf_sha256 = sha256_hex_bytes(&unique_pdf);
     let v1_path = format!("attachments/evidence-revisions/{EV_ID}_v1_q3-access-review.pdf");
-    let backup_gz =
-        crate::platform_migration::test_support::gzip_bytes(&serde_json::to_vec(&objects).unwrap());
-    let archive_bytes = crate::platform_migration::test_support::build_tar_gz(&[
-        ("backup.json.gz", backup_gz.as_slice()),
-        (v1_path.as_str(), unique_pdf.as_slice()),
-    ]);
-    let expected_digest = sha256_prefixed_bytes(&archive_bytes);
     let run_migration = |app: Router, cookie: String, ws: String, req_id: &str, review_on: &str| {
+        let objects = vec![
+            json!({
+                "model": "core.folder",
+                "pk": "10000000-0000-4000-8000-000000000001",
+                "fields": { "name": format!("B75C Migration Program {req_id}") }
+            }),
+            json!({
+                "model": "iam.user",
+                "pk": "20000000-0000-4000-8000-000000000001",
+                "fields": { "email": "operator@northwind.example" }
+            }),
+            json!({
+                "model": "core.appliedcontrol",
+                "pk": CTRL_ID,
+                "fields": {
+                    "ref_id": "AC-01",
+                    "name": "Quarterly production access review",
+                    "description": "Review privileged production accounts every quarter.",
+                    "status": "active",
+                    "folder": "10000000-0000-4000-8000-000000000001",
+                    "owner": ["20000000-0000-4000-8000-000000000001"],
+                    "evidences": [EV_ID]
+                }
+            }),
+            json!({
+                "model": "core.evidence",
+                "pk": EV_ID,
+                "fields": {
+                    "name": "Q3 production access review sign-off",
+                    "ref_id": "EV-2026-Q3",
+                    "owner": ["20000000-0000-4000-8000-000000000001"],
+                    "applied_controls": [CTRL_ID],
+                    "created_at": "2026-08-15T14:30:00Z"
+                }
+            }),
+            json!({
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000001",
+                "fields": {
+                    "evidence": EV_ID,
+                    "version": 1,
+                    "original_filename": "q3-access-review.pdf",
+                    "attachment_hash": pdf_sha256,
+                    "created_at": "2026-08-15T14:30:00Z"
+                }
+            }),
+        ];
+        let backup_gz = crate::platform_migration::test_support::gzip_bytes(
+            &serde_json::to_vec(&objects).unwrap(),
+        );
+        let archive_bytes = crate::platform_migration::test_support::build_tar_gz(&[
+            ("backup.json.gz", backup_gz.as_slice()),
+            (v1_path.as_str(), unique_pdf.as_slice()),
+        ]);
+        let expected_digest = sha256_prefixed_bytes(&archive_bytes);
         let path = format!(
             "/api/migrations?workspaceId={ws}&memberId=operator&requestId={req_id}\
              &sourcePlatform=ciso_assistant\
@@ -11717,7 +11757,6 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
              &defaultClassification=confidential&defaultNextReviewOn={review_on}\
              &expectedArchiveDigest={expected_digest}"
         );
-        let body = archive_bytes.clone();
         async move {
             let (st, _, bytes) = raw_request(
                 &app,
@@ -11725,7 +11764,7 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
                 &path,
                 &cookie,
                 Some("application/gzip"),
-                body,
+                archive_bytes,
             )
             .await;
             (

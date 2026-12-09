@@ -915,30 +915,29 @@ pub async fn create_document_text_redaction(
 
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
-    let original_bytes = match evidence_documents::read_stored(store, &version_meta.content_digest)
-        .await
-    {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            let tombstoned: bool = sqlx::query_scalar(
-                "SELECT tombstoned_at IS NOT NULL
-                 FROM evidence_document_versions
-                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
-            )
-            .bind(&member.workspace_id)
-            .bind(document_id)
-            .bind(version)
-            .fetch_optional(&state.pool)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or(false);
-            if tombstoned {
-                return Err(conflict(ErrorCode::EvidenceTombstoned));
+    let original_bytes =
+        match evidence_documents::read_stored(store, &version_meta.content_digest).await {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                let tombstoned: bool = sqlx::query_scalar(
+                    "SELECT tombstoned_at IS NOT NULL
+                     FROM evidence_document_versions
+                     WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+                )
+                .bind(&member.workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_optional(&state.pool)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or(false);
+                if tombstoned {
+                    return Err(conflict(ErrorCode::EvidenceTombstoned));
+                }
+                return Err(err);
             }
-            return Err(err);
-        }
-    };
+        };
     let redacted_file_name =
         redacted_text_file_name(&version_meta.file_name, &version_meta.content_type);
     let is_csv = version_meta.content_type == "text/csv";

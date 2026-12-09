@@ -726,7 +726,8 @@ struct Source {
 }
 
 /// SQL: whether the failed connector check `check_alias` (whose subject is `subject_sql`) in
-/// workspace `$1` is already covered by a `closed_without_proof` task — matched directly by
+/// workspace `$1` is already covered by a persisted closed task (`closed_without_proof` or a
+/// persisted proof closure whose proving check may have been tombstoned) — matched directly by
 /// `failure_check_id` (so minor app-vs-DB clock skew never reopens a settled check) or by subject
 /// with `checked_at <= verified_at`.
 fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: &str) -> String {
@@ -735,7 +736,7 @@ fn settled_without_proof(check_alias: &str, subject_sql: &str, current_org_sql: 
              SELECT 1 FROM remediation_tasks closed
              WHERE closed.workspace_id = $1
                AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
-               AND closed.closure_note IS NOT NULL
+               AND (closed.closure_note IS NOT NULL OR closed.proof_check_id IS NOT NULL)
                AND closed.verified_at IS NOT NULL
                AND (
                    closed.failure_check_id = {check_alias}.id
