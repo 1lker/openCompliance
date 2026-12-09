@@ -17,7 +17,7 @@ use sqlx::PgConnection;
 use super::ScopeKind;
 use crate::{
     azure, azure_devops, bitbucket, cloudflare,
-    connector_contract::Provider,
+    connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
@@ -37,6 +37,7 @@ use crate::{
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
 
 /// What a test must have read: the scopes its connector is configured to read for it.
+#[derive(Clone, Copy)]
 pub(super) enum Scopes<'a> {
     /// The connector is not configured for the workspace, so it lists none and the latest
     /// result of every scope it recorded stands.
@@ -46,6 +47,15 @@ pub(super) enum Scopes<'a> {
     /// The connector reads scopes it cannot list now, so no test counts and every scope it
     /// recorded shows what it read.
     Unlisted,
+    /// The connector could not list child scopes of `org` in its latest run, so the test cannot
+    /// count as coverage while `known` keeps earlier child scopes for `last_complete_run_at`.
+    /// When `run_failure` is `Some(reason)`, the latest run short-circuited without writing a new
+    /// org-level gap check.
+    UnlistedOrg {
+        known: &'a BTreeSet<String>,
+        org: &'a str,
+        run_failure: Option<Option<CoverageReason>>,
+    },
 }
 
 impl Scopes<'_> {
@@ -54,8 +64,49 @@ impl Scopes<'_> {
         match self {
             Self::Recorded | Self::Unlisted => true,
             Self::Only(scopes) => scopes.contains(target),
+            Self::UnlistedOrg { known, org, run_failure } => {
+                if run_failure.is_some() {
+                    known.contains(target) && target != *org
+                } else {
+                    known.contains(target) || target == *org
+                }
+            }
         }
     }
+
+    /// The coverage reason recorded when a short-circuited run failed before listing scopes.
+    pub(super) fn run_failure_reason(self) -> Option<CoverageReason> {
+        match self {
+            Self::UnlistedOrg { run_failure, .. } => run_failure.flatten(),
+            _ => None,
+        }
+    }
+}
+
+/// State of the latest Azure DevOps project-listing attempt for the connected organisation.
+#[derive(Default)]
+enum AdoProjectListing {
+    /// Latest run listed projects (or no org-level listing failure is recorded).
+    #[default]
+    Listed,
+    /// Latest run recorded an org-level non-complete check for `ado-public-projects-approved`
+    /// on `target_id = org` (for example `MissingPermission`, `SourceUnavailable`, or
+    /// `PaginationGap`).
+    OrgCheckFailed { org: String },
+    /// Latest `azure_devops_runs` row for `(workspace, org)` short-circuited (`failure IS NOT
+    /// NULL`) without writing new checks.
+    RunFailed {
+        org: String,
+        reason: Option<CoverageReason>,
+    },
+}
+
+#[derive(Default)]
+struct AzureDevopsScopes {
+    organization: BTreeSet<String>,
+    projects: BTreeSet<String>,
+    project_listing: AdoProjectListing,
+    repositories: BTreeSet<String>,
 }
 
 /// A connector that reads one list of scopes for every one of its tests.
@@ -119,21 +170,24 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
     }
 }
 
-/// The scopes of each connector that lists them. GitHub reads repositories for its repository
-/// rules and an organization for its organization rule, email domains split by whether the
-/// domain sends mail, and Rippling's end-date rule needs none of its device parameters, so those
-/// three answer per rule.
+/// The scopes of each connector that lists them, plus whether settings and latest runs are
+/// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
+/// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon, and
+/// Microsoft Defender for Endpoint track decidedness separately so partial or unset-setting runs
+/// still report unread scopes, partial reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
-    rippling_workers: BTreeSet<String>,
-    intune_rules: BTreeMap<&'static str, BTreeSet<String>>,
-    jamf_pro_rules: BTreeMap<&'static str, BTreeSet<String>>,
-    empty: BTreeSet<String>,
+    rippling_devices_decided: bool,
+    intune_decided: BTreeSet<&'static str>,
+    jamf_pro_decided: BTreeSet<&'static str>,
+    crowdstrike_decided: bool,
+    defender_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
     ado_organization: BTreeSet<String>,
     ado_projects: BTreeSet<String>,
+    ado_project_listing: AdoProjectListing,
     ado_repositories: BTreeSet<String>,
     bitbucket_workspace: BTreeSet<String>,
     bitbucket_repositories: BTreeSet<String>,
@@ -210,15 +264,14 @@ impl Configured {
                 },
             ),
         ));
-        // Rippling reads the deployment's company. With none set for this workspace, while a
-        // parameter that decides which devices are in scope is unset, or while the latest run was
-        // made with one unset, no result counts: that run decided no device, and setting the
-        // parameter afterwards does not decide it.
-        // The end-date rule reads the workers, which no device parameter decides: it counts
-        // whenever Rippling reads this workspace's company.
+        // Rippling reads the deployment's company. Keeping the target in scope lets partial or
+        // unset-setting runs report unread scopes, partial reasons, unset settings, and any
+        // earlier complete run time, while `rippling_devices_decided` keeps the device test
+        // uncovered until current settings and the latest run are both decided.
+        // The end-date rule reads the workers, which no device parameter decides.
         let mut rippling_scopes = BTreeSet::new();
-        let mut rippling_workers = BTreeSet::new();
-        if let Some(_config) = rippling::routes::configured_for(rippling, workspace) {
+        let mut rippling_devices_decided = false;
+        if rippling::routes::configured_for(rippling, workspace).is_some() {
             names.insert(
                 (
                     Provider::Rippling.as_str(),
@@ -227,14 +280,12 @@ impl Configured {
                 ),
                 "Rippling".to_owned(),
             );
-            rippling_workers.insert(rippling::rules::TARGET.to_owned());
+            rippling_scopes.insert(rippling::rules::TARGET.to_owned());
             let settings =
                 test_settings::resolve(connection, workspace, &rippling::rules::PARAMETERS).await?;
-            if rippling::rules::Parameters::from_settings(&settings).decided()
-                && rippling::latest_run_decided(connection, workspace).await?
-            {
-                rippling_scopes.insert(rippling::rules::TARGET.to_owned());
-            }
+            let params = rippling::rules::Parameters::from_settings(&settings);
+            rippling_devices_decided =
+                params.decided() && rippling::latest_run_decided(connection, workspace).await?;
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
         let jumpcloud_scopes =
@@ -292,22 +343,24 @@ impl Configured {
                 },
             ),
         ));
-        let mut intune_rules = BTreeMap::new();
+        let mut intune_scopes = BTreeSet::new();
+        let mut intune_decided = BTreeSet::new();
         if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
+            intune_scopes.insert(config.tenant_id().to_owned());
             for rule in intune::rules::RULES {
-                let mut scopes = BTreeSet::new();
                 if intune::rule_scope_decided(connection, workspace, config.tenant_id(), rule.id)
                     .await?
                 {
-                    scopes.insert(config.tenant_id().to_owned());
+                    intune_decided.insert(rule.id);
                 }
-                intune_rules.insert(rule.id, scopes);
             }
         }
-        let mut jamf_pro_rules = BTreeMap::new();
+        listed.push((Provider::Intune, Listed::Only(intune_scopes)));
+        let mut jamf_pro_scopes = BTreeSet::new();
+        let mut jamf_pro_decided = BTreeSet::new();
         if let Some(config) = jamf_pro::routes::configured_for(&platforms.jamf_pro, workspace) {
+            jamf_pro_scopes.insert(config.server_host().to_owned());
             for rule in jamf_pro::rules::RULES {
-                let mut scopes = BTreeSet::new();
                 if jamf_pro::rule_scope_decided(
                     connection,
                     workspace,
@@ -316,60 +369,60 @@ impl Configured {
                 )
                 .await?
                 {
-                    scopes.insert(config.server_host().to_owned());
+                    jamf_pro_decided.insert(rule.id);
                 }
-                jamf_pro_rules.insert(rule.id, scopes);
             }
         }
-        // CrowdStrike Falcon reads the deployment's cloud base URL. With none set for this
-        // workspace, or while the latest run for that base URL did not reach a decided outcome
-        // under current settings, no result counts.
+        listed.push((Provider::JamfPro, Listed::Only(jamf_pro_scopes)));
+        // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
+        // preserves unread scopes, partial reasons, and earlier complete run times while
+        // `crowdstrike_decided` keeps the test uncovered unless the latest run replays to a
+        // decided outcome under current settings.
         let mut crowdstrike_scopes = BTreeSet::new();
+        let mut crowdstrike_decided = false;
         if let Some(config) =
             crowdstrike_falcon::routes::configured_for(&platforms.crowdstrike_falcon, workspace)
         {
+            crowdstrike_scopes.insert(config.base_url().to_owned());
             let settings =
                 test_settings::resolve(connection, workspace, &crowdstrike_falcon::PARAMETERS)
                     .await?;
-            if crowdstrike_falcon::latest_run_decided(
+            crowdstrike_decided = crowdstrike_falcon::latest_run_decided(
                 connection,
                 workspace,
                 config.base_url(),
                 &settings,
             )
-            .await?
-            {
-                crowdstrike_scopes.insert(config.base_url().to_owned());
-            }
+            .await?;
         }
         listed.push((
             Provider::CrowdstrikeFalcon,
             Listed::Only(crowdstrike_scopes),
         ));
-        // Microsoft Defender for Endpoint reads the deployment's tenant. With none set for this
-        // workspace, or while the latest run for that tenant did not reach a decided outcome under
-        // current settings, no result counts.
+        // Microsoft Defender for Endpoint reads the deployment's tenant. Keeping that target in
+        // scope preserves unread scopes, partial reasons, and earlier complete run times while
+        // `defender_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
         let mut defender_scopes = BTreeSet::new();
+        let mut defender_decided = false;
         if let Some(config) = microsoft_defender_endpoint::routes::configured_for(
             &platforms.microsoft_defender_endpoint,
             workspace,
         ) {
+            defender_scopes.insert(config.tenant_id().to_owned());
             let settings = test_settings::resolve(
                 connection,
                 workspace,
                 &microsoft_defender_endpoint::PARAMETERS,
             )
             .await?;
-            if microsoft_defender_endpoint::latest_run_decided(
+            defender_decided = microsoft_defender_endpoint::latest_run_decided(
                 connection,
                 workspace,
                 config.tenant_id(),
                 &settings,
             )
-            .await?
-            {
-                defender_scopes.insert(config.tenant_id().to_owned());
-            }
+            .await?;
         }
         listed.push((
             Provider::MicrosoftDefenderEndpoint,
@@ -535,7 +588,7 @@ impl Configured {
             })
             .collect();
         listed.push((Provider::Gitlab, Listed::Only(gitlab_scopes)));
-        let (ado_organization, ado_projects, ado_repositories) =
+        let ado =
             azure_devops_scopes(connection, workspace, &platforms.azure_devops, &mut names).await?;
         let (bitbucket_workspace, bitbucket_repositories) =
             bitbucket_scopes(connection, workspace, &platforms.bitbucket, &mut names).await?;
@@ -544,15 +597,17 @@ impl Configured {
         Ok(Self {
             github_repositories,
             github_organization,
-            rippling_workers,
-            intune_rules,
-            jamf_pro_rules,
-            empty: BTreeSet::new(),
+            rippling_devices_decided,
+            intune_decided,
+            jamf_pro_decided,
+            crowdstrike_decided,
+            defender_decided,
             sending_domains,
             parked_domains,
-            ado_organization,
-            ado_projects,
-            ado_repositories,
+            ado_organization: ado.organization,
+            ado_projects: ado.projects,
+            ado_project_listing: ado.project_listing,
+            ado_repositories: ado.repositories,
             bitbucket_workspace,
             bitbucket_repositories,
             listed,
@@ -573,6 +628,22 @@ impl Configured {
             .map(String::as_str)
     }
 
+    /// Whether current settings and the latest run for `(provider, rule_id)` are decided enough
+    /// to count as coverage. Kept separate from [`Self::of`] so undecided or partial runs still
+    /// keep their configured target in scope for unread scopes, partial reasons, unset settings,
+    /// and `last_complete_run_at`.
+    pub(super) fn is_decided(&self, provider: Provider, rule_id: &str) -> bool {
+        match provider {
+            Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => true,
+            Provider::Rippling => self.rippling_devices_decided,
+            Provider::Intune => self.intune_decided.contains(rule_id),
+            Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
+            Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
+            Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            _ => true,
+        }
+    }
+
     /// The scopes the rule must have read.
     pub(super) fn of(&self, provider: Provider, rule_id: &str) -> Scopes<'_> {
         match provider {
@@ -584,20 +655,25 @@ impl Configured {
                 Scopes::Only(&self.ado_organization)
             }
             Provider::AzureDevops if rule_id == "ado-public-projects-approved" => {
-                Scopes::Only(&self.ado_projects)
+                match &self.ado_project_listing {
+                    AdoProjectListing::Listed => Scopes::Only(&self.ado_projects),
+                    AdoProjectListing::OrgCheckFailed { org } => Scopes::UnlistedOrg {
+                        known: &self.ado_projects,
+                        org,
+                        run_failure: None,
+                    },
+                    AdoProjectListing::RunFailed { org, reason } => Scopes::UnlistedOrg {
+                        known: &self.ado_projects,
+                        org,
+                        run_failure: Some(*reason),
+                    },
+                }
             }
             Provider::AzureDevops => Scopes::Only(&self.ado_repositories),
             Provider::Bitbucket if BITBUCKET_WORKSPACE_RULES.contains(&rule_id) => {
                 Scopes::Only(&self.bitbucket_workspace)
             }
             Provider::Bitbucket => Scopes::Only(&self.bitbucket_repositories),
-            Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => {
-                Scopes::Only(&self.rippling_workers)
-            }
-            Provider::Intune => Scopes::Only(self.intune_rules.get(rule_id).unwrap_or(&self.empty)),
-            Provider::JamfPro => {
-                Scopes::Only(self.jamf_pro_rules.get(rule_id).unwrap_or(&self.empty))
-            }
             Provider::EmailDomain if reads_email_domain(rule_id, true) => {
                 Scopes::Only(&self.sending_domains)
             }
@@ -801,7 +877,8 @@ async fn gitlab_projects(
     .await
 }
 
-/// Active Azure DevOps organisation, project and selected repository scopes for `workspace`.
+/// Active Azure DevOps organisation, project and selected repository scopes for `workspace`,
+/// together with whether the latest run failed to list projects.
 /// Projects include both repo-less projects persisted in `azure_devops_projects` and projects
 /// referenced by accessible repositories in `azure_devops_repositories`.
 async fn azure_devops_scopes(
@@ -809,9 +886,9 @@ async fn azure_devops_scopes(
     workspace: &str,
     azure_devops: &AzureDevopsConfig,
     names: &mut BTreeMap<(&'static str, ScopeKind, String), String>,
-) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+) -> Result<AzureDevopsScopes, sqlx::Error> {
     if azure_devops::routes::configured_for(azure_devops, workspace).is_none() {
-        return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
+        return Ok(AzureDevopsScopes::default());
     }
     let Some(org) = sqlx::query_scalar::<_, String>(
         "SELECT organization FROM azure_devops_connections
@@ -821,7 +898,7 @@ async fn azure_devops_scopes(
     .fetch_optional(&mut *connection)
     .await?
     else {
-        return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
+        return Ok(AzureDevopsScopes::default());
     };
     names.insert(
         (
@@ -872,7 +949,7 @@ async fn azure_devops_scopes(
          WHERE workspace_id = $1 AND decision = 'selected'",
     )
     .bind(workspace)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await?;
     let mut repo_ids = BTreeSet::new();
     for (repo_id, full_name) in repo_rows {
@@ -886,7 +963,68 @@ async fn azure_devops_scopes(
         );
         repo_ids.insert(repo_id);
     }
-    Ok((BTreeSet::from([org]), project_ids, repo_ids))
+    let latest_run: Option<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT failure,
+                EXISTS (
+                    SELECT 1
+                    FROM jsonb_array_elements(checks) AS item
+                    WHERE item->>'ruleId' = 'ado-public-projects-approved'
+                      AND item->>'targetId' = organization
+                      AND item->>'coverage' <> 'complete'
+                ) AS org_gap
+         FROM azure_devops_runs
+         WHERE workspace_id = $1 AND organization = $2
+         ORDER BY id DESC
+         LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(&org)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let project_listing = match latest_run {
+        Some((Some(failure), _)) => {
+            let reason = match failure.as_str() {
+                "rate_limited" => Some(CoverageReason::RateLimit),
+                "unavailable" => Some(CoverageReason::SourceUnavailable),
+                "missing_permission" => Some(CoverageReason::MissingPermission),
+                _ => None,
+            };
+            AdoProjectListing::RunFailed {
+                org: org.clone(),
+                reason,
+            }
+        }
+        Some((None, true)) => AdoProjectListing::OrgCheckFailed { org: org.clone() },
+        Some((None, false)) => AdoProjectListing::Listed,
+        None => {
+            let org_gap: Option<bool> = sqlx::query_scalar(
+                "SELECT record.target_id = $2 AND record.coverage <> 'complete'
+                 FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id)
+                              = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1
+                   AND record.provider = 'azure_devops'
+                   AND record.rule_id = 'ado-public-projects-approved'
+                 ORDER BY checks.checked_at DESC, record.check_id DESC
+                 LIMIT 1",
+            )
+            .bind(workspace)
+            .bind(&org)
+            .fetch_optional(connection)
+            .await?;
+            if org_gap == Some(true) {
+                AdoProjectListing::OrgCheckFailed { org: org.clone() }
+            } else {
+                AdoProjectListing::Listed
+            }
+        }
+    };
+    Ok(AzureDevopsScopes {
+        organization: BTreeSet::from([org]),
+        projects: project_ids,
+        project_listing,
+        repositories: repo_ids,
+    })
 }
 
 /// Active Bitbucket Cloud workspace and selected repository UUID scopes for `workspace`.

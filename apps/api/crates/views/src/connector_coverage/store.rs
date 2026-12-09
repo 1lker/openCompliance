@@ -137,6 +137,7 @@ async fn progress(
             let provider = entry.rule.provider();
             let health = sources.health(provider);
             let wanted = configured.of(provider, entry.rule.rule.id);
+            let decided = configured.is_decided(provider, entry.rule.rule.id);
             let kind = kind_of(provider, entry.rule.rule.id);
             let scopes: Vec<&ScopeState> = entry
                 .scopes
@@ -148,29 +149,32 @@ async fn progress(
                 .copied()
                 .filter(|scope| scope.coverage != CoverageState::Complete)
                 .collect();
-            let partial_reasons: Vec<CoverageReason> = partial
+            let mut partial_reason_set: BTreeSet<CoverageReason> = partial
                 .iter()
                 .flat_map(|scope| scope.coverage_reasons.iter().copied())
-                .collect::<BTreeSet<_>>()
-                .into_iter()
                 .collect();
+            if let Some(reason) = wanted.run_failure_reason() {
+                partial_reason_set.insert(reason);
+            }
+            let partial_reasons: Vec<CoverageReason> = partial_reason_set.into_iter().collect();
             let partial_run_reason = partial.iter().find_map(|scope| scope.run_reason.clone());
-            let read_whole_scope = match wanted {
-                Scopes::Recorded => !scopes.is_empty() && partial.is_empty(),
-                Scopes::Only(targets) => {
-                    !targets.is_empty()
-                        && targets.iter().all(|target| {
-                            scopes.iter().any(|scope| {
-                                scope.target_id == *target
-                                    && scope.coverage == CoverageState::Complete
+            let read_whole_scope = decided
+                && match wanted {
+                    Scopes::Recorded => !scopes.is_empty() && partial.is_empty(),
+                    Scopes::Only(targets) => {
+                        !targets.is_empty()
+                            && targets.iter().all(|target| {
+                                scopes.iter().any(|scope| {
+                                    scope.target_id == *target
+                                        && scope.coverage == CoverageState::Complete
+                                })
                             })
-                        })
-                }
-                Scopes::Unlisted => false,
-            };
+                    }
+                    Scopes::Unlisted | Scopes::UnlistedOrg { .. } => false,
+                };
             let unread_scopes = if health == HealthState::NotConfigured
                 || read_whole_scope
-                || scopes.is_empty()
+                || (scopes.is_empty() && wanted.run_failure_reason().is_none())
             {
                 Vec::new()
             } else {
@@ -202,6 +206,36 @@ async fn progress(
                         .iter()
                         .map(|scope| unread_from_scope(provider, kind, configured, scope))
                         .collect(),
+                    Scopes::UnlistedOrg { org, run_failure, .. } => {
+                        let mut items: Vec<UnreadScope> = partial
+                            .iter()
+                            .map(|scope| {
+                                let scope_kind = if scope.target_id == org {
+                                    ScopeKind::Organization
+                                } else {
+                                    kind
+                                };
+                                unread_from_scope(provider, scope_kind, configured, scope)
+                            })
+                            .collect();
+                        if let Some(Some(reason)) = run_failure
+                            && !items.iter().any(|item| item.target_id == org)
+                        {
+                            items.push(UnreadScope {
+                                target_id: org.to_owned(),
+                                target_name: configured
+                                    .name_of(provider, ScopeKind::Organization, org)
+                                    .unwrap_or(org)
+                                    .to_owned(),
+                                kind: ScopeKind::Organization,
+                                has_run: true,
+                                reasons: vec![reason],
+                                unset_settings: Vec::new(),
+                                run_reason: None,
+                            });
+                        }
+                        items
+                    }
                 };
                 unread.sort_by(|a, b| {
                     (&a.target_name, &a.target_id).cmp(&(&b.target_name, &b.target_id))
