@@ -89,7 +89,7 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
  * Keeps the last good data under a refresh failure banner, withdraws data on a scope failure, and
  * updates the exact overview query key on each mutation.
  */
-export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useTrustCenter(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
@@ -101,9 +101,8 @@ export function useTrustCenter(access: WorkspaceAccess, onAccessChange: (error?:
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
     queryClient.removeQueries({ queryKey: overviewKey, exact: true });
-    if (error instanceof ApiError) onAccessChange(error);
     return true;
-  }, [onAccessChange, overviewKey, queryClient]);
+  }, [overviewKey, queryClient]);
 
   const query = useQuery({
     queryKey: overviewKey,
