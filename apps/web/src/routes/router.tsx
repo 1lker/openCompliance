@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import {
   createRootRouteWithContext,
@@ -22,6 +21,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
+import { GuardedReloadButton } from "./GuardedReloadButton";
 import {
   homePath,
   hrefForViewSearch,
@@ -91,7 +91,7 @@ function PublicTrustCenterRouteError() {
         role="alert"
         title={<Heading level={2}>Could not load Trust Center</Heading>}
         description="The Trust Center page could not be loaded. Try again."
-        endContent={<Button label="Retry" onClick={() => window.location.reload()} />}
+        endContent={<GuardedReloadButton />}
       />
     </PublicTrustCenterShell>
   );
