@@ -1344,7 +1344,8 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   // keep RisksSection mounted and restore focus to snapshot "11"'s trigger.
   await inspectSnapBtn.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.click();
+  await inspectSecondSnapBtn.focus();
+  await page.keyboard.press("Enter");
   const snap11Drawer = page.getByRole("dialog", { name: "Q1 2027 Post-Reassessment Freeze" });
   await expect(snap11Drawer).toBeVisible();
   await expect(reopenedSnapDrawer).toHaveCount(0);
@@ -1357,7 +1358,8 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
 
   await inspectSnapBtn.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.click();
+  await inspectSecondSnapBtn.focus();
+  await page.keyboard.press("Enter");
   await expect(snap11Drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(snap11Drawer).toHaveCount(0);
