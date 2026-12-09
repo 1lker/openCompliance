@@ -156,13 +156,59 @@ function mayOmitDescription(expr: ts.Expression): boolean {
   if (ts.isConditionalExpression(inner)) {
     return mayOmitDescription(inner.whenTrue) || mayOmitDescription(inner.whenFalse);
   }
-  if (
-    ts.isBinaryExpression(inner)
-    && inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
-  ) {
-    return true;
+  if (ts.isBinaryExpression(inner)) {
+    const operator = inner.operatorToken.kind;
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return true;
+    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
+      return mayOmitDescription(inner.right);
+    }
+  }
+  if (ts.isTemplateExpression(inner)) {
+    return inner.head.text === "" && inner.templateSpans.every((span) => span.literal.text === "");
   }
   return false;
+}
+
+/** The names a file gives Astryx's `EmptyState`: its own name and any `import { EmptyState as … }` alias. */
+function emptyStateNames(ast: ts.SourceFile): Set<string> {
+  const names = new Set(["EmptyState"]);
+  walk(ast, (node) => {
+    if (ts.isImportSpecifier(node) && (node.propertyName ?? node.name).text === "EmptyState") names.add(node.name.text);
+  });
+  return names;
+}
+
+function emptyStateViolations(rel: string, text: string): { count: number; violations: string[] } {
+  const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const names = emptyStateNames(ast);
+  const violations: string[] = [];
+  let count = 0;
+  walk(ast, (node) => {
+    if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+    if (!ts.isIdentifier(node.tagName) || !names.has(node.tagName.text)) return;
+    count += 1;
+    const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+    const attr = node.attributes.properties.find(
+      (prop): prop is ts.JsxAttribute =>
+        ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === "description",
+    );
+    if (!attr || !attr.initializer) {
+      violations.push(`${rel}:${line}: EmptyState omits description`);
+      return;
+    }
+    if (ts.isStringLiteral(attr.initializer)) {
+      if (attr.initializer.text.trim().length === 0) {
+        violations.push(`${rel}:${line}: EmptyState has empty description`);
+      }
+      return;
+    }
+    if (ts.isJsxExpression(attr.initializer)) {
+      if (!attr.initializer.expression || mayOmitDescription(attr.initializer.expression)) {
+        violations.push(`${rel}:${line}: EmptyState description may evaluate to empty or undefined`);
+      }
+    }
+  });
+  return { count, violations };
 }
 
 function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
@@ -192,37 +238,27 @@ test("every EmptyState in src provides a non-empty description", () => {
 
   for (const file of files) {
     const rel = `src/${relative(srcRoot, file).replaceAll("\\", "/")}`;
-    const text = readFileSync(file, "utf8");
-    const ast = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    walk(ast, (node) => {
-      if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
-      if (!ts.isIdentifier(node.tagName) || node.tagName.text !== "EmptyState") return;
-      emptyStateCount += 1;
-      const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
-      const attr = node.attributes.properties.find(
-        (prop): prop is ts.JsxAttribute =>
-          ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === "description",
-      );
-      if (!attr || !attr.initializer) {
-        violations.push(`${rel}:${line}: EmptyState omits description`);
-        return;
-      }
-      if (ts.isStringLiteral(attr.initializer)) {
-        if (attr.initializer.text.trim().length === 0) {
-          violations.push(`${rel}:${line}: EmptyState has empty description`);
-        }
-        return;
-      }
-      if (ts.isJsxExpression(attr.initializer)) {
-        if (!attr.initializer.expression || mayOmitDescription(attr.initializer.expression)) {
-          violations.push(`${rel}:${line}: EmptyState description may evaluate to empty or undefined`);
-        }
-      }
-    });
+    const found = emptyStateViolations(rel, readFileSync(file, "utf8"));
+    emptyStateCount += found.count;
+    violations.push(...found.violations);
   }
 
   expect(emptyStateCount).toBeGreaterThan(100);
   expect(violations).toEqual([]);
+});
+
+test("the EmptyState guard flags an aliased tag and a description that can resolve to nothing", () => {
+  const sample = [
+    'import { EmptyState as Empty } from "@astryxdesign/core/EmptyState";',
+    'export const aliased = <Empty title="A" />;',
+    'export const undefinedFallback = <EmptyState title="B" description={text ?? undefined} />;',
+    'export const emptyFallback = <EmptyState title="C" description={text || ""} />;',
+    "export const bareTemplate = <EmptyState title=\"D\" description={`${text}`} />;",
+    'export const namedFallback = <EmptyState title="E" description={text || "Clear the search."} />;',
+  ].join("\n");
+  const { count, violations } = emptyStateViolations("src/sample.tsx", sample);
+  expect(count).toBe(5);
+  expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([2, 3, 4, 5]);
 });
 
 test("every spacing token in src and PageSkeleton Bar height uses the Astryx scale", () => {
