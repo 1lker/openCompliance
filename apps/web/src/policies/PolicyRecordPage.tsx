@@ -159,7 +159,6 @@ export default function PolicyRecordPage({
           { replace: true, settled: true },
         );
       }}
-      onAccessChange={onAccessChange}
       notice={templateDraft && startsFrom(templateDraft, state.detail)
         ? <TemplateDraftNotice draft={templateDraft} />
         : undefined}

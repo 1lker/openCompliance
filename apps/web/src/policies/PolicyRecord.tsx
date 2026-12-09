@@ -4,7 +4,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
@@ -56,7 +56,6 @@ export default function PolicyRecord({
   initialTab = "revision",
   initialStatus,
   onRouteChange,
-  onAccessChange,
   notice,
 }: {
   access: WorkspaceAccess;
@@ -66,7 +65,6 @@ export default function PolicyRecord({
   initialTab?: PolicyRecordTab;
   initialStatus?: PolicyRecipientState;
   onRouteChange?: (next: { tab: PolicyRecordTab; status?: PolicyRecipientState }) => void;
-  onAccessChange: (error?: ApiError) => void;
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
@@ -462,7 +460,7 @@ export default function PolicyRecord({
         />
       )}
       {tab === "controls" && (
-        <PolicyControls access={access} policy={policy} canWrite={!disabled} onAccessChange={onAccessChange} />
+        <PolicyControls access={access} policy={policy} canWrite={!disabled} />
       )}
       {tab === "history" && (
         <PolicyHistory

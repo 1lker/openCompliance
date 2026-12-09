@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
@@ -22,7 +22,7 @@ import {
 } from "./policyHandoff";
 import PolicyRegister from "./PolicyRegister";
 import { policyRecordSearch } from "./policyRoute";
-import { policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
+import { policyLinkKeys, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
@@ -45,11 +45,10 @@ export default function PolicyLibrary({
 }) {
   const vm = usePolicyLibrary(access, onAccessChange);
   const { records } = vm;
-  const onRequiredError = useMemo(() => reportAccessError(onAccessChange), [onAccessChange]);
-  const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal), onRequiredError);
+  const required = useLinkQuery(policyLinkKeys.required(access), (signal) => listRequiredPolicies(access, signal));
   const canUseTemplates = reachesSection(access, "policyTemplates");
-  const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), onRequiredError, canUseTemplates);
-  const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), onRequiredError, canUseTemplates);
+  const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined, canUseTemplates);
+  const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), undefined, canUseTemplates);
   const toast = useActionToast();
   const [linkStart, setLinkStart] = useState<LinkStart>();
   /** Set while the template drawer is open; `id` is the template a required-policy row started it on. */

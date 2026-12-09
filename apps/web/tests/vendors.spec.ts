@@ -483,6 +483,29 @@ test("history shows only the fields each revision changed with old and new value
   await expectNoViolations(page);
 });
 
+test("a 403 on an older page of vendor revisions shows the shared refusal with the session kept", async ({ page }) => {
+  await routeSession(page, operator);
+  const inUseRevision = revisionOf(payroll, 3, "in_use", { status: "in_use" });
+  const editedRevision = revisionOf(inUseRevision, 4, "edited", {
+    dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Standard contractual clauses cover the transfer.",
+  });
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [editedRevision]) }));
+  await page.route("**/api/vendors/9", (route) => route.fulfill({
+    json: { ...detail(operator, editedRevision), revisions: [editedRevision, inUseRevision], revisionsNextBefore: "cursor-2" },
+  }));
+  await page.route(/\/api\/vendors\/9\/revisions\?/, (route) => route.fulfill({
+    status: 403, json: { error: "role_not_allowed" },
+  }));
+
+  await page.goto("/vendors?vendor=9&tab=history");
+  await page.getByRole("button", { name: "Show earlier revisions" }).click();
+  const refusal = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
+  await expect(refusal).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show earlier revisions" })).toHaveCount(0);
+});
+
 test("the Vendors breadcrumb is a link carrying the register's search and returns to that list in the app", async ({ page }) => {
   await routeSession(page, operator);
   await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));

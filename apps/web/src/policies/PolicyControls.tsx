@@ -6,8 +6,8 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { MemberPerson } from "../people/useMemberPeople";
 import { createRequestId } from "../shared/requestId";
@@ -18,21 +18,19 @@ import { ContentStack, DividerRows, InlineRow, Region, RegisterTable, TightStack
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import LinkControlsDrawer from "./LinkControlsDrawer";
 import { listPolicyControls, unlinkPolicyControl, type PolicyControlLink } from "./linksTransport";
-import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
+import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
-export default function PolicyControls({ access, policy, canWrite, onAccessChange }: {
+export default function PolicyControls({ access, policy, canWrite }: {
   access: WorkspaceAccess;
   policy: Policy;
   canWrite: boolean;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
-  const onAccessError = useMemo(() => reportAccessError(onAccessChange), [onAccessChange]);
   const links = useLinkQuery(policyLinkKeys.policyControls(access, policy.id),
-    (signal) => listPolicyControls(access, policy.id, signal), onAccessError);
+    (signal) => listPolicyControls(access, policy.id, signal));
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();

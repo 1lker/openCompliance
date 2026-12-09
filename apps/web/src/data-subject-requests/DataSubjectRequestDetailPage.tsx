@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { isProgramRecordId } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -106,12 +106,6 @@ export function DataSubjectRequestDetailPage({
   useEffect(() => {
     if (loadedId) headingRef.current?.focus();
   }, [loadedId]);
-
-  useEffect(() => {
-    if (isAuthError(query.error)) {
-      onAccessChange(query.error);
-    }
-  }, [query.error, onAccessChange]);
 
   const crumbs = (
     <Breadcrumbs label="Data subject request navigation">
@@ -386,7 +380,6 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         settings={settings}
-        onAccessChange={onAccessChange}
       />
     </Page>
   );

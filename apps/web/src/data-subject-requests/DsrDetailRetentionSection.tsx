@@ -6,8 +6,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
@@ -74,7 +74,6 @@ export type DsrDetailRetentionSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   settings: DsrSettings;
-  onAccessChange: (error?: ApiError) => void;
 };
 
 /**
@@ -86,7 +85,6 @@ export function DsrDetailRetentionSection({
   access,
   request,
   settings,
-  onAccessChange,
 }: DsrDetailRetentionSectionProps) {
   const closed = isDsrClosed(request);
   const [cursors, setCursors] = useState<Array<string | null>>([null]);
@@ -100,13 +98,6 @@ export function DsrDetailRetentionSection({
     enabled: currentCursor !== null,
     placeholderData: keepPreviousData,
   });
-
-  const failure = eventsQuery.error;
-  useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChange(failure);
-    }
-  }, [failure, onAccessChange]);
 
   const events = currentCursor === null ? request.events : (eventsQuery.data?.events ?? request.events);
   const totalEvents = currentCursor === null ? request.eventsTotal : (eventsQuery.data?.total ?? request.eventsTotal);

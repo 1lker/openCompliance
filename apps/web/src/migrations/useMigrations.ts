@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import type { MigrationLimitSettings } from "./labels";
 import { migrationKeys } from "./queries";
@@ -59,7 +59,7 @@ export function useMigrationList(access: WorkspaceAccess, onAccessChange: (error
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
     return true;
   }, [onAccessChange, queryClient]);
 
@@ -160,7 +160,7 @@ export function useMigrationReport(
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    if (failure instanceof ControlScopeError) onAccessChange();
   }, [failure, notFound, onAccessChange, queryClient]);
 
   const base = unavailable || notFound ? undefined : query.data;
@@ -584,7 +584,7 @@ export function useMigrationRehearsal(
       if (isAbortFailure(failure)) return;
       if (isAccessDenied(failure)) {
         stagedUploadRef.current = null;
-        onAccessChange(failure instanceof ApiError ? failure : undefined);
+        if (failure instanceof ControlScopeError) onAccessChange();
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {
@@ -630,7 +630,7 @@ export function useMigrationRehearsal(
       if (isAbortFailure(failure)) return;
       if (isAccessDenied(failure)) {
         stagedUploadRef.current = null;
-        onAccessChange(failure instanceof ApiError ? failure : undefined);
+        if (failure instanceof ControlScopeError) onAccessChange();
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {

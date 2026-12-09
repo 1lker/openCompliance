@@ -14,7 +14,7 @@ import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
@@ -129,7 +129,9 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
   useEffect(() => {
-    if (scopeFailure) onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+    if (scopeFailure && !isAuthError(scopeFailure)) {
+      onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
+    }
   }, [scopeFailure, onAccessChange]);
 
   /** One pack's new activation goes into the list it belongs to; the starter library derives its `active` flags from it. */
@@ -150,7 +152,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       if (!isScopeFailure(failure)) return;
       setActivating(undefined);
       setDeactivating(undefined);
-      onAccessChange(failure instanceof ApiError ? failure : undefined);
+      if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
     },
   });
   const busyKey = setActive.isPending && setActive.variables ? packKey(setActive.variables.pack) : undefined;
