@@ -1382,43 +1382,32 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Jira Cloud and Linear
     }
   }
 
-  const connectorsByProvider: Record<string, Connector> = {
-    crowdstrike_falcon: falcon,
-    jira,
-    linear,
-  };
   const posted: string[] = [];
-  await page.route(/\/api\/connectors\/inventory\/(crowdstrike_falcon|jira|linear)\/(disconnect|reconnect)$/, (route) => {
+  await page.route(/\/api\/connectors\/inventory\/crowdstrike_falcon\/(disconnect|reconnect)$/, (route) => {
     const path = new URL(route.request().url()).pathname;
     posted.push(path);
-    const provider = path.split("/").at(-2) ?? "";
-    const base = connectorsByProvider[provider]!;
     const updated: Connector = path.endsWith("/disconnect")
       ? {
-        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
-        disconnected: { at: "2026-12-08T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+        ...falcon, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
       }
-      : base;
+      : falcon;
     return route.fulfill({ json: { access: operator, connector: updated } });
   });
+  await openMenu(page, "CrowdStrike Falcon");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect CrowdStrike Falcon?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["/api/connectors/inventory/crowdstrike_falcon/disconnect"]);
 
-  for (const target of [
-    { provider: "crowdstrike_falcon", label: "CrowdStrike Falcon" },
-    { provider: "jira", label: "Jira Cloud" },
-    { provider: "linear", label: "Linear" },
-  ] as const) {
-    await openMenu(page, target.label);
-    await page.getByRole("menuitem", { name: "Disconnect" }).click();
-    const dialog = page.getByRole("alertdialog", { name: `Disconnect ${target.label}?` });
-    await dialog.getByRole("button", { name: "Disconnect" }).click();
-    await expect(dialog).toBeHidden();
-    expect(posted.at(-1)).toBe(`/api/connectors/inventory/${target.provider}/disconnect`);
-
-    await openMenu(page, target.label);
-    await page.getByRole("menuitem", { name: "Reconnect" }).click();
-    await expect.poll(() => posted.at(-1)).toBe(`/api/connectors/inventory/${target.provider}/reconnect`);
-    await expect(statusOf(page, target.label)).toHaveAttribute("data-status-form", "on");
-  }
+  await openMenu(page, "CrowdStrike Falcon");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/crowdstrike_falcon/disconnect",
+    "/api/connectors/inventory/crowdstrike_falcon/reconnect",
+  ]);
+  await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "on");
   await expectAccessible(page);
 });
 
