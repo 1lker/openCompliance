@@ -9,8 +9,9 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
+import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
@@ -165,7 +166,6 @@ export default function ScopedControlEvidence({
     loadOlderScopes,
     retryScopes,
     readinessStatus,
-    readinessErrorKind,
     shown,
     loadedAt,
     refreshReadiness,
@@ -177,6 +177,23 @@ export default function ScopedControlEvidence({
     loadMoreRef,
     controlLinks,
   } = useScopedControlEvidence(access, onAccessChange);
+
+  // A failed read is the page's one banner; its Retry reads again what failed: the scope list, older scope entries or the evidence.
+  const readFailed = Boolean(selectedScopeId) && scopeStatus !== "unavailable" && readinessStatus === "error";
+  const failedRead = scopeStatus === "error" || scopePaging === "error" || readFailed;
+  const retryRead = useCallback(() => {
+    if (scopeStatus === "error") {
+      retryScopes();
+      return;
+    }
+    if (scopePaging === "error") loadOlderScopes(loadOlderScopesRef.current);
+    if (readFailed) retryReadiness();
+  }, [loadOlderScopes, loadOlderScopesRef, readFailed, retryReadiness, retryScopes, scopePaging, scopeStatus]);
+  useHomeRead("scopedEvidence", {
+    failed: failedRead,
+    hasResult: scopePage !== undefined && (!readFailed || Boolean(shown)),
+    retry: retryRead,
+  });
 
   // With no program scope recorded there is no evidence to show by scope; Program scope says how to record one.
   if (scopePage && scopePage.items.length === 0) return null;
@@ -236,7 +253,10 @@ export default function ScopedControlEvidence({
       title="Control evidence by program scope"
       headingId={SCOPED_EVIDENCE_HEADING_ID}
       isFocusTarget
-      meta={shown ? <>As of <CheckTimestamp value={shown.asOf} /></> : undefined}
+      meta={metaLine([
+        shown && <>As of <CheckTimestamp value={shown.asOf} /></>,
+        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+      ])}
       description="Recorded manual custody or linked check evidence by control revision. Check results and review decisions are recorded separately."
       actions={<>{programScopeLink}{refreshButton}</>}
     >
@@ -252,20 +272,7 @@ export default function ScopedControlEvidence({
           title={<Heading level={3}>Scoped control evidence unavailable</Heading>}
         />
       )}
-      {scopeStatus === "error" && !scopePage && (
-        <Banner
-          role="alert"
-          status="error"
-          title={<Heading level={3}>Could not load program scope entries</Heading>}
-          endContent={
-            <Button
-              label="Retry"
-              variant="secondary"
-              onClick={() => retryScopes()}
-            />
-          }
-        />
-      )}
+      {scopeStatus === "error" && !scopePage && <Text color="secondary">Not available</Text>}
       {scopePage && scopePage.items.length > 0 && (
         <ContentStack>
           <ContentStack>
@@ -289,20 +296,6 @@ export default function ScopedControlEvidence({
                 }
               />
             </FormLayout>
-            {scopePaging === "error" && (
-              <Banner
-                role="alert"
-                status="error"
-                title={<Heading level={3}>Could not load older scope entries</Heading>}
-                endContent={
-                  <Button
-                    label="Retry"
-                    variant="secondary"
-                    onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
-                  />
-                }
-              />
-            )}
             {scopePage.nextBefore !== null && scopePaging !== "error" && (
               <Actions stretchBelow="narrow">
                 <Button
@@ -330,42 +323,7 @@ export default function ScopedControlEvidence({
                   title={<Heading level={3}>Scoped control evidence unavailable</Heading>}
                 />
               )}
-              {readinessStatus === "error" && (
-                readinessErrorKind === "load" && shown ? (
-                  <Banner
-                    role="alert"
-                    status="warning"
-                    title={<Heading level={3}>Could not refresh scoped control evidence</Heading>}
-                    description={loadedAt ? <>Showing earlier results loaded <CheckTimestamp value={loadedAt} />.</> : undefined}
-                    endContent={
-                      <Button
-                        label="Retry"
-                        variant="secondary"
-                        onClick={() => retryReadiness()}
-                      />
-                    }
-                  />
-                ) : (
-                  <Banner
-                    role="alert"
-                    status="error"
-                    title={
-                      <Heading level={3}>
-                        {readinessErrorKind === "more"
-                          ? "Could not load more scoped controls"
-                          : "Could not load scoped control evidence"}
-                      </Heading>
-                    }
-                    endContent={
-                      <Button
-                        label="Retry"
-                        variant="secondary"
-                        onClick={() => retryReadiness()}
-                      />
-                    }
-                  />
-                )
-              )}
+              {readinessStatus === "error" && !shown && <Text color="secondary">Not available</Text>}
               {shown && (
                 <ContentStack>
                   <Facts>{readinessFacts}</Facts>

@@ -586,6 +586,19 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
     latestCheckedAt: null, recentChecks: [],
   } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+    access,
+    asOf: "2026-12-03T09:15:00Z",
+    dueSoonDays: 7,
+    asked: [],
+    groups: {
+      overdue: { total: 0, items: [], nextCursor: null },
+      dueSoon: { total: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, items: [], nextCursor: null },
+      waiting: { total: 0, items: [], nextCursor: null },
+      noDate: { total: 0, items: [], nextCursor: null },
+    },
+  } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route(activityPath, async (route) => {
@@ -685,14 +698,14 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`before=${deepLinkBefore}`));
-  await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
-  const otherOverview = page.waitForResponse("**/api/overview");
+  await (await workspaceNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
+  const otherWork = page.waitForResponse("**/api/my-work");
   nextStartsEmpty = false;
   access = other;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await otherOverview;
-  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await otherWork;
+  await expect(page.getByRole("heading", { name: "My work", level: 1, exact: true })).toBeVisible();
   const otherDeepLinkHref = `/activity?before=${deepLinkBefore}&peek=3`;
   await page.getByRole("main").evaluate((main, href) => {
     const link = document.createElement("a");
@@ -734,12 +747,12 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   const held = deferred();
   const settled = deferred();
-  let activityReads = 0;
+  let olderReads = 0;
   await page.route(activityPath, async (route) => {
-    activityReads += 1;
     if (!new URL(route.request().url()).searchParams.has("before")) {
       return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
     }
+    olderReads += 1;
     try {
       await held.promise;
       await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -752,13 +765,15 @@ test("opens Activity through workspace navigation and ignores an older page afte
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
-  expect(activityReads).toBe(0);
+  await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
+  expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await nextActivityPage(page).click();
   await olderRequest;
+  await expect.poll(() => olderReads).toBe(1);
   try {
     await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
