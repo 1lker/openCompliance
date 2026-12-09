@@ -1,0 +1,76 @@
+/*
+ * Single-tree responsive layout for SplitView across the 1024 px breakpoint (DESIGN.md §4.8,
+ * LAYOUT-SPEC §2 and §6). Keeping the list and detail panes in one stable DOM hierarchy preserves
+ * open FormDrawers, focus, and local state when the viewport crosses 1024 px.
+ */
+.oc-split-panes {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+  overflow: hidden;
+}
+
+.oc-split-panes > * {
+  min-block-size: 0;
+}
+
+.oc-split-list-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.oc-split-list-pane > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.oc-split-panes.oc-split-panes-compact {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-x: clip;
+  overflow-y: auto;
+}
+
+.oc-split-surface .oc-split-panes.oc-split-panes-compact > * {
+  flex: 0 0 auto;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.oc-split-surface .oc-split-panes.oc-split-panes-compact .oc-split-list-pane > * {
+  flex: 0 0 auto;
+  block-size: auto;
+  overflow: visible;
+}
+
+.oc-split-compact-divider {
+  padding-inline: var(--spacing-6);
+}
+
+.oc-split-embedded .oc-split-panes {
+  block-size: auto;
+  overflow: visible;
+}
+
+.oc-split-embedded .oc-split-panes.oc-split-panes-compact {
+  gap: var(--spacing-6);
+  overflow: visible;
+}
+
+.oc-split-surface.oc-split-narrow,
+.oc-split-surface.oc-split-narrow .oc-split-panes {
+  block-size: auto;
+  overflow: visible;
+}

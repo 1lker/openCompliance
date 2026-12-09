@@ -1,11 +1,12 @@
 import { Divider } from "@astryxdesign/core/Divider";
-import { Layout, LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
+import { LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import "../ui.css";
 import { useShellPageContext } from "./PageContext";
+import "./split-view.css";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
@@ -32,12 +33,15 @@ export type SplitViewProps = {
 /**
  * Split workspace frame (LAYOUT-SPEC §2, §3 and §6, [T:table-inbox:2213-2251, 2795-2825], [side]).
  *
+ * Keeps the list and detail subtrees in one stable React tree across the 1024 px breakpoint so
+ * open overlays (such as FormDrawers with unsaved input) and focus survive window resizes.
+ *
  * Responsive contract:
  * - >= 1024 px (`!useIsCompact()`): list in `LayoutContent padding={6}`, resizable `LayoutPanel`
- *   in `end` (`useResizable` seeded to 58% of the split surface width, clamped so the list keeps
- *   at least 440 px) with `ResizeHandle isReversed hasDivider`.
- * - < 1024 px (`useIsCompact()`): single scrolling `LayoutContent padding={6}` stacking list,
- *   `Divider`, and detail in reading order so keyboard flow and auto-selected checks stay usable.
+ *   at the inline end (`useResizable` seeded to 58% of the split surface width, clamped so the list
+ *   keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
+ * - < 1024 px (`useIsCompact()`): single scrolling stack ordering list, `Divider`, and detail in
+ *   reading order so keyboard flow and auto-selected checks stay usable.
  */
 export function SplitView({
   list,
@@ -91,53 +95,41 @@ export function SplitView({
     isPlacingPane.current = false;
   }, [isCompact, surfaceWidth, resizePane]);
 
-  if (isCompact) {
-    if (embedded) {
-      return (
-        <VStack gap={6}>
-          {notice}
-          {list}
-          {detail && (
-            <>
-              <Divider />
-              {detail}
-            </>
-          )}
-        </VStack>
-      );
-    }
-    return (
-      <LayoutContent padding={6} isScrollable={!isNarrow}>
-        <VStack gap={6} className={isNarrow ? "oc-page-body-narrow" : undefined}>
-          {shell?.banners}
-          {notice}
-          {list}
-          {detail && (
-            <>
-              <Divider />
-              {detail}
-            </>
-          )}
-        </VStack>
-      </LayoutContent>
-    );
-  }
+  const rootClassName = [
+    "oc-split-surface",
+    embedded ? "oc-split-embedded" : undefined,
+    !embedded && isNarrow ? "oc-split-narrow" : undefined,
+  ].filter(Boolean).join(" ");
 
-  if (embedded) {
-    return (
-      <div ref={containerRef} className="oc-split-surface oc-split-embedded">
-        <Layout
-          height="auto"
-          content={(
-            <LayoutContent padding={0} isScrollable={false}>
-              <VStack gap={6} className={detail ? "oc-split-embedded-list" : undefined}>
-                {notice}
-                {list}
-              </VStack>
-            </LayoutContent>
-          )}
-          end={detail ? (
-            <>
+  const panesClassName = [
+    "oc-split-panes",
+    isCompact ? "oc-split-panes-compact" : undefined,
+    !embedded && isCompact && isNarrow ? "oc-page-body-narrow" : undefined,
+  ].filter(Boolean).join(" ");
+
+  return (
+    <div ref={containerRef} className={rootClassName}>
+      <div className={panesClassName}>
+        <div className="oc-split-list-pane">
+          <LayoutContent padding={embedded ? 0 : 6} isScrollable={!embedded && !isCompact}>
+            <VStack gap={6} className={embedded && !isCompact && detail ? "oc-split-embedded-list" : undefined}>
+              {!embedded && shell?.banners}
+              {notice}
+              {list}
+            </VStack>
+          </LayoutContent>
+        </div>
+        {detail && (
+          <>
+            {isCompact ? (
+              embedded ? (
+                <Divider />
+              ) : (
+                <div className="oc-split-compact-divider">
+                  <Divider />
+                </div>
+              )
+            ) : (
               <ResizeHandle
                 direction="horizontal"
                 isReversed
@@ -146,57 +138,24 @@ export function SplitView({
                 resizable={pane.props}
                 label={resizeLabel}
               />
-              <LayoutPanel
-                resizable={pane.props}
-                padding={0}
-                isScrollable={false}
-                role="complementary"
-                label={detailLabel}
-              >
-                <div className="oc-split-embedded-detail">{detail}</div>
-              </LayoutPanel>
-            </>
-          ) : undefined}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div ref={containerRef} className="oc-split-surface">
-      <Layout
-        height="fill"
-        content={(
-          <LayoutContent padding={6}>
-            <VStack gap={6}>
-              {shell?.banners}
-              {notice}
-              {list}
-            </VStack>
-          </LayoutContent>
-        )}
-        end={detail ? (
-          <>
-            <ResizeHandle
-              direction="horizontal"
-              isReversed
-              hasDivider
-              pillPlacement="end"
-              resizable={pane.props}
-              label={resizeLabel}
-            />
+            )}
             <LayoutPanel
-              resizable={pane.props}
-              padding={6}
-              isScrollable
+              resizable={isCompact ? undefined : pane.props}
+              width={isCompact ? "100%" : undefined}
+              padding={embedded ? 0 : 6}
+              isScrollable={!embedded && !isCompact}
               role="complementary"
               label={detailLabel}
             >
-              {detail}
+              {embedded ? (
+                <div className={isCompact ? undefined : "oc-split-embedded-detail"}>{detail}</div>
+              ) : (
+                detail
+              )}
             </LayoutPanel>
           </>
-        ) : undefined}
-      />
+        )}
+      </div>
     </div>
   );
 }
