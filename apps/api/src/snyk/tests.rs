@@ -707,7 +707,7 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     fake.unreadable_rate_limited_429();
     fake.set_org(
         ORG_NORTHWIND_ID,
-        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "60")],
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "6000")],
     );
     let (status, _) = post(
         &deployment,
@@ -728,7 +728,7 @@ async fn snyk_end_to_end_fixtures_offline_replay_tamper_and_zero_secret_leakage(
     );
     assert_eq!(
         rate_view["latestRun"]["monitored"]["coverageReasons"],
-        json!(["rate_limited"])
+        json!(["rate_limit"])
     );
     assert_eq!(
         rate_view["latestRun"]["sla"]["outcome"],
