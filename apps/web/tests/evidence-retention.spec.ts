@@ -2537,7 +2537,7 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
 
   const scheduledEvent: WireActivityEvent = {
     ...baseEvent,
-    id: "601",
+    id: "602",
     kind: "retention_run_completed",
     recordedAt: "2026-12-08T14:08:00Z",
     memberId: "system:retention-scheduler",
@@ -2552,7 +2552,7 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   };
   const humanEvent: WireActivityEvent = {
     ...baseEvent,
-    id: "602",
+    id: "601",
     kind: "retention_rule_updated",
     recordedAt: "2026-12-08T14:05:00Z",
     lifecycleEvent: {
@@ -2622,7 +2622,11 @@ test("Activity filters by system:retention-scheduler (Retention scheduler) from 
   await page.goto("/activity");
   await expect(table).toContainText("Evidence retention rule updated");
   await page.getByRole("button", { name: /Actor|All actors/i }).click();
-  await expect(page.getByRole("option", { name: "Retention scheduler", exact: true })).toBeVisible();
+  const schedulerOption = page.getByRole("option", { name: "Retention scheduler", exact: true });
+  await expect(schedulerOption).toBeVisible();
+  await schedulerOption.click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/actor=system%3Aretention-scheduler/);
 });
 
 function makeErasureDsrDetail(requesterRef: string, summary: string) {
