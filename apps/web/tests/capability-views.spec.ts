@@ -1008,7 +1008,7 @@ test("an Approver opens each approval queue item from My work and approves polic
     id: "chk-exc-1", title: "Main branch protection", description: "Main takes reviewed pull requests only.",
     repository: "northwind/payments", checkedAt: "2026-12-01T09:00:00Z", status: "failed",
     rule: "Branch protection requires review.", observations: [],
-    source: { provider: "aws", targetName: "prod-account", coverage: "complete", coverageReasons: [], health: "healthy" },
+    source: { provider: "aws", targetName: "prod-account", coverage: "complete", coverageReasons: [], health: "verified" },
   } as const;
   let exceptionRecord: Record<string, unknown> = {
     id: "77", checkId: failedCheck.id, evidenceRevisionDigest: digest, state: "pending",
@@ -1277,6 +1277,7 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await page.getByRole("row").filter({ hasText: riskRecord.title }).getByRole("link", { name: "Decide", exact: true }).click();
   await expect(page).toHaveURL(/\/risk-register/);
+  await expect(page.getByText(riskRecord.title)).toBeVisible();
   await expect(page.getByRole("button", { name: "Add risk" })).toHaveCount(0);
   await page.goto("/risk-register?risk=29&tab=acceptance");
   await expect(page.getByRole("button", { name: "Decide acceptance", exact: true })).toBeVisible();
@@ -1292,6 +1293,7 @@ test("an Approver opens each approval queue item from My work and approves polic
 
   // 5. Vendors read-only + Approve proposed vendor (even without tier) -> no edit actions.
   await page.goto("/vendors");
+  await expect(page.getByRole("link", { name: vendorRecord.name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
   await page.goto("/vendors?vendor=31");
   await expect(page.getByRole("heading", { name: vendorRecord.name, level: 1 })).toBeVisible();
