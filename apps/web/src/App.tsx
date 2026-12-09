@@ -34,8 +34,9 @@ import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
-import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
+import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
+import WorkspaceNotFound from "./WorkspaceNotFound";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import { viewDescription, type View } from "./workspace-nav";
@@ -65,6 +66,7 @@ function WorkspaceApp({
   const {
     search,
     view,
+    notFound,
     focusedException,
     evidenceDocuments,
     shellView,
@@ -85,25 +87,48 @@ function WorkspaceApp({
     signedIn,
     endSession,
     navigate,
-    onNavigateSearch,
     onAccessChange,
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
-  const refusedConnector = useRefusedForRole(view, access);
+  const refusedConnector = useRefusedForRole(notFound ? "" : view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
   const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
-  const [controlCreateRequest, setControlCreateRequest] = useState(0);
+  const [controlCreateRequested, setControlCreateRequested] = useState(false);
+  const onControlCreateHandled = useCallback(() => setControlCreateRequested(false), []);
+  // A create request belongs to the controls catalogue it was raised on.
+  useEffect(() => {
+    if (notFound || view !== "controls" || parseControlsRoute(search).kind !== "catalogue") {
+      setControlCreateRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setControlCreateRequested(false);
+  }, [sessionKey]);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
   const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
   // A create request belongs to the engagements view it was raised on.
   useEffect(() => {
-    if (view !== "engagements") setEngagementCreateRequested(false);
-  }, [view]);
-  const [starterRequest, setStarterRequest] = useState(0);
+    if (notFound || view !== "engagements") setEngagementCreateRequested(false);
+  }, [notFound, view]);
+  const [packImportRequested, setPackImportRequested] = useState(false);
+  const onPackImportHandled = useCallback(() => setPackImportRequested(false), []);
+  const [starterRequested, setStarterRequested] = useState(false);
+  const onStarterHandled = useCallback(() => setStarterRequested(false), []);
+  // Header requests on Frameworks belong to the frameworks catalogue they were raised on.
+  useEffect(() => {
+    if (notFound || view !== "frameworks" || new URLSearchParams(search).has("pack")) {
+      setPackImportRequested(false);
+      setStarterRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setPackImportRequested(false);
+    setStarterRequested(false);
+  }, [sessionKey]);
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
@@ -113,12 +138,12 @@ function WorkspaceApp({
   const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
-    view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
   const notifications = useNotifications(
-    view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -126,10 +151,14 @@ function WorkspaceApp({
     memberAddRequest,
     apiTokenCreateRequest,
     onApiTokenCreateReady: setApiTokenCreateReady,
-    controlCreateRequest,
+    controlCreateRequested,
+    onControlCreateHandled,
     engagementCreateRequested,
     onEngagementCreateHandled,
-    starterRequest,
+    packImportRequested,
+    onPackImportHandled,
+    starterRequested,
+    onStarterHandled,
     setupCheck,
     notifications,
     onGoogleHeaderAction: setGoogleHeaderAction,
@@ -145,8 +174,8 @@ function WorkspaceApp({
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
-  if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
+  if (protectedView && state.kind === "sign_in") {
+    return <WorkspaceSignIn view={view} notFound={notFound} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -154,9 +183,9 @@ function WorkspaceApp({
   let screenHeader = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
-  } else if (isProtectedView(view) && state.kind === "loading") {
+  } else if (protectedView && state.kind === "loading") {
     // The role may change with this read: a view is denied only once the session has answered.
-    content = <WorkspacePending view={view} />;
+    content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
       <Page type="register">
@@ -169,7 +198,7 @@ function WorkspaceApp({
               {checkView
                 ? "You do not have permission to view these checks."
                 : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-              {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
             </>
           )}
         />
@@ -177,7 +206,7 @@ function WorkspaceApp({
     );
   } else if (protectedView && state.kind === "error") {
     content = (
-      <Page type="register" tabs={view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
         <ContentStack as="section" aria-labelledby="workspace-error-heading">
           <Banner
             status="error"
@@ -197,8 +226,11 @@ function WorkspaceApp({
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
-  } else if (isProtectedView(view) && hideProtectedContent) {
-    content = <WorkspacePending view={view} />;
+  } else if (protectedView && hideProtectedContent) {
+    content = <WorkspacePending view={notFound ? undefined : view} />;
+  } else if (notFound) {
+    content = <WorkspaceNotFound access={access} />;
+    screenHeader = true;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     screenHeader = screenOwnsHeader && (
@@ -249,15 +281,15 @@ function WorkspaceApp({
   return (
     <NavigationRoot onClick={navigate}>
       <WorkspaceShell
-        view={shellView}
+        view={notFound ? undefined : shellView}
         access={access}
         onSignOut={() => void signOutState.signOut()}
         signOutBusy={signOutState.busy}
         onNavigate={navigate}
-        description={roleRestricted ? undefined : headerDescription(view, search)}
+        description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
         hasOwnHeader={screenHeader}
         banners={shellBanners}
-        actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+        actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
         ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
           googleCloudHeaderAction
@@ -277,7 +309,7 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
-            onClick={() => setControlCreateRequest((count) => count + 1)} />
+            onClick={() => setControlCreateRequested(true)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
@@ -302,7 +334,10 @@ function WorkspaceApp({
             onEnd={endSession}
           />
         ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
-          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
+          ? frameworkHeaderAction(search, {
+            onImportPack: () => setPackImportRequested(true),
+            onAddStarter: () => setStarterRequested(true),
+          })
           : undefined}
       >
         <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>

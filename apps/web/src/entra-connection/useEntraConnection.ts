@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../api";
 import { setConnected } from "../connectors/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useActionToast } from "../ui/feedback";
@@ -35,7 +35,7 @@ export type EntraDataFailure = {
   retry: () => void;
 };
 
-export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useEntraConnection(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -88,7 +88,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     }
   }, [queryClient, scopeId]);
 
-  /** A refused scope ends the screen; a sign-in or role change goes back to the workspace. */
+  /** A refused scope ends the screen; 401 and 403 go through the shared query scope handler. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     lifetime.current?.abort();
@@ -97,9 +97,8 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
     void queryClient.cancelQueries({ queryKey: testsKeyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: testsKeyRef.current, exact: true });
-    if (isAuthError(failure)) onAccessChange(failure);
     return true;
-  }, [onAccessChange, queryClient]);
+  }, [queryClient]);
 
   const failure = query.error;
   const testsFailure = testsQuery.error;

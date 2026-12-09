@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import {
   canReadProwlerImports,
   getProwlerFindingVerification,
@@ -110,7 +110,6 @@ export function useProwlerScanFindings(
   after: string | null,
   enabled: boolean,
   onAfterChange: (nextAfter: string | null) => void,
-  onAccessChange: (error?: ApiError) => void,
 ) {
   const admitted = canReadProwlerImports(access);
   const filtersKey = filterFingerprint(filters);
@@ -138,13 +137,6 @@ export function useProwlerScanFindings(
     queryFn: ({ signal }) => listProwlerScanFindings(access, scanId, filters, after, signal),
     enabled: admitted && enabled && scanId.trim().length > 0,
   });
-
-  useEffect(() => {
-    const error = query.error;
-    if (isAuthError(error)) {
-      onAccessChange(error);
-    }
-  }, [query.error, onAccessChange]);
 
   const terminalError = query.isError && isTerminalFindingsError(query.error);
   const pageData = terminalError ? undefined : query.data;
@@ -203,7 +195,6 @@ export function useProwlerFindingVerification(
   access: WorkspaceAccess,
   scanId: string,
   findingId: string | null,
-  onAccessChange: (error?: ApiError) => void,
 ) {
   const admitted = canReadProwlerImports(access);
   const active = admitted && scanId.trim().length > 0 && Boolean(findingId);
@@ -213,13 +204,6 @@ export function useProwlerFindingVerification(
     queryFn: ({ signal }) => getProwlerFindingVerification(scanId, findingId!, signal),
     enabled: active,
   });
-
-  useEffect(() => {
-    const error = query.error;
-    if (isAuthError(error)) {
-      onAccessChange(error);
-    }
-  }, [query.error, onAccessChange]);
 
   const retry = useCallback(() => {
     void query.refetch();

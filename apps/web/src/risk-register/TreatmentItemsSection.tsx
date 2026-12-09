@@ -305,13 +305,6 @@ export default function TreatmentItemsSection({
     getNextPageParam: (page) => page.nextAfter,
   });
 
-  const queryError = query.error;
-  useEffect(() => {
-    if (isAuthError(queryError)) {
-      onAccessError(queryError);
-    }
-  }, [queryError, onAccessError]);
-
   const createMutation = useCreateRiskTreatmentItem(access, risk.id);
   const updateMutation = useUpdateRiskTreatmentItem(access, risk.id);
 
@@ -376,10 +369,7 @@ export default function TreatmentItemsSection({
       }
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
-      if (isAuthError(failure)) {
-        onAccessError(failure);
-        return;
-      }
+      if (isAuthError(failure)) return;
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
         setConflict(true);
@@ -411,10 +401,7 @@ export default function TreatmentItemsSection({
         setDrawerState({ open: false });
       }
     } catch (failure: unknown) {
-      if (isAuthError(failure)) {
-        onAccessError(failure);
-        return;
-      }
+      if (isAuthError(failure)) return;
       setFormError("Could not reload the latest treatment items. Try again.");
     } finally {
       setBusy(false);

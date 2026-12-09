@@ -216,7 +216,47 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
 });
 
 test("review documents and linked risks are navigable links for operators and plain text for reviewers", async ({ page }) => {
+  const linkedRisk = {
+    id: "12",
+    title: "Processor breach exposes payroll data",
+    riskStatement: "A payroll processor breach could expose employee personal data.",
+    ownerMemberId: "priya",
+    ownerActive: true,
+    owner: priya,
+    scopeEntries: [],
+    likelihood: "high",
+    impact: "high",
+    residualLikelihood: "medium",
+    residualImpact: "medium",
+    treatment: { strategy: "mitigate", rationale: "Require 72-hour breach notification in the contract." },
+    createdAt: "2026-11-20T10:00:00Z",
+    createdByMemberId: "priya",
+    createdBy: priya,
+    revision: 1,
+    revisedAt: "2026-11-20T10:00:00Z",
+    revisedByMemberId: "priya",
+    revisedBy: priya,
+    exceptions: [],
+    acceptance: null,
+    ownerAcceptance: null,
+  };
+  const otherRisk = {
+    ...linkedRisk,
+    id: "99",
+    title: "Unrelated supply chain outage",
+    riskStatement: "A regional supplier outage could disrupt operations.",
+  };
+
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [fullReview]));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [otherRisk, linkedRisk], nextBefore: null } }));
+  await page.route(/\/api\/program\/risks\/12\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [linkedRisk], nextBefore: null } }));
+  await page.route("**/api/program/risks/12/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/program/risks/12/treatment-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+
   await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
 
   const reviews = page.getByRole("list", { name: "Reviews" });
@@ -226,14 +266,21 @@ test("review documents and linked risks are navigable links for operators and pl
     .toHaveAttribute("href", "/evidence?section=documents&document=8");
   await expect(reviews.getByRole("link", { name: "ISO 27001 certificate, version 3" }))
     .toHaveAttribute("href", "/evidence?section=documents&document=9");
-  await expect(reviews.getByRole("link", { name: "Processor breach exposes payroll data" }))
-    .toHaveAttribute("href", "/risk-register");
+  const riskLink = reviews.getByRole("link", { name: "Processor breach exposes payroll data" });
+  await expect(riskLink).toHaveAttribute("href", "/risk-register?risk=12");
 
   // Remediation actions stay in MoreMenu, never inline secondary buttons beside metadata.
   const finding = reviews.getByRole("group", { name: "No breach notice window in the contract" });
   await expect(finding.getByRole("button", { name: "Change owner" })).toHaveCount(0);
   await expect(finding.getByRole("button", { name: "Close item" })).toHaveCount(0);
   await expect(finding.getByRole("button", { name: "More actions for the remediation item" })).toBeVisible();
+
+  // Clicking the linked risk opens that specific risk record, not the whole risk register.
+  await riskLink.click();
+  await expect(page).toHaveURL("/risk-register?risk=12");
+  await expect(page.getByRole("heading", { level: 1, name: "Processor breach exposes payroll data", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
+  await expect(page.getByText("Unrelated supply chain outage")).toHaveCount(0);
 
   // A reviewer cannot open the document library or risk register, so neither is rendered as a dead link.
   // Keep riskId populated so the test exercises !isRoleRestricted(access, "risk-register").
