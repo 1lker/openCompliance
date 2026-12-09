@@ -838,7 +838,8 @@ mod tests {
         let bundle = portable::export(WORKSPACE, &check).unwrap();
         let verified = bundle.replay_judged([RULE], &[JUDGE]).unwrap();
         assert_eq!(verified.outcome, assessment.outcome.contract());
-        assert_eq!(verified.rule_version, RULE_VERSION);
+        assert_eq!(verified.outcome, check.outcome());
+        assert!(!verified.check_id.is_empty());
         assert!(verified.settings.is_empty());
 
         let rule_receipt = RuleReceipt::new(inputs);

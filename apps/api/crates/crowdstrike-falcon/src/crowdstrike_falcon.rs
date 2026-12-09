@@ -525,6 +525,7 @@ pub struct Claim {
 }
 
 /// Whether a run finished without a connection or provider gap across one check result.
+#[cfg(test)]
 pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
     collected.failure.is_none() && result.collection().coverage.complete_for_connection()
 }

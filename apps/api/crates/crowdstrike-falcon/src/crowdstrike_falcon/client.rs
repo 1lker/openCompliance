@@ -1703,7 +1703,7 @@ impl Falcon {
             let next_cursor = if let Some(next) = pagination.next.clone() {
                 Some(next)
             } else if let Some(returned) = pagination.offset.as_deref() {
-                if let Some(returned_num) = returned.parse::<usize>().ok() {
+                if let Ok(returned_num) = returned.parse::<usize>() {
                     if let Some(total) = expected_total {
                         if seen_ids.len() >= total {
                             None
