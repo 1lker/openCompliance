@@ -1422,7 +1422,8 @@ mod tests {
         assert!(!invalid.ready());
 
         let policy =
-            AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+            crate::access::AccessPolicy::new("https://compliance.northwind.example", false, false)
+                .unwrap();
         assert_eq!(
             OptionalConfiguration::pagerduty(crate::pagerduty_connector::Config::from_settings(
                 &policy,

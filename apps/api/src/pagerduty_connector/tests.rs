@@ -168,8 +168,6 @@ async fn configured_read_run_now_202_completion_and_portable_replay() {
     let (_key_dir, key_path) = api_key_file();
     let key_path_str = key_path.to_str().unwrap().to_owned();
 
-    let (_dist, base) = app(pool.clone()).await;
-    let operator = sign_in(&pool, &base, &workspace, "priya", Role::Operator).await;
     let config = Config::fixture_api_key(
         &workspace,
         Region::Us,
@@ -177,7 +175,8 @@ async fn configured_read_run_now_202_completion_and_portable_replay() {
         fake.origin.clone(),
         key_path,
     );
-    let deployment = base.layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     // Initial read shows configured state, static credential hint (never raw host path), and all 8
     // documented scopes.
@@ -284,8 +283,6 @@ async fn oauth_eu_run_and_scope_denial_record_degraded_incomplete_without_leakin
     let (_sec_dir, sec_path) = client_secret_file();
     let sec_path_str = sec_path.to_str().unwrap().to_owned();
 
-    let (_dist, base) = app(pool.clone()).await;
-    let operator = sign_in(&pool, &base, &workspace, "priya", Role::Operator).await;
     let config = Config::fixture_oauth(
         &workspace,
         Region::Eu,
@@ -295,7 +292,8 @@ async fn oauth_eu_run_and_scope_denial_record_degraded_incomplete_without_leakin
         CLIENT_ID,
         sec_path,
     );
-    let deployment = base.layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     let (run_status, _) = post(
         &deployment,
@@ -362,8 +360,7 @@ async fn another_workspace_is_byte_identical_to_unconfigured_and_wrong_role_gets
     let fake = FakePagerduty::start().await;
     let (_key_dir, key_path) = api_key_file();
 
-    let (_dist_a, unconfigured) = app(pool.clone()).await;
-    let (_dist_b, configured_base) = app(pool.clone()).await;
+    let unconfigured = app(&pool, None);
     let config = Config::fixture_api_key(
         &own_workspace,
         Region::Us,
@@ -371,7 +368,7 @@ async fn another_workspace_is_byte_identical_to_unconfigured_and_wrong_role_gets
         fake.origin.clone(),
         key_path,
     );
-    let deployment = configured_base.layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(config));
 
     let reviewer = sign_in(
         &pool,
@@ -477,8 +474,6 @@ async fn in_progress_409_schedule_validation_and_disconnected_409() {
     fake.serve_all_covered(Utc::now());
     let (_key_dir, key_path) = api_key_file();
 
-    let (_dist, base) = app(pool.clone()).await;
-    let operator = sign_in(&pool, &base, &workspace, "priya", Role::Operator).await;
     let config = Config::fixture_api_key(
         &workspace,
         Region::Us,
@@ -486,7 +481,8 @@ async fn in_progress_409_schedule_validation_and_disconnected_409() {
         fake.origin.clone(),
         key_path,
     );
-    let deployment = base.layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     // Out-of-range schedule intervals are refused with 400 invalid_schedule_interval.
     for bad_hours in [0, 169] {
