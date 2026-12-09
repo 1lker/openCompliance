@@ -44,7 +44,7 @@ export function ReviewDraftDrawer({
   };
 
   return (
-    <FormDrawer isOpen={isOpen} title="Review follow-up request"
+    <FormDrawer isOpen={isOpen} title="Review follow-up request" size="wide"
       subtitle="Edit the request, then approve or dismiss it. The check result and the auditor's review do not change."
       onClose={close} onSubmit={() => onDecide("approve", changed ? trimmed : undefined)} submitLabel="Approve"
       isSubmitting={busy === "approve"} isDirty={text !== draft.text} isSubmitDisabled={working} disabledReason={missing || undefined}

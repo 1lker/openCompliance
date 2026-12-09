@@ -16,8 +16,7 @@ import { parseControlsRoute } from "./controls/FocusedControl";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
-import { isEvidenceRequestsRoute, REQUESTS_DESCRIPTION } from "./evidence-register/route";
+import { isEvidenceRequestsRoute } from "./evidence-register/route";
 import { EvidenceExportAction } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
@@ -53,8 +52,7 @@ function headerDescription(view: View, search: string): string | undefined {
   if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
   if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
   if (view === "applicability-statements" && isStatementRecordRoute(search)) return undefined;
-  if (view === "evidence" && isEvidenceRequestsRoute(search)) return REQUESTS_DESCRIPTION;
-  if (view === "evidence" && (isEvidenceDocumentsRoute(search) || isFocusedExceptionRoute(search))) return undefined;
+  if (view === "evidence" && isFocusedExceptionRoute(search)) return undefined;
   return viewDescription(view);
 }
 
