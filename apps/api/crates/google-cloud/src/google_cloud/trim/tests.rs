@@ -1,0 +1,1563 @@
+//! Large-population export-fitting and offline replay tests covering all 32 Google Cloud rules,
+//! priority classification, collision-safe omission keys, `BackupVaultIamInputs` judged trimming,
+//! and `export_too_large` / `unread_check` fallbacks.
+
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use serde_json::{Value, json};
+
+use super::{GAP_LABELS, PASSING_OR_INFO_LABELS, Priority, fit_check_result, priority};
+use crate::{
+    connector_contract::{
+        CheckResult, Coverage, CoverageReason, Observation, Outcome, RuleIdentity, portable,
+    },
+    google_cloud::{
+        Parameters,
+        collect::{
+            BackingCloudRunService, BigQueryDataset, BucketPolicy, InheritedPolicy, Project,
+            ResourcePolicy, ServiceAccountKey, Snapshot,
+        },
+        essential_eight::{self, EssentialEightSettings, JUDGES},
+        rules::{self, Evaluation, Fact, MAX_WORKSPACE_ID, RULES, RuleEvaluation},
+        source::{Listing, SourceError},
+    },
+};
+
+const PROJECT: &str = "northwind-prod-421";
+const ZONE: &str = "australia-southeast1-a";
+const LOCATION: &str = "australia-southeast1";
+
+fn run_time() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
+}
+
+fn project() -> Project {
+    Project {
+        id: PROJECT.to_owned(),
+        name: "Northwind production".to_owned(),
+        number: None,
+        ancestors: None,
+    }
+}
+
+fn empty_snapshot() -> Snapshot {
+    Snapshot {
+        project: project(),
+        iam_policy: Ok(json!({ "bindings": [] })),
+        inherited_policies: None,
+        service_accounts: Listing::default(),
+        keys: Vec::new(),
+        key_gaps: Vec::new(),
+        buckets: Listing::default(),
+        bucket_policies: Vec::new(),
+        networks: Listing::default(),
+        firewalls: Listing::default(),
+        sql_instances: Listing::default(),
+        backup_vaults: Listing::default(),
+        backup_plans: Listing::default(),
+        backup_plan_associations: Listing::default(),
+        backup_locations: Listing::default(),
+        backup_operations: Listing::default(),
+        compute_instances: Listing::default(),
+        osconfig_vuln_reports: Listing::default(),
+        osconfig_inventories: Listing::default(),
+        osconfig_policy_assignments: Listing::default(),
+        osconfig_policy_reports: Listing::default(),
+        enabled_services: Listing::default(),
+        web_scanner_configs: Listing::default(),
+        web_scanner_runs: Vec::new(),
+        scc_findings: Listing::default(),
+        logging_sinks: Listing::default(),
+        logging_app_control_entries: Listing::default(),
+        cloud_functions: Listing::default(),
+        app_engine_services: Listing::default(),
+        app_engine_versions: Listing::default(),
+        gke_clusters: Listing::default(),
+        cloud_run_locations: Listing::default(),
+        cloud_run_services: Listing::default(),
+        cloud_run_location_gaps: Vec::new(),
+        cloud_run_service_policies: Vec::new(),
+        cloud_functions_api_disabled: false,
+        cloud_functions_v1: Listing::default(),
+        cloud_function_policies: Vec::new(),
+        cloud_function_backing_services: Vec::new(),
+        kms_locations: Listing::default(),
+        kms_key_rings: Listing::default(),
+        kms_key_ring_gaps: Vec::new(),
+        kms_key_ring_policies: Vec::new(),
+        kms_crypto_keys: Listing::default(),
+        kms_crypto_key_gaps: Vec::new(),
+        kms_crypto_key_policies: Vec::new(),
+        bq_datasets: Listing::default(),
+        bq_dataset_details: Vec::new(),
+    }
+}
+
+fn full_e8_settings() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&["group:backup-admins@northwind.example"])
+        .with_app_control_policy_assignment_ids(&["e8-app-control"])
+        .with_plan_min_backup_retention_days(30)
+        .with_max_backup_age_hours(24)
+        .with_restore_test_interval_days(90)
+        .with_vault_min_backup_retention_days(30)
+        .with_require_backup_vault_cmek(true)
+        .with_allowed_backup_vault_locations(&[LOCATION])
+        .with_app_control_log_window_hours(24)
+        .with_backup_buckets(&["northwind-backups"])
+        .with_bucket_min_backup_retention_days(30)
+}
+
+fn evaluate_rule(
+    rule: RuleIdentity,
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
+) -> CheckResult {
+    let now = run_time();
+    let results = rules::results_with_settings(snapshot, parameters, e8_settings, now, now);
+    results
+        .into_iter()
+        .find(|res| res.collection().rule.id == rule.id)
+        .unwrap_or_else(|| panic!("missing result for rule {}", rule.id))
+}
+
+fn assert_fits_and_replays(result: &CheckResult, expected_outcome: Outcome) -> portable::Bundle {
+    let rule_id = result.collection().rule.id;
+    assert_eq!(
+        result.outcome(),
+        expected_outcome,
+        "unexpected outcome for {rule_id}"
+    );
+    assert!(
+        portable::fits(MAX_WORKSPACE_ID, result),
+        "result for {rule_id} must fit portable::MAX_BYTES for MAX_WORKSPACE_ID"
+    );
+    let bundle = portable::export(MAX_WORKSPACE_ID, result)
+        .unwrap_or_else(|err| panic!("export failed for {rule_id}: {err}"));
+    let bytes = serde_json::to_vec(&bundle)
+        .unwrap_or_else(|err| panic!("serialize failed for {rule_id}: {err}"));
+    assert!(
+        bytes.len() <= portable::MAX_BYTES,
+        "exported bundle for {rule_id} is {} bytes, exceeding {}",
+        bytes.len(),
+        portable::MAX_BYTES
+    );
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    let verified = portable::verify_judged(bytes.as_slice(), &digest, RULES.iter().copied(), &JUDGES)
+        .unwrap_or_else(|err| panic!("offline replay failed for {rule_id}: {err}"));
+    assert_eq!(
+        verified.outcome,
+        result.outcome(),
+        "replayed outcome mismatch for {rule_id}"
+    );
+    bundle
+}
+
+fn readdress_and_verify(
+    mut bundle: portable::Bundle,
+    rule: RuleIdentity,
+) -> std::io::Result<portable::Verification> {
+    let mut doc = bundle.record.clone();
+    doc.sort_all_objects();
+    let record_bytes = serde_json::to_vec(&doc).expect("record must serialize");
+    let record_digest = open_compliance_google_workspace::portable::digest(&record_bytes);
+    let hex = record_digest
+        .strip_prefix("sha256:")
+        .expect("digest must have sha256: prefix");
+    bundle.check_id = format!("{}-{hex}", rule.check_prefix);
+    let bytes = serde_json::to_vec(&bundle).expect("bundle must serialize");
+    let bundle_digest = open_compliance_google_workspace::portable::digest(&bytes);
+    portable::verify_judged(
+        bytes.as_slice(),
+        &bundle_digest,
+        RULES.iter().copied(),
+        &JUDGES,
+    )
+}
+
+fn count_omitted_rows(result: &CheckResult) -> usize {
+    result
+        .observations()
+        .iter()
+        .filter(|obs| obs.key == "omitted-observations" && obs.label == "Not listed")
+        .count()
+}
+
+fn obs(key: &str, label: &str) -> Observation {
+    Observation {
+        key: key.to_owned(),
+        label: label.to_owned(),
+        detail: "detail".to_owned(),
+        source: "source".to_owned(),
+        observed_at: run_time(),
+    }
+}
+
+#[test]
+fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
+    assert!(Priority::Gap < Priority::Failing);
+    assert!(Priority::Failing < Priority::PassingOrInfo);
+
+    // No duplicates within lists and zero overlap between Tier 0 and Tier 2.
+    let gap_set: BTreeSet<&str> = GAP_LABELS.iter().copied().collect();
+    assert_eq!(gap_set.len(), GAP_LABELS.len(), "duplicate GAP_LABELS");
+    let pass_set: BTreeSet<&str> = PASSING_OR_INFO_LABELS.iter().copied().collect();
+    assert_eq!(
+        pass_set.len(),
+        PASSING_OR_INFO_LABELS.len(),
+        "duplicate PASSING_OR_INFO_LABELS"
+    );
+    assert!(
+        gap_set.is_disjoint(&pass_set),
+        "GAP_LABELS and PASSING_OR_INFO_LABELS must be disjoint"
+    );
+
+    // Prefix rule: `not-read-*` keys always classify as Gap regardless of label.
+    assert_eq!(
+        priority(&obs("not-read-0", "Anything else")),
+        Priority::Gap
+    );
+
+    // Pin all Tier-0 gap labels (including critical_tests.rs, rules.rs, and essential_eight.rs).
+    let expected_gap_labels = [
+        "Not read",
+        "Project allow policy not read",
+        "Inherited allow policy not read",
+        "Bucket policy not read",
+        "Cloud Run service policy not read",
+        "Cloud Function policy not read",
+        "Backing Cloud Run service not read",
+        "Backing Cloud Run policy not read",
+        "KMS key ring policy not read",
+        "KMS key policy not read",
+        "BigQuery dataset not read",
+        "BigQuery permission missing",
+        "Cloud Functions API disabled",
+        "Data Access audit log types incomplete",
+        "Service accounts listing incomplete",
+        "Firewall listing incomplete",
+        "Cloud Run locations unreachable",
+        "Cloud Run region not read",
+        "Cloud Run services listing incomplete",
+        "Cloud Functions v2 location unreachable",
+        "Cloud Functions v1 location unreachable",
+        "Cloud SQL listing incomplete",
+        "Cloud KMS locations unreachable",
+        "Cloud KMS key rings not read",
+        "Cloud KMS key rings listing incomplete",
+        "Cloud KMS crypto keys not read",
+        "Cloud KMS crypto keys listing incomplete",
+        "BigQuery datasets listing incomplete",
+        "Key age unknown",
+        "Required audit log types unset",
+        "Cloud Run ingress unspecified",
+        "Cloud Function unreadable",
+        "Cloud Functions v1/v2 cross-check mismatch",
+        "Backing Cloud Run ingress unspecified",
+        "Retention count unreadable",
+        "KMS key ring unreadable",
+        "KMS key unreadable",
+        "BigQuery dataset unreadable",
+        "Approved backup admins unset",
+        "No BackupVaults found",
+        "No active BackupVaults",
+        "No backup plan associations",
+        "Vulnerability report missing",
+        "Unmapped CVE severity",
+        "Unparseable detection time",
+        "VM scan report missing",
+        "Scan timestamp unreadable",
+        "No finished web scan run",
+        "Web scan time unreadable",
+        "No active vulnerability scanner targets",
+        "Upstream fix status unreadable",
+        "Unmapped SCC severity",
+        "SCC timestamp unreadable",
+        "OS Config not reporting",
+        "Empty compliance report",
+        "Unknown compliance state",
+        "Application control assignments unset",
+        "OS inventory missing",
+        "Full Windows inventory missing",
+        "OS release unreadable",
+        "OS end-of-support date not published",
+        "Unmapped OS release",
+        "No discrete OS release currency rule",
+        "Referenced backup plan missing",
+        "Rule backup status missing",
+        "Backup timestamp unreadable",
+        "First backup pending",
+        "Backup state unknown",
+        "Minimum backup retention unset",
+        "Maximum backup age unset",
+        "Restore timestamp unreadable",
+        "Restore test interval unset",
+        "No restore operations observed",
+        "Unparseable retention duration",
+        "Unparseable effectiveTime",
+        "BackupVault location unreadable",
+        "BackupVault CMEK requirement unset",
+        "Allowed BackupVault locations unset",
+        "Log sink filter could not be evaluated",
+        "Application control log window unset",
+        "Application control log window unreadable",
+        "Log entry timestamp unreadable",
+        "Blocked application control events not observed",
+        "Backup buckets unset",
+        "Backup bucket not found",
+        "Unparseable retention period",
+        "Runtime unreadable",
+        "Runtime end-of-support date not published",
+        "Unmapped online service runtime",
+    ];
+    for label in expected_gap_labels {
+        assert_eq!(
+            priority(&obs("item-1", label)),
+            Priority::Gap,
+            "expected Tier-0 Gap for label {label:?}"
+        );
+    }
+
+    // Pin all Tier-2 passing/informational labels.
+    let expected_passing_labels = [
+        "Key within the age limit",
+        "Public on purpose",
+        "Inherited roles not read",
+        "Inherited policies not read",
+        "Audit log configuration",
+        "Exempt firewall rule",
+        "Private Cloud Run service",
+        "Public invoker with internal ingress",
+        "Private Cloud Function",
+        "Automated backups enabled",
+        "Supported OS release",
+        "Latest or previous OS release",
+        "Supported online service runtime",
+        "No running VMs",
+        "No Cloud Storage backup buckets",
+    ];
+    for label in expected_passing_labels {
+        assert_eq!(
+            priority(&obs("item-1", label)),
+            Priority::PassingOrInfo,
+            "expected Tier-2 PassingOrInfo for label {label:?}"
+        );
+    }
+
+    // Failing labels (including tricky ones) and unknown future labels default to Tier 1.
+    for label in [
+        "Audit log exemption",
+        "Container Scanning API disabled",
+        "Public Cloud Run service",
+        "Public Cloud Function",
+        "Automated backups off",
+        "Too few retained backups",
+        "Key not rotated",
+        "Public bucket",
+        "Web scan run did not succeed",
+        "No active log sink for application control",
+        "No application control events logged",
+        "Allowed application control events missing",
+        "Future unknown failing label",
+    ] {
+        assert_eq!(
+            priority(&obs("item-1", label)),
+            Priority::Failing,
+            "expected Tier-1 Failing for label {label:?}"
+        );
+    }
+}
+
+#[test]
+fn summary_key_avoids_collision_with_existing_observation_keys() {
+    let now = run_time();
+    let mut facts = vec![
+        Fact {
+            key: "omitted-observations".to_owned(),
+            label: "Key not rotated",
+            detail: "Pre-existing key matching default summary key.".to_owned(),
+            source: "IAM serviceAccounts.keys.list",
+        },
+        Fact {
+            key: "omitted-observations-summary".to_owned(),
+            label: "Key age unknown",
+            detail: "Pre-existing key matching first fallback summary key.".to_owned(),
+            source: "IAM serviceAccounts.keys.list",
+        },
+    ];
+    for i in 0..450 {
+        facts.push(Fact {
+            key: format!("key-pass-{i:03}"),
+            label: "Key within the age limit",
+            detail: format!("Key key-pass-{i:03} of sa@{PROJECT}.iam.gserviceaccount.com is 5 days old; the limit is 90 days."),
+            source: "IAM serviceAccounts.keys.list",
+        });
+    }
+    let eval = RuleEvaluation::from(Evaluation {
+        outcome: Outcome::Failed,
+        coverage: Coverage::complete(),
+        facts,
+    });
+    let result = fit_check_result(&rules::KEYS_ROTATED, &project(), eval, now, now);
+    assert_fits_and_replays(&result, Outcome::Failed);
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|o| o.key == "omitted-observations" && o.label == "Key not rotated")
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|o| o.key == "omitted-observations-summary" && o.label == "Key age unknown")
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|o| o.key == "omitted-observations-summary-1" && o.label == "Not listed")
+    );
+}
+
+#[test]
+fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
+    let now = run_time();
+    let e8 = full_e8_settings();
+    let mut verified_rules = BTreeSet::new();
+
+    // #2: KEYS_ROTATED (400 passing keys before late failing key + late unknown-age gap + listing gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.service_accounts.items.push(json!({
+            "email": format!("sa@{PROJECT}.iam.gserviceaccount.com")
+        }));
+        let fresh = (now - Duration::days(5)).to_rfc3339();
+        let stale = (now - Duration::days(200)).to_rfc3339();
+        for i in 0..400 {
+            snap.keys.push(ServiceAccountKey {
+                account: format!("sa@{PROJECT}.iam.gserviceaccount.com"),
+                key: format!("pass-{i:03}"),
+                valid_after: Some(fresh.clone()),
+            });
+        }
+        snap.keys.push(ServiceAccountKey {
+            account: format!("sa@{PROJECT}.iam.gserviceaccount.com"),
+            key: "late-fail".to_owned(),
+            valid_after: Some(stale),
+        });
+        snap.keys.push(ServiceAccountKey {
+            account: format!("sa@{PROJECT}.iam.gserviceaccount.com"),
+            key: "late-unknown".to_owned(),
+            valid_after: None,
+        });
+        snap.key_gaps.push(SourceError::PermissionDenied);
+
+        let res = evaluate_rule(rules::KEYS_ROTATED, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.key == "key-late-fail" && o.label == "Key not rotated"));
+        assert!(res.observations().iter().any(|o| o.key == "key-late-unknown" && o.label == "Key age unknown"));
+        assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        verified_rules.insert(rules::KEYS_ROTATED.id);
+    }
+
+    // #3: BUCKET_NOT_PUBLIC (400 intentionally public buckets before late failing public bucket + policy gap)
+    {
+        let mut snap = empty_snapshot();
+        let mut params = Parameters::default();
+        let public_policy = json!({
+            "bindings": [{ "role": "roles/storage.objectViewer", "members": ["allUsers"] }]
+        });
+        for i in 0..400 {
+            let name = format!("intended-public-bucket-{i:03}");
+            params.intentionally_public_buckets.push(name.clone());
+            snap.buckets.items.push(json!({ "name": name }));
+            snap.bucket_policies.push(BucketPolicy {
+                bucket: name,
+                policy: Ok(public_policy.clone()),
+            });
+        }
+        snap.buckets.items.push(json!({ "name": "late-unintended-public" }));
+        snap.bucket_policies.push(BucketPolicy {
+            bucket: "late-unintended-public".to_owned(),
+            policy: Ok(public_policy),
+        });
+        snap.buckets.items.push(json!({ "name": "late-unreadable-policy" }));
+        snap.bucket_policies.push(BucketPolicy {
+            bucket: "late-unreadable-policy".to_owned(),
+            policy: Err(SourceError::PermissionDenied),
+        });
+
+        let res = evaluate_rule(rules::BUCKET_NOT_PUBLIC, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.key == "bucket-late-unintended-public" && o.label == "Public bucket"));
+        assert!(res.observations().iter().any(|o| o.key == "bucket-late-unreadable-policy" && o.label == "Bucket policy not read"));
+        verified_rules.insert(rules::BUCKET_NOT_PUBLIC.id);
+    }
+
+    // #16 & #17: VM_OS_VERSION_AND_EOL & VM_OS_RELEASE_CURRENCY (350 supported/current VMs + late EOL/older VM + missing inventory gap + listing gap)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..350 {
+            let id = format!("{}", 1000 + i);
+            snap.compute_instances.items.push(json!({
+                "id": id,
+                "name": format!("supported-vm-{i:03}"),
+                "status": "RUNNING",
+                "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+            }));
+            snap.osconfig_inventories.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{}/inventory", 1000 + i),
+                "osInfo": { "shortName": "ubuntu", "version": "24.04" },
+                "items": {}
+            }));
+        }
+        // Late EOL / older VM (index 350)
+        snap.compute_instances.items.push(json!({
+            "id": "9990",
+            "name": "late-eol-vm",
+            "status": "RUNNING",
+            "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+        }));
+        snap.osconfig_inventories.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/9990/inventory"),
+            "osInfo": { "shortName": "ubuntu", "version": "20.04" },
+            "items": {}
+        }));
+        // Late VM missing inventory (index 351)
+        snap.compute_instances.items.push(json!({
+            "id": "9991",
+            "name": "late-missing-inv-vm",
+            "status": "RUNNING",
+            "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+        }));
+        snap.compute_instances.gaps.push(SourceError::PartialListing);
+
+        let eol_res = evaluate_rule(rules::VM_OS_VERSION_AND_EOL, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&eol_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&eol_res), 1);
+        assert!(eol_res.observations().iter().any(|o| o.key == "unsupported-os-350" && o.label == "Unsupported OS release"));
+        assert!(eol_res.observations().iter().any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing"));
+        assert!(eol_res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        verified_rules.insert(rules::VM_OS_VERSION_AND_EOL.id);
+
+        let cur_res = evaluate_rule(rules::VM_OS_RELEASE_CURRENCY, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&cur_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&cur_res), 1);
+        assert!(cur_res.observations().iter().any(|o| o.key == "outdated-os-350" && o.label == "Older OS release"));
+        assert!(cur_res.observations().iter().any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing"));
+        assert!(cur_res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        verified_rules.insert(rules::VM_OS_RELEASE_CURRENCY.id);
+    }
+
+    // #24: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES (350 supported functions + late unreadable runtime + late EOL GKE + listing gap)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..350 {
+            snap.cloud_functions.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{i:03}"),
+                "state": "ACTIVE",
+                "buildConfig": { "runtime": "python312" }
+            }));
+        }
+        snap.cloud_functions.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-unreadable"),
+            "state": "ACTIVE",
+            "buildConfig": {}
+        }));
+        snap.cloud_functions.gaps.push(SourceError::PartialListing);
+        snap.gke_clusters.items.push(json!({
+            "name": "late-eol-gke",
+            "currentMasterVersion": "1.32.2-gke.100"
+        }));
+
+        let res = evaluate_rule(
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.key == "gke-unsupported-0" && o.label == "Unsupported online service runtime"));
+        assert!(res.observations().iter().any(|o| o.key == "cf-missing-350" && o.label == "Runtime unreadable"));
+        assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        verified_rules.insert(rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id);
+    }
+
+    // #25: AUDIT_LOGS_DATA_ACCESS (350 clean inherited folder auditConfigs + late exemption + late unreadable folder)
+    {
+        let mut snap = empty_snapshot();
+        let valid_audit = json!({
+            "auditConfigs": [{
+                "service": "allServices",
+                "auditLogConfigs": [
+                    { "logType": "ADMIN_READ" },
+                    { "logType": "DATA_READ" },
+                    { "logType": "DATA_WRITE" }
+                ]
+            }]
+        });
+        snap.iam_policy = Ok(valid_audit.clone());
+        let mut inherited = Vec::new();
+        for i in 0..350 {
+            inherited.push(InheritedPolicy {
+                resource: format!("folders/{}", 1000 + i),
+                policy: Ok(valid_audit.clone()),
+            });
+        }
+        inherited.push(InheritedPolicy {
+            resource: "folders/9998".to_owned(),
+            policy: Ok(json!({
+                "auditConfigs": [{
+                    "service": "allServices",
+                    "auditLogConfigs": [{
+                        "logType": "DATA_READ",
+                        "exemptedMembers": ["user:late-exempt@northwind.example"]
+                    }]
+                }]
+            })),
+        });
+        inherited.push(InheritedPolicy {
+            resource: "folders/9999".to_owned(),
+            policy: Err(SourceError::PermissionDenied),
+        });
+        snap.inherited_policies = Some(inherited);
+
+        let res = evaluate_rule(rules::AUDIT_LOGS_DATA_ACCESS, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Audit log exemption"));
+        assert!(res.observations().iter().any(|o| o.label == "Inherited allow policy not read"));
+        verified_rules.insert(rules::AUDIT_LOGS_DATA_ACCESS.id);
+    }
+
+    // #27: FW_NO_PUBLIC_ALL_PORTS (350 exempt firewall rules + late open firewall rule + unreachable gap)
+    {
+        let mut snap = empty_snapshot();
+        let mut params = Parameters::default();
+        for i in 0..350 {
+            let name = format!("exempt-fw-{i:03}");
+            params.exempt_firewall_rules.push(name.clone());
+            snap.firewalls.items.push(json!({
+                "name": name,
+                "network": format!("projects/{PROJECT}/global/networks/prod"),
+                "direction": "INGRESS",
+                "disabled": false,
+                "sourceRanges": ["0.0.0.0/0"],
+                "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
+            }));
+        }
+        snap.firewalls.items.push(json!({
+            "name": "late-open-fw",
+            "network": format!("projects/{PROJECT}/global/networks/prod"),
+            "direction": "INGRESS",
+            "disabled": false,
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
+        }));
+        snap.firewalls.unreachable.push("regions/europe-west1".to_owned());
+
+        let res = evaluate_rule(rules::FW_NO_PUBLIC_ALL_PORTS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Open firewall rule" && o.key.contains("late-open-fw")));
+        assert!(res.observations().iter().any(|o| o.label == "Firewall listing incomplete"));
+        verified_rules.insert(rules::FW_NO_PUBLIC_ALL_PORTS.id);
+    }
+
+    // #28: RUN_NO_PUBLIC_INVOKER (350 private services + late public service + late unreadable policy + unreachable location)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..350 {
+            let name = format!("projects/{PROJECT}/locations/{LOCATION}/services/svc-{i:03}");
+            snap.cloud_run_services.items.push(json!({
+                "name": name,
+                "ingress": "INGRESS_TRAFFIC_ALL"
+            }));
+            snap.cloud_run_service_policies.push(ResourcePolicy {
+                resource: name,
+                policy: Ok(json!({ "bindings": [] })),
+            });
+        }
+        let late_pub = format!("projects/{PROJECT}/locations/{LOCATION}/services/late-public");
+        snap.cloud_run_services.items.push(json!({
+            "name": late_pub,
+            "ingress": "INGRESS_TRAFFIC_ALL"
+        }));
+        snap.cloud_run_service_policies.push(ResourcePolicy {
+            resource: late_pub,
+            policy: Ok(json!({
+                "bindings": [{ "role": "roles/run.invoker", "members": ["allUsers"] }]
+            })),
+        });
+        let late_gap = format!("projects/{PROJECT}/locations/{LOCATION}/services/late-gap");
+        snap.cloud_run_services.items.push(json!({
+            "name": late_gap,
+            "ingress": "INGRESS_TRAFFIC_ALL"
+        }));
+        snap.cloud_run_service_policies.push(ResourcePolicy {
+            resource: late_gap,
+            policy: Err(SourceError::PermissionDenied),
+        });
+        snap.cloud_run_locations.unreachable.push("regions/us-west4".to_owned());
+
+        let res = evaluate_rule(rules::RUN_NO_PUBLIC_INVOKER, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Public Cloud Run service"));
+        assert!(res.observations().iter().any(|o| o.label == "Cloud Run service policy not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Cloud Run locations unreachable"));
+        verified_rules.insert(rules::RUN_NO_PUBLIC_INVOKER.id);
+    }
+
+    // #29: FUNCTIONS_NO_PUBLIC_INVOKER (350 private v2 functions + late public function + late unreadable policy + unreachable location)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..350 {
+            let name = format!("projects/{PROJECT}/locations/{LOCATION}/functions/fn-{i:03}");
+            let svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/fn-{i:03}");
+            snap.cloud_functions.items.push(json!({
+                "name": name,
+                "environment": "GEN_2",
+                "serviceConfig": { "service": svc, "ingressSettings": "ALLOW_ALL" }
+            }));
+            snap.cloud_function_policies.push(ResourcePolicy {
+                resource: name.clone(),
+                policy: Ok(json!({ "bindings": [] })),
+            });
+            snap.cloud_function_backing_services.push(BackingCloudRunService {
+                function: name,
+                service_name: svc,
+                service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
+                policy: Ok(json!({ "bindings": [] })),
+            });
+        }
+        // Sort after `fn-349` in BTreeSet<String> emission order.
+        let late_pub = format!("projects/{PROJECT}/locations/{LOCATION}/functions/zzz-public");
+        let late_pub_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/zzz-public");
+        snap.cloud_functions.items.push(json!({
+            "name": late_pub,
+            "environment": "GEN_2",
+            "serviceConfig": { "service": late_pub_svc, "ingressSettings": "ALLOW_ALL" }
+        }));
+        snap.cloud_function_policies.push(ResourcePolicy {
+            resource: late_pub.clone(),
+            policy: Ok(json!({
+                "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
+            })),
+        });
+        snap.cloud_function_backing_services.push(BackingCloudRunService {
+            function: late_pub,
+            service_name: late_pub_svc,
+            service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_ALL" })),
+            policy: Ok(json!({ "bindings": [] })),
+        });
+        let late_gap = format!("projects/{PROJECT}/locations/{LOCATION}/functions/zzz-gap");
+        let late_gap_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/zzz-gap");
+        snap.cloud_functions.items.push(json!({
+            "name": late_gap,
+            "environment": "GEN_2",
+            "serviceConfig": { "service": late_gap_svc, "ingressSettings": "ALLOW_ALL" }
+        }));
+        snap.cloud_function_policies.push(ResourcePolicy {
+            resource: late_gap.clone(),
+            policy: Err(SourceError::PermissionDenied),
+        });
+        snap.cloud_function_backing_services.push(BackingCloudRunService {
+            function: late_gap,
+            service_name: late_gap_svc,
+            service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
+            policy: Ok(json!({ "bindings": [] })),
+        });
+        snap.cloud_functions.unreachable.push("locations/europe-north1".to_owned());
+
+        let res = evaluate_rule(
+            rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Public Cloud Function"));
+        assert!(res.observations().iter().any(|o| o.label == "Cloud Function policy not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Cloud Functions v2 location unreachable"));
+        verified_rules.insert(rules::FUNCTIONS_NO_PUBLIC_INVOKER.id);
+    }
+
+    // #30: SQL_AUTOMATED_BACKUPS (350 enabled instances + late disabled instance + unreachable gap)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..350 {
+            snap.sql_instances.items.push(json!({
+                "name": format!("sql-ok-{i:03}"),
+                "settings": { "backupConfiguration": { "enabled": true, "startTime": "03:00" } }
+            }));
+        }
+        snap.sql_instances.items.push(json!({
+            "name": "sql-late-disabled",
+            "settings": { "backupConfiguration": { "enabled": false } }
+        }));
+        snap.sql_instances.unreachable.push("regions/asia-south1".to_owned());
+
+        let res = evaluate_rule(rules::SQL_AUTOMATED_BACKUPS, &snap, &Parameters::default(), &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Automated backups off"));
+        assert!(res.observations().iter().any(|o| o.label == "Cloud SQL listing incomplete"));
+        verified_rules.insert(rules::SQL_AUTOMATED_BACKUPS.id);
+    }
+
+    assert_eq!(verified_rules.len(), 10);
+}
+
+#[test]
+fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() {
+    let now = run_time();
+    let e8 = full_e8_settings();
+    let params = Parameters::default();
+    let mut verified_rules = BTreeSet::new();
+
+    // #1: BASIC_ROLES
+    {
+        let mut snap = empty_snapshot();
+        let members: Vec<String> = (0..400).map(|i| format!("user:member-{i:03}@northwind.example")).collect();
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/owner", "members": members }]
+        }));
+        snap.inherited_policies = Some(vec![InheritedPolicy {
+            resource: "folders/77".to_owned(),
+            policy: Err(SourceError::PermissionDenied),
+        }]);
+        let res = evaluate_rule(rules::BASIC_ROLES, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Basic role granted"));
+        verified_rules.insert(rules::BASIC_ROLES.id);
+    }
+
+    // #4: BUCKET_UNIFORM_ACCESS
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.buckets.items.push(json!({
+                "name": format!("fine-grained-bucket-{i:03}"),
+                "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": false } }
+            }));
+        }
+        snap.buckets.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::BUCKET_UNIFORM_ACCESS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Fine-grained access"));
+        verified_rules.insert(rules::BUCKET_UNIFORM_ACCESS.id);
+    }
+
+    // #5: NO_DEFAULT_NETWORK (bounded: emits at most 1 default-network row + gaps even with 400 networks)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.networks.items.push(json!({ "name": format!("custom-vpc-{i:03}") }));
+        }
+        snap.networks.items.push(json!({ "name": "default" }));
+        snap.networks.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::NO_DEFAULT_NETWORK, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 0);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Default network"));
+        verified_rules.insert(rules::NO_DEFAULT_NETWORK.id);
+    }
+
+    // #6 & #7: NO_PUBLIC_SSH & NO_PUBLIC_RDP
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.firewalls.items.push(json!({
+                "name": format!("open-admin-{i:03}"),
+                "network": format!("projects/{PROJECT}/global/networks/prod"),
+                "direction": "INGRESS",
+                "disabled": false,
+                "sourceRanges": ["0.0.0.0/0"],
+                "allowed": [{ "IPProtocol": "tcp", "ports": ["22", "3389"] }]
+            }));
+        }
+        snap.firewalls.gaps.push(SourceError::PartialListing);
+        for rule in [rules::NO_PUBLIC_SSH, rules::NO_PUBLIC_RDP] {
+            let res = evaluate_rule(rule, &snap, &params, &e8);
+            assert_fits_and_replays(&res, Outcome::Failed);
+            assert_eq!(count_omitted_rows(&res), 1);
+            assert!(res.observations().iter().any(|o| o.label == "Not read"));
+            assert!(res.observations().iter().any(|o| o.label == "Open to the internet"));
+            verified_rules.insert(rule.id);
+        }
+    }
+
+    // #8 & #9: SQL_NOT_OPEN & SQL_SSL_ENFORCED
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.sql_instances.items.push(json!({
+                "name": format!("sql-exposed-{i:03}"),
+                "settings": {
+                    "ipConfiguration": {
+                        "requireSsl": false,
+                        "authorizedNetworks": [{ "value": "0.0.0.0/0" }]
+                    }
+                }
+            }));
+        }
+        snap.sql_instances.gaps.push(SourceError::PartialListing);
+        let open_res = evaluate_rule(rules::SQL_NOT_OPEN, &snap, &params, &e8);
+        assert_fits_and_replays(&open_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&open_res), 1);
+        assert!(open_res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(open_res.observations().iter().any(|o| o.label == "Open to any address"));
+        verified_rules.insert(rules::SQL_NOT_OPEN.id);
+
+        let ssl_res = evaluate_rule(rules::SQL_SSL_ENFORCED, &snap, &params, &e8);
+        assert_fits_and_replays(&ssl_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&ssl_res), 1);
+        assert!(ssl_res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(ssl_res.observations().iter().any(|o| o.label == "Unencrypted connections allowed"));
+        verified_rules.insert(rules::SQL_SSL_ENFORCED.id);
+    }
+
+    // #10: BACKUPDR_VAULT_IAM_CONTROLS (400 unapproved principals + gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+        let members: Vec<String> = (0..400).map(|i| format!("user:unapproved-{i:03}@northwind.example")).collect();
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+        }));
+        let res = evaluate_rule(rules::BACKUPDR_VAULT_IAM_CONTROLS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Unapproved backup principal"));
+        verified_rules.insert(rules::BACKUPDR_VAULT_IAM_CONTROLS.id);
+    }
+
+    // #11: VM_OS_VULNERABILITY_REMEDIATION_SLA (1 VM with 400 overdue CRITICAL CVEs + gap)
+    {
+        let mut snap = empty_snapshot();
+        let old = (now - Duration::days(10)).to_rfc3339();
+        snap.compute_instances.items.push(json!({
+            "id": "5001",
+            "name": "vuln-vm-0",
+            "status": "RUNNING",
+            "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+        }));
+        let vulns: Vec<Value> = (0..400)
+            .map(|i| {
+                json!({
+                    "details": { "cve": format!("CVE-2026-{i:04}"), "severity": "CRITICAL" },
+                    "createTime": old,
+                    "items": [{ "availableInventoryItemId": "pkg-fix" }]
+                })
+            })
+            .collect();
+        snap.osconfig_vuln_reports.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/5001/vulnerabilityReport"),
+            "updateTime": now.to_rfc3339(),
+            "vulnerabilities": vulns
+        }));
+        snap.osconfig_vuln_reports.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::VM_OS_VULNERABILITY_REMEDIATION_SLA, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Overdue OS vulnerability"));
+        verified_rules.insert(rules::VM_OS_VULNERABILITY_REMEDIATION_SLA.id);
+    }
+
+    // #12: VULNERABILITY_SCANNING_CADENCE (350 internet-facing VMs with stale scan reports + gap)
+    {
+        let mut snap = empty_snapshot();
+        let stale = (now - Duration::days(5)).to_rfc3339();
+        for i in 0..350 {
+            let id = format!("{}", 6000 + i);
+            snap.compute_instances.items.push(json!({
+                "id": id,
+                "name": format!("web-vm-{i:03}"),
+                "status": "RUNNING",
+                "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
+                "networkInterfaces": [{ "accessConfigs": [{ "natIP": "34.1.2.3" }] }]
+            }));
+            snap.osconfig_vuln_reports.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{}/vulnerabilityReport", 6000 + i),
+                "updateTime": stale,
+                "vulnerabilities": []
+            }));
+        }
+        snap.compute_instances.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::VULNERABILITY_SCANNING_CADENCE, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Stale VM vulnerability scan"));
+        verified_rules.insert(rules::VULNERABILITY_SCANNING_CADENCE.id);
+    }
+
+    // #13: SCC_VULNERABILITY_SLA (400 overdue fixable CRITICAL SCC findings + gap)
+    {
+        let mut snap = empty_snapshot();
+        let old = (now - Duration::days(10)).to_rfc3339();
+        for i in 0..400 {
+            snap.scc_findings.items.push(json!({
+                "finding": {
+                    "name": format!("organizations/1234/sources/1/findings/f-{i:03}"),
+                    "state": "ACTIVE",
+                    "findingClass": "VULNERABILITY",
+                    "severity": "CRITICAL",
+                    "createTime": old,
+                    "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/s-{i:03}"),
+                    "vulnerability": { "cve": { "id": format!("CVE-2026-{i:04}"), "upstreamFixAvailable": true } }
+                },
+                "resource": { "type": "run.googleapis.com/Service" }
+            }));
+        }
+        snap.scc_findings.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::SCC_VULNERABILITY_SLA, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Overdue SCC vulnerability"));
+        verified_rules.insert(rules::SCC_VULNERABILITY_SLA.id);
+    }
+
+    // #14: OSCONFIG_APP_CONTROL_POLICIES (350 running VMs missing app-control policy report + gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.osconfig_policy_assignments.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control"),
+            "osPolicies": [{ "id": "wdac", "mode": "ENFORCEMENT" }]
+        }));
+        for i in 0..350 {
+            snap.compute_instances.items.push(json!({
+                "id": format!("{}", 7000 + i),
+                "name": format!("app-vm-{i:03}"),
+                "status": "RUNNING",
+                "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+            }));
+        }
+        snap.compute_instances.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::OSCONFIG_APP_CONTROL_POLICIES, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "VM missing application control policy"));
+        verified_rules.insert(rules::OSCONFIG_APP_CONTROL_POLICIES.id);
+    }
+
+    // #15: OSCONFIG_WINDOWS_INVENTORY (Windows VM with 400 legacy IE11 package entries + gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.compute_instances.items.push(json!({
+            "id": "8001",
+            "name": "win-legacy-vm",
+            "status": "RUNNING",
+            "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+        }));
+        let mut items = serde_json::Map::new();
+        for i in 0..400 {
+            items.insert(
+                format!("pkg-{i:03}"),
+                json!({
+                    "installedPackage": {
+                        "windowsApplication": {
+                            "displayName": format!("Internet Explorer 11 Instance {i:03}"),
+                            "displayVersion": "11.0.9600"
+                        }
+                    }
+                }),
+            );
+        }
+        snap.osconfig_inventories.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/8001/inventory"),
+            "osInfo": { "shortName": "windows", "version": "2022" },
+            "items": Value::Object(items)
+        }));
+        snap.osconfig_inventories.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::OSCONFIG_WINDOWS_INVENTORY, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Internet Explorer 11 installed"));
+        verified_rules.insert(rules::OSCONFIG_WINDOWS_INVENTORY.id);
+    }
+
+    // #18: BACKUPDR_PLAN_COVERAGE_AND_JOBS (400 failed backup associations + gap)
+    {
+        let mut snap = empty_snapshot();
+        let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-plan");
+        snap.backup_plans.items.push(json!({
+            "name": plan_name,
+            "state": "ACTIVE",
+            "backupRules": [{ "ruleId": "daily", "backupRetentionDays": 30 }]
+        }));
+        for i in 0..400 {
+            snap.backup_plan_associations.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlanAssociations/assoc-{i:03}"),
+                "state": "ACTIVE",
+                "backupPlan": plan_name,
+                "rulesConfigInfo": [{ "ruleId": "daily", "lastBackupState": "FAILED" }]
+            }));
+        }
+        snap.backup_plan_associations.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Backup job failed"));
+        verified_rules.insert(rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id);
+    }
+
+    // #19: BACKUPDR_RESTORE_OPERATIONS (400 failed restore operations within interval + gap)
+    {
+        let mut snap = empty_snapshot();
+        let recent = (now - Duration::days(5)).to_rfc3339();
+        for i in 0..400 {
+            snap.backup_operations.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/operations/restore-op-{i:03}"),
+                "done": true,
+                "error": { "code": 13, "message": "internal" },
+                "metadata": { "verb": "restore", "endTime": recent }
+            }));
+        }
+        snap.backup_operations.gaps.push(SourceError::PartialListing);
+        let res = evaluate_rule(rules::BACKUPDR_RESTORE_OPERATIONS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "Restore operation failed"));
+        verified_rules.insert(rules::BACKUPDR_RESTORE_OPERATIONS.id);
+    }
+
+    // #20 & #21: BACKUPDR_VAULT_IMMUTABILITY_LOCK & BACKUPDR_VAULT_SECURITY_AND_RESILIENCE (400 failing vaults + gap)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.backup_vaults.items.push(json!({
+                "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/vault-{i:03}"),
+                "state": "ACTIVE",
+                "accessRestriction": "UNRESTRICTED",
+                "backupMinimumEnforcedRetentionDuration": "86400s",
+                "encryptionConfig": {
+                    "kmsKeyName": format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/r/cryptoKeys/k")
+                }
+            }));
+        }
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+
+        let lock_res = evaluate_rule(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK, &snap, &params, &e8);
+        assert_fits_and_replays(&lock_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&lock_res), 1);
+        assert!(lock_res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(lock_res.observations().iter().any(|o| o.label == "BackupVault lock not set" || o.label == "Enforced retention below minimum"));
+        verified_rules.insert(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id);
+
+        let sec_res = evaluate_rule(rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE, &snap, &params, &e8);
+        assert_fits_and_replays(&sec_res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&sec_res), 1);
+        assert!(sec_res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(sec_res.observations().iter().any(|o| o.label == "Unrestricted BackupVault"));
+        verified_rules.insert(rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id);
+    }
+
+    // #22: CLOUD_LOGGING_APP_CONTROL_EVENTS (disabled sink -> Failed + 400 invalid-timestamp entries exceeding 64 KiB)
+    {
+        let mut snap = empty_snapshot();
+        snap.logging_sinks.items.push(json!({
+            "name": "disabled-sink",
+            "disabled": true
+        }));
+        for i in 0..400 {
+            snap.logging_app_control_entries.items.push(json!({
+                "insertId": format!("entry-{i:03}"),
+                "timestamp": "not-a-valid-rfc3339-timestamp"
+            }));
+        }
+        let res = evaluate_rule(rules::CLOUD_LOGGING_APP_CONTROL_EVENTS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Log entry timestamp unreadable"));
+        verified_rules.insert(rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id);
+    }
+
+    // #23: STORAGE_BUCKET_LOCK_IMMUTABILITY (300 designated backup buckets missing retentionPolicy + listing gap)
+    {
+        let mut snap = empty_snapshot();
+        let names: Vec<String> = (0..300).map(|i| format!("b{i:03}")).collect();
+        let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        for name in &names {
+            snap.buckets.items.push(json!({ "name": name }));
+        }
+        snap.buckets.gaps.push(SourceError::PartialListing);
+        let bucket_e8 = e8.clone().with_backup_buckets(&name_refs);
+
+        let res = evaluate_rule(rules::STORAGE_BUCKET_LOCK_IMMUTABILITY, &snap, &params, &bucket_e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(res.observations().iter().any(|o| o.label == "No bucket retention policy"));
+        verified_rules.insert(rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id);
+    }
+
+    // #26: IAM_SA_NO_ADMIN_ROLES (400 user-managed service accounts holding roles/owner + unreachable listing gap)
+    {
+        let mut snap = empty_snapshot();
+        let members: Vec<String> = (0..400)
+            .map(|i| format!("serviceAccount:sa-{i:03}@{PROJECT}.iam.gserviceaccount.com"))
+            .collect();
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/owner", "members": members }]
+        }));
+        snap.inherited_policies = Some(Vec::new());
+        snap.service_accounts.unreachable.push("partial".to_owned());
+        let res = evaluate_rule(rules::IAM_SA_NO_ADMIN_ROLES, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Service accounts listing incomplete"));
+        assert!(res.observations().iter().any(|o| o.label == "Service account holds admin role"));
+        verified_rules.insert(rules::IAM_SA_NO_ADMIN_ROLES.id);
+    }
+
+    // #31: KMS_KEY_NOT_PUBLIC (400 public KMS key rings + unreachable locations gap)
+    {
+        let mut snap = empty_snapshot();
+        let public_policy = json!({
+            "bindings": [{ "role": "roles/cloudkms.cryptoKeyEncrypterDecrypter", "members": ["allUsers"] }]
+        });
+        for i in 0..400 {
+            let name = format!("projects/{PROJECT}/locations/global/keyRings/ring-{i:03}");
+            snap.kms_key_rings.items.push(json!({ "name": name }));
+            snap.kms_key_ring_policies.push(ResourcePolicy {
+                resource: name,
+                policy: Ok(public_policy.clone()),
+            });
+        }
+        snap.kms_locations.unreachable.push("locations/europe-west1".to_owned());
+        let res = evaluate_rule(rules::KMS_KEY_NOT_PUBLIC, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Cloud KMS locations unreachable"));
+        assert!(res.observations().iter().any(|o| o.label == "Public KMS key ring"));
+        verified_rules.insert(rules::KMS_KEY_NOT_PUBLIC.id);
+    }
+
+    // #32: BQ_DATASET_NOT_PUBLIC (400 public BigQuery datasets + BigQuery permission gap)
+    {
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.bq_datasets.items.push(json!({
+                "datasetReference": { "datasetId": format!("dataset_{i:03}") }
+            }));
+            snap.bq_dataset_details.push(BigQueryDataset {
+                listing_index: i,
+                project_id: Some(PROJECT.to_owned()),
+                dataset: Ok(json!({
+                    "access": [{ "role": "READER", "specialGroup": "allUsers" }]
+                })),
+            });
+        }
+        snap.bq_datasets.gaps.push(SourceError::PermissionDenied);
+        let res = evaluate_rule(rules::BQ_DATASET_NOT_PUBLIC, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "BigQuery permission missing"));
+        assert!(res.observations().iter().any(|o| o.label == "Public BigQuery dataset"));
+        verified_rules.insert(rules::BQ_DATASET_NOT_PUBLIC.id);
+    }
+
+    assert_eq!(verified_rules.len(), 22);
+}
+
+#[test]
+fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
+    let covered: BTreeSet<&str> = [
+        // Group A (10 rules with passing/exempt/informational rows)
+        rules::KEYS_ROTATED.id,
+        rules::BUCKET_NOT_PUBLIC.id,
+        rules::VM_OS_VERSION_AND_EOL.id,
+        rules::VM_OS_RELEASE_CURRENCY.id,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        rules::AUDIT_LOGS_DATA_ACCESS.id,
+        rules::FW_NO_PUBLIC_ALL_PORTS.id,
+        rules::RUN_NO_PUBLIC_INVOKER.id,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER.id,
+        rules::SQL_AUTOMATED_BACKUPS.id,
+        // Group B (21 failure-only growable rules + 1 bounded rule)
+        rules::BASIC_ROLES.id,
+        rules::BUCKET_UNIFORM_ACCESS.id,
+        rules::NO_DEFAULT_NETWORK.id,
+        rules::NO_PUBLIC_SSH.id,
+        rules::NO_PUBLIC_RDP.id,
+        rules::SQL_NOT_OPEN.id,
+        rules::SQL_SSL_ENFORCED.id,
+        rules::BACKUPDR_VAULT_IAM_CONTROLS.id,
+        rules::VM_OS_VULNERABILITY_REMEDIATION_SLA.id,
+        rules::VULNERABILITY_SCANNING_CADENCE.id,
+        rules::SCC_VULNERABILITY_SLA.id,
+        rules::OSCONFIG_APP_CONTROL_POLICIES.id,
+        rules::OSCONFIG_WINDOWS_INVENTORY.id,
+        rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id,
+        rules::BACKUPDR_RESTORE_OPERATIONS.id,
+        rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id,
+        rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id,
+        rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+        rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
+        rules::IAM_SA_NO_ADMIN_ROLES.id,
+        rules::KMS_KEY_NOT_PUBLIC.id,
+        rules::BQ_DATASET_NOT_PUBLIC.id,
+    ]
+    .into_iter()
+    .collect();
+    let shipped: BTreeSet<&str> = RULES.iter().map(|rule| rule.id).collect();
+    assert_eq!(covered, shipped, "all 32 shipped Google Cloud rules must be covered");
+}
+
+#[test]
+fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_rejects_tampering() {
+    let mut snap = empty_snapshot();
+    snap.backup_vaults.items.push(json!({
+        "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+        "state": "ACTIVE",
+        "accessRestriction": "WITHIN_ORGANIZATION"
+    }));
+    snap.backup_vaults.gaps.push(SourceError::PartialListing);
+    let mut members: Vec<String> = (0..2000)
+        .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+        .collect();
+    members.push("group:backup-admins@northwind.example".to_owned());
+    snap.iam_policy = Ok(json!({
+        "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+    }));
+
+    let e8 = full_e8_settings();
+    let res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &snap,
+        &Parameters::default(),
+        &e8,
+    );
+    let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+
+    // Trimmed judged payload keeps approved principal and counts all 2,000 omitted unapproved principals.
+    let judged_data = &bundle.record["judged"]["data"];
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(2000));
+    let kept_principals: Vec<&str> = judged_data["restrictedPrincipals"]
+        .as_array()
+        .expect("restrictedPrincipals must be an array")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(
+        kept_principals,
+        vec!["group:backup-admins@northwind.example"]
+    );
+
+    // Every gap observation + a non-empty prefix of failing observations + 1 summary row survive.
+    assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.label == "Unapproved backup principal"),
+        "non-empty prefix of failing observations must survive judged trimming"
+    );
+    assert_eq!(count_omitted_rows(&res), 1);
+
+    // Direct helper check: keep_unapproved = 0 reports total unapproved count = 2000.
+    let raw_judged = json!({
+        "kind": "evaluated",
+        "data": {
+            "noActiveVaults": false,
+            "hasUnrestrictedVault": false,
+            "hasPublicBackupGrant": false,
+            "restrictedPrincipals": [
+                "group:backup-admins@northwind.example",
+                "user:a@northwind.example",
+                "user:b@northwind.example"
+            ]
+        }
+    });
+    let (trimmed, total_unapproved) = essential_eight::trim_backupdr_vault_iam_judged(
+        &raw_judged,
+        Some(&e8.backupdr_vault_iam),
+        0,
+    )
+    .expect("trimming with configured allowlist must succeed");
+    assert_eq!(total_unapproved, 2);
+    assert_eq!(trimmed["data"]["unapprovedOmitted"].as_u64(), Some(2));
+    assert_eq!(
+        trimmed["data"]["restrictedPrincipals"],
+        json!(["group:backup-admins@northwind.example"])
+    );
+
+    // Tampered record: unapprovedOmitted > 0 when allowlist is unset MUST be rejected by replay.
+    let mut small_snap = empty_snapshot();
+    small_snap.backup_vaults.items.push(json!({
+        "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+        "state": "ACTIVE",
+        "accessRestriction": "WITHIN_ORGANIZATION"
+    }));
+    small_snap.iam_policy = Ok(json!({
+        "bindings": [{ "role": "roles/backupdr.admin", "members": ["user:someone@northwind.example"] }]
+    }));
+    let unset_res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &small_snap,
+        &Parameters::default(),
+        &EssentialEightSettings::defaults(),
+    );
+    let mut tampered_unset = assert_fits_and_replays(&unset_res, Outcome::InsufficientEvidence);
+    tampered_unset.record["judged"]["data"]["unapprovedOmitted"] = json!(1);
+    assert!(
+        readdress_and_verify(tampered_unset, rules::BACKUPDR_VAULT_IAM_CONTROLS).is_err(),
+        "tampered unapprovedOmitted > 0 with unset allowlist must be rejected"
+    );
+
+    // Tampered record: unapprovedOmitted > 0 with noActiveVaults = true MUST be rejected.
+    let empty_vault_res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &empty_snapshot(),
+        &Parameters::default(),
+        &e8,
+    );
+    let mut tampered_no_vaults =
+        assert_fits_and_replays(&empty_vault_res, Outcome::InsufficientEvidence);
+    tampered_no_vaults.record["judged"]["data"]["unapprovedOmitted"] = json!(1);
+    assert!(
+        readdress_and_verify(tampered_no_vaults, rules::BACKUPDR_VAULT_IAM_CONTROLS).is_err(),
+        "tampered unapprovedOmitted > 0 with noActiveVaults must be rejected"
+    );
+
+    // Tampered record: checked_add overflow in restrictedPrincipals.len() + unapprovedOmitted MUST be rejected
+    // (tested on a small bundle well below MAX_BYTES so replay fails specifically on checked_add overflow).
+    let mut small_fail_snap = empty_snapshot();
+    small_fail_snap.backup_vaults.items.push(json!({
+        "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+        "state": "ACTIVE",
+        "accessRestriction": "WITHIN_ORGANIZATION"
+    }));
+    small_fail_snap.iam_policy = Ok(json!({
+        "bindings": [{
+            "role": "roles/backupdr.admin",
+            "members": [
+                "group:backup-admins@northwind.example",
+                "user:extra@northwind.example"
+            ]
+        }]
+    }));
+    let small_fail_res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &small_fail_snap,
+        &Parameters::default(),
+        &e8,
+    );
+    let mut tampered_overflow = assert_fits_and_replays(&small_fail_res, Outcome::Failed);
+    tampered_overflow.record["judged"]["data"]["unapprovedOmitted"] = json!(usize::MAX);
+    assert!(
+        readdress_and_verify(tampered_overflow, rules::BACKUPDR_VAULT_IAM_CONTROLS).is_err(),
+        "overflowing restrictedPrincipals.len() + unapprovedOmitted must be rejected"
+    );
+}
+
+#[test]
+fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_cleanly() {
+    // 1. Oversized settings (> 64 KiB) on a judged rule cannot fit even at keeping(0):
+    //    must fall back to export_too_large with Settings::defaults(params),
+    //    JudgedPayload::Unreadable, Outcome::InsufficientEvidence, and replay cleanly.
+    let huge_buckets: Vec<String> = (0..1800)
+        .map(|i| format!("oversized-backup-bucket-name-for-export-limit-{i:04}"))
+        .collect();
+    let huge_bucket_refs: Vec<&str> = huge_buckets.iter().map(String::as_str).collect();
+    let oversized_e8 = full_e8_settings().with_backup_buckets(&huge_bucket_refs);
+
+    let snap = empty_snapshot();
+    let res = evaluate_rule(
+        rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        &snap,
+        &Parameters::default(),
+        &oversized_e8,
+    );
+    assert_fits_and_replays(&res, Outcome::InsufficientEvidence);
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "evidence-gap-export-size" && o.label == "Evidence gap"),
+        "expected evidence-gap-export-size observation on export_too_large fallback"
+    );
+
+    // 2. Oversized settings with SettingNotSet + blocking_settings must preserve valid
+    //    blocking_settings invariants and replay cleanly when falling back to defaults.
+    let oversized_unset_retention =
+        EssentialEightSettings::defaults().with_backup_buckets(&huge_bucket_refs);
+    let unset_res = evaluate_rule(
+        rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        &snap,
+        &Parameters::default(),
+        &oversized_unset_retention,
+    );
+    assert_fits_and_replays(&unset_res, Outcome::InsufficientEvidence);
+    assert!(
+        unset_res
+            .observations()
+            .iter()
+            .any(|o| o.key == "evidence-gap-export-size" && o.label == "Evidence gap")
+    );
+
+    // 3. Oversized settings on `unread_with_settings` (`essential_eight::unread_check`) must also
+    //    fall back to `Settings::defaults(params)`, fit MAX_WORKSPACE_ID, and replay cleanly.
+    let now = run_time();
+    let unread_results = rules::unread_with_settings(
+        &project(),
+        SourceError::Unavailable,
+        &oversized_e8,
+        now,
+        now,
+    );
+    let unread_bucket = unread_results
+        .iter()
+        .find(|r| r.collection().rule.id == rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id)
+        .expect("unread_with_settings must produce STORAGE_BUCKET_LOCK_IMMUTABILITY result");
+    assert_fits_and_replays(unread_bucket, Outcome::InsufficientEvidence);
+
+    // 4. Synthetic `export_too_large` fallback for a judged rule with SettingNotSet +
+    //    invalid blocking_settings key filters out unknown keys so replay still succeeds.
+    let invalid_blocking_eval = RuleEvaluation {
+        evaluation: Evaluation {
+            outcome: Outcome::InsufficientEvidence,
+            coverage: Coverage::complete().and(true, CoverageReason::SettingNotSet),
+            facts: Vec::new(),
+        },
+        settings: Some(oversized_e8.storage_bucket_lock.clone()),
+        blocking_settings: vec!["nonexistent_key", "min_backup_retention_days"],
+        judged: Some(essential_eight::unreadable_judged("oversized test")),
+    };
+    let synthetic = fit_check_result(
+        &rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        &project(),
+        invalid_blocking_eval,
+        now,
+        now,
+    );
+    assert_fits_and_replays(&synthetic, Outcome::InsufficientEvidence);
+    assert_eq!(
+        synthetic.blocking_settings(),
+        &["min_backup_retention_days".to_owned()]
+    );
+}

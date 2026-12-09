@@ -1499,6 +1499,27 @@ fn unread_source(rule_id: &str) -> &'static str {
     }
 }
 
+/// Serializes an explicit `unreadable` replay payload for judged Essential Eight rules.
+pub(crate) fn unreadable_judged(reason: &str) -> Value {
+    let reason = if reason.trim().is_empty() {
+        "check record unreadable"
+    } else {
+        reason
+    };
+    serde_json::to_value(JudgedPayload::<()>::Unreadable(UnreadableReason {
+        reason: reason.to_owned(),
+    }))
+    .expect("unreadable judged payload must serialize")
+}
+
+/// Returns the parameter definitions for a parameterized Google Cloud Essential Eight rule, if any.
+pub(crate) fn rule_parameters(rule_id: &str) -> Option<&'static [Parameter]> {
+    PARAMETERS
+        .iter()
+        .find(|rule| rule.rule_id == rule_id)
+        .map(|rule| rule.parameters)
+}
+
 /// Builds an unreadable `@2` check result with conforming `settings` and an explicit `unreadable`
 /// replay payload so offline replay and connector-record export succeed even when auth or org walk
 /// failed before collection.
@@ -1522,35 +1543,37 @@ pub(crate) fn unread_check(
         source: format!("{source}, project {}", project.id),
         observed_at: finished_at,
     }];
-    let judged = serde_json::to_value(JudgedPayload::<()>::Unreadable(UnreadableReason {
-        reason: error.describe().to_owned(),
-    }))
-    .expect("unreadable judged payload must serialize");
-    Some(
-        CheckResult::new(
-            Collection {
-                rule: *rule,
-                target: Target {
-                    id: project.id.clone(),
-                    name: project.name.clone(),
-                },
-                run: CollectionRun {
-                    requested_scope: vec![project.id.clone()],
-                    window_from: None,
-                    as_of: finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at,
-                    finished_at,
-                },
-                coverage: Coverage::interrupted(false, error.reason()),
+    let judged = unreadable_judged(error.describe());
+    let base = CheckResult::new(
+        Collection {
+            rule: *rule,
+            target: Target {
+                id: project.id.clone(),
+                name: project.name.clone(),
             },
-            Outcome::InsufficientEvidence,
-            observations,
-            format!("{} in Google Cloud project {}.", rule.title, project.name),
-        )
-        .with_settings(rule_settings.clone())
-        .with_judged(judged),
+            run: CollectionRun {
+                requested_scope: vec![project.id.clone()],
+                window_from: None,
+                as_of: finished_at,
+                collector_version: COLLECTOR_VERSION,
+                started_at,
+                finished_at,
+            },
+            coverage: Coverage::interrupted(false, error.reason()),
+        },
+        Outcome::InsufficientEvidence,
+        observations,
+        format!("{} in Google Cloud project {}.", rule.title, project.name),
     )
+    .with_judged(judged);
+    let with_recorded = base.clone().with_settings(rule_settings.clone());
+    if crate::connector_contract::portable::fits(super::rules::MAX_WORKSPACE_ID, &with_recorded) {
+        return Some(with_recorded);
+    }
+    Some(match rule_parameters(rule.id) {
+        Some(params) => base.with_settings(Settings::defaults(params)),
+        None => with_recorded,
+    })
 }
 
 fn empty_required_list_detail(parameter: &Parameter) -> String {
@@ -1838,6 +1861,10 @@ fn restricted_backup_bindings(policy: &Value) -> Vec<(String, String)> {
 // 14 rule evaluators
 // =========================================================================
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupVaultIamInputs {
@@ -1846,6 +1873,8 @@ struct BackupVaultIamInputs {
     has_public_backup_grant: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     restricted_principals: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unapproved_omitted: usize,
 }
 
 impl BackupVaultIamInputs {
@@ -1853,9 +1882,14 @@ impl BackupVaultIamInputs {
         if self.no_active_vaults {
             return !self.has_unrestricted_vault
                 && !self.has_public_backup_grant
-                && self.restricted_principals.is_empty();
+                && self.restricted_principals.is_empty()
+                && self.unapproved_omitted == 0;
         }
-        is_strictly_sorted(&self.restricted_principals)
+        self.restricted_principals
+            .len()
+            .checked_add(self.unapproved_omitted)
+            .is_some()
+            && is_strictly_sorted(&self.restricted_principals)
             && self
                 .restricted_principals
                 .iter()
@@ -1869,10 +1903,11 @@ fn backupdr_vault_iam_outcome(inputs: &BackupVaultIamInputs, settings: &Settings
     }
     let allowlist = settings.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key);
     let has_unapproved = allowlist.as_ref().is_some_and(|approved| {
-        inputs
-            .restricted_principals
-            .iter()
-            .any(|principal| !approved.contains(principal))
+        inputs.unapproved_omitted > 0
+            || inputs
+                .restricted_principals
+                .iter()
+                .any(|principal| !approved.contains(principal))
     });
     if inputs.has_unrestricted_vault || inputs.has_public_backup_grant || has_unapproved {
         Outcome::Failed
@@ -1886,10 +1921,62 @@ fn backupdr_vault_iam_outcome(inputs: &BackupVaultIamInputs, settings: &Settings
 fn judge_backupdr_vault_iam(judged: &Judged<'_>) -> Option<Outcome> {
     match parse_judged::<BackupVaultIamInputs>(judged, PARAMETERS[0].parameters)? {
         JudgedPayload::Unreadable(_) => Some(Outcome::InsufficientEvidence),
-        JudgedPayload::Evaluated(inputs) => inputs
-            .consistent()
-            .then(|| backupdr_vault_iam_outcome(&inputs, &judged.settings)),
+        JudgedPayload::Evaluated(inputs) => {
+            if !inputs.consistent() {
+                return None;
+            }
+            if inputs.unapproved_omitted > 0
+                && judged
+                    .settings
+                    .names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)
+                    .is_none()
+            {
+                return None;
+            }
+            Some(backupdr_vault_iam_outcome(&inputs, &judged.settings))
+        }
     }
+}
+
+/// Trims unapproved principals from a serialized `BackupVaultIamInputs` judged payload while
+/// keeping every approved principal and counting omitted unapproved principals in
+/// `unapprovedOmitted`, so offline replay produces the exact same `Outcome::Failed`.
+pub(crate) fn trim_backupdr_vault_iam_judged(
+    judged: &Value,
+    settings: Option<&Settings>,
+    keep_unapproved: usize,
+) -> Option<(Value, usize)> {
+    let allowlist = settings?.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)?;
+    let JudgedPayload::Evaluated(mut inputs) =
+        serde_json::from_value::<JudgedPayload<BackupVaultIamInputs>>(judged.clone()).ok()?
+    else {
+        return None;
+    };
+    if inputs.no_active_vaults || !inputs.consistent() {
+        return None;
+    }
+    let mut kept_principals = Vec::with_capacity(inputs.restricted_principals.len());
+    let mut kept_unapproved = 0usize;
+    let mut omitted_now = 0usize;
+    for principal in inputs.restricted_principals {
+        if allowlist.contains(&principal) {
+            kept_principals.push(principal);
+        } else if kept_unapproved < keep_unapproved {
+            kept_unapproved = kept_unapproved.checked_add(1)?;
+            kept_principals.push(principal);
+        } else {
+            omitted_now = omitted_now.checked_add(1)?;
+        }
+    }
+    let total_unapproved = kept_unapproved
+        .checked_add(omitted_now)?
+        .checked_add(inputs.unapproved_omitted)?;
+    inputs.unapproved_omitted = inputs.unapproved_omitted.checked_add(omitted_now)?;
+    inputs.restricted_principals = kept_principals;
+    if !inputs.consistent() {
+        return None;
+    }
+    Some((serialize_evaluated(&inputs), total_unapproved))
 }
 
 fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> RuleEvaluation {
@@ -1915,6 +2002,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
             has_unrestricted_vault: false,
             has_public_backup_grant: false,
             restricted_principals: Vec::new(),
+            unapproved_omitted: 0,
         };
         let outcome = backupdr_vault_iam_outcome(&inputs, settings);
         return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
@@ -2017,6 +2105,7 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, settings: &Settings) -> Rule
         has_unrestricted_vault,
         has_public_backup_grant,
         restricted_principals: restricted_principals.into_iter().collect(),
+        unapproved_omitted: 0,
     };
     let outcome = backupdr_vault_iam_outcome(&inputs, settings);
     facts.extend(gap_facts(BACKUP_DR_IAM_SOURCE, &gaps));
@@ -4861,8 +4950,17 @@ fn tokenize_log_filter(input: &str) -> Option<Vec<FilterToken>> {
                 i += 1;
             }
             '-' => {
-                tokens.push(FilterToken::Minus);
-                i += 1;
+                if chars.get(i + 1) == Some(&'-') {
+                    // Cloud Logging `--` line comments run until EOL (`\n`, `\r`, or EOF).
+                    // Reference: https://cloud.google.com/logging/docs/view/logging-query-language
+                    i += 2;
+                    while i < chars.len() && chars[i] != '\n' && chars[i] != '\r' {
+                        i += 1;
+                    }
+                } else {
+                    tokens.push(FilterToken::Minus);
+                    i += 1;
+                }
             }
             ':' => {
                 tokens.push(FilterToken::Op(FilterOp::Has));
@@ -4946,6 +5044,7 @@ fn tokenize_log_filter(input: &str) -> Option<Vec<FilterToken>> {
                         chars[i],
                         '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~'
                     )
+                    && !(chars[i] == '-' && chars.get(i + 1) == Some(&'-'))
                 {
                     i += 1;
                 }
@@ -5003,6 +5102,60 @@ impl FilterParser {
             }
             _ => None,
         }
+    }
+
+    // Parses a dotted Cloud Logging field path that may mix unquoted and double-quoted segments
+    // (for example `labels."resource.type"`, `"resource"."type"`, or `labels."a.b".c`).
+    // Returns `(path, has_quoted_segment, has_unquoted_wildcard)`.
+    // Reference: https://cloud.google.com/logging/docs/view/logging-query-language
+    fn parse_field_path(&mut self) -> Option<(String, bool, bool)> {
+        let mut path;
+        let mut has_quoted = false;
+        let mut has_unquoted_star = false;
+        let mut last_was_quoted = false;
+        let mut ends_with_dot = false;
+
+        match self.tokens.get(self.pos)? {
+            FilterToken::Word(word) => {
+                path = word.clone();
+                has_unquoted_star = path.contains('*');
+                ends_with_dot = path.ends_with('.');
+                self.pos += 1;
+            }
+            FilterToken::Quoted(segment) => {
+                path = segment.clone();
+                has_quoted = true;
+                last_was_quoted = true;
+                self.pos += 1;
+            }
+            _ => return None,
+        }
+
+        loop {
+            if !last_was_quoted
+                && ends_with_dot
+                && let Some(FilterToken::Quoted(segment)) = self.tokens.get(self.pos)
+            {
+                path.push_str(segment);
+                self.pos += 1;
+                has_quoted = true;
+                last_was_quoted = true;
+                ends_with_dot = false;
+            } else if last_was_quoted
+                && let Some(FilterToken::Word(word)) = self.tokens.get(self.pos)
+                && word.starts_with('.')
+            {
+                has_unquoted_star |= word.contains('*');
+                ends_with_dot = word.ends_with('.');
+                path.push_str(word);
+                self.pos += 1;
+                last_was_quoted = false;
+            } else {
+                break;
+            }
+        }
+
+        Some((path, has_quoted, has_unquoted_star))
     }
 
     // Cloud Logging query language field-existence (`:*`) vs literal quoted `"*"`:
@@ -5122,28 +5275,35 @@ impl FilterParser {
                 }
             }
             FilterToken::Word(_) | FilterToken::Quoted(_) => {
-                let (field, field_quoted) = self.take_value()?;
+                let (field, has_quoted, has_unquoted_star) = self.parse_field_path()?;
                 let next_op = match self.peek() {
                     Some(FilterToken::Op(op)) => Some(*op),
                     _ => None,
                 };
                 if let Some(op) = next_op {
-                    if !field_quoted && field.contains('*') {
+                    if has_unquoted_star {
                         return None;
                     }
                     self.pos += 1;
-                    if self.peek() == Some(&FilterToken::LParen) {
+                    let expr = if self.peek() == Some(&FilterToken::LParen) {
                         self.pos += 1;
                         let expr = self.parse_value_and(&field, op)?;
                         if self.peek() != Some(&FilterToken::RParen) {
                             return None;
                         }
                         self.pos += 1;
-                        Some(expr)
+                        expr
                     } else {
                         let (value, is_quoted) = self.take_value()?;
-                        Self::build_comparison(field, op, value, is_quoted)
-                    }
+                        Self::build_comparison(field, op, value, is_quoted)?
+                    };
+                    // Keep field paths containing any quoted segment apart from modeled fields so
+                    // keys such as `labels."resource.type"` or `"resource.type"` stay undecided.
+                    Some(if has_quoted {
+                        FilterExpr::Unknown
+                    } else {
+                        expr
+                    })
                 } else {
                     Some(FilterExpr::Unknown)
                 }
@@ -6655,5 +6815,7 @@ pub(crate) fn evaluate(
     })
 }
 
+#[cfg(test)]
+mod sink_filter_tests;
 #[cfg(test)]
 mod tests;
