@@ -60,7 +60,8 @@ pub fn canonical_base_url(origin: &Url) -> String {
 /// Validates an operator-configured 1Password API base URL: must be one of the four official HTTPS
 /// origins with no path, query, fragment, userinfo or explicit port.
 pub fn parse_region_origin(value: &str) -> Option<(Url, &'static str)> {
-    let url = Url::parse(value.trim()).ok()?;
+    let trimmed = value.trim();
+    let url = Url::parse(trimmed).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
@@ -69,6 +70,14 @@ pub fn parse_region_origin(value: &str) -> Option<(Url, &'static str)> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
+        return None;
+    }
+    let canonical = canonical_base_url(&url);
+    let normalized = trimmed
+        .strip_suffix('/')
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase();
+    if normalized != canonical {
         return None;
     }
     let label = region_label(&url)?;
