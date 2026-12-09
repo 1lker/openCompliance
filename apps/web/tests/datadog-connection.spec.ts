@@ -286,7 +286,8 @@ test("renders connected pass state with site, retention, tests, indexes, archive
     .toHaveAttribute("href", ruleHref);
   await expect(testsTable.getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", "/evidence?check=chk-datadog-latest");
-  await expect(testsTable.locator('[data-status-form="badge"]')).toHaveCount(1);
+  await expect(testsTable.locator('[data-status-form="done"]')).toHaveCount(1);
+  await expect(testsTable.locator('[data-status-form="done"]')).toContainText("Passed");
 
   // Observed log posture: indexes (Standard, Flex Logs, effective), archives, detection rules & severity breakdown.
   const postureRegion = page.getByRole("region", { name: "Observed log posture" });
