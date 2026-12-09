@@ -3,6 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
+import { Identifier } from "../ui/Identifier";
 import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { JiraAuthMode, JiraScope } from "./transport";
@@ -35,10 +36,9 @@ function authModeLabel(authMode: JiraAuthMode | null): string {
   return "Token file on the server";
 }
 
-export function jiraSiteLabel(siteUrl: string | null, cloudId: string | null): string | null {
-  if (siteUrl) return siteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  if (cloudId) return cloudId;
-  return null;
+export function jiraSiteHost(siteUrl: string | null): string | null {
+  const host = siteUrl?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "").trim() ?? "";
+  return host.length > 0 ? host : null;
 }
 
 /**
@@ -63,6 +63,7 @@ export default function JiraAccessRegion({
 }) {
   const narrow = useIsNarrow();
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_JIRA_SCOPES;
+  const hasSiteHost = jiraSiteHost(siteUrl) !== null;
 
   return (
     <Region
@@ -73,9 +74,9 @@ export default function JiraAccessRegion({
       {configured && (
         <Facts placement="page" aria-label="Credential model">
           <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
-          {cloudId && siteUrl && (
+          {cloudId && hasSiteHost && (
             <MetadataListItem label="Cloud ID">
-              <MachineText><BreakAtSeparators value={cloudId} /></MachineText>
+              <Identifier value={cloudId} label="cloud ID" />
             </MetadataListItem>
           )}
         </Facts>

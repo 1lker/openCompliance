@@ -19,6 +19,7 @@ import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-c
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
@@ -40,7 +41,7 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import JiraAccessRegion, { jiraSiteLabel } from "./JiraAccessRegion";
+import JiraAccessRegion, { jiraSiteHost } from "./JiraAccessRegion";
 import JiraNotice, { PARAMETER_LABELS, type DataFailure } from "./JiraNotice";
 import JiraTicketsRegion from "./JiraTicketsRegion";
 import { jiraConnectionKeys, jiraConnectionQuery, jiraTestsQuery } from "./queries";
@@ -568,14 +569,18 @@ export default function JiraConnection({ access }: {
     }
     : null;
 
-  const siteLabel = jiraSiteLabel(connection.siteUrl, connection.cloudId);
+  const siteHost = jiraSiteHost(connection.siteUrl);
   const facts = (
     <ContentStack as="section" aria-label="Connection">
       <Facts placement="page">
         <MetadataListItem label="Site">
-          {siteLabel
-            ? <MachineText><BreakAtSeparators value={siteLabel} /></MachineText>
-            : "Not available"}
+          {siteHost ? (
+            <MachineText><BreakAtSeparators value={siteHost} /></MachineText>
+          ) : connection.cloudId ? (
+            <Identifier value={connection.cloudId} label="cloud ID" />
+          ) : (
+            "Not available"
+          )}
         </MetadataListItem>
         <MetadataListItem label="Schedule">
           {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}

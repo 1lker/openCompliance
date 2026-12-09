@@ -270,8 +270,7 @@ export default function JiraTicketsRegion({
 
       {assessment?.issueLinkingDisabled && (
         <Text color="secondary">
-          Jira Issue Linking is disabled on this site, so linked pull requests could not be read; approval checks
-          completed normally.
+          Jira Issue Linking is disabled on this site, so linked pull requests could not be read.
         </Text>
       )}
     </Region>

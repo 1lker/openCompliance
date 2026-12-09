@@ -326,6 +326,7 @@ test("renders a passing run with approved ticket evidence, linked PR, test links
   await expect(row.locator('[data-status-form="done"]')).toHaveCount(1);
 
   const accessRegion = page.getByRole("region", { name: "Access" });
+  await expect(accessRegion.getByRole("button", { name: "Copy cloud ID" })).toBeVisible();
   await expect(accessRegion.locator('[data-status-form="on"]')).toHaveCount(3);
   await expectAccessible(page);
 });
@@ -700,6 +701,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(ticketsRegion).toContainText("1 of 1 approved");
   await expect(ticketsRegion).toContainText(/Issue Linking is disabled/i);
   await expect(ticketsTable.getByRole("row").filter({ hasText: "ENG-301" })).toContainText("Workflow transition");
+  const connectionFacts = page.locator('section[aria-label="Connection"]');
+  await expect(connectionFacts.getByRole("button", { name: "Copy cloud ID" })).toBeVisible();
   await expect(accessRegion.locator("dl dt", { hasText: /^Cloud ID$/ })).toHaveCount(0);
   const jsmScopeItem = accessRegion.getByRole("listitem").filter({ hasText: "read:servicedesk-request" });
   await expect(jsmScopeItem.locator('[data-status-form="plain"]')).toHaveCount(1);
@@ -738,9 +741,8 @@ test("surfaces load error retry, token failure, missing scope, unreadable listin
   await expect(pageMainStatuses(page).first()).not.toContainText("Set test settings");
   await expect(page.getByRole("link", { name: "the test's Settings page" })).toHaveAttribute("href", SETTINGS_HREF);
   await expect(ticketsRegion).toContainText(/overlap/i);
-  const connectionFacts = page.locator('section[aria-label="Connection"]');
   await expect(connectionFacts).toContainText("Not available");
-  await expect(connectionFacts.locator("code", { hasText: "Not available" })).toHaveCount(0);
+  await expect(connectionFacts.getByRole("button", { name: "Copy cloud ID" })).toHaveCount(0);
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {

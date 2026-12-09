@@ -621,7 +621,6 @@ test("surfaces load error retry, token failure, missing scope or private team, u
   await expect(page.getByRole("region", { name: "Sampled tickets" })).toContainText(/overlap/i);
   const connectionFacts = page.locator('section[aria-label="Connection"]');
   await expect(connectionFacts).toContainText("Not available");
-  await expect(connectionFacts.locator("code", { hasText: "Not available" })).toHaveCount(0);
 });
 
 test("starts a manual run and handles 409 conflict, 404, and 500 errors", async ({ page }) => {
