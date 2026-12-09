@@ -114,7 +114,10 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("48,213 MiB free");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
-  await expect(page.getByText("9 items tested, 2 need attention.")).toBeVisible();
+  const facts = page.locator("dl").first();
+  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result"]);
+  await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
+  await expect(facts).toContainText("9 items tested, 2 need attention.");
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toBeVisible();
   await expect(nextStep.getByRole("link")).toHaveCount(0);
@@ -301,9 +304,13 @@ test("uses Run again in the header, links to Connectors, and names no server var
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
   const signingGroup = signingSection.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true });
+  await expect(signingGroup.locator('a[href="/setup-check"]')).toHaveCount(0);
   await expect(signingGroup.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
+  await expect(signingGroup).toContainText(/encryption secret file/i);
+  await expect(signingGroup).not.toContainText(/32 bytes/i);
+  await expectAccessible(page);
 });
 
 test("keeps the older signing keys readable and a failed load retryable while signing is not set up", async ({ page }) => {
