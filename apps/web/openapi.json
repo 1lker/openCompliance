@@ -133439,7 +133439,13 @@
           "respond",
           "collect_evidence",
           "publish_policy",
-          "complete_setup"
+          "complete_setup",
+          "open_processing_activity",
+          "open_data_subject_request",
+          "open_vulnerability",
+          "open_change_record",
+          "open_incident",
+          "open_incident_follow_up"
         ]
       },
       "WorkGroup": {
@@ -133636,7 +133642,13 @@
           "review_follow_up",
           "setup_evidence",
           "setup_policy",
-          "setup_step"
+          "setup_step",
+          "processing_activity",
+          "data_subject_request",
+          "vulnerability",
+          "change_record",
+          "security_incident",
+          "incident_follow_up"
         ]
       },
       "WorkState": {

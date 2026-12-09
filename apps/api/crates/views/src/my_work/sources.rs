@@ -18,6 +18,11 @@ mod risk_acceptances;
 pub(super) mod setup;
 mod vendor_certificates;
 mod vendor_reviews;
+mod change_records;
+mod data_subject_requests;
+mod incidents;
+mod processing_activities;
+mod vulnerabilities;
 
 /// Every kind of work in the queue. Add a work type by writing one source module and listing it here.
 pub const SOURCES: &[&Source] = &[
@@ -51,4 +56,10 @@ pub const SOURCES: &[&Source] = &[
     &setup::POLICIES,
     &setup::PROGRAM_STEPS,
     &setup::CONNECTOR_STEP,
+    &processing_activities::SOURCE,
+    &data_subject_requests::SOURCE,
+    &vulnerabilities::SOURCE,
+    &change_records::SOURCE,
+    &incidents::BREACHES,
+    &incidents::FOLLOW_UPS,
 ];

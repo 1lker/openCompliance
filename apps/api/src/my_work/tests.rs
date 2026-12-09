@@ -16,6 +16,7 @@ use crate::{
 mod github_installation;
 mod operator_queue;
 mod queue;
+mod registers;
 mod review_follow_ups;
 pub(crate) mod seed;
 mod setup;
@@ -160,6 +161,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "remediation_task",
             "corrective_action",
             "setup_evidence",
+            "data_subject_request",
         ]
     );
 }
