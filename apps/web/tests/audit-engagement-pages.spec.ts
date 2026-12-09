@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { CollectionWindow } from "../src/audit-engagements/githubWindowTransport";
+import { exceptionReasons, type CheckException } from "../src/check-exceptions/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
 import { person } from "./support/people";
@@ -776,4 +777,93 @@ test("EngagementPeek Open full record opens in-app on plain click and leaves mod
   await expect(page.getByRole("heading", { name: activeEngagement.title, level: 1 })).toBeVisible();
   await expect(peek).toHaveCount(0);
   expect(await page.evaluate(() => (window as Window & { __spaMarker?: string }).__spaMarker)).toBe("kept");
+});
+
+test("shows a pinned check exception's reason code alongside its rationale and handles legacy null codes", async ({ page }) => {
+  await mockSession(page, reviewer);
+  const approver = person("omar-haddad", "Omar Haddad");
+  const digestB = `sha256:${"b".repeat(64)}`;
+  const failedCheck: Check = { ...sampleCheck, status: "failed" };
+  const legacyCheck: Check = { ...sampleCheck, id: "check-2", title: "Legacy review check", status: "failed" };
+  const structuredException: CheckException = {
+    id: "42",
+    ownerMemberId: operator.memberId,
+    owner: priya,
+    proposedByMemberId: operator.memberId,
+    proposedBy: priya,
+    proposedAt: "2026-10-12T11:00:00Z",
+    reasonCode: "SHARED_CLOUD_PLATFORM_LIMITATION",
+    reason: "Shared SaaS admin tier enforces a fixed MFA architecture boundary.",
+    expiresAt: "2037-12-01T00:00:00Z",
+    state: "approved",
+    decision: {
+      decision: "approved",
+      reason: "Provider SOC 2 report covers the boundary.",
+      decidedByMemberId: approver.id,
+      decidedBy: approver,
+      decidedAt: "2026-10-12T12:00:00Z",
+      decidedAs: "operator",
+      singleOperator: false,
+    },
+  };
+  const legacyException: CheckException = {
+    ...structuredException,
+    id: "41",
+    reasonCode: null,
+    reason: "Pre-migration exception rationale without a code.",
+  };
+
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: reviewer, engagements: [activeEngagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      engagement: activeEngagement,
+      reviewers: [],
+      selections: [
+        { kind: "check", checkId: failedCheck.id, evidenceRevisionDigest: digestA, title: failedCheck.title },
+        { kind: "check", checkId: legacyCheck.id, evidenceRevisionDigest: digestB, title: legacyCheck.title },
+      ],
+      reviewSummary: { accepted: 0, waitingForReview: 2, flagged: 0 },
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      evidenceRevisionDigest: digestA,
+      captureDigest: null,
+      evidence: failedCheck,
+      exception: structuredException,
+      coveredBy: null,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/checks/check-2/revisions/*", (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      evidenceRevisionDigest: digestB,
+      captureDigest: null,
+      evidence: legacyCheck,
+      exception: legacyException,
+      coveredBy: null,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
+    json: { access: reviewer, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/audit-engagements?engagement=eng-1");
+  const pinnedList = page.getByRole("list", { name: "Pinned checks and reports" });
+  await pinnedList.getByRole("link", { name: failedCheck.title }).click();
+
+  const exceptionRegion = page.getByRole("region", { name: "Exception", exact: true });
+  await expect(exceptionRegion).toBeVisible();
+  await expect(exceptionRegion).toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
+  await expect(exceptionRegion).toContainText(structuredException.reason);
+  await expect(exceptionRegion).toContainText(structuredException.decision!.reason);
+
+  await pinnedList.getByRole("link", { name: legacyCheck.title }).click();
+  await expect(exceptionRegion).toContainText(legacyException.reason);
+  await expect(exceptionRegion).not.toContainText(exceptionReasons.SHARED_CLOUD_PLATFORM_LIMITATION.label);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });

@@ -27,7 +27,7 @@ use crate::{
     control_register::{
         ControlActivity, ControlDefinition, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, invalid,
         not_found, positive_id, record_activity,
-        revisions::{insert_revision, require_control},
+        revisions::{current_head, insert_revision, require_control},
     },
     errors,
     framework_packs::{Origin, WriteBinding},
@@ -544,12 +544,12 @@ pub async fn apply(
     {
         return Err(invalid());
     }
-    let (mut definition, _) = current(connection, &member, control_id).await?;
+    let mut head = current_head(connection, &member, control_id).await?;
     for field in &input.fields {
-        *field.of_control(&mut definition) = field.of_entry(entry).to_owned();
+        *field.of_control(&mut head.definition) = field.of_entry(entry).to_owned();
     }
-    definition.normalize()?;
-    require_owner(connection, &member, &definition.owner_member_id).await?;
+    head.definition.normalize()?;
+    require_owner(connection, &member, &head.definition.owner_member_id).await?;
     let revision = update
         .current_revision
         .checked_add(1)
@@ -559,7 +559,8 @@ pub async fn apply(
         &member,
         control_id,
         revision,
-        &definition,
+        &head.definition,
+        head.review_interval_months,
         &request_id,
     )
     .await?;

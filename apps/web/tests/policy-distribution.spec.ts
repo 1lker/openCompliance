@@ -775,7 +775,7 @@ test("operator reassigns a recipient, sends reminders, excludes with reason, and
     await expect.poll(() => exportFormats).toEqual(["csv", "json"]);
 });
 
-test("404 deep-linked policy shows failure toast, clears URL parameter, and keeps the Policies register usable", async ({
+test("404 deep-linked policy shows not-found state with a link back to the Policies register", async ({
   page,
 }) => {
   await routePolicyBase(page);
@@ -784,9 +784,12 @@ test("404 deep-linked policy shows failure toast, clears URL parameter, and keep
   );
 
   await page.goto("/policies?policy=999999&tab=acknowledgements");
-  await expect(notifications(page).getByText("Could not open the linked policy.", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/policies$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
+  const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
+  await expect(backLink).toHaveAttribute("href", "/policies");
+  await backLink.click();
+  await expect(page).toHaveURL(/\/policies$/);
 
   const registerTable = page.getByRole("table", { name: "Policies" });
   await expect(registerTable).toBeVisible();
@@ -977,7 +980,7 @@ test("policy library deep-links to page 2 and closes cleanly via browser back an
     .getByRole("table", { name: "Policies" })
     .getByRole("button", { name: "Data retention policy", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/policies\?policy=50/);
+  await expect(page).toHaveURL(/\/policies\/50$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Data retention policy", exact: true }),
   ).toBeVisible();
@@ -1894,7 +1897,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
 
   await page.goto("/policies");
   await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/policies\\?policy=${POLICY_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
 
   holdAssignSubmit = true;
   await page.getByRole("button", { name: "Assign", exact: true }).click();
@@ -1911,7 +1914,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
 
   holdSettingsSubmit = true;
   await page.getByRole("table", { name: "Policies" }).getByRole("button", { name: POLICY_TITLE, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/policies\\?policy=${POLICY_ID}$`));
+  await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Distribution settings" }).click();
   const settingsDialog = page.getByRole("dialog", { name: "Distribution settings" });

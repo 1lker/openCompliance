@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -23,10 +23,14 @@ function keepListedExceptions(latest: Risk, listed?: Risk): Risk {
 
 export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
-  const accessFailure = useCallback((failure: unknown) => {
+  const paged = usePagedRecordsQuery(riskRegisterKeys.risks(access), read);
+  const { rejectScope: withdrawScope } = paged;
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!withdrawScope(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
-  }, [onAccessChange]);
-  const records = usePagedRecordsQuery(riskRegisterKeys.risks(access), read, accessFailure);
+    return true;
+  }, [onAccessChange, withdrawScope]);
+  const records = useMemo(() => ({ ...paged, withdrawScope, rejectScope }), [paged, withdrawScope, rejectScope]);
   const queryClient = useQueryClient();
   const saveRisk = useMutation({
     mutationFn: ({ reference, input, requestId, signal }: {
@@ -58,7 +62,11 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     }
   }
 
-  async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
+  async function act(
+    run: (signal: AbortSignal) => Promise<unknown>,
+    onFailure: (failure: unknown) => void,
+    handleScope: (failure: unknown) => boolean = records.rejectScope,
+  ) {
     const signal = records.mutationSignal();
     if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
@@ -67,7 +75,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     try {
       await run(signal);
     } catch (failure) {
-      if (!signal.aborted && !records.rejectScope(failure)) onFailure(failure);
+      if (!signal.aborted && !handleScope(failure)) onFailure(failure);
     } finally {
       if (!signal.aborted) {
         pending.current = false;
@@ -135,7 +143,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
       } else {
         setError("Could not save the risk. Try again.");
       }
-    });
+    }, records.withdrawScope);
   }
 
   function reload() {

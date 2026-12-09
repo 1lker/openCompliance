@@ -132,12 +132,6 @@ export function DataSubjectRequestDetailPage({
     if (loadedId) headingRef.current?.focus();
   }, [loadedId]);
 
-  useEffect(() => {
-    if (isAuthError(query.error)) {
-      onAccessChange(query.error);
-    }
-  }, [query.error, onAccessChange]);
-
   const crumbs = (
     <Breadcrumbs label="Data subject request navigation">
       <BreadcrumbItem
