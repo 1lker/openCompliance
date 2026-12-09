@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { WorkspaceAccess } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
-import { isNotFoundError, type ApiError } from "../shared/apiError";
+import { isNotFoundError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -118,7 +118,7 @@ type SearchedPage = CustomCatalogPage & { search: string };
  * The catalog's custom rules, one server page at a time. Page n reads after the cursor that ended page n - 1, so
  * the cursors of the pages before the open one are kept; a new search, and clearing one, starts again at page 1.
  */
-export function useCustomCatalog(access: WorkspaceAccess, search: string, _onAccessChange?: (error?: ApiError) => void) {
+export function useCustomCatalog(access: WorkspaceAccess, search: string) {
   const needle = search.trim();
   const [paging, setPaging] = useState<{ search: string; cursors: string[] }>({ search: "", cursors: [] });
   if (paging.search !== needle) setPaging({ search: needle, cursors: [] });
@@ -153,7 +153,7 @@ export function useCustomCatalog(access: WorkspaceAccess, search: string, _onAcc
 }
 
 /** A custom rule's record with one page of its results, newest first. */
-export function useCustomRule(access: WorkspaceAccess, ruleId: string, _onAccessChange?: (error?: ApiError) => void) {
+export function useCustomRule(access: WorkspaceAccess, ruleId: string) {
   // Page n of the results reads after the cursor that ended page n - 1.
   const [cursors, setCursors] = useState<string[]>([]);
   const after = cursors.at(-1) ?? null;

@@ -271,6 +271,10 @@ test("a rule the workspace does not have, or the reviewer may not read, opens as
   await mockCatalog(page, reviewer, []);
   await page.goto("/?view=tests&custom=keys.rotation");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  const backToTests = page.getByRole("link", { name: "Back to tests", exact: true });
+  await expect(backToTests).toBeVisible();
+  await expect(backToTests).toHaveAttribute("href", "/tests");
+  await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Custom rule unavailable" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
 });
@@ -588,6 +592,8 @@ test("a rule's record that stops answering for the viewer withdraws what it show
   gone = true;
   // Page 1 is read again on the way back, and the rule is no longer there.
   await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(page.getByRole("link", { name: "Back to tests", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 2, name: "Custom rule unavailable" })).toBeVisible();
   await expect(page.getByText(/-db/)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: restore.title })).toHaveCount(0);
@@ -822,6 +828,49 @@ for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/]]
     expect(writes).toHaveLength(1);
   });
 }
+
+test("a define that answers with an unreadable reply closes the drawer and waits for manual access recheck", async ({ page }) => {
+  await page.clock.install();
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  const { writes, catalogReads } = await mockCatalog(page, operator, [reported], {
+    define: () => ({ status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" }),
+  });
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
+  const beforeSession = sessionReads;
+  const beforeCatalog = catalogReads.length;
+
+  const drawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+
+  const alert = region.getByRole("alert").filter({ hasText: /\S/ });
+  const recheck = region.getByRole("button", { name: "Recheck access", exact: true });
+  await expect(drawer).toHaveCount(0);
+  await expect(alert).toBeVisible();
+  await expect(recheck).toBeVisible();
+  await expect(region.getByRole("table")).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+
+  await page.clock.fastForward(300);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(sessionReads).toBe(beforeSession);
+  expect(catalogReads).toHaveLength(beforeCatalog);
+
+  await recheck.click();
+  await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  expect(sessionReads).toBe(beforeSession + 1);
+  expect(catalogReads).toHaveLength(beforeCatalog + 1);
+});
 
 test("an operator who does not manage the program reads custom rules but defines none", async ({ page }) => {
   await signIn(page, controlOwner);

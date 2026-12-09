@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -73,7 +72,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   useOwnPageHeader(true);
-  const detail = useCustomRule(access, ruleId, onAccessChange);
+  const detail = useCustomRule(access, ruleId);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
@@ -105,7 +104,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         <Banner
           status="warning"
           role="alert"
-          title={<Heading level={2}>Custom rule unavailable</Heading>}
+          title="Custom rule unavailable"
           description="Could not confirm access to this custom rule in this workspace."
           endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
