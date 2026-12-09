@@ -79,13 +79,13 @@ const labels: Record<WorkspaceView, string> = {
   "trust-center": "Loading Trust Center",
 };
 
-const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number }> = {
+const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number; filters?: number }> = {
   overview: { kind: "overview" },
   evidence: { kind: "split" },
   engagements: { kind: "register", rows: 5 },
   findings: { kind: "register", rows: 5 },
   "internal-audits": { kind: "register", rows: 5 },
-  controls: { kind: "register", rows: 5 },
+  controls: { kind: "register", rows: 5, filters: 5 },
   "program-scope": { kind: "register", rows: 5 },
   "risk-register": { kind: "register", rows: 5 },
   incidents: { kind: "register", rows: 5 },
@@ -159,8 +159,8 @@ export function CheckDetailPending() {
 
 export function WorkspacePending({ view }: { view?: WorkspaceView }) {
   if (!view) return <PageSkeleton kind="record" label="Loading page" />;
-  const { kind, rows } = skeletonKind[view];
-  return <PageSkeleton kind={kind} label={labels[view]} rows={rows} />;
+  const { kind, rows, filters } = skeletonKind[view];
+  return <PageSkeleton kind={kind} label={labels[view]} rows={rows} filters={filters} />;
 }
 
 export function WorkspaceEntryPending({ appearanceMenu }: { appearanceMenu: ReactNode }) {
