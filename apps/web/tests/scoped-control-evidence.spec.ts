@@ -131,9 +131,12 @@ function readinessPayload(
   };
 }
 
-async function mockOverviewShell(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
-  // Every read the test does not name is withdrawn, so only the section under test can fail the page.
+/** Withdraws every read a test does not name, so only the section under test can fail Home's banner. Register it first. */
+async function withdrawUnnamedReads(page: Page) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+}
+
+async function mockOverviewShell(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
   await page.route("**/api/session", (route) => {
     const access = getAccess();
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -545,6 +548,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
 });
 
 test("paginates scoped controls, resets on snapshot changes, and preserves keyboard focus across stale responses", async ({ page }) => {
+  await withdrawUnnamedReads(page);
   await mockOverviewShell(page);
   const heldPageThree = deferred();
   const heldSwitch = deferred();
@@ -1008,6 +1012,7 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
 });
 
 test("keeps the last readiness on a failed manual refresh under Home's one banner and recovers on Retry", async ({ page }) => {
+  await withdrawUnnamedReads(page);
   await mockOverviewShell(page);
   let scopeReads = 0;
   let readinessReads = 0;
@@ -1047,7 +1052,7 @@ test("keeps the last readiness on a failed manual refresh under Home's one banne
   await expect(scopeError).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByText("Not available", { exact: true })).toBeVisible();
-  await scopeError.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
 
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
@@ -1060,7 +1065,7 @@ test("keeps the last readiness on a failed manual refresh under Home's one banne
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
   await expect(section.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
 
-  await refreshBanner.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
