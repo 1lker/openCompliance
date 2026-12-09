@@ -467,7 +467,8 @@ test("applying a library update says it updated the items, with the interval the
   const section = await openControl(page);
   await section.getByRole("button", { name: "Review items" }).click();
   const drawer = page.getByRole("dialog", { name: "Starter library items" });
-  await expect(drawer.getByText("Recurring evidence · Every quarter · IT · Suggested")).toBeVisible();
+  await expect(drawer.getByText("Recurring evidence")).toBeVisible();
+  await expect(drawer.getByText("Every quarter")).toBeVisible();
   await expect(drawer.getByText(/adding it takes the new text/)).toHaveCount(0);
   await drawer.getByRole("button", { name: "Apply chosen items" }).click();
   await expect(drawer).toHaveCount(0);

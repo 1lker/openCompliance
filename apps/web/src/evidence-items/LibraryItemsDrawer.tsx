@@ -2,7 +2,7 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
-import { TightStack } from "../ui/layout";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
@@ -32,6 +32,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
     });
   }, [changes]);
   const hasOffers = changes.length > 0;
+  const hasUpdates = changes.some((change) => change.change === "changed");
   const chosen = changes.map((change) => change.libraryItemId).filter((id) => !skipped.includes(id));
   const isDirty = chosen.length < changes.length;
   return (
@@ -50,6 +51,11 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       error={error}
       disabledReason={hasOffers && chosen.length === 0 ? "Choose at least one item." : undefined}
     >
+      {hasUpdates && (
+        <Text as="p" color="secondary">
+          Updated in the library. Applying it records the new text as a new revision.
+        </Text>
+      )}
       {hasOffers ? (
         <CheckboxList label="Evidence items" isLabelHidden value={chosen} hasDividers isDisabled={busy}
           onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
@@ -58,13 +64,16 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
               label={<Text as="span" weight="semibold" dir="auto">{change.shipped.name}</Text>}
               description={(
                 <TightStack>
-                  <Text type="supporting" color="secondary">
-                    {ITEM_TYPE_LABELS[change.shipped.type]} · {cadenceText(change.shipped)} · {change.shipped.providingRole} · {ITEM_NEED_LABELS[change.shipped.need]}
-                  </Text>
+                  <InlineFacts
+                    items={[
+                      change.change === "changed" && "Updated",
+                      ITEM_TYPE_LABELS[change.shipped.type],
+                      cadenceText(change.shipped),
+                      change.shipped.providingRole,
+                      ITEM_NEED_LABELS[change.shipped.need],
+                    ]}
+                  />
                   <Text dir="auto">{change.shipped.description}</Text>
-                  {change.change === "changed" && (
-                    <Text color="secondary">Updated in the library. Applying it records the new text as a new revision.</Text>
-                  )}
                 </TightStack>
               )} />
           ))}
