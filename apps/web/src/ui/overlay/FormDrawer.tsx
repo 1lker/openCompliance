@@ -1,4 +1,3 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
@@ -8,14 +7,23 @@ import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
-  createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { clearToasts } from "../feedback";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
+import { ConfirmDialog } from "./Dialogs";
+import {
+  OverlayPresenceReset,
+  useDrawerPresenceSync,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+} from "./OverlayPresence";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
+
+export const DRAWER_CLOSING_ATTR = "data-oc-drawer-closing";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true };
@@ -74,31 +82,68 @@ export function FormDrawer({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const [confirming, setConfirming] = useState(false);
   /** A link followed while input had changed: it is followed once the operator discards the input. */
   const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
-  const blocked = Boolean(disabledReason) || isSubmitDisabled;
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+
   const setFormNode = useCallback((node: HTMLElement | null) => {
     if (formRef) formRef.current = node instanceof HTMLFormElement ? node : null;
-    dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;
-  }, [formRef]);
+    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
+    dialogElRef.current = dialog;
+    syncDrawerDialog(dialog);
+  }, [formRef, syncDrawerDialog]);
+
   useEffect(() => {
-    if (isOpen) clearToasts();
+    if (effectiveOpen) clearToasts();
     else setConfirming(false);
-  }, [isOpen]);
+  }, [effectiveOpen]);
+
+  useLayoutEffect(() => {
+    if (effectiveOpen) {
+      dialogElRef.current?.removeAttribute(DRAWER_CLOSING_ATTR);
+      return;
+    }
+    const dialog = dialogElRef.current;
+    if (!dialog || !dialog.isConnected || !dialog.open) return;
+    dialog.setAttribute(DRAWER_CLOSING_ATTR, "true");
+    const clear = () => dialog.removeAttribute(DRAWER_CLOSING_ATTR);
+    dialog.addEventListener("close", clear, { once: true });
+    return () => {
+      dialog.removeEventListener("close", clear);
+      dialog.removeAttribute(DRAWER_CLOSING_ATTR);
+    };
+  }, [effectiveOpen]);
+
+  const retained = useRetainedWhileOpen(effectiveOpen, {
+    title,
+    subtitle,
+    size,
+    submitLabel,
+    cancelLabel,
+    error,
+    disabledReason,
+    secondaryActions,
+    controlSize,
+    hasSubmit: Boolean(onSubmit),
+    children,
+  });
+
+  const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 
   function requestClose() {
-    if (isSubmitting) return;
+    if (isSubmitting || !effectiveOpen) return;
     if (isDirty) setConfirming(true);
     else onClose();
   }
 
   /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
   function guardLink(event: MouseEvent) {
-    if (!isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
     if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
     event.preventDefault();
@@ -121,48 +166,53 @@ export function FormDrawer({
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
-    if (!isSubmitting && !blocked) onSubmit?.();
+    if (effectiveOpen && !isSubmitting && !blocked) onSubmit?.();
   }
 
   return (
-    <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
-        <SizeProvider value={controlSize ?? null}>
-          <Layout
-            header={<DrawerHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
-            content={(
-              <LayoutContent>
-                <FormLayout defaultOptionality="required">
-                  {error && <Banner status="error" role="alert" title={error} />}
-                  <FooterSlot.Provider value={footerSlot}>{children}</FooterSlot.Provider>
-                </FormLayout>
-              </LayoutContent>
-            )}
-            footer={(
-              <LayoutFooter hasDivider>
-                <VStack gap={2}>
-                  <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
-                  {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
-                  <Actions align="end">
-                    <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                    {secondaryActions}
-                    {onSubmit && submitLabel && (
-                      <Button type="submit" label={submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
-                    )}
-                  </Actions>
-                </VStack>
-              </LayoutFooter>
-            )}
-          />
-        </SizeProvider>
-      </VStack>
-      {confirming && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open) { setConfirming(false); leaving.current = null; } }}
-          title="Discard changes?" description={`What you entered in ${title} will be lost.`}
-          actionLabel="Discard changes" cancelLabel="Keep editing"
-          onAction={discard} />
-      )}
+      <OverlayPresenceReset>
+        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={onFormChange} onClickCapture={guardLink} {...noValidate}>
+          <SizeProvider value={retained.controlSize ?? null}>
+            <Layout
+              header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
+              content={(
+                <LayoutContent>
+                  <FormLayout defaultOptionality="required">
+                    {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+                    <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
+                  </FormLayout>
+                </LayoutContent>
+              )}
+              footer={(
+                <LayoutFooter hasDivider>
+                  <VStack gap={2}>
+                    <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
+                    {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
+                    <Actions align="end">
+                      <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                      {retained.secondaryActions}
+                      {retained.hasSubmit && retained.submitLabel && (
+                        <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+                      )}
+                    </Actions>
+                  </VStack>
+                </LayoutFooter>
+              )}
+            />
+          </SizeProvider>
+        </VStack>
+        <ConfirmDialog
+          isOpen={confirming}
+          onClose={() => { setConfirming(false); leaving.current = null; }}
+          title="Discard changes?"
+          description={`What you entered in ${retained.title} will be lost.`}
+          actionLabel="Discard changes"
+          cancelLabel="Keep editing"
+          onConfirm={discard}
+        />
+      </OverlayPresenceReset>
     </Drawer>
   );
 }

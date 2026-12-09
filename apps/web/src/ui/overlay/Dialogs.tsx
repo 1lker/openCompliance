@@ -7,12 +7,55 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useRef, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
+import {
+  OverlayPresenceReset,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+} from "./OverlayPresence";
+import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
+
+/** Tracks `<dialog>` elements already claimed by mounted `ConfirmDialog` instances. */
+const claimedAlertDialogs = new Set<HTMLDialogElement>();
+
+function findAlertDialogElement(
+  anchor: HTMLElement | null,
+  expectedTitle: string,
+): HTMLDialogElement | null {
+  const sibling = anchor?.nextElementSibling;
+  if (sibling instanceof HTMLDialogElement) return sibling;
+  const nested = sibling?.querySelector<HTMLDialogElement>("dialog") ?? null;
+  if (nested) return nested;
+
+  if (typeof document === "undefined") return null;
+  const openAlerts = Array.from(
+    document.querySelectorAll<HTMLDialogElement>('dialog[role="alertdialog"][open], dialog.astryx-alert-dialog[open]'),
+  );
+  for (let i = openAlerts.length - 1; i >= 0; i -= 1) {
+    const candidate = openAlerts[i];
+    if (!candidate || claimedAlertDialogs.has(candidate)) continue;
+    const heading = candidate.querySelector("h1, h2, h3");
+    if (heading?.textContent?.trim() === expectedTitle.trim()) return candidate;
+  }
+  for (let i = openAlerts.length - 1; i >= 0; i -= 1) {
+    const candidate = openAlerts[i];
+    if (candidate && !claimedAlertDialogs.has(candidate)) return candidate;
+  }
+  return null;
+}
 
 export type FormDialogProps = {
   title: string;
@@ -43,7 +86,7 @@ export type FormDialogProps = {
 /**
  * Standard form dialog (LAYOUT-SPEC §2 and §3, [B:DialogFormDialog:38, 56, 68, 77]):
  * `Dialog purpose="form" width={480}`, `Layout` with `DialogHeader`, `LayoutContent` (`gap={4}` + `FormLayout`),
- * and `LayoutFooter` holding end-aligned `Actions`.
+ * and `LayoutFooter` holding end-aligned `Actions`. Keeps content visible through its exit transition.
  */
 export function FormDialog({
   title,
@@ -66,47 +109,96 @@ export function FormDialog({
   returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  const handleExited = useCallback(() => {
+    presence?.notifyClosed(dialogElRef.current);
+  }, [presence]);
+  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+
+  const syncDialogFromNode = useCallback((node: HTMLElement | null) => {
+    const previous = dialogElRef.current;
+    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
+    if (previous && previous !== dialog) {
+      presence?.unregisterDialog(previous);
+    }
+    dialogElRef.current = dialog;
+    if (dialog) {
+      presence?.registerDialog(dialog);
+    }
+  }, [presence]);
+
   const setFormNode = useCallback((node: HTMLFormElement | null) => {
     if (formRef) formRef.current = node;
-    dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;
-  }, [formRef]);
-  const blocked = Boolean(disabledReason) || isSubmitDisabled;
-  const close = (open: boolean) => { if (!open && !isSubmitting) onClose(); };
+    syncDialogFromNode(node);
+  }, [formRef, syncDialogFromNode]);
+
+  useEffect(() => {
+    return () => {
+      if (dialogElRef.current) {
+        presence?.unregisterDialog(dialogElRef.current);
+      }
+    };
+  }, [presence]);
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      subtitle,
+      submitLabel,
+      submitVariant,
+      cancelLabel,
+      disabledReason,
+      error,
+      footer,
+      secondaryActions,
+      formAriaLabel,
+      useFormLayout,
+      children,
+      hasSubmit: Boolean(onSubmit),
+    },
+    renderedOpen,
+  );
+
+  const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
+  const close = (open: boolean) => { if (!open && !isSubmitting && !isClosing) onClose(); };
 
   function handleSubmit(event: SyntheticEvent) {
     event.preventDefault();
-    if (!isSubmitting && !blocked) onSubmit?.();
+    if (!isSubmitting && !isClosing && !blocked) onSubmit?.();
   }
 
   const body = (
     <VStack gap={4}>
-      {error && <Banner status="error" role="alert" title={error} />}
-      {useFormLayout ? <FormLayout defaultOptionality="required">{children}</FormLayout> : children}
+      {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+      {retained.useFormLayout
+        ? <FormLayout defaultOptionality="required">{retained.children}</FormLayout>
+        : retained.children}
     </VStack>
   );
 
-  const footerSlot = footer !== undefined ? (
-    footer ? (
+  const footerSlot = retained.footer !== undefined ? (
+    retained.footer ? (
       <LayoutFooter hasDivider>
-        <Actions align="end">{footer}</Actions>
+        <Actions align="end">{retained.footer}</Actions>
       </LayoutFooter>
     ) : undefined
   ) : (
     <LayoutFooter hasDivider>
       <VStack gap={2}>
-        {disabledReason && <Text type="supporting" role="status">{disabledReason}</Text>}
+        {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
         <Actions align="end">
-          <Button label={cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={() => close(false)} />
-          {secondaryActions}
-          {onSubmit && submitLabel && (
+          <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting || isClosing} onClick={() => close(false)} />
+          {retained.secondaryActions}
+          {retained.hasSubmit && retained.submitLabel && (
             <Button
               type="submit"
-              label={submitLabel}
-              variant={submitVariant}
+              label={retained.submitLabel}
+              variant={retained.submitVariant}
               isLoading={isSubmitting}
-              isDisabled={blocked}
+              isDisabled={blocked || isClosing}
             />
           )}
         </Actions>
@@ -115,27 +207,29 @@ export function FormDialog({
   );
 
   const layout = (
-    <Layout
-      header={<DialogHeader title={title} subtitle={subtitle} hasDivider onOpenChange={isSubmitting ? undefined : close} />}
-      content={<LayoutContent>{body}</LayoutContent>}
-      footer={footerSlot}
-    />
+    <OverlayPresenceReset>
+      <Layout
+        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting || isClosing ? undefined : close} />}
+        content={<LayoutContent>{body}</LayoutContent>}
+        footer={footerSlot}
+      />
+    </OverlayPresenceReset>
   );
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
-      {onSubmit ? (
+    <Dialog isOpen={renderedOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
+      {retained.hasSubmit ? (
         <form
           className="oc-dialog-form"
           ref={setFormNode}
-          aria-label={formAriaLabel}
+          aria-label={retained.formAriaLabel}
           onSubmit={handleSubmit}
           noValidate
         >
           {layout}
         </form>
       ) : (
-        <div className="oc-dialog-form">{layout}</div>
+        <div className="oc-dialog-form" ref={syncDialogFromNode}>{layout}</div>
       )}
     </Dialog>
   );
@@ -175,19 +269,72 @@ export function ConfirmDialog({
   returnFocusFallbackRef,
   onConfirm,
 }: ConfirmDialogProps) {
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+
+  const handleExited = useCallback(() => {
+    presence?.notifyClosed(dialogElRef.current);
+  }, [presence]);
+  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    { title, description, actionLabel, actionVariant, cancelLabel, error },
+    renderedOpen,
+  );
+
+  useLayoutEffect(() => {
+    if (!renderedOpen) {
+      if (dialogElRef.current) {
+        claimedAlertDialogs.delete(dialogElRef.current);
+        presence?.unregisterDialog(dialogElRef.current);
+        dialogElRef.current = null;
+      }
+      return;
+    }
+    const existing = dialogElRef.current;
+    const dialog = existing && existing.isConnected
+      ? existing
+      : findAlertDialogElement(anchorRef.current, retained.title);
+    if (dialog && dialog !== existing) {
+      if (existing) {
+        claimedAlertDialogs.delete(existing);
+        presence?.unregisterDialog(existing);
+      }
+      claimedAlertDialogs.add(dialog);
+      dialogElRef.current = dialog;
+      presence?.registerDialog(dialog);
+    }
+  }, [renderedOpen, retained.title, presence]);
+
+  useEffect(() => {
+    return () => {
+      if (dialogElRef.current) {
+        claimedAlertDialogs.delete(dialogElRef.current);
+        presence?.unregisterDialog(dialogElRef.current);
+        dialogElRef.current = null;
+      }
+    };
+  }, [presence]);
+
+  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+
   return (
-    <AlertDialog
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}
-      title={title}
-      description={error ? `${error} ${description}` : description}
-      actionLabel={actionLabel}
-      actionVariant={actionVariant}
-      cancelLabel={cancelLabel}
-      isActionLoading={isBusy}
-      onAction={onConfirm}
-    />
+    <>
+      <span ref={anchorRef} hidden />
+      <AlertDialog
+        isOpen={renderedOpen}
+        onOpenChange={(open) => { if (!open && !isBusy && !isClosing) onClose(); }}
+        title={retained.title}
+        description={retained.error ? `${retained.error} ${retained.description}` : retained.description}
+        actionLabel={retained.actionLabel}
+        actionVariant={retained.actionVariant}
+        cancelLabel={retained.cancelLabel}
+        isActionLoading={isBusy}
+        onAction={() => { if (!isClosing) onConfirm(); }}
+      />
+    </>
   );
 }
 
@@ -306,32 +453,68 @@ export function InfoDialog({
   returnFocusFallbackRef,
   children,
 }: InfoDialogProps) {
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
-  const close = (open: boolean) => { if (!open) onClose(); };
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const handleExited = useCallback(() => {
+    presence?.notifyClosed(dialogElRef.current);
+  }, [presence]);
+  const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
+  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+
+  const setContentNode = useCallback((node: HTMLElement | null) => {
+    const previous = dialogElRef.current;
+    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
+    if (previous && previous !== dialog) {
+      presence?.unregisterDialog(previous);
+    }
+    dialogElRef.current = dialog;
+    if (dialog) {
+      presence?.registerDialog(dialog);
+    }
+  }, [presence]);
+
+  useEffect(() => {
+    return () => {
+      if (dialogElRef.current) {
+        presence?.unregisterDialog(dialogElRef.current);
+      }
+    };
+  }, [presence]);
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, children },
+    renderedOpen,
+  );
+
+  const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
+
   return (
-    <Dialog isOpen={isOpen} onOpenChange={close} purpose={purpose} width={DIALOG_WIDTH}>
-      <Layout
-        header={(
-          <DialogHeader
-            title={title}
-            subtitle={subtitle}
-            hasDivider
-            onOpenChange={hasHeaderClose ? close : undefined}
-          />
-        )}
-        content={(
-          <LayoutContent>
-            <VStack gap={4}>{children}</VStack>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <Actions align="end">
-              {footer ?? <Button label={closeLabel} variant="secondary" onClick={onClose} />}
-            </Actions>
-          </LayoutFooter>
-        )}
-      />
+    <Dialog isOpen={renderedOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
+      <OverlayPresenceReset>
+        <Layout
+          header={(
+            <DialogHeader
+              title={retained.title}
+              subtitle={retained.subtitle}
+              hasDivider
+              onOpenChange={retained.hasHeaderClose && !isClosing ? close : undefined}
+            />
+          )}
+          content={(
+            <LayoutContent>
+              <VStack ref={setContentNode} gap={4}>{retained.children}</VStack>
+            </LayoutContent>
+          )}
+          footer={(
+            <LayoutFooter hasDivider>
+              <Actions align="end">
+                {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
+              </Actions>
+            </LayoutFooter>
+          )}
+        />
+      </OverlayPresenceReset>
     </Dialog>
   );
 }

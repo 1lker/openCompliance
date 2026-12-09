@@ -1,0 +1,341 @@
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+export type OverlayPresenceHandle = {
+  readonly isOpen: boolean;
+  registerDialog: (dialog: HTMLDialogElement) => void;
+  unregisterDialog: (dialog: HTMLDialogElement) => void;
+  notifyClosed: (dialog?: HTMLDialogElement | null) => void;
+};
+
+const OverlayPresenceContext = createContext<OverlayPresenceHandle | null>(null);
+
+/** Resets `OverlayPresenceContext` inside an overlay so nested overlays (e.g. Discard AlertDialog) track their own open state. */
+export function OverlayPresenceReset({ children }: { children: ReactNode }) {
+  return (
+    <OverlayPresenceContext.Provider value={null}>
+      {children}
+    </OverlayPresenceContext.Provider>
+  );
+}
+
+/** True when the user's system or browser requests reduced motion (`prefers-reduced-motion: reduce`). */
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
+ * Parses a computed CSS `transitionDuration` or `animationDuration` list (e.g. `"0.3s, 0.125s"` or `"125ms"`)
+ * into the largest finite duration in milliseconds. Returns `0` when none is set.
+ */
+export function parseCssDurationMs(raw: string | null | undefined): number {
+  if (!raw) return 0;
+  let maxMs = 0;
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    let ms = 0;
+    if (trimmed.endsWith("ms")) {
+      ms = Number.parseFloat(trimmed.slice(0, -2));
+    } else if (trimmed.endsWith("s")) {
+      ms = Number.parseFloat(trimmed.slice(0, -1)) * 1000;
+    }
+    if (Number.isFinite(ms) && ms > maxMs) {
+      maxMs = ms;
+    }
+  }
+  return maxMs;
+}
+
+/** Returns true while a native `<dialog>` is open modally (`[open]`) or as a top-layer popover (`:popover-open`). */
+export function isDialogElementOpen(dialog: HTMLElement | null): boolean {
+  if (!dialog || !dialog.isConnected) return false;
+  if (dialog instanceof HTMLDialogElement && dialog.open) return true;
+  try {
+    return dialog.matches(":popover-open");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves an overlay's effective open state by combining its own `isOpen` prop with any enclosing
+ * `OverlayPresence` context. When `OverlayPresence` flips from active to inactive, `isOpen` becomes `false`
+ * while the component stays mounted long enough for its exit transition to finish.
+ */
+export function useOverlayPresence(propIsOpen?: boolean): {
+  isOpen: boolean;
+  presence: OverlayPresenceHandle | null;
+} {
+  const presence = useContext(OverlayPresenceContext);
+  const isOpen = (propIsOpen ?? true) && (presence ? presence.isOpen : true);
+  return { isOpen, presence };
+}
+
+/**
+ * Keeps displaying the last open value (title, subtitle, body, footer) while an overlay plays its closing
+ * transition so closing never flashes blank content. Clears the retained reference once closed.
+ */
+export function useRetainedWhileOpen<T>(isOpen: boolean, value: T, keepWhileClosing = true): T {
+  const retainedRef = useRef<T>(value);
+  const hasOpenedRef = useRef(isOpen);
+
+  if (isOpen) {
+    hasOpenedRef.current = true;
+    retainedRef.current = value;
+    return value;
+  }
+  if (!keepWhileClosing || !hasOpenedRef.current) {
+    retainedRef.current = value;
+    return value;
+  }
+  return retainedRef.current;
+}
+
+/**
+ * Registers a Drawer-backed overlay (`FormDrawer`, `InfoDrawer`, `PeekPanel`) with any enclosing
+ * `OverlayPresence` so the presence waits for Astryx's exit transition (`transitionend` -> `close`/`toggle`
+ * or `<dialog>` removal) before unmounting the caller's subtree.
+ */
+export function useDrawerPresenceSync(
+  isOpen: boolean,
+  presence: OverlayPresenceHandle | null,
+  dialogElRef: { readonly current: HTMLDialogElement | null },
+): (dialog: HTMLDialogElement | null) => void {
+  const prevDialogRef = useRef<HTMLDialogElement | null>(null);
+  const wasOpenRef = useRef(isOpen);
+
+  const syncDialog = useCallback((dialog: HTMLDialogElement | null) => {
+    const previous = prevDialogRef.current;
+    if (previous && previous !== dialog) {
+      presence?.unregisterDialog(previous);
+    }
+    prevDialogRef.current = dialog;
+    if (dialog) {
+      presence?.registerDialog(dialog);
+    }
+  }, [presence]);
+
+  useEffect(() => {
+    const dialog = dialogElRef.current;
+    if (dialog && dialog !== prevDialogRef.current) {
+      syncDialog(dialog);
+    }
+  });
+
+  useEffect(() => {
+    return () => {
+      if (prevDialogRef.current) {
+        presence?.unregisterDialog(prevDialogRef.current);
+        prevDialogRef.current = null;
+      }
+    };
+  }, [presence]);
+
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (!presence || isOpen || !wasOpen) return;
+
+    const dialog = dialogElRef.current ?? prevDialogRef.current;
+    if (!dialog || !isDialogElementOpen(dialog)) {
+      presence.notifyClosed(dialog);
+      return;
+    }
+
+    let notified = false;
+    const notify = () => {
+      if (notified) return;
+      notified = true;
+      presence.notifyClosed(dialog);
+    };
+    const onToggle = (event: Event) => {
+      if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+        notify();
+      }
+    };
+    dialog.addEventListener("close", notify, { once: true });
+    dialog.addEventListener("toggle", onToggle);
+
+    return () => {
+      dialog.removeEventListener("close", notify);
+      dialog.removeEventListener("toggle", onToggle);
+    };
+  }, [isOpen, presence, dialogElRef]);
+
+  return syncDialog;
+}
+
+type ActiveValue<T> = Exclude<T, null | undefined | false>;
+
+/**
+ * Keeps a conditionally shown overlay (`FormDrawer`, `InfoDrawer`, `PeekPanel`, `FormDialog`,
+ * `ConfirmDialog`, `ReasonDialog`, `InfoDialog`, or any wrapper around them) mounted through its exit
+ * transition when `value` becomes falsy (`null`, `undefined`, or `false`), retaining the last truthy
+ * `value` so title and body never flash empty, then unmounts cleanly once the exit finishes so the next
+ * open starts with fresh state.
+ */
+export function OverlayPresence<T>({
+  value,
+  children,
+}: {
+  value: T;
+  children: ReactNode | ((active: ActiveValue<T>) => ReactNode);
+}) {
+  const isActive = value !== null && value !== undefined && value !== false;
+  const [mounted, setMounted] = useState(isActive);
+  const [wasActive, setWasActive] = useState(isActive);
+  const [retained, setRetained] = useState<ActiveValue<T> | null>(
+    isActive ? (value as ActiveValue<T>) : null,
+  );
+  const [session, setSession] = useState(0);
+
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const dialogsRef = useRef(new Set<HTMLDialogElement>());
+
+  if (isActive) {
+    const nextValue = value as ActiveValue<T>;
+    if (!wasActive) {
+      dialogsRef.current.clear();
+      setWasActive(true);
+      setMounted(true);
+      setRetained(nextValue);
+      setSession((current) => current + 1);
+    } else if (!Object.is(retained, nextValue)) {
+      setRetained(nextValue);
+    }
+  } else if (wasActive) {
+    setWasActive(false);
+  }
+
+  const finishClose = useCallback(() => {
+    if (isActiveRef.current) return;
+    dialogsRef.current.clear();
+    setMounted(false);
+    setRetained(null);
+  }, []);
+
+  const registerDialog = useCallback((dialog: HTMLDialogElement) => {
+    dialogsRef.current.add(dialog);
+  }, []);
+
+  const unregisterDialog = useCallback((dialog: HTMLDialogElement) => {
+    dialogsRef.current.delete(dialog);
+    if (!isActiveRef.current && dialogsRef.current.size === 0) {
+      finishClose();
+    }
+  }, [finishClose]);
+
+  const notifyClosed = useCallback((dialog?: HTMLDialogElement | null) => {
+    if (dialog) {
+      dialogsRef.current.delete(dialog);
+    } else {
+      dialogsRef.current.clear();
+    }
+    if (!isActiveRef.current && dialogsRef.current.size === 0) {
+      finishClose();
+    }
+  }, [finishClose]);
+
+  // Safety net while closing: if no dialog registered (e.g. child returned null) or all registered
+  // dialogs finished closing without firing a callback, unmount cleanly after their computed exit duration.
+  useEffect(() => {
+    if (!mounted || isActive) return;
+
+    let cancelled = false;
+    let frame1 = 0;
+    let frame2 = 0;
+    let backstop = 0;
+    const cleanups: Array<() => void> = [];
+
+    const checkAllClosed = () => {
+      if (cancelled || isActiveRef.current) return;
+      for (const dialog of [...dialogsRef.current]) {
+        if (!isDialogElementOpen(dialog)) {
+          dialogsRef.current.delete(dialog);
+        }
+      }
+      if (dialogsRef.current.size === 0) {
+        finishClose();
+      }
+    };
+
+    const scheduleCheck = () => {
+      if (cancelled || isActiveRef.current) return;
+      const openDialogs = [...dialogsRef.current].filter((dialog) => isDialogElementOpen(dialog));
+      if (openDialogs.length === 0) {
+        finishClose();
+        return;
+      }
+
+      let maxDurationMs = 0;
+      for (const dialog of openDialogs) {
+        const style = window.getComputedStyle(dialog);
+        const durationMs = Math.max(
+          parseCssDurationMs(style.transitionDuration),
+          parseCssDurationMs(style.animationDuration),
+        );
+        if (durationMs > maxDurationMs) maxDurationMs = durationMs;
+
+        const onToggle = (event: Event) => {
+          if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+            checkAllClosed();
+          }
+        };
+        dialog.addEventListener("close", checkAllClosed, { once: true });
+        dialog.addEventListener("toggle", onToggle);
+        cleanups.push(() => {
+          dialog.removeEventListener("close", checkAllClosed);
+          dialog.removeEventListener("toggle", onToggle);
+        });
+      }
+
+      if (maxDurationMs > 0) {
+        backstop = window.setTimeout(finishClose, Math.ceil(maxDurationMs * 2));
+      } else {
+        // Reduced motion or zero computed duration: verify on the next paint frame.
+        frame2 = window.requestAnimationFrame(checkAllClosed);
+      }
+    };
+
+    // Wait one paint frame so child useLayoutEffect/useEffect hooks have started closing transitions.
+    frame1 = window.requestAnimationFrame(scheduleCheck);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+      window.clearTimeout(backstop);
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [mounted, isActive, finishClose]);
+
+  const handle = useMemo<OverlayPresenceHandle>(
+    () => ({ isOpen: isActive, registerDialog, unregisterDialog, notifyClosed }),
+    [isActive, registerDialog, unregisterDialog, notifyClosed],
+  );
+
+  if (!mounted || retained === null) return null;
+
+  return (
+    <OverlayPresenceContext.Provider value={handle}>
+      <Fragment key={session}>
+        {typeof children === "function" ? children(retained) : children}
+      </Fragment>
+    </OverlayPresenceContext.Provider>
+  );
+}

@@ -6,7 +6,14 @@ import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import {
+  OverlayPresenceReset,
+  useDrawerPresenceSync,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+} from "./OverlayPresence";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /**
  * Non-modal read-only side peek (LAYOUT-SPEC §2, §3 and Q5, DESIGN 1.1):
@@ -14,11 +21,13 @@ import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
  * at `gap={4}` with a divider between blocks ([T:incident-console:426, 478-481]), and pins an
  * end-aligned `Actions` footer when `footer` is passed.
  */
-export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, wholeTimes = false, footer, returnFocusFallbackRef, children }: {
+export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClose, isBusy = false, wholeTimes = false, footer, returnFocusFallbackRef, children }: {
   title: string;
   /** The framework or connector the panel is about: its mark is drawn before the title. */
   mark?: MarkRef;
   subtitle?: string;
+  /** Panel width: info panels default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
   /** An action the panel started is running: closing waits until it ends. */
@@ -31,58 +40,77 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const close = (open: boolean) => { if (!open && !isBusy && effectiveOpen) onClose(); };
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+
   // Set native `autofocus` on DrawerHeader's heading (`<h2>`) before Drawer's non-modal
   // `showPopover()` runs so focus lands on the heading instead of the close button whose tooltip
   // would absorb the next Escape keypress.
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
     const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']");
-    dialogElRef.current = heading?.closest<HTMLDialogElement>("dialog") ?? null;
+    const dialog = heading?.closest<HTMLDialogElement>("dialog") ?? null;
+    dialogElRef.current = dialog;
+    syncDrawerDialog(dialog);
     if (heading) {
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");
       heading.setAttribute("data-autofocus", "");
     }
-  }, []);
-  const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
+  }, [syncDrawerDialog]);
+
+  const retained = useRetainedWhileOpen(effectiveOpen, {
+    title,
+    mark,
+    subtitle,
+    size,
+    wholeTimes,
+    footer,
+    children,
+  });
+
+  const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{retained.title}</Mark> : retained.title;
 
   return (
     <Drawer
-      isOpen={isOpen}
+      isOpen={effectiveOpen}
       onOpenChange={close}
-      label={title}
+      label={retained.title}
       side="end"
+      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
     >
-      <Layout
-        header={(
-          <DrawerHeader
-            title={<span ref={focusTitleRef}>{titleNode}</span>}
-            subtitle={subtitle}
-            hasDivider
-            onOpenChange={close}
-          />
-        )}
-        content={(
-          <LayoutContent>
-            <VStack
-              gap={4}
-              className={wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
-            >
-              {children}
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={footer ? (
-          <LayoutFooter hasDivider>
-            <Actions align="end">{footer}</Actions>
-          </LayoutFooter>
-        ) : undefined}
-      />
+      <OverlayPresenceReset>
+        <Layout
+          header={(
+            <DrawerHeader
+              title={<span ref={focusTitleRef}>{titleNode}</span>}
+              subtitle={retained.subtitle}
+              hasDivider
+              onOpenChange={close}
+            />
+          )}
+          content={(
+            <LayoutContent>
+              <VStack
+                gap={4}
+                className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
+              >
+                {retained.children}
+              </VStack>
+            </LayoutContent>
+          )}
+          footer={retained.footer ? (
+            <LayoutFooter hasDivider>
+              <Actions align="end">{retained.footer}</Actions>
+            </LayoutFooter>
+          ) : undefined}
+        />
+      </OverlayPresenceReset>
     </Drawer>
   );
 }

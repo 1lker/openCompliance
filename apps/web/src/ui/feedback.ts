@@ -2,6 +2,79 @@ import { Button } from "@astryxdesign/core/Button";
 import { useToast } from "@astryxdesign/core/Toast";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 
+const CLOSING_MODAL_SELECTOR =
+  'dialog[aria-modal="true"][open][data-oc-dialog-closing="true"], dialog[aria-modal="true"][open][data-oc-drawer-closing="true"]';
+
+/**
+ * Astryx's `LayerProvider` teleports `ToastViewport` into an open modal `<dialog>`. If a toast is
+ * raised on the same render a modal drawer or dialog begins its exit transition, wait for the closing
+ * modal `<dialog>` to finish exiting and return `ToastViewport` to the page root so the toast enters
+ * smoothly on screen instead of disappearing with the closing modal.
+ */
+function afterClosingModals(run: () => void): () => void {
+  if (typeof document === "undefined") {
+    run();
+    return () => {};
+  }
+  const openModal = document.querySelector<HTMLDialogElement>('dialog[aria-modal="true"][open]');
+  if (!openModal) {
+    run();
+    return () => {};
+  }
+
+  let cancelled = false;
+  let fired = false;
+  let frame = 0;
+  let watched: HTMLDialogElement[] = [];
+
+  const cleanup = () => {
+    window.cancelAnimationFrame(frame);
+    for (const dialog of watched) {
+      dialog.removeEventListener("close", waitForClose);
+    }
+    watched = [];
+  };
+
+  const fire = () => {
+    if (cancelled || fired) return;
+    fired = true;
+    cleanup();
+    run();
+  };
+
+  const waitForClose = () => {
+    if (cancelled || fired) return;
+    const stillOpen = watched.some((dialog) => dialog.isConnected && dialog.open);
+    if (stillOpen) {
+      frame = window.requestAnimationFrame(waitForClose);
+      return;
+    }
+    cleanup();
+    // Let Astryx's LayerProvider restore ToastViewport to the document root on the next frame.
+    frame = window.requestAnimationFrame(fire);
+  };
+
+  // Defer one frame so a synchronous `setOpen(false); toast.done(...)` pair commits its closing attribute first.
+  frame = window.requestAnimationFrame(() => {
+    if (cancelled || fired) return;
+    const closing = Array.from(document.querySelectorAll<HTMLDialogElement>(CLOSING_MODAL_SELECTOR));
+    if (closing.length === 0) {
+      fire();
+      return;
+    }
+    watched = closing;
+    for (const dialog of watched) {
+      dialog.addEventListener("close", waitForClose, { once: true });
+    }
+    waitForClose();
+  });
+
+  return () => {
+    cancelled = true;
+    cleanup();
+  };
+}
+
 export interface DoneOptions {
   /** Reverses the action through an existing API call. Offer it only where the server undoes the action cleanly. */
   undo?: () => void;
@@ -110,19 +183,58 @@ export function useActionToast(): ActionToast {
           : options.href
             ? createElement(Button, { label: "View", variant: "ghost", href: options.href })
             : undefined;
-        dismiss.current = showToast({ body: message, endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
-        shown.set(uniqueID, dismiss.current);
-        if (options.undo) held.current.set(uniqueID, dismiss.current);
+        let hideToast: (() => void) | null = null;
+        let cancelPending = () => {};
+        const controller = () => {
+          cancelPending();
+          hideToast?.();
+          if (shown.get(uniqueID) === controller) shown.delete(uniqueID);
+        };
+        dismiss.current = controller;
+        shown.set(uniqueID, controller);
+        if (options.undo) held.current.set(uniqueID, controller);
         else held.current.delete(uniqueID);
+        cancelPending = afterClosingModals(() => {
+          if (shown.get(uniqueID) !== controller) return;
+          hideToast = showToast({
+            body: message,
+            endContent,
+            uniqueID,
+            onHide: () => {
+              if (shown.get(uniqueID) === controller) shown.delete(uniqueID);
+            },
+          });
+        });
       },
       failed(message, options = {}) {
         const uniqueID = `failed:${message}`;
         const dismiss = { current: () => {} };
         const endContent = options.retry ? action("Retry", options.retry, dismiss) : undefined;
-        dismiss.current = showToast({ body: message, type: "error", endContent, uniqueID, onHide: () => shown.delete(uniqueID) });
-        shown.set(uniqueID, dismiss.current);
-        held.current.set(uniqueID, dismiss.current);
-        failures.set(uniqueID, dismiss.current);
+        let hideToast: (() => void) | null = null;
+        let cancelPending = () => {};
+        const controller = () => {
+          cancelPending();
+          hideToast?.();
+          if (shown.get(uniqueID) === controller) shown.delete(uniqueID);
+          if (failures.get(uniqueID) === controller) failures.delete(uniqueID);
+        };
+        dismiss.current = controller;
+        shown.set(uniqueID, controller);
+        held.current.set(uniqueID, controller);
+        failures.set(uniqueID, controller);
+        cancelPending = afterClosingModals(() => {
+          if (shown.get(uniqueID) !== controller) return;
+          hideToast = showToast({
+            body: message,
+            type: "error",
+            endContent,
+            uniqueID,
+            onHide: () => {
+              if (shown.get(uniqueID) === controller) shown.delete(uniqueID);
+              if (failures.get(uniqueID) === controller) failures.delete(uniqueID);
+            },
+          });
+        });
       },
       clearFailures() {
         const open = [...failures.values()];

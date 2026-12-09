@@ -12,12 +12,23 @@ import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import {
+  isDialogElementOpen,
+  OverlayPresenceReset,
+  useDrawerPresenceSync,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+} from "./OverlayPresence";
+import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
   '[role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 const TRANSIENT_OPENER_SELECTOR = `dialog, [popover], ${MENU_OR_LISTBOX_SELECTOR}`;
 const EXPANDED_POPUP_TRIGGER_SELECTOR =
   '[aria-expanded="true"][aria-haspopup="menu"], [aria-expanded="true"][aria-haspopup="listbox"], [aria-expanded="true"][role="combobox"]';
+const ACTIVE_MODAL_SELECTOR =
+  `dialog[aria-modal="true"][open]:not([${DIALOG_CLOSING_ATTR}="true"]):not([data-oc-drawer-closing="true"])`;
 
 function isEditableTarget(target: EventTarget | null, isComposing = false) {
   if (isComposing) return true;
@@ -58,6 +69,8 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
+  /** Panel width: record peeks default to `wide` (`max(50%, 40rem)`); below 640 px every panel fills the width. */
+  size?: "default" | "wide";
   isOpen: boolean;
   onClose: () => void;
   /** Blocks Escape, Close, and record stepping while an in-peek mutation is running. */
@@ -82,13 +95,15 @@ export type PeekPanelProps = {
 /**
  * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
  * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
- * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, and full width below 640 px.
+ * supports `Escape` to close, `K`/`J` stepping, opener focus restoration, retained closing content, and
+ * full width below 640 px.
  */
 export function PeekPanel({
   title,
   titleContent,
   mark,
   subtitle,
+  size = "wide",
   isOpen,
   onClose,
   isBusy = false,
@@ -101,16 +116,35 @@ export function PeekPanel({
   focusKey,
   children,
 }: PeekPanelProps) {
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const narrow = useIsNarrow();
-  const showNav = hasNavigation ?? (onPrevious !== undefined || onNext !== undefined);
-  const stackHeaderControls = narrow && (showNav || Boolean(headerEndContent));
   const headingElRef = useRef<HTMLElement | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const prevFocusKeyRef = useRef<string | number | null | undefined>(undefined);
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
+  const pendingRestoreRef = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerTableRef = useRef<HTMLElement | null>(null);
+  const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+
+  const retained = useRetainedWhileOpen(effectiveOpen, {
+    title,
+    titleContent,
+    mark,
+    subtitle,
+    size,
+    wholeTimes,
+    hasNavigation,
+    headerEndContent,
+    footer,
+    hasPrevious: onPrevious !== undefined,
+    hasNext: onNext !== undefined,
+    children,
+  });
+
+  const showNav = retained.hasNavigation ?? (retained.hasPrevious || retained.hasNext);
+  const stackHeaderControls = narrow && (showNav || Boolean(retained.headerEndContent));
 
   const captureCurrentRowOpener = useCallback(() => {
     if (openerRef.current !== null || typeof document === "undefined") return;
@@ -127,7 +161,7 @@ export function PeekPanel({
   // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
   // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`)
   // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
-  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
+  if (effectiveOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
     const active = document.activeElement;
     if (
       active instanceof HTMLElement
@@ -142,6 +176,7 @@ export function PeekPanel({
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
+    pendingRestoreRef.current = false;
     const opener = openerRef.current;
     const openerTable = openerTableRef.current;
     const dialog = dialogElRef.current ?? headingElRef.current?.closest<HTMLDialogElement>("dialog") ?? null;
@@ -153,7 +188,7 @@ export function PeekPanel({
     if (!opener) return;
     // Never steal focus from a modal FormDrawer/Dialog or another newly focused interactive control
     // (e.g. Peek -> FormDrawer -> Peek, Peek -> HandoffExportPanel, or clicking a link outside).
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
     const active = document.activeElement;
     const focusIsOrphaned =
       !active
@@ -183,7 +218,7 @@ export function PeekPanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (wasOpenRef.current) {
+      if (wasOpenRef.current || pendingRestoreRef.current) {
         queueMicrotask(() => {
           if (!mountedRef.current) restore();
         });
@@ -192,27 +227,78 @@ export function PeekPanel({
   }, [restore]);
 
   // Handle mounted `isOpen: true -> false` transitions and update `wasOpenRef` strictly after commit.
+  // Wait for Astryx's closing transition to finish closing the `<dialog>` so Astryx's own hide cleanup
+  // never overrides restored focus.
   useEffect(() => {
-    if (!isOpen && wasOpenRef.current) {
-      queueMicrotask(restore);
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = effectiveOpen;
+    if (effectiveOpen) {
+      pendingRestoreRef.current = false;
+      return;
     }
-    wasOpenRef.current = isOpen;
-  }, [isOpen, restore]);
+    if (!wasOpen) return;
+
+    const dialog = dialogElRef.current;
+    if (dialog && isDialogElementOpen(dialog)) {
+      pendingRestoreRef.current = true;
+      let scheduled = false;
+      const scheduleRestore = () => {
+        if (scheduled) return;
+        scheduled = true;
+        queueMicrotask(restore);
+      };
+      const onToggle = (event: Event) => {
+        if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+          scheduleRestore();
+        }
+      };
+      dialog.addEventListener("close", scheduleRestore, { once: true });
+      dialog.addEventListener("toggle", onToggle);
+      return () => {
+        dialog.removeEventListener("close", scheduleRestore);
+        dialog.removeEventListener("toggle", onToggle);
+      };
+    }
+
+    queueMicrotask(restore);
+  }, [effectiveOpen, restore]);
+
+  // When a modal overlay (e.g. FormDrawer opened from this peek) finishes its closing transition
+  // while this peek is reopening, the peek was inert during the modal's exit so native autofocus
+  // could not land on `<h2>`. Focus the heading once the modal closes if focus is orphaned.
+  useEffect(() => {
+    if (!effectiveOpen) return;
+    const onModalClose = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
+      queueMicrotask(() => {
+        if (!mountedRef.current || !wasOpenRef.current) return;
+        if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
+        const active = document.activeElement;
+        const dialog = dialogElRef.current;
+        if (dialog?.contains(active)) return;
+        if (!active || active === document.body || active === document.documentElement) {
+          headingElRef.current?.focus({ preventScroll: true });
+        }
+      });
+    };
+    document.addEventListener("close", onModalClose, true);
+    return () => document.removeEventListener("close", onModalClose, true);
+  }, [effectiveOpen]);
 
   // WebKit mouse clicks leave `activeElement` on `document.body`, row `MoreMenu` items unmount on
   // click, returning from a closing sibling drawer leaves focus inside that dialog, and a register
   // may finish loading rows after `PeekPanel` mounted. Recover the active row link once available.
   useEffect(() => {
-    if (!isOpen || openerRef.current !== null) return;
+    if (!effectiveOpen || openerRef.current !== null) return;
     captureCurrentRowOpener();
   });
 
   useEffect(() => {
-    if (!isOpen || isBusy || (!onPrevious && !onNext)) return;
+    if (!effectiveOpen || isBusy || (!onPrevious && !onNext)) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target, event.isComposing)) return;
-      if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+      if (document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
       if (hasOpenMenuOrListbox()) return;
       if (event.target instanceof Element && event.target.closest(MENU_OR_LISTBOX_SELECTOR) !== null) return;
       if ((event.key === "j" || event.key === "J") && onNext) {
@@ -225,10 +311,10 @@ export function PeekPanel({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isBusy, isOpen, onNext, onPrevious]);
+  }, [isBusy, effectiveOpen, onNext, onPrevious]);
 
   const close = (open: boolean) => {
-    if (!open && !isBusy) {
+    if (!open && !isBusy && effectiveOpen) {
       captureCurrentRowOpener();
       onClose();
     }
@@ -239,16 +325,18 @@ export function PeekPanel({
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
     const heading = el?.closest<HTMLElement>("h1, h2, h3, [role='heading']") ?? null;
     headingElRef.current = heading;
+    const dialog = heading?.closest<HTMLDialogElement>("dialog") ?? null;
+    dialogElRef.current = dialog;
+    syncDrawerDialog(dialog);
     if (heading) {
-      dialogElRef.current = heading.closest<HTMLDialogElement>("dialog");
       heading.tabIndex = -1;
       heading.setAttribute("autofocus", "");
       heading.setAttribute("data-autofocus", "");
     }
-  }, []);
+  }, [syncDrawerDialog]);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!effectiveOpen) {
       prevFocusKeyRef.current = undefined;
       return;
     }
@@ -260,9 +348,10 @@ export function PeekPanel({
       headingElRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, focusKey]);
-  const titleBody = titleContent ?? title;
-  const titleNode = mark ? <Mark {...mark} size="lg" inline>{titleBody}</Mark> : titleBody;
+  }, [effectiveOpen, focusKey]);
+
+  const titleBody = retained.titleContent ?? retained.title;
+  const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{titleBody}</Mark> : titleBody;
   const navButtons = showNav ? (
     <>
       <IconButton
@@ -270,7 +359,7 @@ export function PeekPanel({
         tooltip="Previous (K)"
         variant="ghost"
         icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
-        isDisabled={!onPrevious || isBusy}
+        isDisabled={!onPrevious || isBusy || !effectiveOpen}
         onClick={() => onPrevious?.()}
       />
       <IconButton
@@ -278,15 +367,15 @@ export function PeekPanel({
         tooltip="Next (J)"
         variant="ghost"
         icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
-        isDisabled={!onNext || isBusy}
+        isDisabled={!onNext || isBusy || !effectiveOpen}
         onClick={() => onNext?.()}
       />
     </>
   ) : null;
-  const endContent = showNav || headerEndContent ? (
+  const endContent = showNav || retained.headerEndContent ? (
     <HStack gap={1} vAlign="center">
       {navButtons}
-      {headerEndContent}
+      {retained.headerEndContent}
     </HStack>
   ) : undefined;
   const header = stackHeaderControls ? (
@@ -301,7 +390,7 @@ export function PeekPanel({
             <span />
           )}
           <HStack gap={1} vAlign="center">
-            {headerEndContent}
+            {retained.headerEndContent}
             {!isBusy && (
               <IconButton
                 label="Close"
@@ -316,9 +405,9 @@ export function PeekPanel({
           <Heading level={2}>
             <span ref={focusTitleRef}>{titleNode}</span>
           </Heading>
-          {subtitle && (
+          {retained.subtitle && (
             <Text type="supporting" color="secondary">
-              {subtitle}
+              {retained.subtitle}
             </Text>
           )}
         </VStack>
@@ -327,7 +416,7 @@ export function PeekPanel({
   ) : (
     <DrawerHeader
       title={<span ref={focusTitleRef}>{titleNode}</span>}
-      subtitle={subtitle}
+      subtitle={retained.subtitle}
       endContent={endContent}
       hasDivider
       onOpenChange={isBusy ? undefined : close}
@@ -336,32 +425,35 @@ export function PeekPanel({
 
   return (
     <Drawer
-      isOpen={isOpen}
+      isOpen={effectiveOpen}
       onOpenChange={close}
-      label={title}
+      label={retained.title}
       side="end"
+      width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
     >
-      <Layout
-        header={header}
-        content={(
-          <LayoutContent>
-            <VStack
-              gap={4}
-              className={wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
-            >
-              {children}
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={footer ? (
-          <LayoutFooter hasDivider>
-            <Actions align="end">{footer}</Actions>
-          </LayoutFooter>
-        ) : undefined}
-      />
+      <OverlayPresenceReset>
+        <Layout
+          header={header}
+          content={(
+            <LayoutContent>
+              <VStack
+                gap={4}
+                className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
+              >
+                {retained.children}
+              </VStack>
+            </LayoutContent>
+          )}
+          footer={retained.footer ? (
+            <LayoutFooter hasDivider>
+              <Actions align="end">{retained.footer}</Actions>
+            </LayoutFooter>
+          ) : undefined}
+        />
+      </OverlayPresenceReset>
     </Drawer>
   );
 }

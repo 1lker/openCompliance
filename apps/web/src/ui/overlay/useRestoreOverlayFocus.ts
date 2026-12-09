@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { isDialogElementOpen } from "./OverlayPresence";
+import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 
 const TRANSIENT_OPENER_SELECTOR =
   'dialog, [popover], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 
 /**
  * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
- * focus cleanly when the overlay closes or unmounts. Guards against React 18 StrictMode double
- * mounts, transient menu/popover triggers, and open modal dialogs (such as nested confirmation
- * alerts or chained dialogs).
+ * focus cleanly once the overlay finishes closing or unmounts. Waits for the closing `<dialog>` to
+ * exit modal/top-layer state before restoring focus so the background opener is no longer inert.
+ * Guards against React 18 StrictMode double mounts, transient menu/popover triggers, and open modal
+ * dialogs (such as nested confirmation alerts or chained dialogs).
  */
 export function useRestoreOverlayFocus(
   isOpen: boolean,
@@ -16,6 +19,7 @@ export function useRestoreOverlayFocus(
 ): void {
   const mountedRef = useRef(false);
   const wasOpenRef = useRef(false);
+  const pendingRestoreRef = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
@@ -39,13 +43,19 @@ export function useRestoreOverlayFocus(
 
   const restore = useCallback(() => {
     if (mountedRef.current && wasOpenRef.current) return;
+    pendingRestoreRef.current = false;
     const opener = openerRef.current;
     const ownDialog = ownDialogRefLatest.current?.current ?? null;
     openerRef.current = null;
     if (typeof document === "undefined") return;
-    // Never steal focus when another modal dialog (e.g. FormDrawer's nested "Discard changes?"
+    // Never steal focus when another active modal dialog (e.g. FormDrawer's nested "Discard changes?"
     // AlertDialog or a chained modal dialog) is open.
-    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const activeModals = document.querySelectorAll<HTMLDialogElement>(
+      `dialog[aria-modal="true"][open]:not([${DIALOG_CLOSING_ATTR}="true"]):not([data-oc-drawer-closing="true"])`,
+    );
+    for (const modal of activeModals) {
+      if (modal !== ownDialog) return;
+    }
     const active = document.activeElement;
     const focusIsOrphaned =
       !active
@@ -68,7 +78,7 @@ export function useRestoreOverlayFocus(
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (wasOpenRef.current) {
+      if (wasOpenRef.current || pendingRestoreRef.current) {
         queueMicrotask(() => {
           if (!mountedRef.current) restore();
         });
@@ -77,9 +87,36 @@ export function useRestoreOverlayFocus(
   }, [restore]);
 
   useEffect(() => {
-    if (!isOpen && wasOpenRef.current) {
-      queueMicrotask(restore);
-    }
+    const wasOpen = wasOpenRef.current;
     wasOpenRef.current = isOpen;
+    if (isOpen) {
+      pendingRestoreRef.current = false;
+      return;
+    }
+    if (!wasOpen) return;
+
+    const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    if (ownDialog && isDialogElementOpen(ownDialog)) {
+      pendingRestoreRef.current = true;
+      let scheduled = false;
+      const scheduleRestore = () => {
+        if (scheduled) return;
+        scheduled = true;
+        queueMicrotask(restore);
+      };
+      const onToggle = (event: Event) => {
+        if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+          scheduleRestore();
+        }
+      };
+      ownDialog.addEventListener("close", scheduleRestore, { once: true });
+      ownDialog.addEventListener("toggle", onToggle);
+      return () => {
+        ownDialog.removeEventListener("close", scheduleRestore);
+        ownDialog.removeEventListener("toggle", onToggle);
+      };
+    }
+
+    queueMicrotask(restore);
   }, [isOpen, restore]);
 }

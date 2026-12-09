@@ -1,7 +1,7 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemo, type ReactNode, type Ref } from "react";
+import { useMemo, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
@@ -36,7 +36,22 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   tableRef?: Ref<HTMLTableElement>;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
+  /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
+  recentlySavedRowId?: string | number | null;
+  /** Called when the saved-row highlight animation finishes so the attribute clears cleanly. */
+  onRecentlySavedEnd?: () => void;
 };
+
+type SavedRowHtmlProps = HTMLAttributes<HTMLTableRowElement> & {
+  "data-oc-recently-saved"?: "true";
+};
+
+function getRowId<T extends Record<string, unknown>>(
+  item: T,
+  idKey: (keyof T & string) | ((item: T) => string | number),
+): string | number {
+  return typeof idKey === "function" ? idKey(item) : (item[idKey] as string | number);
+}
 
 /**
  * Shared register and log table (LAYOUT-SPEC §1, §2, §3 and §5, DESIGN 5.1).
@@ -62,6 +77,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-busy": ariaBusy,
   tableRef,
   pagination,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
   const narrow = useIsNarrow();
   const activeColumns = narrow && narrowColumns ? narrowColumns : columns;
@@ -69,40 +86,69 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
   const resolvedPlugins = useMemo<Record<string, TablePlugin<T>> | undefined>(() => {
-    if (!plugins) return undefined;
-    const alignSelection: TablePlugin<T> = {
-      rowModel: "flat",
-      transformColumns(cols) {
-        if (cols[0]?.key !== SELECTION_COLUMN_KEY) return cols;
-        return [{ ...cols[0], width: pixel(selectionWidth) }, ...cols.slice(1)];
-      },
-      transformHeaderCell(props, column) {
-        if (column.key !== SELECTION_COLUMN_KEY) return props;
-        return {
-          ...props,
-          htmlProps: {
+    const nextPlugins: Record<string, TablePlugin<T>> = plugins ? { ...plugins } : {};
+    if (plugins) {
+      const alignSelection: TablePlugin<T> = {
+        rowModel: "flat",
+        transformColumns(cols) {
+          if (cols[0]?.key !== SELECTION_COLUMN_KEY) return cols;
+          return [{ ...cols[0], width: pixel(selectionWidth) }, ...cols.slice(1)];
+        },
+        transformHeaderCell(props, column) {
+          if (column.key !== SELECTION_COLUMN_KEY) return props;
+          return {
+            ...props,
+            htmlProps: {
+              ...props.htmlProps,
+              className: props.htmlProps.className
+                ? `${props.htmlProps.className} oc-selection-cell`
+                : "oc-selection-cell",
+            },
+          };
+        },
+        transformBodyCell(props, column) {
+          if (column.key !== SELECTION_COLUMN_KEY) return props;
+          return {
+            ...props,
+            htmlProps: {
+              ...props.htmlProps,
+              className: props.htmlProps.className
+                ? `${props.htmlProps.className} oc-selection-cell`
+                : "oc-selection-cell",
+            },
+          };
+        },
+      };
+      nextPlugins.ocSelectionAlign = alignSelection;
+    }
+    if (recentlySavedRowId !== undefined && recentlySavedRowId !== null) {
+      const highlightSaved: TablePlugin<T> = {
+        rowModel: "flat",
+        transformBodyRow(props, item) {
+          if (getRowId(item, idKey) !== recentlySavedRowId) return props;
+          const prevOnAnimationEnd = props.htmlProps.onAnimationEnd;
+          const htmlProps: SavedRowHtmlProps = {
             ...props.htmlProps,
-            className: props.htmlProps.className
-              ? `${props.htmlProps.className} oc-selection-cell`
-              : "oc-selection-cell",
-          },
-        };
-      },
-      transformBodyCell(props, column) {
-        if (column.key !== SELECTION_COLUMN_KEY) return props;
-        return {
-          ...props,
-          htmlProps: {
-            ...props.htmlProps,
-            className: props.htmlProps.className
-              ? `${props.htmlProps.className} oc-selection-cell`
-              : "oc-selection-cell",
-          },
-        };
-      },
-    };
-    return { ...plugins, ocSelectionAlign: alignSelection };
-  }, [plugins, selectionWidth]);
+            "data-oc-recently-saved": "true",
+            onAnimationEnd: onRecentlySavedEnd
+              ? (event) => {
+                prevOnAnimationEnd?.(event);
+                if (event.target === event.currentTarget && event.animationName === "oc-row-saved-highlight") {
+                  onRecentlySavedEnd();
+                }
+              }
+              : prevOnAnimationEnd,
+          };
+          return {
+            ...props,
+            htmlProps,
+          };
+        },
+      };
+      nextPlugins.ocRecentlySaved = highlightSaved;
+    }
+    return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd]);
 
   const table = (
     <SizeProvider value={controlSize}>
