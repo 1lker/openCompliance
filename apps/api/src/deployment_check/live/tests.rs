@@ -946,6 +946,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::OnepasswordConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -4033,7 +4034,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
 async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
-        crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, true).unwrap();
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let directory = tempfile::tempdir().unwrap();
     let secret_path = directory.path().join("onepassword-secret");
     let secret_file = secret_path.to_str().unwrap();

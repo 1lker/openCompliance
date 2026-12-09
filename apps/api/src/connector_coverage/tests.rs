@@ -343,7 +343,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Bitbucket,
             Provider::Gitlab,
             Provider::CrowdstrikeFalcon,
-            Provider::MicrosoftDefenderEndpoint
+            Provider::MicrosoftDefenderEndpoint,
+            Provider::Onepassword
         ]
     );
     let google_only = assembled(

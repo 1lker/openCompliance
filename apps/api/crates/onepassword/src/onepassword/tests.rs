@@ -82,8 +82,7 @@ fn simple_user(id: &str, email: &str, state: VaultState) -> User {
 #[test]
 fn config_validates_regions_account_id_policy_and_redacts_secrets() {
     let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
-    let demo_policy =
-        AccessPolicy::new("https://compliance.northwind.example", false, true).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
     // Disabled when no settings are present.
     assert!(Config::from_settings(&policy, true, lookup(&[])).unwrap().is_none());
