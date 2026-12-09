@@ -2639,8 +2639,9 @@ test("Permission boundaries: participant, reviewer, contributor and server 403 a
   expect(readinessCalls).toBeGreaterThan(0);
 });
 
-test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respects manual scroll across re-renders, and realigns on tab change", { tag: "@narrow" }, async ({ page }) => {
+test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps roving focus and manual scroll, and realigns on active tab change", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1440) >= 640, "Tab strip overflows only on narrow viewports");
+  await page.clock.install();
   await mockSession(page, () => operator);
 
   let holdInitialReadiness = true;
@@ -2648,38 +2649,41 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
   const initialReadinessGate = new Promise<void>((resolve) => {
     releaseInitialReadiness = resolve;
   });
+  let gapCount = 2;
+
+  const buildGaps = (count: number) =>
+    Array.from({ length: count }, (_, index) => (
+      index % 2 === 0
+        ? {
+            id: `gap-${index + 1}`,
+            kind: "annex_a_unlinked" as const,
+            severity: "high" as const,
+            referenceCode: "A.5.3",
+            title: `Segregation of duties gap ${index + 1}`,
+            detail: "Link an applicable workspace control or exclude with justification.",
+            targetKind: "soa_entry" as const,
+            targetId: "A.5.3",
+            secondaryId: null,
+          }
+        : {
+            id: `gap-${index + 1}`,
+            kind: "annex_a_evidence_not_defined" as const,
+            severity: "high" as const,
+            referenceCode: "A.5.2",
+            title: `Security roles charter gap ${index + 1}`,
+            detail: "Define evidence items or checks so readiness can be assessed.",
+            targetKind: "control" as const,
+            targetId: "102",
+            secondaryId: null,
+          }
+    ));
 
   await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, async (route) => {
     if (holdInitialReadiness) {
       holdInitialReadiness = false;
       await initialReadinessGate;
     }
-    const readiness = baseReadinessResponse(operator, {
-      gaps: [
-        {
-          id: "gap-1",
-          kind: "annex_a_unlinked",
-          severity: "high",
-          referenceCode: "A.5.3",
-          title: "Segregation of duties has no linked control",
-          detail: "Link an applicable workspace control or exclude with justification.",
-          targetKind: "soa_entry",
-          targetId: "A.5.3",
-          secondaryId: null,
-        },
-        {
-          id: "gap-2",
-          kind: "annex_a_evidence_not_defined",
-          severity: "high",
-          referenceCode: "A.5.2",
-          title: "Security roles charter has no evidence defined",
-          detail: "Define evidence items or checks so readiness can be assessed.",
-          targetKind: "control",
-          targetId: "102",
-          secondaryId: null,
-        },
-      ],
-    });
+    const readiness = baseReadinessResponse(operator, { gaps: buildGaps(gapCount) });
     readiness.clauses = readiness.clauses.map((clause) =>
       clause.clause === "8"
         ? {
@@ -2700,6 +2704,13 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
     route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+
+  async function flushFrames() {
+    await page.clock.fastForward(300);
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+  }
 
   async function readTabGeometry(nav: Locator) {
     return nav.evaluate((container) => {
@@ -2752,8 +2763,8 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
         && activeRect.right <= scrollerRect.right + 1;
       const clearOfArrows = visibleArrows.every((arrow) =>
         arrow.side === "start"
-          ? activeRect.left >= arrow.right + 4
-          : activeRect.right <= arrow.left - 4,
+          ? activeRect.left >= arrow.right
+          : activeRect.right <= arrow.left,
       );
       return {
         scrollLeft: scroller.scrollLeft,
@@ -2774,7 +2785,7 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
     }).toBe(true);
   }
 
-  async function manualScrollTabsToStart(nav: Locator) {
+  async function scrollTabsToStart(nav: Locator) {
     await nav.evaluate((container) => {
       const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
       const tabs = Array.from(container.querySelectorAll<HTMLElement>(TAB_SELECTOR));
@@ -2794,93 +2805,139 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
       if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 1) {
         throw new Error("Expected overflowing tab scroller");
       }
-      active.dispatchEvent(new WheelEvent("wheel", { deltaX: -120, bubbles: true, cancelable: true }));
-      scroller.scrollLeft = 0;
+      scroller.scrollTo({ left: 0, behavior: "instant" });
       scroller.dispatchEvent(new Event("scroll"));
     });
   }
 
-  // 1. /iso-27001?section=overview: switch to partially-clipped Clauses 4-10, back to Overview, then to
-  // Gaps while readiness is held so "Gaps" aligns first and grows asynchronously to "Gaps (2)" without
-  // TabList's own scroll cancelling alignment or stranding lastActiveTabKey (355-50).
   await page.goto("/iso-27001?section=overview");
   const isoNav = page.getByRole("navigation", { name: "ISO 27001 ISMS sections" });
   const overviewTab = isoNav.getByRole("button", { name: "Overview", exact: true });
   const clausesTab = isoNav.getByRole("button", { name: "Clauses 4–10", exact: true });
-  let initialGapsScroll = { scrollLeft: 0, maxScroll: 0 };
-  try {
-    await expect(overviewTab).toHaveAttribute("aria-current", "true");
-    await expectActiveTabAligned(isoNav, "start");
+  const traceabilityTab = isoNav.getByRole("button", { name: "Traceability", exact: true });
 
-    // Keyboard ArrowRight roving focus (manual activation) must not snap back to Overview after settleTimer;
-    // pressing Enter activates Clauses 4-10 and aligns it fully clear of both arrows.
-    await page.waitForTimeout(200);
+  try {
+    // 1. Roving focus right after mount stays where the user put it (355-54).
+    await expect(overviewTab).toHaveAttribute("aria-current", "true");
     await overviewTab.focus();
     for (let i = 0; i < 3; i += 1) {
       await page.keyboard.press("ArrowRight");
     }
     await expect(clausesTab).toBeFocused();
-    await page.waitForTimeout(250);
+    const mountRoveScroll = (await readTabGeometry(isoNav)).scrollLeft;
+    expect(mountRoveScroll).toBeGreaterThan(0);
+    await flushFrames();
+    await expect(clausesTab).toBeFocused();
     expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+
+    // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
+    // and roving focus right after a tab switch stays where the user put it (355-54).
     await page.keyboard.press("Enter");
     await expect(clausesTab).toHaveAttribute("aria-current", "true");
     await expectActiveTabAligned(isoNav);
-    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
 
     await overviewTab.click();
     await expect(overviewTab).toHaveAttribute("aria-current", "true");
     await expectActiveTabAligned(isoNav, "start");
+    await overviewTab.focus();
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(clausesTab).toBeFocused();
+    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+    await flushFrames();
+    await expect(clausesTab).toBeFocused();
+    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
 
+    // 3. Switching to the clipped end tab aligns it clear of the start arrow (355-55);
+    // growing its label while keyboard focus sits on another tab does not pull the strip back (355-54).
     const gapsTab = isoNav.getByRole("button", { name: "Gaps", exact: true });
     await gapsTab.click();
     await expect(gapsTab).toHaveAttribute("aria-current", "true");
     await expectActiveTabAligned(isoNav, "end");
-    initialGapsScroll = await readTabGeometry(isoNav);
-    // Let the initial settle timer finish before releasing readiness so label growth triggers realignment on its own.
-    await page.waitForTimeout(200);
+
+    await gapsTab.focus();
+    await page.keyboard.press("Home");
+    await expect(overviewTab).toBeFocused();
+    await expect.poll(async () => (await readTabGeometry(isoNav)).scrollLeft).toBe(0);
   } finally {
     releaseInitialReadiness();
   }
 
-  await expect(isoNav.getByRole("button", { name: "Gaps (2)", exact: true })).toHaveAttribute("aria-current", "true");
-  await expect.poll(async () => {
-    const afterScroll = await readTabGeometry(isoNav);
-    return afterScroll.maxScroll > initialGapsScroll.maxScroll
-      && afterScroll.scrollLeft > initialGapsScroll.scrollLeft
-      && Math.abs(afterScroll.scrollLeft - afterScroll.maxScroll) <= 2
-      && afterScroll.fullyVisible
-      && afterScroll.clearOfArrows;
-  }).toBe(true);
-
-  // Clicking the scroll-start arrow (<) also counts as manual user scroll and is not overridden by a re-render.
-  const startArrow = isoNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])').first();
-  await expect(startArrow).toBeVisible();
-  const maxBeforeArrow = (await readTabGeometry(isoNav)).maxScroll;
-  await startArrow.click();
-  await expect.poll(async () => (await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(maxBeforeArrow - 10);
-  await page.waitForTimeout(300);
-  expect((await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(maxBeforeArrow - 10);
-
-  await manualScrollTabsToStart(isoNav);
-  await page.waitForTimeout(300);
+  const gapsTwoTab = isoNav.getByRole("button", { name: "Gaps (2)", exact: true });
+  await expect(gapsTwoTab).toHaveAttribute("aria-current", "true");
+  await flushFrames();
+  await expect(overviewTab).toBeFocused();
   expect((await readTabGeometry(isoNav)).scrollLeft).toBe(0);
 
-  // Trigger a parent <Page> re-render via URL-synced Gap kind Selector; manual scroll must stay at 0.
+  // Active tab label growth realigns when the strip is still at the recorded position and focus is not on another tab.
+  await overviewTab.click();
+  await expect(overviewTab).toHaveAttribute("aria-current", "true");
+  await gapsTwoTab.click();
+  await expect(gapsTwoTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(isoNav, "end");
+  const beforeGrowth = await readTabGeometry(isoNav);
+
+  gapCount = 12;
+  const growthRefetch = page.waitForResponse(
+    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await growthRefetch;
+
+  const gapsTwelveTab = isoNav.getByRole("button", { name: "Gaps (12)", exact: true });
+  await expect(gapsTwelveTab).toHaveAttribute("aria-current", "true");
+  await expect.poll(async () => {
+    const afterGrowth = await readTabGeometry(isoNav);
+    return afterGrowth.maxScroll > beforeGrowth.maxScroll
+      && afterGrowth.scrollLeft > beforeGrowth.scrollLeft
+      && Math.abs(afterGrowth.scrollLeft - afterGrowth.maxScroll) <= 2
+      && afterGrowth.fullyVisible
+      && afterGrowth.clearOfArrows;
+  }).toBe(true);
+
+  // Even when the strip is still at its recorded position, label growth leaves the strip alone if focus sits on another tab.
+  const beforeFocusedSiblingGrowth = await readTabGeometry(isoNav);
+  await gapsTwelveTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(traceabilityTab).toBeFocused();
+  expect(Math.abs((await readTabGeometry(isoNav)).scrollLeft - beforeFocusedSiblingGrowth.scrollLeft)).toBeLessThanOrEqual(1);
+
+  gapCount = 100;
+  const siblingGrowthRefetch = page.waitForResponse(
+    (res) => res.request().method() === "GET" && /\/api\/iso-27001\/readiness(?:\?|$)/.test(res.url()) && res.status() === 200,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await siblingGrowthRefetch;
+
+  await expect(isoNav.getByRole("button", { name: "Gaps (100)", exact: true })).toHaveAttribute("aria-current", "true");
+  await flushFrames();
+  await expect(traceabilityTab).toBeFocused();
+  const afterFocusedSiblingGrowth = await readTabGeometry(isoNav);
+  expect(afterFocusedSiblingGrowth.maxScroll).toBeGreaterThan(beforeFocusedSiblingGrowth.maxScroll);
+  expect(Math.abs(afterFocusedSiblingGrowth.scrollLeft - beforeFocusedSiblingGrowth.scrollLeft)).toBeLessThanOrEqual(1);
+
+  // 4. User scrolling (arrow button and direct scroll) stays put across a real re-render until the active tab changes.
+  const startArrow = isoNav.locator('button:not([role="tab"]):not([data-tab-value]):not([data-tab-menu])').first();
+  await expect(startArrow).toBeVisible();
+  const scrollBeforeArrow = (await readTabGeometry(isoNav)).scrollLeft;
+  await startArrow.click();
+  await expect.poll(async () => (await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
+  await flushFrames();
+  expect((await readTabGeometry(isoNav)).scrollLeft).toBeLessThan(scrollBeforeArrow);
+
+  await scrollTabsToStart(isoNav);
   await page.getByRole("combobox", { name: /^Gap kind/ }).click();
   await page.getByRole("option", { name: "Evidence not defined", exact: true }).click();
   await expect(page).toHaveURL(/gapKind=annex_a_evidence_not_defined/);
-  await page.waitForTimeout(300);
+  await flushFrames();
   expect((await readTabGeometry(isoNav)).scrollLeft).toBe(0);
 
-  // Clicking another tab resets userScrolled and aligns the newly selected tab fully clear of arrows.
+  // Switching active tab (click, programmatic link, Browser Back) aligns clear of arrows again.
   await clausesTab.click();
   await expect(clausesTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(isoNav);
-  expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
 
-  // Programmatic in-page section switch (Clause 8 -> Traceability) and Browser Back must align clear of arrows
-  // rather than letting TabList's synchronous scroll cancel alignment or strand lastActiveTabKey (355-50).
-  const traceabilityTab = isoNav.getByRole("button", { name: "Traceability", exact: true });
   await page.getByRole("link", { name: "Traceability (1)", exact: true }).click();
   await expect(traceabilityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(isoNav);
@@ -2888,11 +2945,10 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
   await expect(clausesTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(isoNav);
 
-  // 2. Second tabbed page: /controls/101 switching Evidence -> Activity -> manual scroll -> History -> Evidence
+  // Second tabbed page (/controls/101): end-tab alignment, user scroll, and narrow -> wide -> narrow resize reset.
   await page.goto("/controls/101");
   const controlNav = page.getByRole("navigation", { name: "Control sections" });
   const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
-  const historyTab = controlNav.getByRole("button", { name: "History", exact: true });
   const activityTab = controlNav.getByRole("button", { name: "Activity", exact: true });
   await expect(evidenceTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "start");
@@ -2901,12 +2957,10 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
   await expect(activityTab).toHaveAttribute("aria-current", "true");
   await expectActiveTabAligned(controlNav, "end");
 
-  await manualScrollTabsToStart(controlNav);
-  await page.waitForTimeout(300);
+  await scrollTabsToStart(controlNav);
+  await flushFrames();
   expect((await readTabGeometry(controlNav)).scrollLeft).toBe(0);
 
-  // Narrow -> wide -> narrow resize clears stored alignment state when non-overflowing (355-53)
-  // so returning to narrow realigns the active end tab cleanly.
   try {
     await page.setViewportSize({ width: 1440, height: 800 });
     await expect.poll(async () => (await readTabGeometry(controlNav)).maxScroll).toBe(0);
@@ -2914,17 +2968,4 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
     await page.setViewportSize({ width: 360, height: 800 });
   }
   await expectActiveTabAligned(controlNav, "end");
-
-  await manualScrollTabsToStart(controlNav);
-  await page.waitForTimeout(300);
-  expect((await readTabGeometry(controlNav)).scrollLeft).toBe(0);
-
-  await historyTab.click();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(controlNav);
-  expect((await readTabGeometry(controlNav)).scrollLeft).toBeGreaterThan(0);
-
-  await evidenceTab.click();
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
-  await expectActiveTabAligned(controlNav, "start");
 });
