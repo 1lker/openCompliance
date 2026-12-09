@@ -782,11 +782,7 @@ fn postgres_autoscaling_eligible(plan: Option<&str>) -> Option<bool> {
 }
 
 fn hr_provider_label(provider: Option<Provider>) -> &'static str {
-    match provider {
-        Some(Provider::Rippling) => "Rippling",
-        Some(other) => other.as_str(),
-        None => "HR roster",
-    }
+    provider.map_or("HR roster", crate::hr_roster::source_name)
 }
 
 fn check_cidr_list(
@@ -1357,6 +1353,22 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
             Outcome::InsufficientEvidence,
             facts,
             format!("Render workspace {} returned no members.", owner.name),
+        );
+    }
+    if !ctx.inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&ctx.inputs.hr_roster_conflicts);
+        facts.push(
+            "hr-roster-gap",
+            "Evidence gap",
+            detail.clone(),
+            "Open Compliance HR roster",
+        );
+        return ctx.finish(
+            rule,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Outcome::InsufficientEvidence,
+            facts,
+            detail,
         );
     }
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {
@@ -2217,6 +2229,22 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 "No active Render workspace members returned for {}.",
                 owner.name
             ),
+        );
+    }
+    if !ctx.inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&ctx.inputs.hr_roster_conflicts);
+        facts.push(
+            "hr-roster-gap",
+            "Evidence gap",
+            detail.clone(),
+            "Open Compliance HR roster",
+        );
+        return ctx.finish(
+            rule,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Outcome::InsufficientEvidence,
+            facts,
+            detail,
         );
     }
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {

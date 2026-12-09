@@ -1304,6 +1304,8 @@ pub struct Inputs {
     pub hr_roster: Option<hr_roster::Roster>,
     #[serde(default)]
     pub hr_roster_provider: Option<Provider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     #[serde(default)]
     pub org_settings: Option<OrgSettings>,
     #[serde(default)]
@@ -1351,6 +1353,7 @@ impl Inputs {
             parameters: Parameters::default(),
             hr_roster: None,
             hr_roster_provider: None,
+            hr_roster_conflicts: Vec::new(),
             org_settings: None,
             org_settings_error: None,
             mfa_events: Vec::new(),

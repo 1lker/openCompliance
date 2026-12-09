@@ -152,7 +152,7 @@ pub async fn run_now(
         return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
     }
     let (health, results) =
-        run::collect_with_status(connection, &selected, &settings, roster.as_ref()).await;
+        run::collect_with_status(connection, &selected, &settings, &roster).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
     // mode change or a disconnect waits for the write, and one made while GitHub was read refuses

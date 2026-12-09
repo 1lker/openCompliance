@@ -137,6 +137,7 @@ pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
 }
 
 /// Performs all read-only JumpCloud calls for one run, with no database transaction open.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn observe(
     config: &Config,
@@ -146,6 +147,36 @@ pub(crate) async fn observe(
     provider_id: Option<&str>,
     api_key: Option<ApiKey>,
     roster: Option<RecordedRoster>,
+    users_mfa_settings: Settings,
+    leavers_settings: Settings,
+    deadline: Instant,
+) -> Observed {
+    observe_latest(
+        config,
+        org_id,
+        org_name,
+        send_org_header,
+        provider_id,
+        api_key,
+        roster,
+        Vec::new(),
+        users_mfa_settings,
+        leavers_settings,
+        deadline,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn observe_latest(
+    config: &Config,
+    org_id: &str,
+    org_name: &str,
+    send_org_header: bool,
+    provider_id: Option<&str>,
+    api_key: Option<ApiKey>,
+    roster: Option<RecordedRoster>,
+    hr_roster_conflicts: Vec<Provider>,
     users_mfa_settings: Settings,
     leavers_settings: Settings,
     deadline: Instant,
@@ -168,6 +199,7 @@ pub(crate) async fn observe(
         insights_event_count: None,
         insights_error: None,
         hr_roster: roster,
+        hr_roster_conflicts,
         users_mfa_settings: users_mfa_settings.into_vec(),
         leavers_settings: leavers_settings.into_vec(),
     };
@@ -303,6 +335,7 @@ pub(crate) async fn observe(
 struct ClaimContext {
     claimed: Claimed,
     roster: Option<RecordedRoster>,
+    hr_roster_conflicts: Vec<Provider>,
     users_mfa_settings: Settings,
     leavers_settings: Settings,
 }
@@ -312,9 +345,10 @@ async fn load_context(
     workspace: &str,
     claimed: Claimed,
 ) -> Result<ClaimContext, sqlx::Error> {
-    let roster = hr_roster::latest(&mut *connection, workspace)
+    let (roster, hr_roster_conflicts) = hr_roster::latest(&mut *connection, workspace)
         .await?
-        .map(RecordedRoster::from);
+        .into_parts();
+    let roster = roster.map(RecordedRoster::from);
     let users_mfa_settings =
         test_settings::resolve(&mut *connection, workspace, &rules::USERS_MFA_PARAMETERS).await?;
     let leavers_settings =
@@ -322,6 +356,7 @@ async fn load_context(
     Ok(ClaimContext {
         claimed,
         roster,
+        hr_roster_conflicts,
         users_mfa_settings,
         leavers_settings,
     })
@@ -331,6 +366,7 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
     let ClaimContext {
         claimed,
         roster,
+        hr_roster_conflicts,
         users_mfa_settings,
         leavers_settings,
     } = context;
@@ -354,6 +390,7 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
         insights_event_count: None,
         insights_error: Some(SourceError::Unavailable),
         hr_roster: roster,
+        hr_roster_conflicts,
         users_mfa_settings: users_mfa_settings.into_vec(),
         leavers_settings: leavers_settings.into_vec(),
     };
@@ -404,7 +441,7 @@ async fn run_claimed_body(
     let deadline = Instant::now() + budget;
     let timed = tokio::time::timeout(
         budget,
-        observe(
+        observe_latest(
             config,
             &context.claimed.org_id,
             &context.claimed.org_name,
@@ -412,6 +449,7 @@ async fn run_claimed_body(
             context.claimed.provider_id.as_deref(),
             api_key,
             context.roster.clone(),
+            context.hr_roster_conflicts.clone(),
             context.users_mfa_settings.clone(),
             context.leavers_settings.clone(),
             deadline,

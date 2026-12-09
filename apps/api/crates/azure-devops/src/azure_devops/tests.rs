@@ -1635,11 +1635,15 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
     assert_portable_replay(&blank_fail, Outcome::Failed);
 
     // INSUFFICIENT: NO HR people source connected
-    let (judged_no_hr, findings_no_hr) =
-        rules::build_judged_users_linked(true, Some(1), &[alice], None);
+    let (judged_no_hr, findings_no_hr) = rules::build_judged_users_linked(
+        true,
+        Some(1),
+        std::slice::from_ref(&alice),
+        hr_roster::LatestRef::None,
+    );
     let (no_hr, _) = rules::users_linked_check(
         WORKSPACE,
-        target,
+        target.clone(),
         &judged_no_hr,
         &findings_no_hr,
         &service_settings,
@@ -1654,6 +1658,59 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
             .iter()
             .any(|o| o.detail.contains("no HR people connector"))
     );
+
+    // Legacy JudgedUsersLinked JSON without `hrConflictingProviders` still deserializes and replays.
+    let mut legacy_json = serde_json::to_value(&judged_no_hr).unwrap();
+    assert!(legacy_json.get("hrConflictingProviders").is_none());
+    let restored_legacy: rules::JudgedUsersLinked = serde_json::from_value(legacy_json.clone()).unwrap();
+    assert!(restored_legacy.hr_conflicting_providers.is_empty());
+    assert_eq!(
+        rules::evaluate_users_linked(&restored_legacy, &service_settings)
+            .unwrap()
+            .0,
+        Outcome::InsufficientEvidence
+    );
+
+    // INSUFFICIENT: multiple active HR sources fail closed and replay via portable bundle.
+    let conflict = hr_roster::Latest::Multiple(vec![
+        crate::connector_contract::Provider::Bamboohr,
+        crate::connector_contract::Provider::Deel,
+    ]);
+    let (judged_conflict, findings_conflict) =
+        rules::build_judged_users_linked(true, Some(1), &[alice], &conflict);
+    let (multi_hr, fitted_conflict) = rules::users_linked_check(
+        WORKSPACE,
+        target,
+        &judged_conflict,
+        &findings_conflict,
+        &service_settings,
+        Coverage::complete(),
+        now,
+        now,
+    );
+    assert_portable_replay(&multi_hr, Outcome::InsufficientEvidence);
+    assert_eq!(
+        fitted_conflict.hr_conflicting_providers,
+        vec![
+            crate::connector_contract::Provider::Bamboohr,
+            crate::connector_contract::Provider::Deel,
+        ]
+    );
+    assert!(
+        multi_hr
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(
+        multi_hr
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("BambooHR and Deel") && o.detail.contains("Disconnect"))
+    );
+    // Avoid unused mut warning when inspecting legacy_json.
+    let _ = &mut legacy_json;
 }
 
 #[test]

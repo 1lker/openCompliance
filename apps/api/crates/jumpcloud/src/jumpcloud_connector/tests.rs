@@ -237,6 +237,7 @@ fn passing_provider_inputs() -> Inputs {
                 ),
             ],
         )),
+        hr_roster_conflicts: Vec::new(),
         users_mfa_settings: Settings::defaults(USERS_MFA_PARAMETERS.parameters).into_vec(),
         leavers_settings,
     }
@@ -3613,4 +3614,41 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
         .replay_judged(all_rules.iter().copied(), &JUDGES)
         .expect("@2 bundle must replay offline");
     assert_eq!(v2_verified.outcome, ContractOutcome::Failed);
+}
+
+#[test]
+fn jumpcloud_leavers_multiple_hr_sources_fail_closed_and_preserve_legacy_receipt_replay() {
+    // 1. Legacy receipt JSON without `hrRosterConflicts` deserializes and replays identically.
+    let legacy_inputs = passing_provider_inputs();
+    let legacy_receipt = Receipt::new(WORKSPACE, legacy_inputs);
+    let legacy_json = serde_json::to_value(&legacy_receipt).unwrap();
+    assert!(legacy_json["inputs"].get("hrRosterConflicts").is_none());
+    let restored: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(
+        restored.replay(WORKSPACE).as_ref(),
+        Some(&legacy_receipt.assessment)
+    );
+
+    // 2. Multiple active HR sources fail closed with InsufficientEvidence and replay offline via
+    //    both Receipt::replay() and portable::Bundle::replay_judged().
+    let mut conflict_inputs = passing_provider_inputs();
+    conflict_inputs.hr_roster = None;
+    conflict_inputs.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    let results = rules::evaluate_all(WORKSPACE, &conflict_inputs);
+    let leavers = results
+        .iter()
+        .find(|result| result.collection().rule.id == LEAVERS_SUSPENDED.id)
+        .unwrap();
+    assert_eq!(leavers.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        leavers.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        leavers
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("BambooHR and Deel") && obs.detail.contains("Disconnect"))
+    );
+    assert_offline_replay_matches(&conflict_inputs);
 }

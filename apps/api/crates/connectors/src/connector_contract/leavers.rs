@@ -348,12 +348,7 @@ pub fn judge_leavers(judged: &Judged<'_>, parameters: &[Parameter]) -> Option<Ou
 
 /// The HR system a roster came from, as operators name it.
 pub fn source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        Provider::Bamboohr => "BambooHR",
-        Provider::Deel => "Deel",
-        other => other.as_str(),
-    }
+    crate::hr_roster::source_name(provider)
 }
 
 /// Formats a calendar date in plain English for leaver observations.
@@ -396,16 +391,23 @@ pub fn roster_fact(recorded: &Recorded, observed_at: DateTime<Utc>) -> Observati
     }
 }
 
-/// The evidence-gap observation when no HR connector has recorded a complete people roster.
-pub fn missing_roster_gap(roster: Option<&Recorded>, observed_at: DateTime<Utc>) -> Observation {
-    let detail = match roster {
-        None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-        Some(recorded) => format!(
+/// The evidence-gap observation when no HR connector has recorded a complete people roster, or
+/// when multiple active HR sources have people rosters for the workspace.
+pub fn missing_roster_gap<'a>(
+    roster: impl Into<crate::hr_roster::LatestRef<'a>>,
+    observed_at: DateTime<Utc>,
+) -> Observation {
+    let detail = match roster.into() {
+        crate::hr_roster::LatestRef::None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+        crate::hr_roster::LatestRef::One(recorded) => format!(
             "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
             source_name(recorded.provider),
             recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
             source_name(recorded.provider),
         ),
+        crate::hr_roster::LatestRef::Multiple(providers) => {
+            crate::hr_roster::multiple_sources_detail(providers)
+        }
     };
     Observation {
         key: "evidence-gap-roster".to_owned(),

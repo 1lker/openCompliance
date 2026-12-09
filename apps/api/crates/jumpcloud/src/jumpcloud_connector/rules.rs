@@ -483,6 +483,9 @@ pub struct Inputs {
     /// Latest HR roster available when the run started; null when no HR connector recorded one.
     #[schema(required = true)]
     pub hr_roster: Option<RecordedRoster>,
+    /// Conflicting active HR providers when two or more non-disconnected HR sources had rosters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hr_roster_conflicts: Vec<Provider>,
     /// Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start.
     pub users_mfa_settings: Vec<Setting>,
     /// Snapshot of `jumpcloud.leavers-suspended` operator settings at run start.
@@ -1765,19 +1768,12 @@ fn judge_leavers(judged: &Judged<'_>) -> Option<ContractOutcome> {
     ))
 }
 
-fn hr_source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn format_day(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 
 fn leaver_roster_fact(recorded: &RecordedRoster, observed_at: DateTime<Utc>) -> Observation {
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let leavers = recorded
         .roster
         .people
@@ -1855,6 +1851,27 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
+    if !inputs.hr_roster_conflicts.is_empty() {
+        let detail = crate::hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts);
+        return leavers_not_judged(
+            inputs,
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Observation {
+                key: "evidence-gap-roster".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: detail.clone(),
+                source: "Open Compliance people roster".to_owned(),
+                observed_at,
+            },
+            None,
+            &settings,
+            format!(
+                "The JumpCloud accounts of people who left could not be judged in {}: {detail}",
+                inputs.org_name
+            ),
+        );
+    }
+
     let Some(recorded) = inputs
         .hr_roster
         .as_ref()
@@ -1865,9 +1882,9 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 .to_owned(),
             Some(recorded) => format!(
                 "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                hr_source_name(recorded.provider),
+                crate::hr_roster::source_name(recorded.provider),
             ),
         };
         return leavers_not_judged(
@@ -1909,7 +1926,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         );
     }
 
-    let source = hr_source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let grace = grace_days(&settings);
     let today = observed_at.date_naive();
 

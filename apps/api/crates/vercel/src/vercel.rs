@@ -294,12 +294,24 @@ pub async fn observe(
     roster: Option<&hr_roster::Recorded>,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    observe_latest(config, settings, hr_roster::LatestRef::from(roster), deadline).await
+}
+
+/// Same as [`observe`], accepting [`hr_roster::LatestRef`] so multi-HR conflicts fail closed.
+pub async fn observe_latest<'a>(
+    config: &Config,
+    settings: &RuleSettings,
+    roster: impl Into<hr_roster::LatestRef<'a>>,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
+    let roster = roster.into();
     let mut inputs = Inputs {
         team_id: config.team_id.clone(),
         observed_at: started_at,
         settings: settings.recorded(),
-        hr_roster: roster.map(RosterSnapshot::from),
+        hr_roster: roster.single().map(RosterSnapshot::from),
+        hr_roster_conflicts: roster.conflicting_providers().to_vec(),
         team: None,
         team_error: None,
         members: Vec::new(),
@@ -615,7 +627,7 @@ pub async fn run(
         let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
         let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
         drop(connection);
-        let collected = observe(config, &settings, roster.as_ref(), deadline).await;
+        let collected = observe_latest(config, &settings, &roster, deadline).await;
         let mut tx = pool.begin().await?;
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);

@@ -29,7 +29,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Provider, Target,
+        CheckResult, CoverageReason, Observation, Outcome, Target,
         catalog::{CatalogRule, RuleVersion},
         portable::{self, Judge, Judged},
     },
@@ -1010,19 +1010,12 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
     decide_inputs(&inputs, &judged.settings, judged.finished_at.date_naive())
 }
 
-fn source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
 fn fact(key: String, label: &str, detail: String) -> (String, String, String) {
     (key, label.to_owned(), detail)
 }
 
 fn roster_fact(recorded: &Recorded) -> (String, String, String) {
-    let source = source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
     let as_of = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
     if !recorded.roster.complete {
         return fact(
@@ -1053,20 +1046,23 @@ fn roster_fact(recorded: &Recorded) -> (String, String, String) {
     )
 }
 
-fn roster_gap_fact(roster: Option<&Recorded>) -> (String, String, String) {
+fn roster_gap_fact(roster: crate::hr_roster::LatestRef<'_>) -> (String, String, String) {
     let detail = match roster {
-        None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-        Some(recorded) if !recorded.roster.complete => format!(
+        crate::hr_roster::LatestRef::None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+        crate::hr_roster::LatestRef::Multiple(providers) => {
+            crate::hr_roster::multiple_sources_detail(providers)
+        }
+        crate::hr_roster::LatestRef::One(recorded) if !recorded.roster.complete => format!(
             "The latest people roster, read from {} on {}, was not read in full, so accounts cannot be judged. Run {} again once it can read the whole roster, and run this check again.",
-            source_name(recorded.provider),
+            crate::hr_roster::source_name(recorded.provider),
             recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            source_name(recorded.provider),
+            crate::hr_roster::source_name(recorded.provider),
         ),
-        Some(recorded) => format!(
+        crate::hr_roster::LatestRef::One(recorded) => format!(
             "The latest people roster, read from {} on {}, is empty, so accounts cannot be judged. Sync people into {} and run this check again.",
-            source_name(recorded.provider),
+            crate::hr_roster::source_name(recorded.provider),
             recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            source_name(recorded.provider),
+            crate::hr_roster::source_name(recorded.provider),
         ),
     };
     fact("evidence-gap-roster".to_owned(), "Evidence gap", detail)
@@ -1411,15 +1407,17 @@ enum AccountKey {
 /// Evaluates `github.accounts-linked-to-current-people` over one run's organization account
 /// listings and the latest recorded HR people roster, recording judged inputs and settings so
 /// offline replay reproduces the outcome without reading live state.
-pub fn result(
+pub fn result<'a>(
     workspace: &str,
     target: Target,
     accounts: &OrganizationAccountsFacts,
-    roster: Option<&Recorded>,
+    roster: impl Into<crate::hr_roster::LatestRef<'a>>,
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
+    let roster = roster.into();
+    let single_roster = roster.single();
     let listing_specs: [(&str, &str, Result<(), Gap>); 3] = [
         (
             "members",
@@ -1451,7 +1449,7 @@ pub fn result(
         .collect();
 
     let roster_ready =
-        roster.filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
+        single_roster.filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
 
     // If any GitHub listing failed, return insufficient evidence naming the exact gap(s)
     // (including missing-permission-members when Members read is not accepted).
@@ -1476,7 +1474,7 @@ pub fn result(
                 .map(|(key, label, gap)| fact(format!("{key}-listing"), label, unread(gap)))
                 .collect(),
         };
-        if let Some(recorded) = roster {
+        if let Some(recorded) = single_roster {
             facts.push(roster_fact(recorded));
         }
         if roster_ready.is_none() {
@@ -1539,7 +1537,7 @@ pub fn result(
                 )
             })
             .collect();
-        if let Some(recorded) = roster {
+        if let Some(recorded) = single_roster {
             facts.push(roster_fact(recorded));
         }
         if roster_ready.is_none() {
@@ -1574,7 +1572,7 @@ pub fn result(
             "Evidence gap",
             "GitHub returned no organization members, so accounts cannot be judged. Check the GitHub App installation and Members (read) permission and run the check again.".to_owned(),
         )];
-        if let Some(recorded) = roster {
+        if let Some(recorded) = single_roster {
             facts.push(roster_fact(recorded));
         }
         if roster_ready.is_none() {
@@ -1598,10 +1596,10 @@ pub fn result(
         return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     }
 
-    // Without a complete, non-empty people roster, never pass.
+    // Without a complete, non-empty people roster from a single active HR source, never pass.
     let Some(recorded) = roster_ready else {
         let mut facts = vec![roster_gap_fact(roster)];
-        if let Some(recorded) = roster {
+        if let Some(recorded) = single_roster {
             facts.push(roster_fact(recorded));
         }
         let result = run::result(
@@ -1957,7 +1955,7 @@ pub fn result(
     }
 
     let decided = decide_inputs(&inputs, settings, today).unwrap_or(Outcome::InsufficientEvidence);
-    let source = source_name(recorded.provider);
+    let source = crate::hr_roster::source_name(recorded.provider);
 
     let summary_facts = vec![
         roster_fact(recorded),

@@ -201,6 +201,8 @@ async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
     let recorded = hr_roster::latest(&mut connection, workspace)
         .await
         .unwrap()
+        .single()
+        .cloned()
         .expect("the run recorded no roster");
     assert_eq!(recorded.provider, Provider::Rippling);
     recorded
@@ -659,6 +661,8 @@ async fn an_older_roster_never_replaces_a_newer_one() {
         let latest = hr_roster::latest(&mut connection, &workspace)
             .await
             .unwrap()
+            .single()
+            .cloned()
             .unwrap();
         assert_eq!(latest.roster.complete, latest_complete, "{as_of}");
         assert_eq!(latest.roster.people.len(), usize::from(latest_complete));

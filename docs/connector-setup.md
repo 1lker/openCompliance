@@ -783,7 +783,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ## Rippling setup
 
-The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full.
+The Rippling connector reads one Rippling company's people roster and the devices Rippling IT manages. From the roster it lists the joiners and leavers of any period an operator chooses, and it runs two checks: from the devices, every managed, active device on a platform in scope reports its disk encrypted and has synced with device management recently; from the workers, every worker who left has an end date recorded. It reads with an API token that holds only read scopes and writes nothing to Rippling. Each run also records the roster in the common people roster of the workspace, which the people tests of other connectors read, such as the Google Workspace leaver test; a run that read the roster in part records it as read in part, so those tests decide nothing until a later run reads it in full. Only one HR connector (Rippling, BambooHR, or Deel) may be configured per workspace at a time: configuring two HR connectors for the same workspace is refused at startup, and if two non-disconnected HR providers have rosters recorded for a workspace, every downstream check fails closed (`insufficient_evidence`) until the unused HR connector is disconnected on **Connectors**.
 
 ### Create the API token
 
@@ -2410,7 +2410,12 @@ The BambooHR connector reads one BambooHR company's unfiltered employee director
 
 ### Single active HR source
 
-Connect **one active HR source per workspace** at a time (for example, either BambooHR or Rippling). Downstream offboarding checks read the most recently collected roster from an active (non-disconnected) HR connector. If you switch HR providers or test a second HR connector, disconnect the unused HR connector on **Connectors** so its rows immediately stop shadowing the active HR source. Merging populations across two simultaneously active HR systems is not supported.
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
 
 ### Credentials, scopes, and read-only verification
 
@@ -2462,7 +2467,12 @@ The Deel connector reads one Deel organization's unfiltered people directory (`G
 
 ### Single active HR source
 
-Connect **one active HR source per workspace** at a time (for example, Deel, BambooHR, or Rippling). Downstream offboarding checks read the most recently collected roster from an active (non-disconnected) HR connector. If you switch HR providers or test a second HR connector, disconnect the unused HR connector on **Connectors** so its rows immediately stop shadowing the active HR source. Merging populations across two simultaneously active HR systems is not supported.
+Open Compliance supports strictly **one active HR source per workspace** (Rippling, BambooHR, or Deel). Configuring two or more HR connectors for the same workspace is refused at startup and reported by `check-deployment` and **Setup check**. If two non-disconnected HR providers have rows in `hr_rosters` for the same workspace, every downstream offboarding and account-linking check fails closed (`insufficient_evidence`) until the unused HR provider is disconnected — it never picks one over the other. Merging populations across two simultaneously active HR systems is not supported.
+
+To switch HR providers for a workspace:
+1. Either disconnect the old HR connector on **Connectors** first, **or** replace (do not leave both sets of) the server's `OPEN_COMPLIANCE_{RIPPLING,BAMBOOHR,DEEL}_*` environment variables with the new HR connector's settings before restarting (leaving two HR connectors configured for the same workspace refuses startup).
+2. Connect and run the new HR connector.
+3. If the previous HR connector was not disconnected before swapping server settings, open **Connectors** and click **Disconnect** on the previous HR connector (Open Compliance keeps any unconfigured HR provider that still has an active roster row disconnectable on **Connectors** until cleared). Once disconnected, downstream checks immediately read only the new active HR roster.
 
 ### Organization API token, Read-only preset scopes, and CDD requirements
 
@@ -2499,7 +2509,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 
 Deel enforces **5 requests per second per organization** (rolling 1-second window) and does not return rate-limit headers on HTTP `429`. Open Compliance spaces consecutive page requests by at least 200 ms and retries HTTP `429` with `Retry-After` if present or exponential backoff within the run lease deadline.
 
-Each run reads the full offset-paged listing (`GET /rest/people?offset={offset}`, omitting `limit` so Deel applies its server page size, capped at 1,000 pages and the run lease deadline) and verifies `max(page.total_rows)` across all pages. Redaction sentinels (`***`, `[REDACTED]`, `REDACTED`), population-wide omission of required roster keys across every person, empty listings (`0` people), pagination gaps, and listings returning fewer distinct people than `max(page.total_rows)` record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
+Each run reads the full offset-paged listing (`GET /rest/people?offset={offset}`, sending `X-Version: 2026-01-01` and omitting `limit` so Deel applies its server page size, capped at 1,000 pages and the run lease deadline) and verifies `max(page.total_rows)` across all pages. Redaction sentinels (`***`, `[REDACTED]`, `REDACTED`), population-wide omission of required roster keys across every person, empty listings (`0` people), pagination gaps, and listings returning fewer distinct people than `max(page.total_rows)` record `insufficient_evidence` and mark the roster incomplete so downstream offboarding checks never decide on partial or empty data.
 
 Every run stores a full receipt (`deel_runs.receipt`, with no API token or personal PII) that replays offline, and exports a portable `open-compliance.connector-check.v1` check record verified by `open-compliance-api verify-connector-check`.
 

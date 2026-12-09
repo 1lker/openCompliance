@@ -261,6 +261,20 @@ pub async fn observe(
     hr_roster: Option<hr_roster::Recorded>,
     deadline: tokio::time::Instant,
 ) -> Collected {
+    let latest = match hr_roster {
+        Some(recorded) => hr_roster::Latest::One(recorded),
+        None => hr_roster::Latest::None,
+    };
+    observe_latest(config, rule_settings, latest, deadline).await
+}
+
+/// Same as [`observe`], accepting [`hr_roster::Latest`] so multi-HR conflicts fail closed.
+pub async fn observe_latest(
+    config: &Config,
+    rule_settings: &BTreeMap<String, Settings>,
+    hr_roster: hr_roster::Latest,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
     let settings = rules::PARAMETERS
         .iter()
@@ -273,6 +287,7 @@ pub async fn observe(
             (rule.rule_id.to_owned(), resolved.into_vec())
         })
         .collect();
+    let (hr_roster, hr_roster_conflicts) = hr_roster.into_parts();
     let hr_roster = hr_roster.map(|recorded| HrRosterInput {
         provider: recorded.provider,
         roster: recorded.roster,
@@ -288,6 +303,7 @@ pub async fn observe(
         members: Vec::new(),
         members_error: None,
         hr_roster,
+        hr_roster_conflicts,
         audit_events: Vec::new(),
         audit_error: None,
         sites: Vec::new(),
@@ -623,7 +639,7 @@ pub async fn run(
         let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
         drop(connection);
 
-        let collected = observe(config, &rule_settings, roster, deadline).await;
+        let collected = observe_latest(config, &rule_settings, roster, deadline).await;
         let mut tx = pool.begin().await?;
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);

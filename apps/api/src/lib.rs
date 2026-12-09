@@ -1463,6 +1463,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
+    let (rippling, bamboohr, deel) =
+        open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some())?;
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -1554,7 +1556,6 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
-    let rippling = rippling::Config::load(&state.access, state.oidc.is_some())?;
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
@@ -1629,11 +1630,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
-    let bamboohr = bamboohr::Config::load(&state.access, state.oidc.is_some())?;
     let bamboohr_schedule = bamboohr
         .clone()
         .map(|config| tokio::spawn(bamboohr::schedule(state.pool.clone(), config)));
-    let deel = deel::Config::load(&state.access, state.oidc.is_some())?;
     let deel_schedule = deel
         .clone()
         .map(|config| tokio::spawn(deel::schedule(state.pool.clone(), config)));

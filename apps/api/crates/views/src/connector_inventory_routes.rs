@@ -480,7 +480,91 @@ async fn bootstraps(
             has_connection: true,
         });
     }
+    // Keep any unconfigured HR provider that still has an active (non-disconnected) roster row
+    // visible on /connectors so operators can disconnect it from the screen to clear a multi-HR
+    // conflict after removing its server settings.
+    let active_hr_rosters: Vec<String> = sqlx::query_scalar(
+        "SELECT provider
+         FROM hr_rosters
+         WHERE workspace_id = $1
+           AND provider IN ('rippling', 'bamboohr', 'deel')
+           AND NOT EXISTS (
+               SELECT 1
+               FROM connector_inventory ci
+               WHERE ci.workspace_id = hr_rosters.workspace_id
+                 AND ci.provider = hr_rosters.provider
+                 AND ci.disconnected_at IS NOT NULL
+           )
+         ORDER BY provider",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *database)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for raw_provider in active_hr_rosters {
+        let Some(provider) = Provider::parse(&raw_provider) else {
+            continue;
+        };
+        if items.iter().any(|item| item.provider == provider) {
+            continue;
+        }
+        let (resources, secret) = match provider {
+            Provider::Rippling => (
+                vec![rippling::rules::TARGET.to_owned()],
+                SecretReference::setting("OPEN_COMPLIANCE_RIPPLING_WORKSPACE"),
+            ),
+            Provider::Bamboohr => {
+                let subdomain: Option<String> = sqlx::query_scalar(
+                    "SELECT subdomain
+                     FROM bamboohr_runs
+                     WHERE workspace_id = $1
+                     ORDER BY started_at DESC, id DESC
+                     LIMIT 1",
+                )
+                .bind(workspace)
+                .fetch_optional(&mut *database)
+                .await
+                .map_err(errors::database_unavailable)?;
+                (
+                    subdomain.into_iter().collect(),
+                    SecretReference::setting("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE"),
+                )
+            }
+            Provider::Deel => (
+                vec![deel::rules::TARGET_ID.to_owned()],
+                SecretReference::setting("OPEN_COMPLIANCE_DEEL_WORKSPACE"),
+            ),
+            _ => continue,
+        };
+        items.push(Bootstrap {
+            provider,
+            resources,
+            selected_by_id: false,
+            secret,
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
     Ok(items)
+}
+
+fn is_hr_configured(
+    provider: Provider,
+    workspace: &str,
+    rippling: &RipplingConfig,
+    platforms: &PlatformConfigs,
+) -> bool {
+    match provider {
+        Provider::Rippling => rippling::routes::configured_for(rippling, workspace).is_some(),
+        Provider::Bamboohr => {
+            bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some()
+        }
+        Provider::Deel => deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        _ => false,
+    }
 }
 
 fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
@@ -1175,6 +1259,13 @@ async fn set_connected(
     {
         return Err(errors::not_found());
     }
+    let unconfigured_hr = matches!(
+        provider,
+        Provider::Rippling | Provider::Bamboohr | Provider::Deel
+    ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
+    if connected && unconfigured_hr {
+        return Err(errors::not_found());
+    }
     let mut bootstrap = bootstrap_for(
         &mut tx,
         &state,
@@ -1360,6 +1451,9 @@ async fn set_connected(
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
         .map_err(errors::database_unavailable)?;
+    if !connected && unconfigured_hr {
+        connector.mark_unconfigured();
+    }
     entra_next_run(
         &mut tx,
         &mut connector,

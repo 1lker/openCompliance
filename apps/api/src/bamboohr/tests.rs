@@ -1,7 +1,7 @@
 //! BambooHR router and database integration tests: full HTTP route contract, lease/disconnect
-//! conflicts, role refusals, cross-workspace 404 byte-identical body isolation, multi-provider
-//! `hr_roster::latest` disconnect fallback, and BambooHR roster feeding downstream leaver checks.
-//! No test ever calls BambooHR.
+//! conflicts, role refusals, cross-workspace 404 byte-identical body isolation, single-active-HR
+//! fail-closed conflict handling, ghost-row disconnect from `/connectors`, and BambooHR roster
+//! feeding downstream leaver and people-linking checks. No test ever calls BambooHR.
 
 use std::sync::Arc;
 
@@ -13,8 +13,10 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use open_compliance_connectors::{
-    connector_contract::{Outcome as ContractOutcome, Provider, google_directory, portable},
-    hr_roster::{self, Person, Recorded, Roster, Status},
+    connector_contract::{
+        CoverageReason, Outcome as ContractOutcome, Provider, Target, google_directory, portable,
+    },
+    hr_roster::{self, Latest, Person, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
 use open_compliance_google_workspace::{READ_SCOPE, Reading, users::User};
@@ -31,6 +33,13 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_tests::{
+        evaluate::Account as GitHubAccount,
+        linked_people::{
+            self as github_linked_people, OrganizationAccountsFacts as GitHubOrgAccounts,
+        },
+    },
+    render_connector::rules as render_rules,
     route_guard_app::serving,
     test_catalog::tests::{app, sign_in},
 };
@@ -578,13 +587,16 @@ async fn non_operators_are_refused_and_cross_workspace_404_bodies_are_byte_ident
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstream_leaver_check() {
+async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnected_and_feeds_downstream_checks()
+ {
     let pool = pool().await;
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
 
-    // 1. Seed an older complete Rippling roster in hr_rosters.
+    // 1. Seed a legacy active Rippling roster row in hr_rosters (simulating Rippling env vars
+    //    having been removed without first clicking Disconnect — the ghost-row case).
     let older_time = Utc::now() - Duration::hours(2);
     let rippling_roster = Roster {
         as_of: older_time,
@@ -608,39 +620,34 @@ async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstr
             .unwrap();
     }
 
-    // 2. Run BambooHR connector -> records a newer complete BambooHR roster in hr_rosters.
+    // 2. Run BambooHR connector -> records a complete BambooHR roster alongside the ghost Rippling row.
     let fake = FakeBambooHr::start().await;
     let (_dir, file) = api_key_file();
-    let bamboohr = Some(Config::fixture(
+    let bamboohr_cfg = Config::fixture(
         &workspace,
         SUBDOMAIN,
         fake.origin.clone(),
         FixtureCredentials::ApiKey(file),
-    ));
+    );
+    let bamboohr = Some(Arc::clone(&bamboohr_cfg));
     started(&state, &bamboohr, &operator, &workspace, "priya")
         .await
         .unwrap();
     recorded_run(&pool, &workspace, 1).await;
 
-    // 3. hr_roster::latest returns the newer active BambooHR provider.
-    let latest_bamboohr: Recorded = {
+    // 3. Two non-disconnected HR providers -> hr_roster::latest fails closed with Latest::Multiple
+    //    (never picks one).
+    let conflict = {
         let mut conn = pool.acquire().await.unwrap();
-        hr_roster::latest(&mut conn, &workspace)
-            .await
-            .unwrap()
-            .unwrap()
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
-    assert_eq!(latest_bamboohr.provider, Provider::Bamboohr);
-    assert!(latest_bamboohr.roster.complete);
-    assert!(
-        latest_bamboohr
-            .roster
-            .people
-            .iter()
-            .any(|p| p.id == CLEO && p.status == Status::Leaver)
+    assert_eq!(
+        conflict,
+        Latest::Multiple(vec![Provider::Bamboohr, Provider::Rippling])
     );
 
-    // 4. Feed the BambooHR roster directly into the downstream Google Workspace leaver check.
+    // 4. Both leaver checks (Google Workspace) AND people-linking checks (GitHub and Render) fail
+    //    closed with InsufficientEvidence naming the two competing HR sources.
     let now = Utc::now();
     let run = google_directory::Run {
         workspace: &workspace,
@@ -672,8 +679,243 @@ async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstr
         users: Ok(vec![active_cleo_user.clone()]),
         policies: Ok(Vec::new()),
     };
+    let google_conflict =
+        google_directory::leavers_result(&run, &failing_reading, &conflict, &settings);
+    assert_eq!(
+        google_conflict.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_eq!(
+        google_conflict.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    let google_conflict_json = serde_json::to_string(&google_conflict).unwrap();
+    assert!(google_conflict_json.contains("BambooHR and Rippling"));
+    assert!(google_conflict_json.contains("Disconnect"));
+
+    // GitHub accounts-linked-to-people fails closed on Latest::Multiple.
+    let gh_accounts = GitHubOrgAccounts {
+        members: Ok(vec![GitHubAccount {
+            id: 10,
+            login: "ana-dev".to_owned(),
+        }]),
+        outside_collaborators: Ok(Vec::new()),
+        invitations: Ok(Vec::new()),
+    };
+    let gh_settings = Settings::defaults(github_linked_people::PARAMETERS.parameters)
+        .with(
+            github_linked_people::ACCOUNT_LINKS.key,
+            SettingValue::Names {
+                names: vec!["ana-dev:ana@northwind.example".to_owned()],
+            },
+        )
+        .with(
+            github_linked_people::APPROVED_SERVICE_ACCOUNTS.key,
+            SettingValue::Names { names: Vec::new() },
+        )
+        .with(
+            github_linked_people::LEAVER_GRACE_DAYS.key,
+            SettingValue::Days { days: 1 },
+        );
+    let gh_conflict = github_linked_people::result(
+        &workspace,
+        Target {
+            id: "1".to_owned(),
+            name: "northwind".to_owned(),
+        },
+        &gh_accounts,
+        &conflict,
+        &gh_settings,
+        now - Duration::seconds(5),
+        now,
+    );
+    assert_eq!(gh_conflict.outcome(), ContractOutcome::InsufficientEvidence);
+    let gh_conflict_json = serde_json::to_string(&gh_conflict).unwrap();
+    assert!(gh_conflict_json.contains("BambooHR and Rippling"));
+    assert!(gh_conflict_json.contains("Disconnect"));
+
+    // Render render-members-linked-to-people fails closed on conflict inputs.
+    let mut render_inputs = render_rules::Inputs::empty_for_test(
+        now,
+        render_rules::Plan::Scale,
+        render_rules::Parameters {
+            leaver_grace_days: Some(1),
+            approved_external_emails: Some(Vec::new()),
+            ..render_rules::Parameters::default()
+        },
+    );
+    render_inputs.owner = Some(render_rules::Owner {
+        id: "tea-northwind".to_owned(),
+        name: "Northwind".to_owned(),
+        email: Some("ops@northwind.example".to_owned()),
+        owner_type: "team".to_owned(),
+        two_factor_auth_enabled: None,
+        ip_allow_list: None,
+    });
+    render_inputs.members = vec![render_rules::TeamMember {
+        user_id: "usr-ana".to_owned(),
+        email: "ana@northwind.example".to_owned(),
+        name: "Ana".to_owned(),
+        workspace_role: "admin".to_owned(),
+        status: Some("active".to_owned()),
+        mfa_enabled: Some(true),
+    }];
+    render_inputs.hr_roster_conflicts = conflict.conflicting_providers().to_vec();
+    let render_results =
+        render_rules::evaluate_all_for_test(&render_inputs, now - Duration::seconds(5), now);
+    let render_linked = render_results
+        .iter()
+        .find(|result| result.collection().rule.id == "render-members-linked-to-people")
+        .unwrap();
+    assert_eq!(
+        render_linked.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert!(render_linked.description().contains("BambooHR and Rippling"));
+    assert!(render_linked.description().contains("Disconnect"));
+
+    // 5. Clear the ghost Rippling row from the screen through the real HTTP connector inventory
+    //    router (with ONLY BambooHR configured — no Rippling Extension mounted).
+    let router = app(&pool, None).layer(Extension(bamboohr_cfg));
+    let cookie = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+    let other_cookie = sign_in(&pool, &router, &other_workspace, "alex", Role::Operator).await;
+
+    let inv_get = router
+        .clone()
+        .oneshot(
+            Request::get("/api/connectors/inventory")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(inv_get.status(), StatusCode::OK);
+    let inv_body: Value = serde_json::from_slice(
+        &to_bytes(inv_get.into_body(), usize::MAX).await.unwrap(),
+    )
+    .unwrap();
+    let connectors = inv_body["connectors"].as_array().unwrap();
+    let ghost_rippling = connectors
+        .iter()
+        .find(|item| item["provider"] == "rippling")
+        .expect("unconfigured Rippling with active hr_rosters row must appear on /connectors");
+    assert_eq!(ghost_rippling["collection"], "connected");
+    assert!(connectors.iter().any(|item| item["provider"] == "bamboohr"));
+
+    // Cross-workspace disconnect of the ghost Rippling row answers 404.
+    let cross_res = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/rippling/disconnect")
+                .header(header::COOKIE, &other_cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cross_res.status(), StatusCode::NOT_FOUND);
+
+    // Reconnecting an unconfigured ghost HR provider answers 404 (never reconnects without settings).
+    let reconnect_before = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/rippling/reconnect")
+                .header(header::COOKIE, &cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reconnect_before.status(), StatusCode::NOT_FOUND);
+
+    // Disconnecting the ghost Rippling row succeeds, returns collection == "not_configured"
+    // (preventing a broken Reconnect action) with disconnected metadata populated.
+    let disconnect_res = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/rippling/disconnect")
+                .header(header::COOKIE, &cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disconnect_res.status(), StatusCode::OK);
+    let disconnected_body: Value = serde_json::from_slice(
+        &to_bytes(disconnect_res.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(disconnected_body["connector"]["provider"], "rippling");
+    assert_eq!(
+        disconnected_body["connector"]["collection"],
+        "not_configured"
+    );
+    assert!(disconnected_body["connector"]["disconnected"]["at"].is_string());
+
+    // Subsequent /reconnect still returns 404, and /inventory no longer lists the cleared ghost row.
+    let reconnect_after = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/inventory/rippling/reconnect")
+                .header(header::COOKIE, &cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reconnect_after.status(), StatusCode::NOT_FOUND);
+
+    let inv_after = router
+        .clone()
+        .oneshot(
+            Request::get("/api/connectors/inventory")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(inv_after.status(), StatusCode::OK);
+    let inv_after_body: Value = serde_json::from_slice(
+        &to_bytes(inv_after.into_body(), usize::MAX).await.unwrap(),
+    )
+    .unwrap();
+    assert!(
+        !inv_after_body["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["provider"] == "rippling")
+    );
+
+    // 6. Now only BambooHR is active -> hr_roster::latest returns Latest::One(BambooHR), and both
+    //    leaver checks (Google Workspace) and people-linking checks (GitHub) succeed.
+    let latest_bamboohr = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    let recorded_bamboohr = latest_bamboohr
+        .single()
+        .expect("single active BambooHR roster after disconnecting Rippling");
+    assert_eq!(recorded_bamboohr.provider, Provider::Bamboohr);
+    assert!(recorded_bamboohr.roster.complete);
+    assert!(
+        recorded_bamboohr
+            .roster
+            .people
+            .iter()
+            .any(|p| p.id == CLEO && p.status == Status::Leaver)
+    );
+
     let failed_check =
-        google_directory::leavers_result(&run, &failing_reading, Some(&latest_bamboohr), &settings);
+        google_directory::leavers_result(&run, &failing_reading, &latest_bamboohr, &settings);
     assert_eq!(failed_check.outcome(), ContractOutcome::Failed);
     let failed_text = serde_json::to_string(&failed_check).unwrap();
     assert!(failed_text.contains("BambooHR"));
@@ -686,30 +928,40 @@ async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstr
         policies: Ok(Vec::new()),
     };
     let passed_check =
-        google_directory::leavers_result(&run, &passing_reading, Some(&latest_bamboohr), &settings);
+        google_directory::leavers_result(&run, &passing_reading, &latest_bamboohr, &settings);
     assert_eq!(passed_check.outcome(), ContractOutcome::Passed);
 
-    // 5. Disconnect BambooHR in connector_inventory -> hr_roster::latest immediately falls back
-    // to the active Rippling roster instead of being shadowed by disconnected BambooHR.
-    disconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
-    let after_disconnect = {
-        let mut conn = pool.acquire().await.unwrap();
-        hr_roster::latest(&mut conn, &workspace)
-            .await
-            .unwrap()
-            .unwrap()
-    };
-    assert_eq!(after_disconnect.provider, Provider::Rippling);
-    assert_eq!(after_disconnect.roster.people[0].id, "wkr-rippling-1");
+    let gh_passed = github_linked_people::result(
+        &workspace,
+        Target {
+            id: "1".to_owned(),
+            name: "northwind".to_owned(),
+        },
+        &gh_accounts,
+        &latest_bamboohr,
+        &gh_settings,
+        now - Duration::seconds(5),
+        now,
+    );
+    assert_eq!(gh_passed.outcome(), ContractOutcome::Passed);
+    assert!(serde_json::to_string(&gh_passed).unwrap().contains("BambooHR"));
 
-    // 6. Reconnect BambooHR -> hr_roster::latest returns BambooHR again.
-    reconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
-    let after_reconnect = {
+    // 7. Disconnecting BambooHR leaves no active HR source (never resurrects disconnected Rippling).
+    disconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
+    let none_active = {
         let mut conn = pool.acquire().await.unwrap();
-        hr_roster::latest(&mut conn, &workspace)
-            .await
-            .unwrap()
-            .unwrap()
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
     };
-    assert_eq!(after_reconnect.provider, Provider::Bamboohr);
+    assert_eq!(none_active, Latest::None);
+
+    // 8. Reconnecting BambooHR restores Latest::One(BambooHR).
+    reconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;
+    let restored = {
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::latest(&mut conn, &workspace).await.unwrap()
+    };
+    assert_eq!(
+        restored.single().map(|recorded| recorded.provider),
+        Some(Provider::Bamboohr)
+    );
 }
