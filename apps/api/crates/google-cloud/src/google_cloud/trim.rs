@@ -356,9 +356,9 @@ pub(crate) fn fit_check_result(
 
     observations.sort_by_key(priority);
     let summary_key = unique_summary_key(&observations);
-    let gap_count = observations
+    let priority_count = observations
         .iter()
-        .take_while(|obs| priority(obs) == Priority::Gap)
+        .take_while(|obs| priority(obs) != Priority::PassingOrInfo)
         .count();
 
     let keeping = |kept: usize, judged_override: Option<&Value>| {
@@ -406,7 +406,7 @@ pub(crate) fn fit_check_result(
     };
 
     if let Some((kept, result)) = fit_observations(judged.as_ref()) {
-        let starved = kept < gap_count || (kept == 0 && !observations.is_empty());
+        let starved = kept < priority_count || (kept == 0 && !observations.is_empty());
         if !starved || ctx.rule.id != BACKUPDR_VAULT_IAM_CONTROLS.id {
             return result;
         }

@@ -181,6 +181,10 @@ async fn commented_out_exclusion_clause_has_no_effect() {
             "unspaced -- comment above logName:*",
             "--resource.type=\"k8s_cluster\"\nlogName:*",
         ),
+        (
+            "triple-dash --- comment above logName:*",
+            "--- resource.type = \"k8s_cluster\"\nlogName:*",
+        ),
     ] {
         let sink = default_sink_with_exclusion(exclusion);
         assert_eq!(
@@ -203,7 +207,10 @@ async fn commented_out_exclusion_clause_has_no_effect() {
         SinkAppControlStatus::Routes
     );
     let result = run_logging_check(disabled_default_and(inclusion_sink)).await;
-    assert_passed(&result, "commented-out inclusion clause above active logName");
+    assert_passed(
+        &result,
+        "commented-out inclusion clause above active logName",
+    );
 }
 
 #[tokio::test]
@@ -346,10 +353,8 @@ async fn double_dash_inside_quotes_and_single_minus_semantics_preserved() {
     }
 
     // Single `-` unary negation still negates the following predicate.
-    let single_minus_inc = custom_sink_with_inclusion(
-        "single-minus-inc",
-        "-resource.type = \"k8s_cluster\"",
-    );
+    let single_minus_inc =
+        custom_sink_with_inclusion("single-minus-inc", "-resource.type = \"k8s_cluster\"");
     assert_eq!(
         evaluate_sink_app_control(&single_minus_inc, PROJECT),
         SinkAppControlStatus::Routes
@@ -367,6 +372,28 @@ async fn double_dash_inside_quotes_and_single_minus_semantics_preserved() {
     assert_failed(
         &run_logging_check(json!([single_minus_exc])).await,
         "single - unary negation exclusion",
+    );
+
+    // Single `-` unary negation also negates a parenthesized group.
+    let negated_group_inc =
+        custom_sink_with_inclusion("negated-group-inc", "-(resource.type=\"k8s_cluster\")");
+    assert_eq!(
+        evaluate_sink_app_control(&negated_group_inc, PROJECT),
+        SinkAppControlStatus::Routes
+    );
+    assert_passed(
+        &run_logging_check(disabled_default_and(negated_group_inc)).await,
+        "single - negated group inclusion",
+    );
+
+    let negated_group_exc = default_sink_with_exclusion("-(resource.type=\"k8s_cluster\")");
+    assert_eq!(
+        evaluate_sink_app_control(&negated_group_exc, PROJECT),
+        SinkAppControlStatus::DoesNotRoute
+    );
+    assert_failed(
+        &run_logging_check(json!([negated_group_exc])).await,
+        "single - negated group exclusion",
     );
 
     // Whitespace-separated `- -` remains double negation, distinct from `--` comments.
@@ -476,7 +503,7 @@ async fn quoted_labels_resource_type_stays_insufficient_evidence() {
 
 #[tokio::test]
 async fn all_quoted_key_segment_forms_stay_apart_from_modeled_fields() {
-    let quoted_key_cases: [(&str, &str, &str); 13] = [
+    let quoted_key_cases: [(&str, &str, &str); 17] = [
         (
             "whole quoted field \"resource.type\"",
             "quoted-whole-res",
@@ -542,6 +569,26 @@ async fn all_quoted_key_segment_forms_stay_apart_from_modeled_fields() {
             "quoted-json-channel",
             "jsonPayload.\"Channel\" = \"Microsoft-Windows-CodeIntegrity/Operational\"",
         ),
+        (
+            "consecutive quoted segments labels.\"a.b\".\"c.d\"",
+            "quoted-consecutive-labels",
+            "labels.\"a.b\".\"c.d\" = \"x\"",
+        ),
+        (
+            "consecutive quoted segments \"resource.type\".\"sub\"",
+            "quoted-consecutive-res",
+            "\"resource.type\".\"sub\" = \"x\"",
+        ),
+        (
+            "negated quoted key NOT labels.\"resource.type\"",
+            "quoted-negated-res",
+            "NOT labels.\"resource.type\" = \"k8s_cluster\"",
+        ),
+        (
+            "function call over quoted key has(labels.\"resource.type\")",
+            "quoted-has-fn",
+            "has(labels.\"resource.type\")",
+        ),
     ];
 
     for (label, sink_name, filter) in quoted_key_cases {
@@ -593,9 +640,15 @@ async fn all_quoted_key_segment_forms_stay_apart_from_modeled_fields() {
 #[tokio::test]
 async fn malformed_rhs_and_unquoted_wildcard_paths_with_quoted_keys_fail_closed() {
     let unparseable_cases: [(&str, &str); 6] = [
-        ("unclosed value group after quoted key", "labels.\"resource.type\" = ("),
+        (
+            "unclosed value group after quoted key",
+            "labels.\"resource.type\" = (",
+        ),
         ("missing RHS after quoted key", "labels.\"resource.type\" ="),
-        ("illegal unquoted * after quoted key", "labels.\"resource.type\" = *"),
+        (
+            "illegal unquoted * after quoted key",
+            "labels.\"resource.type\" = *",
+        ),
         (
             "illegal unquoted * inside value group after quoted key",
             "labels.\"resource.type\" = (\"k8s_cluster\" OR *)",
@@ -639,9 +692,8 @@ async fn malformed_rhs_and_unquoted_wildcard_paths_with_quoted_keys_fail_closed(
 #[tokio::test]
 async fn comments_and_quoted_keys_combined() {
     // Commented-out quoted key above active `logName:*` drops all probes -> Failed.
-    let commented_quoted_exc = default_sink_with_exclusion(
-        "-- labels.\"resource.type\" = \"k8s_cluster\"\nlogName:*",
-    );
+    let commented_quoted_exc =
+        default_sink_with_exclusion("-- labels.\"resource.type\" = \"k8s_cluster\"\nlogName:*");
     assert_eq!(
         evaluate_sink_app_control(&commented_quoted_exc, PROJECT),
         SinkAppControlStatus::DoesNotRoute

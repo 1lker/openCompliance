@@ -145,8 +145,9 @@ fn assert_fits_and_replays(result: &CheckResult, expected_outcome: Outcome) -> p
         portable::MAX_BYTES
     );
     let digest = open_compliance_google_workspace::portable::digest(&bytes);
-    let verified = portable::verify_judged(bytes.as_slice(), &digest, RULES.iter().copied(), &JUDGES)
-        .unwrap_or_else(|err| panic!("offline replay failed for {rule_id}: {err}"));
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &digest, RULES.iter().copied(), &JUDGES)
+            .unwrap_or_else(|err| panic!("offline replay failed for {rule_id}: {err}"));
     assert_eq!(
         verified.outcome,
         result.outcome(),
@@ -185,6 +186,18 @@ fn count_omitted_rows(result: &CheckResult) -> usize {
         .count()
 }
 
+fn has_label(result: &CheckResult, label: &str) -> bool {
+    result.observations().iter().any(|o| o.label == label)
+}
+
+fn count_label(result: &CheckResult, label: &str) -> usize {
+    result
+        .observations()
+        .iter()
+        .filter(|o| o.label == label)
+        .count()
+}
+
 fn obs(key: &str, label: &str) -> Observation {
     Observation {
         key: key.to_owned(),
@@ -215,10 +228,7 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
     );
 
     // Prefix rule: `not-read-*` keys always classify as Gap regardless of label.
-    assert_eq!(
-        priority(&obs("not-read-0", "Anything else")),
-        Priority::Gap
-    );
+    assert_eq!(priority(&obs("not-read-0", "Anything else")), Priority::Gap);
 
     // Pin all Tier-0 gap labels (including critical_tests.rs, rules.rs, and essential_eight.rs).
     let expected_gap_labels = [
@@ -458,9 +468,21 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         let res = evaluate_rule(rules::KEYS_ROTATED, &snap, &Parameters::default(), &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.key == "key-late-fail" && o.label == "Key not rotated"));
-        assert!(res.observations().iter().any(|o| o.key == "key-late-unknown" && o.label == "Key age unknown"));
-        assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "key-late-fail" && o.label == "Key not rotated")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "key-late-unknown" && o.label == "Key age unknown")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "not-read-0" && o.label == "Not read")
+        );
         verified_rules.insert(rules::KEYS_ROTATED.id);
     }
 
@@ -480,12 +502,16 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 policy: Ok(public_policy.clone()),
             });
         }
-        snap.buckets.items.push(json!({ "name": "late-unintended-public" }));
+        snap.buckets
+            .items
+            .push(json!({ "name": "late-unintended-public" }));
         snap.bucket_policies.push(BucketPolicy {
             bucket: "late-unintended-public".to_owned(),
             policy: Ok(public_policy),
         });
-        snap.buckets.items.push(json!({ "name": "late-unreadable-policy" }));
+        snap.buckets
+            .items
+            .push(json!({ "name": "late-unreadable-policy" }));
         snap.bucket_policies.push(BucketPolicy {
             bucket: "late-unreadable-policy".to_owned(),
             policy: Err(SourceError::PermissionDenied),
@@ -494,8 +520,14 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         let res = evaluate_rule(rules::BUCKET_NOT_PUBLIC, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.key == "bucket-late-unintended-public" && o.label == "Public bucket"));
-        assert!(res.observations().iter().any(|o| o.key == "bucket-late-unreadable-policy" && o.label == "Bucket policy not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "bucket-late-unintended-public" && o.label == "Public bucket")
+        );
+        assert!(res.observations().iter().any(
+            |o| o.key == "bucket-late-unreadable-policy" && o.label == "Bucket policy not read"
+        ));
         verified_rules.insert(rules::BUCKET_NOT_PUBLIC.id);
     }
 
@@ -535,22 +567,64 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
             "status": "RUNNING",
             "zone": format!("projects/{PROJECT}/zones/{ZONE}")
         }));
-        snap.compute_instances.gaps.push(SourceError::PartialListing);
+        snap.compute_instances
+            .gaps
+            .push(SourceError::PartialListing);
 
-        let eol_res = evaluate_rule(rules::VM_OS_VERSION_AND_EOL, &snap, &Parameters::default(), &e8);
+        let eol_res = evaluate_rule(
+            rules::VM_OS_VERSION_AND_EOL,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
         assert_fits_and_replays(&eol_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&eol_res), 1);
-        assert!(eol_res.observations().iter().any(|o| o.key == "unsupported-os-350" && o.label == "Unsupported OS release"));
-        assert!(eol_res.observations().iter().any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing"));
-        assert!(eol_res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        assert!(
+            eol_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "unsupported-os-350" && o.label == "Unsupported OS release")
+        );
+        assert!(
+            eol_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing")
+        );
+        assert!(
+            eol_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "not-read-0" && o.label == "Not read")
+        );
         verified_rules.insert(rules::VM_OS_VERSION_AND_EOL.id);
 
-        let cur_res = evaluate_rule(rules::VM_OS_RELEASE_CURRENCY, &snap, &Parameters::default(), &e8);
+        let cur_res = evaluate_rule(
+            rules::VM_OS_RELEASE_CURRENCY,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
         assert_fits_and_replays(&cur_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&cur_res), 1);
-        assert!(cur_res.observations().iter().any(|o| o.key == "outdated-os-350" && o.label == "Older OS release"));
-        assert!(cur_res.observations().iter().any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing"));
-        assert!(cur_res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        assert!(
+            cur_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "outdated-os-350" && o.label == "Older OS release")
+        );
+        assert!(
+            cur_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "missing-os-inventory-351" && o.label == "OS inventory missing")
+        );
+        assert!(
+            cur_res
+                .observations()
+                .iter()
+                .any(|o| o.key == "not-read-0" && o.label == "Not read")
+        );
         verified_rules.insert(rules::VM_OS_RELEASE_CURRENCY.id);
     }
 
@@ -583,9 +657,19 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.key == "gke-unsupported-0" && o.label == "Unsupported online service runtime"));
-        assert!(res.observations().iter().any(|o| o.key == "cf-missing-350" && o.label == "Runtime unreadable"));
-        assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+        assert!(res.observations().iter().any(
+            |o| o.key == "gke-unsupported-0" && o.label == "Unsupported online service runtime"
+        ));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "cf-missing-350" && o.label == "Runtime unreadable")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.key == "not-read-0" && o.label == "Not read")
+        );
         verified_rules.insert(rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id);
     }
 
@@ -628,11 +712,24 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         });
         snap.inherited_policies = Some(inherited);
 
-        let res = evaluate_rule(rules::AUDIT_LOGS_DATA_ACCESS, &snap, &Parameters::default(), &e8);
+        let res = evaluate_rule(
+            rules::AUDIT_LOGS_DATA_ACCESS,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Audit log exemption"));
-        assert!(res.observations().iter().any(|o| o.label == "Inherited allow policy not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Audit log exemption")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Inherited allow policy not read")
+        );
         verified_rules.insert(rules::AUDIT_LOGS_DATA_ACCESS.id);
     }
 
@@ -660,13 +757,23 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
             "sourceRanges": ["0.0.0.0/0"],
             "allowed": [{ "IPProtocol": "tcp", "ports": ["8080"] }]
         }));
-        snap.firewalls.unreachable.push("regions/europe-west1".to_owned());
+        snap.firewalls
+            .unreachable
+            .push("regions/europe-west1".to_owned());
 
         let res = evaluate_rule(rules::FW_NO_PUBLIC_ALL_PORTS, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Open firewall rule" && o.key.contains("late-open-fw")));
-        assert!(res.observations().iter().any(|o| o.label == "Firewall listing incomplete"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Open firewall rule" && o.key.contains("late-open-fw"))
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Firewall listing incomplete")
+        );
         verified_rules.insert(rules::FW_NO_PUBLIC_ALL_PORTS.id);
     }
 
@@ -704,14 +811,33 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
             resource: late_gap,
             policy: Err(SourceError::PermissionDenied),
         });
-        snap.cloud_run_locations.unreachable.push("regions/us-west4".to_owned());
+        snap.cloud_run_locations
+            .unreachable
+            .push("regions/us-west4".to_owned());
 
-        let res = evaluate_rule(rules::RUN_NO_PUBLIC_INVOKER, &snap, &Parameters::default(), &e8);
+        let res = evaluate_rule(
+            rules::RUN_NO_PUBLIC_INVOKER,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Public Cloud Run service"));
-        assert!(res.observations().iter().any(|o| o.label == "Cloud Run service policy not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Cloud Run locations unreachable"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Public Cloud Run service")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud Run service policy not read")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud Run locations unreachable")
+        );
         verified_rules.insert(rules::RUN_NO_PUBLIC_INVOKER.id);
     }
 
@@ -730,12 +856,13 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 resource: name.clone(),
                 policy: Ok(json!({ "bindings": [] })),
             });
-            snap.cloud_function_backing_services.push(BackingCloudRunService {
-                function: name,
-                service_name: svc,
-                service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
-                policy: Ok(json!({ "bindings": [] })),
-            });
+            snap.cloud_function_backing_services
+                .push(BackingCloudRunService {
+                    function: name,
+                    service_name: svc,
+                    service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
+                    policy: Ok(json!({ "bindings": [] })),
+                });
         }
         // Sort after `fn-349` in BTreeSet<String> emission order.
         let late_pub = format!("projects/{PROJECT}/locations/{LOCATION}/functions/zzz-public");
@@ -751,12 +878,13 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
                 "bindings": [{ "role": "roles/cloudfunctions.invoker", "members": ["allUsers"] }]
             })),
         });
-        snap.cloud_function_backing_services.push(BackingCloudRunService {
-            function: late_pub,
-            service_name: late_pub_svc,
-            service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_ALL" })),
-            policy: Ok(json!({ "bindings": [] })),
-        });
+        snap.cloud_function_backing_services
+            .push(BackingCloudRunService {
+                function: late_pub,
+                service_name: late_pub_svc,
+                service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_ALL" })),
+                policy: Ok(json!({ "bindings": [] })),
+            });
         let late_gap = format!("projects/{PROJECT}/locations/{LOCATION}/functions/zzz-gap");
         let late_gap_svc = format!("projects/{PROJECT}/locations/{LOCATION}/services/zzz-gap");
         snap.cloud_functions.items.push(json!({
@@ -768,13 +896,16 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
             resource: late_gap.clone(),
             policy: Err(SourceError::PermissionDenied),
         });
-        snap.cloud_function_backing_services.push(BackingCloudRunService {
-            function: late_gap,
-            service_name: late_gap_svc,
-            service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
-            policy: Ok(json!({ "bindings": [] })),
-        });
-        snap.cloud_functions.unreachable.push("locations/europe-north1".to_owned());
+        snap.cloud_function_backing_services
+            .push(BackingCloudRunService {
+                function: late_gap,
+                service_name: late_gap_svc,
+                service: Ok(json!({ "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY" })),
+                policy: Ok(json!({ "bindings": [] })),
+            });
+        snap.cloud_functions
+            .unreachable
+            .push("locations/europe-north1".to_owned());
 
         let res = evaluate_rule(
             rules::FUNCTIONS_NO_PUBLIC_INVOKER,
@@ -784,9 +915,21 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
         );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Public Cloud Function"));
-        assert!(res.observations().iter().any(|o| o.label == "Cloud Function policy not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Cloud Functions v2 location unreachable"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Public Cloud Function")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud Function policy not read")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud Functions v2 location unreachable")
+        );
         verified_rules.insert(rules::FUNCTIONS_NO_PUBLIC_INVOKER.id);
     }
 
@@ -803,13 +946,28 @@ fn large_population_rules_with_passing_rows_retain_late_failures_and_gaps() {
             "name": "sql-late-disabled",
             "settings": { "backupConfiguration": { "enabled": false } }
         }));
-        snap.sql_instances.unreachable.push("regions/asia-south1".to_owned());
+        snap.sql_instances
+            .unreachable
+            .push("regions/asia-south1".to_owned());
 
-        let res = evaluate_rule(rules::SQL_AUTOMATED_BACKUPS, &snap, &Parameters::default(), &e8);
+        let res = evaluate_rule(
+            rules::SQL_AUTOMATED_BACKUPS,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Automated backups off"));
-        assert!(res.observations().iter().any(|o| o.label == "Cloud SQL listing incomplete"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Automated backups off")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud SQL listing incomplete")
+        );
         verified_rules.insert(rules::SQL_AUTOMATED_BACKUPS.id);
     }
 
@@ -826,7 +984,9 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
     // #1: BASIC_ROLES
     {
         let mut snap = empty_snapshot();
-        let members: Vec<String> = (0..400).map(|i| format!("user:member-{i:03}@northwind.example")).collect();
+        let members: Vec<String> = (0..400)
+            .map(|i| format!("user:member-{i:03}@northwind.example"))
+            .collect();
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/owner", "members": members }]
         }));
@@ -838,7 +998,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Basic role granted"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Basic role granted")
+        );
         verified_rules.insert(rules::BASIC_ROLES.id);
     }
 
@@ -856,7 +1020,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Fine-grained access"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Fine-grained access")
+        );
         verified_rules.insert(rules::BUCKET_UNIFORM_ACCESS.id);
     }
 
@@ -864,7 +1032,9 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
     {
         let mut snap = empty_snapshot();
         for i in 0..400 {
-            snap.networks.items.push(json!({ "name": format!("custom-vpc-{i:03}") }));
+            snap.networks
+                .items
+                .push(json!({ "name": format!("custom-vpc-{i:03}") }));
         }
         snap.networks.items.push(json!({ "name": "default" }));
         snap.networks.gaps.push(SourceError::PartialListing);
@@ -872,7 +1042,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 0);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Default network"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Default network")
+        );
         verified_rules.insert(rules::NO_DEFAULT_NETWORK.id);
     }
 
@@ -895,7 +1069,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
             assert_fits_and_replays(&res, Outcome::Failed);
             assert_eq!(count_omitted_rows(&res), 1);
             assert!(res.observations().iter().any(|o| o.label == "Not read"));
-            assert!(res.observations().iter().any(|o| o.label == "Open to the internet"));
+            assert!(
+                res.observations()
+                    .iter()
+                    .any(|o| o.label == "Open to the internet")
+            );
             verified_rules.insert(rule.id);
         }
     }
@@ -918,15 +1096,30 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         let open_res = evaluate_rule(rules::SQL_NOT_OPEN, &snap, &params, &e8);
         assert_fits_and_replays(&open_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&open_res), 1);
-        assert!(open_res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(open_res.observations().iter().any(|o| o.label == "Open to any address"));
+        assert!(
+            open_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "Not read")
+        );
+        assert!(
+            open_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "Open to any address")
+        );
         verified_rules.insert(rules::SQL_NOT_OPEN.id);
 
         let ssl_res = evaluate_rule(rules::SQL_SSL_ENFORCED, &snap, &params, &e8);
         assert_fits_and_replays(&ssl_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&ssl_res), 1);
         assert!(ssl_res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(ssl_res.observations().iter().any(|o| o.label == "Unencrypted connections allowed"));
+        assert!(
+            ssl_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "Unencrypted connections allowed")
+        );
         verified_rules.insert(rules::SQL_SSL_ENFORCED.id);
     }
 
@@ -939,7 +1132,9 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
             "accessRestriction": "WITHIN_ORGANIZATION"
         }));
         snap.backup_vaults.gaps.push(SourceError::PartialListing);
-        let members: Vec<String> = (0..400).map(|i| format!("user:unapproved-{i:03}@northwind.example")).collect();
+        let members: Vec<String> = (0..400)
+            .map(|i| format!("user:unapproved-{i:03}@northwind.example"))
+            .collect();
         snap.iam_policy = Ok(json!({
             "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
         }));
@@ -947,7 +1142,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Unapproved backup principal"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Unapproved backup principal")
+        );
         verified_rules.insert(rules::BACKUPDR_VAULT_IAM_CONTROLS.id);
     }
 
@@ -975,12 +1174,23 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
             "updateTime": now.to_rfc3339(),
             "vulnerabilities": vulns
         }));
-        snap.osconfig_vuln_reports.gaps.push(SourceError::PartialListing);
-        let res = evaluate_rule(rules::VM_OS_VULNERABILITY_REMEDIATION_SLA, &snap, &params, &e8);
+        snap.osconfig_vuln_reports
+            .gaps
+            .push(SourceError::PartialListing);
+        let res = evaluate_rule(
+            rules::VM_OS_VULNERABILITY_REMEDIATION_SLA,
+            &snap,
+            &params,
+            &e8,
+        );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Overdue OS vulnerability"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Overdue OS vulnerability")
+        );
         verified_rules.insert(rules::VM_OS_VULNERABILITY_REMEDIATION_SLA.id);
     }
 
@@ -1003,12 +1213,18 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 "vulnerabilities": []
             }));
         }
-        snap.compute_instances.gaps.push(SourceError::PartialListing);
+        snap.compute_instances
+            .gaps
+            .push(SourceError::PartialListing);
         let res = evaluate_rule(rules::VULNERABILITY_SCANNING_CADENCE, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Stale VM vulnerability scan"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Stale VM vulnerability scan")
+        );
         verified_rules.insert(rules::VULNERABILITY_SCANNING_CADENCE.id);
     }
 
@@ -1035,7 +1251,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Overdue SCC vulnerability"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Overdue SCC vulnerability")
+        );
         verified_rules.insert(rules::SCC_VULNERABILITY_SLA.id);
     }
 
@@ -1054,12 +1274,18 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 "zone": format!("projects/{PROJECT}/zones/{ZONE}")
             }));
         }
-        snap.compute_instances.gaps.push(SourceError::PartialListing);
+        snap.compute_instances
+            .gaps
+            .push(SourceError::PartialListing);
         let res = evaluate_rule(rules::OSCONFIG_APP_CONTROL_POLICIES, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "VM missing application control policy"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "VM missing application control policy")
+        );
         verified_rules.insert(rules::OSCONFIG_APP_CONTROL_POLICIES.id);
     }
 
@@ -1091,12 +1317,18 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
             "osInfo": { "shortName": "windows", "version": "2022" },
             "items": Value::Object(items)
         }));
-        snap.osconfig_inventories.gaps.push(SourceError::PartialListing);
+        snap.osconfig_inventories
+            .gaps
+            .push(SourceError::PartialListing);
         let res = evaluate_rule(rules::OSCONFIG_WINDOWS_INVENTORY, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Internet Explorer 11 installed"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Internet Explorer 11 installed")
+        );
         verified_rules.insert(rules::OSCONFIG_WINDOWS_INVENTORY.id);
     }
 
@@ -1117,12 +1349,18 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 "rulesConfigInfo": [{ "ruleId": "daily", "lastBackupState": "FAILED" }]
             }));
         }
-        snap.backup_plan_associations.gaps.push(SourceError::PartialListing);
+        snap.backup_plan_associations
+            .gaps
+            .push(SourceError::PartialListing);
         let res = evaluate_rule(rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Backup job failed"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Backup job failed")
+        );
         verified_rules.insert(rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS.id);
     }
 
@@ -1138,12 +1376,18 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 "metadata": { "verb": "restore", "endTime": recent }
             }));
         }
-        snap.backup_operations.gaps.push(SourceError::PartialListing);
+        snap.backup_operations
+            .gaps
+            .push(SourceError::PartialListing);
         let res = evaluate_rule(rules::BACKUPDR_RESTORE_OPERATIONS, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "Restore operation failed"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Restore operation failed")
+        );
         verified_rules.insert(rules::BACKUPDR_RESTORE_OPERATIONS.id);
     }
 
@@ -1166,15 +1410,36 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         let lock_res = evaluate_rule(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK, &snap, &params, &e8);
         assert_fits_and_replays(&lock_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&lock_res), 1);
-        assert!(lock_res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(lock_res.observations().iter().any(|o| o.label == "BackupVault lock not set" || o.label == "Enforced retention below minimum"));
+        assert!(
+            lock_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "Not read")
+        );
+        assert!(
+            lock_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "BackupVault lock not set"
+                    || o.label == "Enforced retention below minimum")
+        );
         verified_rules.insert(rules::BACKUPDR_VAULT_IMMUTABILITY_LOCK.id);
 
-        let sec_res = evaluate_rule(rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE, &snap, &params, &e8);
+        let sec_res = evaluate_rule(
+            rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+            &snap,
+            &params,
+            &e8,
+        );
         assert_fits_and_replays(&sec_res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&sec_res), 1);
         assert!(sec_res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(sec_res.observations().iter().any(|o| o.label == "Unrestricted BackupVault"));
+        assert!(
+            sec_res
+                .observations()
+                .iter()
+                .any(|o| o.label == "Unrestricted BackupVault")
+        );
         verified_rules.insert(rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE.id);
     }
 
@@ -1194,7 +1459,11 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         let res = evaluate_rule(rules::CLOUD_LOGGING_APP_CONTROL_EVENTS, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Log entry timestamp unreadable"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Log entry timestamp unreadable")
+        );
         verified_rules.insert(rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id);
     }
 
@@ -1209,11 +1478,20 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         snap.buckets.gaps.push(SourceError::PartialListing);
         let bucket_e8 = e8.clone().with_backup_buckets(&name_refs);
 
-        let res = evaluate_rule(rules::STORAGE_BUCKET_LOCK_IMMUTABILITY, &snap, &params, &bucket_e8);
+        let res = evaluate_rule(
+            rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+            &snap,
+            &params,
+            &bucket_e8,
+        );
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
         assert!(res.observations().iter().any(|o| o.label == "Not read"));
-        assert!(res.observations().iter().any(|o| o.label == "No bucket retention policy"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "No bucket retention policy")
+        );
         verified_rules.insert(rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id);
     }
 
@@ -1231,8 +1509,16 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         let res = evaluate_rule(rules::IAM_SA_NO_ADMIN_ROLES, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Service accounts listing incomplete"));
-        assert!(res.observations().iter().any(|o| o.label == "Service account holds admin role"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Service accounts listing incomplete")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Service account holds admin role")
+        );
         verified_rules.insert(rules::IAM_SA_NO_ADMIN_ROLES.id);
     }
 
@@ -1250,12 +1536,22 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
                 policy: Ok(public_policy.clone()),
             });
         }
-        snap.kms_locations.unreachable.push("locations/europe-west1".to_owned());
+        snap.kms_locations
+            .unreachable
+            .push("locations/europe-west1".to_owned());
         let res = evaluate_rule(rules::KMS_KEY_NOT_PUBLIC, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "Cloud KMS locations unreachable"));
-        assert!(res.observations().iter().any(|o| o.label == "Public KMS key ring"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Cloud KMS locations unreachable")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Public KMS key ring")
+        );
         verified_rules.insert(rules::KMS_KEY_NOT_PUBLIC.id);
     }
 
@@ -1278,8 +1574,16 @@ fn large_population_failure_only_and_bounded_rules_fit_retain_gaps_and_replay() 
         let res = evaluate_rule(rules::BQ_DATASET_NOT_PUBLIC, &snap, &params, &e8);
         assert_fits_and_replays(&res, Outcome::Failed);
         assert_eq!(count_omitted_rows(&res), 1);
-        assert!(res.observations().iter().any(|o| o.label == "BigQuery permission missing"));
-        assert!(res.observations().iter().any(|o| o.label == "Public BigQuery dataset"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "BigQuery permission missing")
+        );
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Public BigQuery dataset")
+        );
         verified_rules.insert(rules::BQ_DATASET_NOT_PUBLIC.id);
     }
 
@@ -1327,7 +1631,10 @@ fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
     .into_iter()
     .collect();
     let shipped: BTreeSet<&str> = RULES.iter().map(|rule| rule.id).collect();
-    assert_eq!(covered, shipped, "all 32 shipped Google Cloud rules must be covered");
+    assert_eq!(
+        covered, shipped,
+        "all 32 shipped Google Cloud rules must be covered"
+    );
 }
 
 #[test]
@@ -1371,7 +1678,11 @@ fn backupdr_vault_iam_2000_unapproved_principals_trims_judged_retains_gaps_and_r
     );
 
     // Every gap observation + a non-empty prefix of failing observations + 1 summary row survive.
-    assert!(res.observations().iter().any(|o| o.key == "not-read-0" && o.label == "Not read"));
+    assert!(
+        res.observations()
+            .iter()
+            .any(|o| o.key == "not-read-0" && o.label == "Not read")
+    );
     assert!(
         res.observations()
             .iter()
@@ -1560,4 +1871,221 @@ fn export_too_large_fallback_on_oversized_settings_and_unread_check_replays_clea
         synthetic.blocking_settings(),
         &["min_backup_retention_days".to_owned()]
     );
+}
+
+#[test]
+fn backupdr_vault_iam_120_long_wif_principals_trims_judged_and_retains_all_failures() {
+    let mut snap = empty_snapshot();
+    snap.backup_vaults.items.push(json!({
+        "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+        "state": "ACTIVE",
+        "accessRestriction": "WITHIN_ORGANIZATION"
+    }));
+    snap.inherited_policies = Some(Vec::new());
+    let prefix = "principalSet://iam.googleapis.com/projects/123456789012/locations/global";
+    let suffix = "workloadIdentityPools/prod-pool/attribute.repository/northwind-org/app";
+    let members: Vec<String> = (0..120)
+        .map(|i| format!("{prefix}/{suffix}-{i:03}"))
+        .collect();
+    snap.iam_policy = Ok(json!({
+        "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+    }));
+
+    let e8 = full_e8_settings();
+    let res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &snap,
+        &Parameters::default(),
+        &e8,
+    );
+    let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+    let judged_data = &bundle.record["judged"]["data"];
+    assert_eq!(count_label(&res, "Unapproved backup principal"), 120);
+    assert_eq!(count_omitted_rows(&res), 0);
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(120));
+}
+
+#[test]
+fn backupdr_vault_iam_unset_allowlist_unconditional_failure_with_2000_principals_stays_failed() {
+    let members: Vec<String> = (0..2000)
+        .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+        .collect();
+    let defaults = EssentialEightSettings::defaults();
+
+    // Case 1: UNRESTRICTED BackupVault + unset allowlist + 2,000 principals stays Failed.
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "UNRESTRICTED"
+        }));
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+        }));
+
+        let res = evaluate_rule(
+            rules::BACKUPDR_VAULT_IAM_CONTROLS,
+            &snap,
+            &Parameters::default(),
+            &defaults,
+        );
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert!(judged_data["restrictedPrincipals"].is_null());
+        assert!(judged_data["unapprovedOmitted"].is_null());
+        assert!(has_label(&res, "Unrestricted BackupVault"));
+        assert!(has_label(&res, "Not read"));
+        assert!(has_label(&res, "Approved backup admins unset"));
+    }
+
+    // Case 2: Public backup grant (allUsers) + unset allowlist + 2,000 principals stays Failed.
+    {
+        let mut public_members = members;
+        public_members.push("allUsers".to_owned());
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        snap.backup_vaults.gaps.push(SourceError::PartialListing);
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": public_members }]
+        }));
+
+        let res = evaluate_rule(
+            rules::BACKUPDR_VAULT_IAM_CONTROLS,
+            &snap,
+            &Parameters::default(),
+            &defaults,
+        );
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let judged_data = &bundle.record["judged"]["data"];
+        assert!(judged_data["restrictedPrincipals"].is_null());
+        assert!(judged_data["unapprovedOmitted"].is_null());
+        assert!(has_label(&res, "Public backup access"));
+        assert!(has_label(&res, "Not read"));
+        assert!(has_label(&res, "Approved backup admins unset"));
+    }
+}
+
+#[test]
+fn backupdr_vault_iam_1240_unapproved_principals_with_gap_does_not_starve_failing_observations() {
+    let mut snap = empty_snapshot();
+    snap.backup_vaults.items.push(json!({
+        "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+        "state": "ACTIVE",
+        "accessRestriction": "WITHIN_ORGANIZATION"
+    }));
+    snap.backup_vaults.gaps.push(SourceError::PartialListing);
+    let members: Vec<String> = (0..1240)
+        .map(|i| format!("user:principal-{i:04}@northwind-large-org.example"))
+        .collect();
+    snap.iam_policy = Ok(json!({
+        "bindings": [{ "role": "roles/backupdr.admin", "members": members }]
+    }));
+
+    let e8 = full_e8_settings();
+    let res = evaluate_rule(
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        &snap,
+        &Parameters::default(),
+        &e8,
+    );
+    let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+    let judged_data = &bundle.record["judged"]["data"];
+    assert_eq!(judged_data["unapprovedOmitted"].as_u64(), Some(1240));
+    assert!(has_label(&res, "Not read"));
+    assert!(count_label(&res, "Unapproved backup principal") >= 50);
+    assert_eq!(count_omitted_rows(&res), 1);
+}
+
+#[test]
+fn boundary_cases_approved_principals_single_giant_observation_and_multibyte_utf8() {
+    // 1. 2,000 approved principals cannot be trimmed from BackupVaultIamInputs without changing
+    //    semantics -> falls back cleanly to export_too_large and replays as InsufficientEvidence.
+    {
+        let mut snap = empty_snapshot();
+        snap.backup_vaults.items.push(json!({
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/primary"),
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_ORGANIZATION"
+        }));
+        let approved: Vec<String> = (0..2000)
+            .map(|i| format!("user:approved-{i:04}@northwind-large-org.example"))
+            .collect();
+        let refs: Vec<&str> = approved.iter().map(String::as_str).collect();
+        snap.iam_policy = Ok(json!({
+            "bindings": [{ "role": "roles/backupdr.admin", "members": approved }]
+        }));
+        let e8 = full_e8_settings().with_approved_backup_admins(&refs);
+        let res = evaluate_rule(
+            rules::BACKUPDR_VAULT_IAM_CONTROLS,
+            &snap,
+            &Parameters::default(),
+            &e8,
+        );
+        assert_fits_and_replays(&res, Outcome::InsufficientEvidence);
+        assert!(has_label(&res, "Evidence gap"));
+    }
+
+    // 2. Single oversized observation (len == 1, > 64 KiB) trims to keeping(0) with singular
+    //    "1 additional observation" summary row while preserving Outcome::Failed.
+    {
+        let now = run_time();
+        let eval = RuleEvaluation::from(Evaluation {
+            outcome: Outcome::Failed,
+            coverage: Coverage::complete(),
+            facts: vec![Fact {
+                key: "giant-role-grant".to_owned(),
+                label: "Basic role granted",
+                detail: "x".repeat(70_000),
+                source: "Cloud Resource Manager projects.getIamPolicy",
+            }],
+        });
+        let res = fit_check_result(&rules::BASIC_ROLES, &project(), eval, now, now);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 1);
+        let summary = res
+            .observations()
+            .iter()
+            .find(|o| o.key == "omitted-observations")
+            .expect("expected omitted-observations row");
+        assert!(summary.detail.contains("1 additional observation "));
+    }
+
+    // 3. Multi-byte UTF-8 observations near portable::MAX_BYTES are sized in UTF-8 bytes.
+    {
+        let now = run_time();
+        let mut facts = vec![Fact {
+            key: "not-read-0".to_owned(),
+            label: "Not read",
+            detail: "Part of the project could not be read: partial listing.".to_owned(),
+            source: "Cloud Storage buckets.list and buckets.getIamPolicy",
+        }];
+        let utf8_chunk = "バケット-🔒-αβγ-éàü-".repeat(8);
+        for i in 0..300 {
+            facts.push(Fact {
+                key: format!("bucket-utf8-{i:03}"),
+                label: "Fine-grained access",
+                detail: format!("Bucket {utf8_chunk}-{i:03} uses fine-grained ACLs."),
+                source: "Cloud Storage buckets.list and buckets.getIamPolicy",
+            });
+        }
+        let eval = RuleEvaluation::from(Evaluation {
+            outcome: Outcome::Failed,
+            coverage: Coverage::complete(),
+            facts,
+        });
+        let res = fit_check_result(&rules::BUCKET_UNIFORM_ACCESS, &project(), eval, now, now);
+        let bundle = assert_fits_and_replays(&res, Outcome::Failed);
+        let bytes = serde_json::to_vec(&bundle).expect("bundle must serialize");
+        assert!(bytes.len() <= portable::MAX_BYTES);
+        assert!(bytes.len() > portable::MAX_BYTES - 2048);
+        assert!(has_label(&res, "Not read"));
+        assert!(count_label(&res, "Fine-grained access") > 0);
+        assert_eq!(count_omitted_rows(&res), 1);
+    }
 }

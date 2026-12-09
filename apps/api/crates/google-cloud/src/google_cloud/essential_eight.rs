@@ -1940,13 +1940,15 @@ fn judge_backupdr_vault_iam(judged: &Judged<'_>) -> Option<Outcome> {
 
 /// Trims unapproved principals from a serialized `BackupVaultIamInputs` judged payload while
 /// keeping every approved principal and counting omitted unapproved principals in
-/// `unapprovedOmitted`, so offline replay produces the exact same `Outcome::Failed`.
+/// `unapprovedOmitted`, so offline replay produces the exact same `Outcome::Failed`. When an
+/// unconditional failure (`has_unrestricted_vault` or `has_public_backup_grant`) already decides
+/// `Outcome::Failed`, clears `restricted_principals` and `unapproved_omitted` so replay stays
+/// `Outcome::Failed` even when `approved_backup_admin_principals` is unset.
 pub(crate) fn trim_backupdr_vault_iam_judged(
     judged: &Value,
     settings: Option<&Settings>,
     keep_unapproved: usize,
 ) -> Option<(Value, usize)> {
-    let allowlist = settings?.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)?;
     let JudgedPayload::Evaluated(mut inputs) =
         serde_json::from_value::<JudgedPayload<BackupVaultIamInputs>>(judged.clone()).ok()?
     else {
@@ -1955,6 +1957,15 @@ pub(crate) fn trim_backupdr_vault_iam_judged(
     if inputs.no_active_vaults || !inputs.consistent() {
         return None;
     }
+    if inputs.has_unrestricted_vault || inputs.has_public_backup_grant {
+        inputs.restricted_principals.clear();
+        inputs.unapproved_omitted = 0;
+        if !inputs.consistent() {
+            return None;
+        }
+        return Some((serialize_evaluated(&inputs), 0));
+    }
+    let allowlist = settings?.names(APPROVED_BACKUP_ADMIN_PRINCIPALS.key)?;
     let mut kept_principals = Vec::with_capacity(inputs.restricted_principals.len());
     let mut kept_unapproved = 0usize;
     let mut omitted_now = 0usize;
