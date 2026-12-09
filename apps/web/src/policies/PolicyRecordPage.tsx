@@ -1,0 +1,207 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
+import { useEffect, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { viewForPath, workspaceHref } from "../routes/paths";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { useRecordTitle } from "../ui/documentTitle";
+import { ContentStack, Page, Rows, TightStack } from "../ui/layout";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import {
+  clearOpenedPolicy,
+  clearPolicyRecordHandoff,
+  peekPolicyRecordHandoff,
+  rememberOpenedPolicy,
+} from "./policyHandoff";
+import PolicyRecord from "./PolicyRecord";
+import {
+  policyListSearch,
+  policyRecordSearch,
+  type PolicyRecordTarget,
+} from "./policyRoute";
+import type { TemplateDraft } from "./TemplateDrawer";
+import type { PolicyDetail } from "./transport";
+import { usePolicyRecord } from "./usePolicyRecord";
+
+export default function PolicyRecordPage({
+  access,
+  sessionKey,
+  target,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  sessionKey: string;
+  target: PolicyRecordTarget;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [initialHandoff] = useState(() => peekPolicyRecordHandoff(sessionKey, target.policyId));
+  const [templateDraft, setTemplateDraft] = useState<TemplateDraft | undefined>(() => initialHandoff?.templateDraft);
+  const vm = usePolicyRecord(access, sessionKey, target.policyId, initialHandoff, onAccessChange);
+  const { state } = vm;
+
+  const recordTitle = state.kind === "ready" ? state.detail.policy.title : initialHandoff?.title;
+  useOwnPageHeader(true);
+  useRecordTitle(state.kind === "missing" ? "Policy not found" : recordTitle);
+
+  useEffect(() => {
+    return () => {
+      if (viewForPath(window.location.pathname) !== "policies") {
+        clearPolicyRecordHandoff(sessionKey, target.policyId ?? undefined);
+        clearOpenedPolicy(sessionKey);
+      }
+    };
+  }, [sessionKey, target.policyId]);
+
+  const backHref = workspaceHref("policies");
+  const title = recordTitle ?? "Policy";
+  const crumbs = (
+    <Breadcrumbs label="Policy navigation">
+      <BreadcrumbItem
+        href={backHref}
+        onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          if (vm.writing) return;
+          setTemplateDraft(undefined);
+          clearPolicyRecordHandoff(sessionKey, target.policyId ?? undefined);
+          if (target.policyId) rememberOpenedPolicy(sessionKey, target.policyId);
+          onNavigateSearch(policyListSearch(), { replace: false, settled: true });
+        }}
+      >
+        Policies
+      </BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+
+  if (state.kind === "missing") {
+    return (
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs}
+          <EmptyState
+            headingLevel={1}
+            title="Policy not found"
+            description="It may not exist in this workspace, or you may not have access to it."
+            actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
+          />
+        </ContentStack>
+      </Page>
+    );
+  }
+
+  if (state.kind === "loading") {
+    return (
+      <Page type="record" hideHeader>
+        <ContentStack>
+          {crumbs}
+          <PageSkeleton kind="record" label="Loading policy" />
+        </ContentStack>
+      </Page>
+    );
+  }
+
+  if (state.kind === "error") {
+    const receipt = state.receipt;
+    return (
+      <Page type="record" title={title} breadcrumbs={crumbs}>
+        <Banner
+          status={receipt ? "warning" : "error"}
+          role="alert"
+          title={receipt ? receipt.message : "Could not load the policy."}
+          description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
+          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+        />
+      </Page>
+    );
+  }
+
+  if (state.kind === "stale") {
+    return (
+      <Page type="record" title={title} breadcrumbs={crumbs}>
+        <Banner
+          status="warning"
+          role="alert"
+          title="The policy revision changed."
+          description="Load the current policy before continuing."
+          endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />}
+        />
+      </Page>
+    );
+  }
+
+  return (
+    <PolicyRecord
+      key={`${state.detail.policy.id}:${state.detail.policy.currentRevision}`}
+      detail={state.detail}
+      access={access}
+      vm={vm}
+      breadcrumbs={crumbs}
+      initialTab={target.tab}
+      initialStatus={target.status}
+      onRouteChange={({ tab, status }) => {
+        onNavigateSearch(
+          policyRecordSearch(state.detail.policy.id, {
+            tab,
+            status,
+            canonicalPath: target.canonicalPath,
+          }),
+          { replace: true, settled: true },
+        );
+      }}
+      onAccessChange={onAccessChange}
+      notice={templateDraft && startsFrom(templateDraft, state.detail)
+        ? <TemplateDraftNotice draft={templateDraft} />
+        : undefined}
+    />
+  );
+}
+
+/** Whether the policy's current revision is still the draft the template made: later revisions and later states leave it behind. */
+function startsFrom(draft: TemplateDraft, { policy, currentRevision }: PolicyDetail) {
+  return draft.revision.policyId === policy.id && draft.revision.revision === currentRevision.revision && currentRevision.state === "draft";
+}
+
+/**
+ * What follows a draft started from a template: the placeholders it holds to fill in, and the controls the template
+ * names that the draft is not linked to because the workspace has not added them.
+ */
+function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
+  const { template, notLinked } = draft;
+  const count = template.placeholders.length;
+  if (count === 0 && notLinked.length === 0) return null;
+  return (
+    <Banner
+      status="info"
+      collapsible={false}
+      isDismissable
+      title={count > 0
+        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
+        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
+      description={count > 0
+        ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left."
+        : undefined}
+    >
+      {notLinked.length > 0 && (
+        <TightStack>
+          <Text as="p">
+            {notLinked.length === 1
+              ? "Not linked to this control, because it is not added yet:"
+              : "Not linked to these controls, because they are not added yet:"}
+          </Text>
+          <Rows aria-label="Controls the draft is not linked to">
+            {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
+          </Rows>
+        </TightStack>
+      )}
+    </Banner>
+  );
+}

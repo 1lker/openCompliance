@@ -651,3 +651,84 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
   await policiesLink.click();
   await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
+
+test("a policy record has its own address under Policies, keeps its open tab in the URL, and reload, Back and a copied link return to both", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await open(page);
+  await expect(page).toHaveURL("/policies/49");
+
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
+
+  // Reload keeps the same policy record and open tab.
+  await page.reload();
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
+
+  // Back from the Policies breadcrumb returns to the same record and open tab.
+  const copiedLink = page.url();
+  await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(page).toHaveURL("/policies");
+  await expect(page.getByRole("heading", { name: "All policies", level: 2 })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
+
+  // Back again returns to the Policies list in one step because tab switches replace history.
+  await page.goBack();
+  await expect(page).toHaveURL("/policies");
+  await expect(page.getByRole("heading", { name: "All policies", level: 2 })).toBeVisible();
+
+  // A copied link opens the same policy record and tab directly.
+  await page.goto(copiedLink);
+  await expect(page).toHaveURL("/policies/49?tab=history");
+  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
+
+  // Returning to the default Revision tab drops the tab query parameter while keeping the record address.
+  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await expect(page).toHaveURL("/policies/49");
+  await expect(page.getByRole("region", { name: "Current revision", exact: true })).toBeVisible();
+});
+
+test("a missing, malformed or unreadable policy shows the not-found state with a link back to Policies", async ({ page }) => {
+  const malformedRequests: string[] = [];
+  await fixture(page);
+  await page.route("**/api/program/policies/999999", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/program/policies/not-a-policy", (route) => {
+    malformedRequests.push(route.request().url());
+    return route.fulfill({ status: 400, json: { error: "invalid_id" } });
+  });
+  await page.route("**/api/program/policies/888", (route) =>
+    route.fulfill({ status: 200, json: { access: actor, policy: { broken: true } } }));
+
+  // Missing policy (404).
+  await page.goto("/policies/999999?tab=history");
+  await expect(page).toHaveURL("/policies/999999?tab=history");
+  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Policies unavailable" })).toHaveCount(0);
+  const backLink = page.getByRole("link", { name: "Back to policies", exact: true });
+  await expect(backLink).toHaveAttribute("href", "/policies");
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+
+  await backLink.click();
+  await expect(page).toHaveURL("/policies");
+  await expect(page.getByRole("table", { name: "Policies" }).getByRole("button", { name: draft.title, exact: true })).toBeVisible();
+
+  // Malformed policy ID never calls the API and shows the not-found state.
+  await page.goto("/policies/not-a-policy");
+  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+  expect(malformedRequests).toEqual([]);
+
+  // Unreadable policy payload shows the not-found state with a link back to Policies.
+  await page.goto("/policies/888");
+  await expect(page.getByRole("heading", { level: 1, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+});

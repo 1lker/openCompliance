@@ -81,6 +81,8 @@ const prowlerScanRecordPath = /^\/prowler-scans\/([^/]+)$/;
 const prowlerScanRecordSearchKey = "scan";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
+const policyRecordPathPrefix = `${viewPaths.policies}/`;
+const policyPathSearchKey = "policyId";
 
 const viewByPath = new Map<string, WorkspaceView>(
   (Object.entries(viewPaths) as [WorkspaceView, string][]).map(([view, path]) => [path, view]),
@@ -150,6 +152,17 @@ function controlRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function policyRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(policyRecordPathPrefix)) return undefined;
+  const segment = path.slice(policyRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
@@ -160,7 +173,8 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   return viewByPath.get(path)
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
     ?? (prowlerScanRecordPath.test(path) ? "prowler-scans" : undefined)
-    ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
+    ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
+    ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -226,6 +240,13 @@ export function hrefForViewSearch(search: string): string {
       return withQuery(`${controlRecordPathPrefix}${encodeURIComponent(controlId)}`, params);
     }
   }
+  if (view === "policies") {
+    const policyId = params.get(policyPathSearchKey);
+    if (policyId && !policyId.includes("/")) {
+      params.delete(policyPathSearchKey);
+      return withQuery(`${policyRecordPathPrefix}${encodeURIComponent(policyId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -274,6 +295,11 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     const controlId = controlRecordIdForPath(path);
     if (controlId !== undefined) params.set(controlPathSearchKey, controlId);
     else params.delete(controlPathSearchKey);
+  }
+  if (view === "policies") {
+    const policyId = policyRecordIdForPath(path);
+    if (policyId !== undefined) params.set(policyPathSearchKey, policyId);
+    else params.delete(policyPathSearchKey);
   }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;

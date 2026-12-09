@@ -24,11 +24,12 @@ import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import PolicyTimeline from "./PolicyTimeline";
+import type { PolicyRecordTab } from "./policyRoute";
 import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
-import type { PolicyAction, usePolicyLibrary } from "./usePolicyLibrary";
+import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 
-type ViewModel = ReturnType<typeof usePolicyLibrary>;
-export type PolicyRecordTab = "revision" | "acknowledgements" | "timeline" | "controls" | "history";
+export type { PolicyRecordTab };
+type ViewModel = PolicyRecordController;
 type Main = { label: string; action: PolicyAction | "submit" | "revise" };
 
 type RosterTarget = {
