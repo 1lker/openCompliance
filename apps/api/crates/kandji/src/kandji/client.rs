@@ -107,12 +107,12 @@ where
 struct RawDeviceInfo {
     #[serde(default)]
     device_id: Option<String>,
-    #[serde(default)]
-    device__name: Option<String>,
-    #[serde(default)]
-    device__family: Option<String>,
-    #[serde(default)]
-    device__user_email: Option<String>,
+    #[serde(default, rename = "device__name")]
+    device_name: Option<String>,
+    #[serde(default, rename = "device__family")]
+    device_family: Option<String>,
+    #[serde(default, rename = "device__user_email")]
+    device_user_email: Option<String>,
     #[serde(default)]
     blueprint_id: Option<String>,
     #[serde(default)]
@@ -143,12 +143,12 @@ struct RawDeviceInfo {
 struct RawFileVault {
     #[serde(default)]
     device_id: Option<String>,
-    #[serde(default)]
-    device__name: Option<String>,
-    #[serde(default)]
-    device__family: Option<String>,
-    #[serde(default)]
-    device__user_email: Option<String>,
+    #[serde(default, rename = "device__name")]
+    device_name: Option<String>,
+    #[serde(default, rename = "device__family")]
+    device_family: Option<String>,
+    #[serde(default, rename = "device__user_email")]
+    device_user_email: Option<String>,
     #[serde(default)]
     blueprint_id: Option<String>,
     #[serde(default)]
@@ -182,10 +182,10 @@ impl RawDeviceInfo {
         let os_version = trimmed(self.display_os_version).or_else(|| trimmed(self.os_version));
         Ok(DeviceInfo {
             device_id,
-            name: trimmed(self.device__name),
+            name: trimmed(self.device_name),
             host_name,
-            device_family: trimmed(self.device__family),
-            user_email: trimmed(self.device__user_email),
+            device_family: trimmed(self.device_family),
+            user_email: trimmed(self.device_user_email),
             blueprint_id: trimmed(self.blueprint_id),
             blueprint_name: trimmed(self.blueprint_name),
             serial_number: trimmed(self.serial_number),
@@ -204,9 +204,9 @@ impl RawFileVault {
         let device_id = trimmed(self.device_id).ok_or(SourceError::InvalidResponse)?;
         Ok(FileVaultRecord {
             device_id,
-            name: trimmed(self.device__name),
-            device_family: trimmed(self.device__family),
-            user_email: trimmed(self.device__user_email),
+            name: trimmed(self.device_name),
+            device_family: trimmed(self.device_family),
+            user_email: trimmed(self.device_user_email),
             blueprint_id: trimmed(self.blueprint_id),
             blueprint_name: trimmed(self.blueprint_name),
             serial_number: trimmed(self.serial_number),

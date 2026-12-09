@@ -727,7 +727,7 @@ pub(crate) fn source_error_reason(error: SourceError, missing_permissions: &[Str
 
 pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
     let errors = [inputs.device_information_error, inputs.filevault_error];
-    for candidate in [
+    [
         SourceError::SecretUnreadable,
         SourceError::Authentication,
         SourceError::PermissionDenied,
@@ -735,12 +735,9 @@ pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
         SourceError::PaginationGap,
         SourceError::InvalidResponse,
         SourceError::Unavailable,
-    ] {
-        if errors.contains(&Some(candidate)) {
-            return Some(candidate);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|&candidate| errors.contains(&Some(candidate)))
 }
 
 pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
