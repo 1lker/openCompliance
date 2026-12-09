@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    AppError, errors,
+    AppError, ErrorCode, errors,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
@@ -19,6 +19,7 @@ use super::{MAX_POPULATION, invalid_population};
 #[derive(FromRow)]
 struct CaptureRow {
     check_id: String,
+    tombstoned: bool,
     #[sqlx(flatten)]
     location: CaptureLocation,
 }
@@ -50,6 +51,7 @@ pub(super) struct PopulationCapture {
     pub(super) outcome: Outcome,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn validate(
     connection: &mut PgConnection,
     evidence_store: Option<&EvidenceStore>,
@@ -58,6 +60,7 @@ pub(super) async fn validate(
     window: Range<DateTime<Utc>>,
     check_ids: &[String],
     count: i64,
+    lock_for_share: bool,
 ) -> Result<Vec<PopulationCapture>, AppError> {
     if check_ids.len() > MAX_POPULATION
         || count != check_ids.len() as i64
@@ -65,15 +68,53 @@ pub(super) async fn validate(
     {
         return Err(invalid_population());
     }
-    let rows = sqlx::query_as::<_, CaptureRow>(
-        "SELECT check_id,record,artifact_digest FROM github_change_captures
-         WHERE workspace_id=$1 AND check_id=ANY($2) ORDER BY check_id",
-    )
+    // Query checks (CR.0) before github_change_captures (CR.1) in COLLATE "C" ASC order so
+    // tombstoned checks whose capture row was deleted return 409 evidence_tombstoned instead of
+    // being dropped by an INNER JOIN and reported as 400 invalid_population.
+    let check_lock = if lock_for_share {
+        " FOR SHARE OF c"
+    } else {
+        ""
+    };
+    let check_rows: Vec<(String, bool)> = sqlx::query_as(&format!(
+        "SELECT c.id, (c.tombstoned_at IS NOT NULL) AS tombstoned
+         FROM checks c
+         WHERE c.workspace_id = $1 AND c.id = ANY($2)
+         ORDER BY c.id COLLATE \"C\" ASC{check_lock}"
+    ))
     .bind(workspace)
     .bind(check_ids)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    if check_rows.iter().any(|(_, tombstoned)| *tombstoned) {
+        return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+    }
+    if check_rows.len() != check_ids.len() {
+        return Err(invalid_population());
+    }
+
+    let capture_lock = if lock_for_share {
+        " FOR SHARE OF g"
+    } else {
+        ""
+    };
+    let rows = sqlx::query_as::<_, CaptureRow>(&format!(
+        "SELECT g.check_id,
+                (g.tombstoned_at IS NOT NULL) AS tombstoned,
+                g.record, g.artifact_digest
+         FROM github_change_captures g
+         WHERE g.workspace_id = $1 AND g.check_id = ANY($2)
+         ORDER BY g.check_id COLLATE \"C\" ASC{capture_lock}"
+    ))
+    .bind(workspace)
+    .bind(check_ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if rows.iter().any(|row| row.tombstoned) {
+        return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+    }
     if rows.len() != check_ids.len() {
         return Err(invalid_population());
     }

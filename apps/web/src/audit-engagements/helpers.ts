@@ -1,7 +1,7 @@
 import { decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { isPersonOf, peopleOf } from "../people/personRecord";
+import { isPersonOf, peopleOf, personOf } from "../people/personRecord";
 import { hrefForViewSearch } from "../routes/paths";
 import {
   isNonEmptyString,
@@ -9,10 +9,12 @@ import {
   isNullableString,
   isNullableTimestamp,
   isRecord,
+  isStringArray,
   isTimestamp,
 } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate } from "../ui/format";
+import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 import {
   EngagementApiError,
@@ -37,8 +39,11 @@ import {
   type ProwlerEvidenceSelection,
   type RecordPeriod,
   type RecordedDisposition,
+  type RedactionSummary,
   type ReportOutcome,
+  type RestrictedExportClass,
   type RiskAssessmentSnapshotHeader,
+  type SelectedDocumentVersion,
   type SelectedPolicy,
   type SelectedPolicyRosterSummary,
 } from "./types";
@@ -72,11 +77,62 @@ export function isReportOutcome(value: unknown): value is ReportOutcome {
     || value === "inconclusive";
 }
 
+export function isRestrictedExportClass(value: unknown): value is RestrictedExportClass {
+  return value === "document_versions" || value === "check_receipts";
+}
+
+export function restrictedExportClassLabel(value: RestrictedExportClass): string {
+  return value === "document_versions" ? "Uploaded documents" : "Connector check receipts";
+}
+
+export function isRedactionSummary(value: unknown): value is RedactionSummary {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && typeof value.originalDigest === "string" && isValidSha256(value.originalDigest)
+    && typeof value.redactedDigest === "string" && isValidSha256(value.redactedDigest)
+    && isStringArray(value.redactedFields)
+    && typeof value.reason === "string"
+    && isTimestamp(value.createdAt);
+}
+
+export function isOptionalWithdrawalFields(record: Record<string, unknown>): boolean {
+  return (record.withdrawnAt === undefined || record.withdrawnAt === null || isTimestamp(record.withdrawnAt))
+    && (record.withdrawnByMemberId === undefined
+      || record.withdrawnByMemberId === null
+      || isNonEmptyString(record.withdrawnByMemberId))
+    && (record.withdrawnByName === undefined || record.withdrawnByName === null || typeof record.withdrawnByName === "string")
+    && personOf(
+      record.withdrawnBy,
+      typeof record.withdrawnByMemberId === "string" ? record.withdrawnByMemberId : null,
+    ) !== undefined
+    && (record.withdrawnReason === undefined || record.withdrawnReason === null || typeof record.withdrawnReason === "string");
+}
+
+export function withdrawnByPerson(item: {
+  withdrawnBy?: PersonRecord | null;
+  withdrawnByMemberId?: string | null;
+  withdrawnByName?: string | null;
+}): PersonRecord | null {
+  if (item.withdrawnBy) return item.withdrawnBy;
+  if (!item.withdrawnByMemberId) return null;
+  return { id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "" };
+}
+
 /** A selection as the engagement detail sends it: with the title people know it by. */
 export function isPinnedSelection(value: unknown): value is PinnedSelection {
   if (!isAuditSelection(value)) return false;
-  const { title, revisionNumber, selfReported } = value as Record<string, unknown>;
-  if (value.kind === "check") return isNonEmptyString(title) && isOptionalSelfReported(selfReported);
+  const record = value as Record<string, unknown>;
+  const { title, revisionNumber, selfReported } = record;
+  if (!isOptionalWithdrawalFields(record)) return false;
+  if (value.kind === "check") {
+    return isNonEmptyString(title)
+      && isOptionalSelfReported(selfReported)
+      && (record.redacted === undefined || typeof record.redacted === "boolean")
+      && (record.redactionMissing === undefined || typeof record.redactionMissing === "boolean")
+      && (record.originalDigest === undefined || record.originalDigest === null || (typeof record.originalDigest === "string" && isValidSha256(record.originalDigest)))
+      && (record.redaction === undefined || record.redaction === null || isRedactionSummary(record.redaction))
+      && (record.tombstonedAt === undefined || record.tombstonedAt === null || isTimestamp(record.tombstonedAt));
+  }
   return isNonEmptyString(title) && Number.isInteger(revisionNumber) && Number(revisionNumber) > 0;
 }
 
@@ -209,6 +265,8 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isNullableString(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isNullableString(value.createdByDisplayName))
     && (value.revokedByDisplayName === undefined || isNullableString(value.revokedByDisplayName))
+    && (value.restrictedExportClasses === undefined
+      || (Array.isArray(value.restrictedExportClasses) && value.restrictedExportClasses.every(isRestrictedExportClass)))
     && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
@@ -628,6 +686,30 @@ export function selectionTitles(
     entries.push([riskSnapshotSelectionKey(snapshot.id), pinnedRiskSnapshotLabel(snapshot)]);
   }
   return new Map(entries);
+}
+
+/** Human titles keyed by `<targetKind>:<recordId>` for handoff missing-redaction banners. */
+export function buildHandoffRecordTitles(
+  selections: readonly PinnedSelection[],
+  documentVersions: readonly SelectedDocumentVersion[] = [],
+): ReadonlyMap<string, string> {
+  const titles = new Map<string, string>();
+  for (const selection of selections) {
+    if (
+      selection.kind === "check"
+      && selection.title !== "[Withdrawn]"
+      && selection.title !== "[Redacted]"
+    ) {
+      titles.set(`check_receipt:${selection.checkId}`, pinnedSelectionLabel(selection));
+    }
+  }
+  for (const doc of documentVersions) {
+    titles.set(
+      `document_version:${doc.documentId}:v${doc.version}`,
+      `${doc.documentTitle} v${doc.version}`,
+    );
+  }
+  return titles;
 }
 
 /** Names a selected item in words; an item whose title is not known is named by its kind, never by its ID. */

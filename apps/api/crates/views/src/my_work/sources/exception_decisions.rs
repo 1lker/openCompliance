@@ -45,6 +45,7 @@ fn candidates(org_rules_param: &str, installation_param: &str) -> String {
          JOIN review_evidence_receipts receipt
            ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
               (p.workspace_id,p.check_id,p.evidence_revision_digest)
+          AND receipt.tombstoned_at IS NULL
          WHERE p.workspace_id=$1 AND ({EXCEPTION_STATE})='pending'
            AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
            AND {current_org}

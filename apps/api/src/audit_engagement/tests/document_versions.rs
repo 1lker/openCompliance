@@ -614,7 +614,24 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
     let listed = &detail["documentVersions"][0];
     assert_eq!(listed["withdrawnByMemberId"], "operator");
     assert_eq!(listed["withdrawnAt"], withdrawn["selection"]["withdrawnAt"]);
-    assert_eq!(listed["digest"], digest(FIRST));
+    assert_eq!(listed["documentTitle"], "Withdrawn document");
+    assert_eq!(listed["fileName"], "");
+    assert_eq!(listed["sizeBytes"], 0);
+    assert!(listed["digest"].is_null(), "{listed}");
+    assert!(listed["withdrawnBy"]["active"].is_null(), "{listed}");
+
+    let (status, op_detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{op_detail}");
+    let op_listed = &op_detail["documentVersions"][0];
+    assert_eq!(op_listed["digest"], digest(FIRST));
+    assert_eq!(op_listed["withdrawnBy"]["id"], "operator");
+    assert_eq!(op_listed["withdrawnBy"]["active"], true);
 }
 
 #[tokio::test]

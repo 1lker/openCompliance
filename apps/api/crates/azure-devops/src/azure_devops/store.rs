@@ -3,7 +3,7 @@
 //! carried-forward open emergency PRs, server-timestamped retrospective approvals, run history,
 //! and lease/claim-fence coordination.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -205,12 +205,55 @@ pub async fn disconnect(
 /// Purges organisation-scoped operational tables when a disconnected workspace reconnects to a
 /// different Azure DevOps organisation, while preserving historical `checks` and
 /// `azure_devops_runs`.
+///
+/// Follows the canonical evidence-retention lock order documented in
+/// `audit::evidence_retention::engine`: deletes `azure_devops_identities` (`PR.4`) before
+/// `azure_devops_pr_authors` (`PR.5`), locking each table's rows `FOR UPDATE` in ascending
+/// `COLLATE "C"` primary-key order before deleting.
 pub async fn purge_org_data(conn: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
     for table in [
         "azure_devops_open_emergency_prs",
         "azure_devops_pr_checkpoints",
-        "azure_devops_pr_authors",
-        "azure_devops_identities",
+    ] {
+        let sql = format!("DELETE FROM {table} WHERE workspace_id = $1");
+        sqlx::query(&sql)
+            .bind(workspace)
+            .execute(&mut *conn)
+            .await?;
+    }
+    sqlx::query(
+        "WITH doomed AS MATERIALIZED (
+             SELECT identity_key
+             FROM azure_devops_identities
+             WHERE workspace_id = $1
+             ORDER BY identity_key COLLATE \"C\" ASC
+             FOR UPDATE
+         )
+         DELETE FROM azure_devops_identities t
+         USING doomed
+         WHERE t.workspace_id = $1 AND t.identity_key = doomed.identity_key",
+    )
+    .bind(workspace)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "WITH doomed AS MATERIALIZED (
+             SELECT repository_id, pull_request_id
+             FROM azure_devops_pr_authors
+             WHERE workspace_id = $1
+             ORDER BY repository_id COLLATE \"C\" ASC, pull_request_id ASC
+             FOR UPDATE
+         )
+         DELETE FROM azure_devops_pr_authors t
+         USING doomed
+         WHERE t.workspace_id = $1
+           AND t.repository_id = doomed.repository_id
+           AND t.pull_request_id = doomed.pull_request_id",
+    )
+    .bind(workspace)
+    .execute(&mut *conn)
+    .await?;
+    for table in [
         "azure_devops_retrospective_approvals",
         "azure_devops_repositories",
         "azure_devops_projects",
@@ -946,11 +989,22 @@ pub(crate) struct StoredIdentity {
     pub(crate) mail_address: Option<String>,
 }
 
+/// Normalized PR author identity queued for ordered persistence into `azure_devops_pr_authors`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ObservedPrAuthor {
+    pub(crate) created_by_id: Option<String>,
+    pub(crate) created_by_unique_name: Option<String>,
+}
+
+/// Upserts known organisation identities (`PR.4`) in ascending `identity_key` (`COLLATE "C"`) order
+/// to preserve the canonical evidence-retention lock order documented in
+/// `audit::evidence_retention::engine`.
 pub(crate) async fn record_known_identities(
     conn: &mut PgConnection,
     workspace: &str,
     identities: &[KnownIdentityInput<'_>],
 ) -> Result<(), sqlx::Error> {
+    let mut deduped: BTreeMap<String, StoredIdentity> = BTreeMap::new();
     for item in identities {
         let identity_id = item
             .identity_id
@@ -971,9 +1025,33 @@ pub(crate) async fn record_known_identities(
             .as_deref()
             .or(principal_name.as_deref())
             .or(mail_address.as_deref())
+            .map(str::to_owned)
         else {
             continue;
         };
+        match deduped.entry(key) {
+            Entry::Occupied(mut entry) => {
+                let existing = entry.get_mut();
+                if identity_id.is_some() {
+                    existing.identity_id = identity_id;
+                }
+                if principal_name.is_some() {
+                    existing.principal_name = principal_name;
+                }
+                if mail_address.is_some() {
+                    existing.mail_address = mail_address;
+                }
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(StoredIdentity {
+                    identity_id,
+                    principal_name,
+                    mail_address,
+                });
+            }
+        }
+    }
+    for (key, identity) in deduped {
         sqlx::query(
             "INSERT INTO azure_devops_identities
                  (workspace_id, identity_key, identity_id, principal_name, mail_address,
@@ -992,14 +1070,34 @@ pub(crate) async fn record_known_identities(
                  last_seen_at = statement_timestamp()",
         )
         .bind(workspace)
-        .bind(key)
-        .bind(identity_id.as_deref())
-        .bind(principal_name.as_deref())
-        .bind(mail_address.as_deref())
+        .bind(&key)
+        .bind(identity.identity_id.as_deref())
+        .bind(identity.principal_name.as_deref())
+        .bind(identity.mail_address.as_deref())
         .execute(&mut *conn)
         .await?;
     }
     Ok(())
+}
+
+/// Test helper exposing `record_known_identities` to integration tests in `open-compliance-api`.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn record_known_identities_for_test(
+    conn: &mut PgConnection,
+    workspace: &str,
+    identities: &[(Option<&str>, Option<&str>, Option<&str>)],
+) -> Result<(), sqlx::Error> {
+    let inputs: Vec<KnownIdentityInput<'_>> = identities
+        .iter()
+        .map(
+            |(identity_id, principal_name, mail_address)| KnownIdentityInput {
+                identity_id: *identity_id,
+                principal_name: *principal_name,
+                mail_address: *mail_address,
+            },
+        )
+        .collect();
+    record_known_identities(conn, workspace, &inputs).await
 }
 
 pub(crate) async fn find_known_identities(
@@ -1024,42 +1122,46 @@ pub(crate) async fn find_known_identities(
     .await
 }
 
-pub(crate) async fn record_pr_author(
+/// Upserts observed PR authors (`PR.5`) in ascending `(repository_id COLLATE "C", pull_request_id)`
+/// order to preserve the canonical evidence-retention lock order documented in
+/// `audit::evidence_retention::engine`.
+pub(crate) async fn record_pr_authors(
     conn: &mut PgConnection,
     workspace: &str,
-    repository_id: &str,
-    pull_request_id: i64,
-    created_by_id: Option<&str>,
-    created_by_unique_name: Option<&str>,
+    authors: &BTreeMap<(String, i64), ObservedPrAuthor>,
 ) -> Result<(), sqlx::Error> {
-    let id = created_by_id
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(str::to_owned);
-    let unique = created_by_unique_name
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(str::to_owned);
-    sqlx::query(
-        "INSERT INTO azure_devops_pr_authors
-             (workspace_id, repository_id, pull_request_id, created_by_id,
-              created_by_unique_name, updated_at)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
-         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
-             created_by_id = COALESCE(EXCLUDED.created_by_id, azure_devops_pr_authors.created_by_id),
-             created_by_unique_name = COALESCE(
-                 EXCLUDED.created_by_unique_name,
-                 azure_devops_pr_authors.created_by_unique_name
-             ),
-             updated_at = statement_timestamp()",
-    )
-    .bind(workspace)
-    .bind(repository_id)
-    .bind(pull_request_id)
-    .bind(id.as_deref())
-    .bind(unique.as_deref())
-    .execute(conn)
-    .await?;
+    for ((repository_id, pull_request_id), author) in authors {
+        let id = author
+            .created_by_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
+        let unique = author
+            .created_by_unique_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty());
+        sqlx::query(
+            "INSERT INTO azure_devops_pr_authors
+                 (workspace_id, repository_id, pull_request_id, created_by_id,
+                  created_by_unique_name, updated_at)
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
+                 created_by_id = COALESCE(EXCLUDED.created_by_id, azure_devops_pr_authors.created_by_id),
+                 created_by_unique_name = COALESCE(
+                     EXCLUDED.created_by_unique_name,
+                     azure_devops_pr_authors.created_by_unique_name
+                 ),
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(repository_id)
+        .bind(*pull_request_id)
+        .bind(id)
+        .bind(unique)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }
 
