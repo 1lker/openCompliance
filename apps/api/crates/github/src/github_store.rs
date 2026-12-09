@@ -508,7 +508,7 @@ async fn discard_unreferenced_capture_object(
          )
          OR EXISTS (
              SELECT 1 FROM prowler_scan_imports
-             WHERE source_sha256 = $1
+             WHERE source_sha256 = $1 AND tombstoned_at IS NULL
          )",
     )
     .bind(digest)

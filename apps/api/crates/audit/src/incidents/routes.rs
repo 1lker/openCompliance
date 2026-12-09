@@ -2316,6 +2316,33 @@ pub async fn pin_engagement(
     .await
     .map_err(errors::database_unavailable)?;
 
+    let linked_doc_versions: Vec<(i64, bool)> = sqlx::query_as(
+        "SELECT v.document_id, v.tombstoned_at IS NULL
+         FROM evidence_document_versions v
+         WHERE v.workspace_id = $1
+           AND v.document_id IN (
+               SELECT idoc.document_id FROM incident_documents idoc
+               WHERE idoc.workspace_id = $1 AND idoc.incident_id = $2
+           )
+         ORDER BY v.document_id ASC, v.version ASC
+         FOR SHARE OF v",
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut doc_has_live = std::collections::BTreeMap::<i64, bool>::new();
+    for (doc_id, is_live) in linked_doc_versions {
+        let entry = doc_has_live.entry(doc_id).or_insert(false);
+        if is_live {
+            *entry = true;
+        }
+    }
+    if doc_has_live.values().any(|has_live| !*has_live) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+
     sqlx::query(
         "INSERT INTO audit_engagement_incidents
             (workspace_id, engagement_id, incident_id, redact_restricted_fields, pinned_by_member_id, pinned_at)

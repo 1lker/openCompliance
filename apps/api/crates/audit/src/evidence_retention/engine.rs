@@ -2463,13 +2463,14 @@ pub async fn execute_retention_run_in_tx(
 
     let deleted_count = i32::try_from(tombstones.len()).unwrap_or(i32::MAX);
 
-    // Skip inserting scheduled no-op rows so hourly empty ticks never overwrite overview.lastRun
-    // or accumulate unbounded rows in evidence_retention_runs.
-    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 && held_count == 0 {
+    // Skip inserting scheduled rows when nothing was deleted so 30s ticks never overwrite
+    // overview.lastRun or accumulate unbounded rows in evidence_retention_runs while expired
+    // records remain held.
+    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 {
         return Ok(RunTxOutcome {
             run: None,
             deleted_count: 0,
-            held_count: 0,
+            held_count,
             tombstones,
             candidate_digests,
         });

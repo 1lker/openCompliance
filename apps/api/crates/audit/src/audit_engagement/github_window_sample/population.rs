@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    AppError, errors,
+    AppError, ErrorCode, errors,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
@@ -19,6 +19,7 @@ use super::{MAX_POPULATION, invalid_population};
 #[derive(FromRow)]
 struct CaptureRow {
     check_id: String,
+    tombstoned: bool,
     #[sqlx(flatten)]
     location: CaptureLocation,
 }
@@ -66,14 +67,23 @@ pub(super) async fn validate(
         return Err(invalid_population());
     }
     let rows = sqlx::query_as::<_, CaptureRow>(
-        "SELECT check_id,record,artifact_digest FROM github_change_captures
-         WHERE workspace_id=$1 AND check_id=ANY($2) ORDER BY check_id",
+        "SELECT g.check_id,
+                (c.tombstoned_at IS NOT NULL OR g.tombstoned_at IS NOT NULL) AS tombstoned,
+                g.record, g.artifact_digest
+         FROM github_change_captures g
+         JOIN checks c ON (c.workspace_id, c.id) = (g.workspace_id, g.check_id)
+         WHERE g.workspace_id = $1 AND g.check_id = ANY($2)
+         ORDER BY g.check_id ASC
+         FOR SHARE OF c, g",
     )
     .bind(workspace)
     .bind(check_ids)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
+    if rows.iter().any(|row| row.tombstoned) {
+        return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+    }
     if rows.len() != check_ids.len() {
         return Err(invalid_population());
     }

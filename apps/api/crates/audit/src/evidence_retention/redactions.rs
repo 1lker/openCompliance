@@ -1942,6 +1942,157 @@ impl PartialOrd for MatchCandidate {
     }
 }
 
+impl LeftmostLongestMatcher {
+    fn replace_bounded(&self, input: &str, max_bytes: usize) -> Result<(String, bool), AppError> {
+        let mut out = String::with_capacity(input.len().min(max_bytes));
+        let mut copied_until = 0usize;
+        let mut min_lower = 0usize;
+        let mut lower_pos = 0usize;
+        let mut state = 0usize;
+        let mut emitted_any = false;
+
+        let window_keep = self.max_pattern_bytes.saturating_add(8);
+        let initial_window = input.len().saturating_mul(3).min(window_keep).min(4096);
+        let mut window: VecDeque<(usize, usize)> = VecDeque::with_capacity(initial_window);
+        let mut window_base = 0usize;
+        let mut heap: BinaryHeap<MatchCandidate> = BinaryHeap::new();
+
+        let flush_ready = |heap: &mut BinaryHeap<MatchCandidate>,
+                           window: &VecDeque<(usize, usize)>,
+                           window_base: usize,
+                           lower_pos: usize,
+                           copied_until: &mut usize,
+                           min_lower: &mut usize,
+                           emitted_any: &mut bool,
+                           out: &mut String,
+                           flush_all: bool|
+         -> Result<(), AppError> {
+            loop {
+                while let Some(&top) = heap.peek() {
+                    if top.start_lower >= *min_lower {
+                        break;
+                    }
+                    heap.pop();
+                    if top.end_lower > *min_lower
+                        && let Some(len) =
+                            self.longest_at_most(top.match_state, top.end_lower - *min_lower)
+                    {
+                        heap.push(MatchCandidate {
+                            start_lower: top.end_lower - len,
+                            end_lower: top.end_lower,
+                            match_state: top.match_state,
+                        });
+                    }
+                }
+
+                let Some(&top) = heap.peek() else {
+                    break;
+                };
+                if !flush_all && top.start_lower.saturating_add(self.max_pattern_bytes) > lower_pos
+                {
+                    break;
+                }
+                heap.pop();
+
+                let orig_start = window[top.start_lower - window_base].0;
+                let orig_end = window[top.end_lower - 1 - window_base].1;
+                if orig_start < *copied_until {
+                    *min_lower = (*min_lower).max(top.start_lower.saturating_add(1));
+                    continue;
+                }
+
+                let prefix_len = orig_start - *copied_until;
+                if out
+                    .len()
+                    .saturating_add(prefix_len)
+                    .saturating_add(REDACTED_PLACEHOLDER.len())
+                    > max_bytes
+                {
+                    return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+                }
+                out.push_str(&input[*copied_until..orig_start]);
+                out.push_str(REDACTED_PLACEHOLDER);
+                *copied_until = orig_end;
+                *emitted_any = true;
+
+                let mut next_min = top.end_lower;
+                while next_min < lower_pos && window[next_min - window_base].0 < orig_end {
+                    next_min += 1;
+                }
+                *min_lower = (*min_lower).max(next_min);
+            }
+            Ok(())
+        };
+
+        let mut utf8_buf = [0u8; 4];
+        for (byte_start, ch) in input.char_indices() {
+            let byte_end = byte_start + ch.len_utf8();
+            for lower in ch.to_lowercase() {
+                for &byte in lower.encode_utf8(&mut utf8_buf).as_bytes() {
+                    window.push_back((byte_start, byte_end));
+                    lower_pos += 1;
+                    state = self.step(state, byte);
+
+                    if byte_start < copied_until {
+                        min_lower = min_lower.max(lower_pos);
+                    } else {
+                        let m_st = self.match_state(state);
+                        if m_st != 0 {
+                            let cap = lower_pos.saturating_sub(min_lower);
+                            if cap > 0
+                                && let Some(len) = self.longest_at_most(m_st, cap)
+                            {
+                                heap.push(MatchCandidate {
+                                    start_lower: lower_pos - len,
+                                    end_lower: lower_pos,
+                                    match_state: m_st,
+                                });
+                            }
+                        }
+                    }
+
+                    flush_ready(
+                        &mut heap,
+                        &window,
+                        window_base,
+                        lower_pos,
+                        &mut copied_until,
+                        &mut min_lower,
+                        &mut emitted_any,
+                        &mut out,
+                        false,
+                    )?;
+
+                    while window.len() > window_keep {
+                        window.pop_front();
+                        window_base += 1;
+                    }
+                }
+            }
+        }
+
+        flush_ready(
+            &mut heap,
+            &window,
+            window_base,
+            lower_pos,
+            &mut copied_until,
+            &mut min_lower,
+            &mut emitted_any,
+            &mut out,
+            true,
+        )?;
+
+        let tail_len = input.len() - copied_until;
+        if out.len().saturating_add(tail_len) > max_bytes {
+            return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+        }
+        out.push_str(&input[copied_until..]);
+        let changed = emitted_any && out != input;
+        Ok((out, changed))
+    }
+}
+
 /// Bounded variant of [`replace_case_insensitive_terms`] that bails out immediately with
 /// `413 document_too_large` whenever the redacted output would exceed `max_bytes`.
 ///
@@ -1959,151 +2110,7 @@ pub fn replace_case_insensitive_terms_bounded(
         }
         return Ok((input.to_owned(), false));
     };
-
-    let mut out = String::with_capacity(input.len().min(max_bytes));
-    let mut copied_until = 0usize;
-    let mut min_lower = 0usize;
-    let mut lower_pos = 0usize;
-    let mut state = 0usize;
-    let mut emitted_any = false;
-
-    let window_keep = matcher.max_pattern_bytes.saturating_add(8);
-    let mut window: VecDeque<(usize, usize)> = VecDeque::with_capacity(window_keep.min(4096) + 16);
-    let mut window_base = 0usize;
-    let mut heap: BinaryHeap<MatchCandidate> = BinaryHeap::new();
-
-    let flush_ready = |heap: &mut BinaryHeap<MatchCandidate>,
-                       window: &VecDeque<(usize, usize)>,
-                       window_base: usize,
-                       lower_pos: usize,
-                       copied_until: &mut usize,
-                       min_lower: &mut usize,
-                       emitted_any: &mut bool,
-                       out: &mut String,
-                       flush_all: bool|
-     -> Result<(), AppError> {
-        loop {
-            while let Some(&top) = heap.peek() {
-                if top.start_lower >= *min_lower {
-                    break;
-                }
-                heap.pop();
-                if top.end_lower > *min_lower
-                    && let Some(len) =
-                        matcher.longest_at_most(top.match_state, top.end_lower - *min_lower)
-                {
-                    heap.push(MatchCandidate {
-                        start_lower: top.end_lower - len,
-                        end_lower: top.end_lower,
-                        match_state: top.match_state,
-                    });
-                }
-            }
-
-            let Some(&top) = heap.peek() else {
-                break;
-            };
-            if !flush_all && top.start_lower.saturating_add(matcher.max_pattern_bytes) > lower_pos {
-                break;
-            }
-            heap.pop();
-
-            let orig_start = window[top.start_lower - window_base].0;
-            let orig_end = window[top.end_lower - 1 - window_base].1;
-            if orig_start < *copied_until {
-                *min_lower = (*min_lower).max(top.start_lower.saturating_add(1));
-                continue;
-            }
-
-            let prefix_len = orig_start - *copied_until;
-            if out
-                .len()
-                .saturating_add(prefix_len)
-                .saturating_add(REDACTED_PLACEHOLDER.len())
-                > max_bytes
-            {
-                return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
-            }
-            out.push_str(&input[*copied_until..orig_start]);
-            out.push_str(REDACTED_PLACEHOLDER);
-            *copied_until = orig_end;
-            *emitted_any = true;
-
-            let mut next_min = top.end_lower;
-            while next_min < lower_pos && window[next_min - window_base].0 < orig_end {
-                next_min += 1;
-            }
-            *min_lower = (*min_lower).max(next_min);
-        }
-        Ok(())
-    };
-
-    let mut utf8_buf = [0u8; 4];
-    for (byte_start, ch) in input.char_indices() {
-        let byte_end = byte_start + ch.len_utf8();
-        for lower in ch.to_lowercase() {
-            for &byte in lower.encode_utf8(&mut utf8_buf).as_bytes() {
-                window.push_back((byte_start, byte_end));
-                lower_pos += 1;
-                state = matcher.step(state, byte);
-
-                if byte_start < copied_until {
-                    min_lower = min_lower.max(lower_pos);
-                } else {
-                    let m_st = matcher.match_state(state);
-                    if m_st != 0 {
-                        let cap = lower_pos.saturating_sub(min_lower);
-                        if cap > 0
-                            && let Some(len) = matcher.longest_at_most(m_st, cap)
-                        {
-                            heap.push(MatchCandidate {
-                                start_lower: lower_pos - len,
-                                end_lower: lower_pos,
-                                match_state: m_st,
-                            });
-                        }
-                    }
-                }
-
-                flush_ready(
-                    &mut heap,
-                    &window,
-                    window_base,
-                    lower_pos,
-                    &mut copied_until,
-                    &mut min_lower,
-                    &mut emitted_any,
-                    &mut out,
-                    false,
-                )?;
-
-                while window.len() > window_keep {
-                    window.pop_front();
-                    window_base += 1;
-                }
-            }
-        }
-    }
-
-    flush_ready(
-        &mut heap,
-        &window,
-        window_base,
-        lower_pos,
-        &mut copied_until,
-        &mut min_lower,
-        &mut emitted_any,
-        &mut out,
-        true,
-    )?;
-
-    let tail_len = input.len() - copied_until;
-    if out.len().saturating_add(tail_len) > max_bytes {
-        return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
-    }
-    out.push_str(&input[copied_until..]);
-    let changed = emitted_any && out != input;
-    Ok((out, changed))
+    matcher.replace_bounded(input, max_bytes)
 }
 
 struct BoundedCsvWriter {
@@ -2125,14 +2132,26 @@ impl std::io::Write for BoundedCsvWriter {
     }
 }
 
-/// RFC 4180 cell-by-cell CSV redaction: parses every CSV cell, applies the linear
-/// case-insensitive matcher per cell, and writes RFC 4180 quote-preserved output bounded by
-/// `max_bytes`.
+fn map_csv_write_err(err: csv::Error) -> AppError {
+    if matches!(
+        err.kind(),
+        csv::ErrorKind::Io(io_err) if io_err.kind() == std::io::ErrorKind::FileTooLarge
+    ) {
+        AppError::payload_too_large(ErrorCode::DocumentTooLarge)
+    } else {
+        AppError::internal(ErrorCode::DocumentUnavailable)
+    }
+}
+
+/// RFC 4180 cell-by-cell CSV redaction: builds the Aho-Corasick matcher once, parses every CSV
+/// cell, streams redacted fields directly into the bounded writer, and writes RFC 4180
+/// quote-preserved output bounded by `max_bytes`.
 pub fn redact_csv_terms_bounded(
     input: &str,
     terms: &[String],
     max_bytes: usize,
 ) -> Result<(String, bool), AppError> {
+    let matcher = LeftmostLongestMatcher::build(terms);
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -2143,31 +2162,43 @@ pub fn redact_csv_terms_bounded(
     });
     let mut record = csv::StringRecord::new();
     let mut any_changed = false;
+    let mut min_output_bytes = 0usize;
 
     while reader.read_record(&mut record).map_err(|_| invalid())? {
-        let mut redacted_row: Vec<String> = Vec::with_capacity(record.len());
-        for field in &record {
-            let (redacted_cell, cell_changed) =
-                replace_case_insensitive_terms_bounded(field, terms, max_bytes)?;
-            if cell_changed {
-                any_changed = true;
+        for (field_idx, field) in record.iter().enumerate() {
+            let sep_bytes = usize::from(field_idx > 0);
+            if min_output_bytes.saturating_add(sep_bytes) > max_bytes {
+                return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
             }
-            redacted_row.push(redacted_cell);
+            let remaining = max_bytes - min_output_bytes - sep_bytes;
+            if let Some(matcher) = matcher.as_ref() {
+                let (redacted_cell, cell_changed) = matcher.replace_bounded(field, remaining)?;
+                if cell_changed {
+                    any_changed = true;
+                }
+                min_output_bytes = min_output_bytes
+                    .saturating_add(sep_bytes)
+                    .saturating_add(redacted_cell.len());
+                writer
+                    .write_field(&redacted_cell)
+                    .map_err(map_csv_write_err)?;
+            } else {
+                if field.len() > remaining {
+                    return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+                }
+                min_output_bytes = min_output_bytes
+                    .saturating_add(sep_bytes)
+                    .saturating_add(field.len());
+                writer.write_field(field).map_err(map_csv_write_err)?;
+            }
         }
-        writer.write_record(&redacted_row).map_err(|err| {
-            if matches!(err.kind(), csv::ErrorKind::Io(io_err) if io_err.kind() == std::io::ErrorKind::FileTooLarge) {
-                AppError::payload_too_large(ErrorCode::DocumentTooLarge)
-            } else {
-                AppError::internal(ErrorCode::DocumentUnavailable)
-            }
-        })?;
-        writer.flush().map_err(|io_err| {
-            if io_err.kind() == std::io::ErrorKind::FileTooLarge {
-                AppError::payload_too_large(ErrorCode::DocumentTooLarge)
-            } else {
-                AppError::internal(ErrorCode::DocumentUnavailable)
-            }
-        })?;
+        min_output_bytes = min_output_bytes.saturating_add(1);
+        if min_output_bytes > max_bytes {
+            return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+        }
+        writer
+            .write_record(None::<&[u8]>)
+            .map_err(map_csv_write_err)?;
     }
 
     let inner = writer.into_inner().map_err(|err| {
@@ -2415,5 +2446,45 @@ mod tests {
         assert!(!changed);
         assert_eq!(redacted["id"], "chk-nested");
         assert_eq!(redacted["observations"][0]["id"], "obs-99");
+    }
+
+    #[test]
+    fn csv_redaction_reuses_matcher_across_many_cells_and_bounds_single_huge_row() {
+        let mut terms: Vec<String> = (0u8..50)
+            .map(|i| {
+                let mut term = "a".repeat(255);
+                term.push(char::from(b'b' + (i % 25)));
+                term
+            })
+            .collect();
+        terms.push("alice@example.com".to_owned());
+
+        let mut csv_input = String::with_capacity(500_000);
+        for row_idx in 0..10_000 {
+            csv_input.push_str(&format!("row-{row_idx},alice@example.com,ok,kept\n"));
+        }
+
+        let (out, changed) = redact_csv_terms_bounded(&csv_input, &terms, 2 * 1024 * 1024)
+            .expect("multi-thousand-cell CSV with 50x256 terms must complete linearly");
+        assert!(changed);
+        assert!(out.starts_with("row-0,[REDACTED],ok,kept\n"));
+        assert!(out.ends_with("row-9999,[REDACTED],ok,kept\n"));
+        assert!(!out.contains("alice@example.com"));
+
+        // Single huge row of 50,000 short cells expanding on replacement must fail fast with 413
+        // before buffering the entire row.
+        let mut wide_row = String::with_capacity(100_000);
+        for i in 0..50_000 {
+            if i > 0 {
+                wide_row.push(',');
+            }
+            wide_row.push('a');
+        }
+        wide_row.push('\n');
+        let Err(err) = redact_csv_terms_bounded(&wide_row, &["a".to_owned()], 4096) else {
+            panic!("expected 413 document_too_large for oversized single-row CSV");
+        };
+        assert_eq!(err.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(err.code(), ErrorCode::DocumentTooLarge);
     }
 }

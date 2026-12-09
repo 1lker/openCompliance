@@ -409,6 +409,29 @@ pub async fn replace_links(
         .await
         .map_err(errors::database_input)?;
     if !document_ids.is_empty() {
+        let doc_versions: Vec<(i64, bool)> = sqlx::query_as(
+            "SELECT v.document_id, v.tombstoned_at IS NULL
+             FROM evidence_document_versions v
+             WHERE v.workspace_id = $1 AND v.document_id = ANY($2)
+             ORDER BY v.document_id ASC, v.version ASC
+             FOR SHARE OF v",
+        )
+        .bind(workspace_id)
+        .bind(document_ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let mut doc_has_live = std::collections::BTreeMap::<i64, bool>::new();
+        for (doc_id, is_live) in doc_versions {
+            let entry = doc_has_live.entry(doc_id).or_insert(false);
+            if is_live {
+                *entry = true;
+            }
+        }
+        if doc_has_live.values().any(|has_live| !*has_live) {
+            return Err(conflict(ErrorCode::EvidenceTombstoned));
+        }
+
         let inserted = sqlx::query(
             "INSERT INTO incident_documents (workspace_id, incident_id, document_id)
              SELECT $1, $2, d.id FROM evidence_documents d

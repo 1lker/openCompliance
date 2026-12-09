@@ -599,8 +599,9 @@ pub async fn require_system_in_workspace(
     Ok(())
 }
 
-/// Resolves each evidence document ID to its latest version in the workspace, refusing any missing
-/// or cross-workspace document with `422 unknown_evidence_document`.
+/// Resolves each evidence document ID to its latest version in the workspace, locking the target
+/// versions `FOR SHARE`, refusing tombstoned versions with `409 evidence_tombstoned`, and refusing
+/// any missing or cross-workspace document with `422 unknown_evidence_document`.
 pub async fn resolve_evidence_documents(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -609,21 +610,35 @@ pub async fn resolve_evidence_documents(
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let resolved = sqlx::query_as::<_, (i64, i32)>(
-        "SELECT v.document_id, max(v.version) AS version
+    let resolved = sqlx::query_as::<_, (i64, i32, bool)>(
+        "SELECT v.document_id, v.version, v.tombstoned_at IS NOT NULL AS tombstoned
          FROM evidence_document_versions v
-         WHERE v.workspace_id = $1 AND v.document_id = ANY($2)
-         GROUP BY v.document_id",
+         WHERE v.workspace_id = $1
+           AND v.document_id = ANY($2)
+           AND NOT EXISTS (
+               SELECT 1 FROM evidence_document_versions newer
+               WHERE newer.workspace_id = v.workspace_id
+                 AND newer.document_id = v.document_id
+                 AND newer.version > v.version
+           )
+         ORDER BY v.document_id ASC, v.version ASC
+         FOR SHARE OF v",
     )
     .bind(workspace_id)
     .bind(document_ids)
     .fetch_all(connection)
     .await
     .map_err(database_unavailable)?;
+    if resolved.iter().any(|(_, _, tombstoned)| *tombstoned) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     if resolved.len() != document_ids.len() {
         return Err(unprocessable(ErrorCode::UnknownEvidenceDocument));
     }
-    Ok(resolved)
+    Ok(resolved
+        .into_iter()
+        .map(|(doc_id, version, _)| (doc_id, version))
+        .collect())
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -767,16 +767,19 @@ async fn validate_create_references(
         }
     }
     if let Some(check_id) = input.check_id.as_deref() {
-        let exists = sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        let tombstoned = sqlx::query_scalar::<_, bool>(
+            "SELECT tombstoned_at IS NOT NULL FROM checks
+             WHERE workspace_id = $1 AND id = $2 FOR SHARE",
         )
         .bind(workspace_id)
         .bind(check_id)
         .fetch_optional(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
-        if exists.is_none() {
-            return Err(not_found());
+        match tombstoned {
+            None => return Err(not_found()),
+            Some(true) => return Err(conflict(ErrorCode::EvidenceTombstoned)),
+            Some(false) => {}
         }
     }
     if let Some(review_id) = input.management_review_id {
@@ -2649,9 +2652,9 @@ pub async fn record_effectiveness_review(
             return Err(conflict(ErrorCode::CorrectiveActionRequired));
         }
         if let (Some(doc_id), Some(doc_ver)) = (evidence_doc_id, evidence_doc_ver) {
-            let doc_exists = sqlx::query_scalar::<_, bool>(
-                "SELECT true FROM evidence_document_versions
-                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3 FOR KEY SHARE",
+            let doc_tombstoned = sqlx::query_scalar::<_, bool>(
+                "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3 FOR SHARE",
             )
             .bind(&member.workspace_id)
             .bind(doc_id)
@@ -2659,8 +2662,10 @@ pub async fn record_effectiveness_review(
             .fetch_optional(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-            if doc_exists.is_none() {
-                return Err(not_found());
+            match doc_tombstoned {
+                None => return Err(not_found()),
+                Some(true) => return Err(conflict(ErrorCode::EvidenceTombstoned)),
+                Some(false) => {}
             }
         }
 

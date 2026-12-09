@@ -422,8 +422,8 @@ async fn require_version(
     document: &DocumentVersionRef,
 ) -> Result<(i64, i32), AppError> {
     let (id, version) = document.ids()?;
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM evidence_document_versions
+    let tombstoned = sqlx::query_scalar::<_, bool>(
+        "SELECT tombstoned_at IS NOT NULL FROM evidence_document_versions
          WHERE (workspace_id,document_id,version)=($1,$2,$3) FOR SHARE",
     )
     .bind(&member.workspace_id)
@@ -433,6 +433,9 @@ async fn require_version(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    if tombstoned {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     Ok((id, version))
 }
 

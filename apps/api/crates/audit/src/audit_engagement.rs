@@ -792,6 +792,23 @@ pub async fn create(
                 }),
         )
         .collect();
+    // Acquire shared L2 lifecycle locks in canonical order (CR -> UD) before locking any checks or
+    // document versions FOR SHARE so multi-class engagement creation never deadlocks with
+    // retention runs or DSR erasure.
+    crate::evidence_retention::engine::lock_lifecycle_shared(
+        &mut tx,
+        &member.workspace_id,
+        crate::evidence_retention::EvidenceRetentionClass::ConnectorReceipts,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    crate::evidence_retention::engine::lock_lifecycle_shared(
+        &mut tx,
+        &member.workspace_id,
+        crate::evidence_retention::EvidenceRetentionClass::UploadedDocuments,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
     for selection in &input.selections {
         attach(&state, &mut tx, &member, &engagement, selection).await?;

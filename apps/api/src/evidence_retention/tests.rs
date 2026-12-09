@@ -1554,7 +1554,7 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
          UNION SELECT content_digest FROM external_finding_report_files
           WHERE workspace_id = $1
          UNION SELECT source_sha256 FROM prowler_scan_imports
-          WHERE workspace_id = $1
+          WHERE workspace_id = $1 AND tombstoned_at IS NULL
          UNION SELECT redacted_content_digest FROM evidence_redactions
           WHERE workspace_id = $1 AND redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL",
     )
@@ -2438,6 +2438,40 @@ async fn ac5_restricted_export_enforces_fail_closed_across_all_reviewer_and_bypa
             Method::GET,
             format!("/api/checks/chk-r5/review/revisions/{chk_digest}"),
             None,
+        ),
+        (
+            Method::POST,
+            "/api/checks/chk-r5/review/disposition".to_owned(),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "auditor",
+                "requestId": "ac5-disp-bypass",
+                "evidenceRevisionDigest": chk_digest,
+                "disposition": "accepted",
+                "rationale": "Should be denied on restricted check",
+            })),
+        ),
+        (
+            Method::POST,
+            "/api/checks/chk-r5/review/follow-ups".to_owned(),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "auditor",
+                "requestId": "ac5-fu-bypass",
+                "evidenceRevisionDigest": chk_digest,
+                "prompt": "Should be denied on restricted check",
+            })),
+        ),
+        (
+            Method::POST,
+            "/api/checks/chk-r5/review/follow-ups/1/resolve".to_owned(),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "auditor",
+                "requestId": "ac5-resolve-bypass",
+                "evidenceRevisionDigest": chk_digest,
+                "resolutionNote": "Should be denied on restricted check",
+            })),
         ),
     ] {
         let (status, err) = send_json(&app, method.clone(), &path, &auditor, body).await;
@@ -7557,6 +7591,91 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
         "scheduled 0/0 no-op must preserve lastRun: {overview_resp}"
     );
 
+    // Scheduled pass with deleted_count == 0 && held_count > 0 MUST ALSO skip inserting a row
+    // so 30s ticks do not flood evidence_retention_runs or overwrite overview.lastRun while
+    // expired records remain held.
+    let held_doc_bytes = format!("%PDF-1.7 held-356-36 {workspace}").into_bytes();
+    let held_doc_id = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "w1-356-36-held-doc",
+        "HeldNoOpDoc",
+        "held-noop.pdf",
+        "application/pdf",
+        &held_doc_bytes,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(held_doc_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, hold_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "w1-356-36-hold",
+            "evidenceClass": "uploaded_documents",
+            "recordId": format!("{held_doc_id}:v1"),
+            "title": "Hold expired doc",
+            "reason": "Keep expired doc held during scheduled tick",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold_resp}");
+
+    let held_only_outcome = execute_retention_run(
+        &pool,
+        Some(&store),
+        ExecuteRunParams {
+            workspace_id: &workspace,
+            actor_member_id: SYSTEM_RETENTION_ACTOR,
+            trigger: DeletionTrigger::Schedule,
+            evidence_class: None,
+            reason: None,
+            request_id: None,
+            request_digest: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(held_only_outcome.deleted_count, 0);
+    assert_eq!(held_only_outcome.held_count, 1);
+    assert!(held_only_outcome.run.is_none());
+
+    let run_rows_after_held: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM evidence_retention_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(run_rows_after_held, 1);
+
+    let (status, overview_after_held) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/overview",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview_after_held}");
+    assert_eq!(
+        overview_after_held["lastRun"]["id"], manual_run_id,
+        "scheduled 0-deleted/1-held tick must preserve lastRun: {overview_after_held}"
+    );
+
     // DELETE on a tombstoned document version must return 409 evidence_tombstoned.
     let (status, del_resp) = send_json(
         &app,
@@ -8230,7 +8349,7 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
     let (st, overflow) = send_json(
         &app,
         Method::PUT,
-        "/api/retention/rules/access_events",
+        "/api/retention/rules/activity_log",
         &operator,
         Some(json!({
             "workspaceId": workspace,
@@ -8240,6 +8359,22 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
     )
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{overflow}");
+    assert_eq!(overflow["error"], "invalid_request", "{overflow}");
+
+    let (st, valid_activity_rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/activity_log",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 365,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{valid_activity_rule}");
+    assert_eq!(valid_activity_rule["rule"]["retentionDays"], 365);
 
     let (st, utf8_run) = send_json(
         &app,
@@ -9564,8 +9699,39 @@ async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
         lock_tx.rollback().await.unwrap();
     }
 
-    // 2) POST /api/retention/legal-holds/{id}/release replay (200) + mismatch (409) + new req (409 already released)
+    // 2) POST /api/retention/legal-holds (place_hold) replay (200) + mismatch (409),
+    //    and POST /api/retention/legal-holds/{id}/release replay (200) + mismatch (409)
+    let place_hold_body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "w2-16-hold-1",
+        "evidenceClass": "uploaded_documents",
+        "title": "Replay hold",
+        "reason": "Hold reason",
+    });
     let (st, h_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(place_hold_body.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{h_resp}");
+    let h_id = h_resp["hold"]["id"].as_str().unwrap();
+
+    let (st, h_replay) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(place_hold_body),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{h_replay}");
+    assert_eq!(h_replay["hold"]["id"], h_id);
+
+    let (st, h_mismatch) = send_json(
         &app,
         Method::POST,
         "/api/retention/legal-holds",
@@ -9575,13 +9741,13 @@ async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
             "memberId": "operator",
             "requestId": "w2-16-hold-1",
             "evidenceClass": "uploaded_documents",
-            "title": "Replay hold",
+            "title": "Modified hold title",
             "reason": "Hold reason",
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "{h_resp}");
-    let h_id = h_resp["hold"]["id"].as_str().unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{h_mismatch}");
+    assert_eq!(h_mismatch["error"], "request_id_reused");
     let rel_path = format!("/api/retention/legal-holds/{h_id}/release");
     let rel_body = json!({
         "workspaceId": workspace,
@@ -9731,4 +9897,577 @@ async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
         replay_after_tomb["redaction"]["id"],
         doc_red_created["redaction"]["id"]
     );
+
+    // 4) File-copy redaction POST (/api/documents/{id}/versions/{version}/redactions):
+    //    exact replay (200), mismatch -> 409 request_id_reused, and exact replay after tombstone -> 200!
+    let file_red_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "g2-file-red-doc",
+        "FileRedReplayDoc",
+        "orig.pdf",
+        "application/pdf",
+        PDF_ORIGINAL,
+    )
+    .await;
+    let file_red_uri = format!(
+        "/api/documents/{file_red_doc}/versions/1/redactions?workspaceId={workspace}&memberId=operator\
+         &requestId=g2-file-red-1&fileName=clean.pdf&sha256={}&redactedFields=email\
+         &reason=Mask%20email",
+        sha256_prefixed_bytes(PDF_REDACTED)
+    );
+    let (st, _, body) = raw_request(
+        &app,
+        Method::POST,
+        &file_red_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_REDACTED.to_vec(),
+    )
+    .await;
+    let file_red_created: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(st, StatusCode::CREATED, "{file_red_created}");
+
+    let (st, _, body) = raw_request(
+        &app,
+        Method::POST,
+        &file_red_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_REDACTED.to_vec(),
+    )
+    .await;
+    let file_red_replay: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(st, StatusCode::OK, "{file_red_replay}");
+    assert_eq!(
+        file_red_replay["redaction"]["id"],
+        file_red_created["redaction"]["id"]
+    );
+
+    // Mismatched file-copy payload with same requestId -> 409 request_id_reused.
+    let file_red_mismatch_uri = format!(
+        "/api/documents/{file_red_doc}/versions/1/redactions?workspaceId={workspace}&memberId=operator\
+         &requestId=g2-file-red-1&fileName=different.pdf&sha256={}&redactedFields=email\
+         &reason=Mask%20email",
+        sha256_prefixed_bytes(PDF_SECOND)
+    );
+    let (st, _, body) = raw_request(
+        &app,
+        Method::POST,
+        &file_red_mismatch_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_SECOND.to_vec(),
+    )
+    .await;
+    let file_red_mismatch: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{file_red_mismatch}");
+    assert_eq!(file_red_mismatch["error"], "request_id_reused");
+
+    // Tombstone file_red_doc, then verify exact file-copy replay STILL returns 200 OK while
+    // mismatched requestId returns 409 request_id_reused (checked ahead of evidence_tombstoned).
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(file_red_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, tomb_file_run) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-tomb-file-red-doc",
+            "evidenceClass": "uploaded_documents",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{tomb_file_run}");
+    assert_eq!(tomb_file_run["deletedCount"], 1, "{tomb_file_run}");
+
+    let (st, _, body) = raw_request(
+        &app,
+        Method::POST,
+        &file_red_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_REDACTED.to_vec(),
+    )
+    .await;
+    let file_red_post_tomb_replay: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(st, StatusCode::OK, "{file_red_post_tomb_replay}");
+    assert_eq!(
+        file_red_post_tomb_replay["redaction"]["id"],
+        file_red_created["redaction"]["id"]
+    );
+
+    let (st, _, body) = raw_request(
+        &app,
+        Method::POST,
+        &file_red_mismatch_uri,
+        &operator,
+        Some("application/pdf"),
+        PDF_SECOND.to_vec(),
+    )
+    .await;
+    let file_red_post_tomb_mismatch: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{file_red_post_tomb_mismatch}");
+    assert_eq!(file_red_post_tomb_mismatch["error"], "request_id_reused");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn indirect_engagement_writers_reject_tombstoned_records_and_lock_for_share() {
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let second_op = sign_in_as(&pool, &app, &workspace, "reviewer2", Role::Operator, &[]).await;
+
+    // Seed a document and a check, plus a live document for control-pin candidate filtering.
+    let doc_bytes = format!("%PDF-1.7 g2-indirect-tomb {workspace}").into_bytes();
+    let tomb_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "g2-ind-doc-tomb",
+        "IndirectTombDoc",
+        "ind-tomb.pdf",
+        "application/pdf",
+        &doc_bytes,
+    )
+    .await;
+    let tomb_doc_id = tomb_doc.parse::<i64>().unwrap();
+    let live_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "g2-ind-doc-live",
+        "IndirectLiveDoc",
+        "ind-live.pdf",
+        "application/pdf",
+        PDF_SECOND,
+    )
+    .await;
+    let live_doc_id = live_doc.parse::<i64>().unwrap();
+
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-g2-tomb",
+        "2025-01-01T00:00:00Z",
+        "Indirect check to be tombstoned",
+    )
+    .await;
+    insert_check_with_observation(
+        &pool,
+        &workspace,
+        "chk-g2-live",
+        "2026-01-12T00:00:00Z",
+        "Live check for engagement base",
+    )
+    .await;
+    let live_check_digest = fetch_check_revision_digest(&app, &operator, "chk-g2-live").await;
+    let tomb_check_digest = fetch_check_revision_digest(&app, &operator, "chk-g2-tomb").await;
+
+    // Create a control, pin tomb_doc on rev 1, revise control to rev 2 so tomb_doc can be
+    // tombstoned while leaving a historical pin row for candidates.rs to filter out.
+    let ctrl_id = create_control(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "g2-ind-ctrl",
+        "CC8.1 Indirect Check",
+    )
+    .await;
+    let _tomb_pin = pin_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        &ctrl_id,
+        &tomb_doc,
+        1,
+        "g2-ind-pin-tomb",
+    )
+    .await;
+    revise_control(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        &ctrl_id,
+        1,
+        "g2-ind-ctrl-rev2",
+        "CC8.1 Indirect Check",
+    )
+    .await;
+
+    // Create a vendor, a vendor review pointing to tomb_doc, a nonconformity linked to chk-g2-tomb,
+    // and an applicability statement with a receipt link to chk-g2-tomb BEFORE tombstoning.
+    let (st, vendor_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-ind-vendor",
+            "name": "Indirect Vendor",
+            "service": "Hosted DB",
+            "ownerMemberId": "operator",
+            "dataShared": "personal",
+            "processingRole": "processor",
+            "country": "Ireland",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{vendor_resp}");
+    let vendor_id = vendor_resp["vendor"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO vendor_reviews
+             (workspace_id, vendor_id, vendor_revision, reviewed_on, reviewer_member_id,
+              report_document_id, report_version, decision, decision_notes)
+         VALUES ($1, $2, 1, '2026-01-10', 'operator', $3, 1, 'continue', 'Reviewed')",
+    )
+    .bind(&workspace)
+    .bind(vendor_id.parse::<i64>().unwrap())
+    .bind(tomb_doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let nc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO nonconformities
+             (workspace_id, source_kind, check_id, discovered_on, created_by_member_id,
+              request_id, request_digest)
+         VALUES ($1, 'failed_check', 'chk-g2-tomb', '2026-01-12', 'operator', 'g2-ind-nc', $2)
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(vec![11u8; 32])
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO nonconformity_revisions
+             (workspace_id, nonconformity_id, revision, title, description, severity,
+              owner_member_id, due_on, status, corrective_action, revised_by_member_id,
+              request_id, request_digest)
+         VALUES ($1, $2, 1, 'Indirect NC', 'Desc', 'high', 'operator', '2030-01-01', 'open',
+                 'Apply fix', 'operator', 'g2-ind-ncrev', $3)",
+    )
+    .bind(&workspace)
+    .bind(nc_id)
+    .bind(vec![12u8; 32])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let stmt_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_applicability_statements
+             (workspace_id, title, created_by_member_id, request_id)
+         VALUES ($1, 'Indirect SoA', 'operator', 'g2-ind-soa')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO applicability_statement_entries
+             (workspace_id, statement_id, control_id, control_revision)
+         VALUES ($1, $2, $3, 1)",
+    )
+    .bind(&workspace)
+    .bind(stmt_id)
+    .bind(ctrl_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'chk-g2-tomb', $2, '{\"id\":\"chk-g2-tomb\"}'::jsonb)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&workspace)
+    .bind(&tomb_check_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO applicability_statement_receipt_links
+             (workspace_id, statement_id, control_id, link_id, check_id, evidence_revision_digest)
+         VALUES ($1, $2, $3, 1, 'chk-g2-tomb', $4)",
+    )
+    .bind(&workspace)
+    .bind(stmt_id)
+    .bind(ctrl_id.parse::<i64>().unwrap())
+    .bind(&tomb_check_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Create a base open engagement (on live check) for incident pin tests.
+    let (st, eng_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/audit-engagements",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-ind-eng-base",
+            "title": "Indirect Base Engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-g2-live",
+                "evidenceRevisionDigest": live_check_digest,
+            }],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{eng_resp}");
+    let base_eng_id = eng_resp["id"].as_str().unwrap().to_owned();
+
+    // Tombstone tomb_doc:v1 and chk-g2-tomb via retention.
+    for class in ["uploaded_documents", "connector_receipts"] {
+        let (st, _) = send_json(
+            &app,
+            Method::PUT,
+            &format!("/api/retention/rules/{class}"),
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "retentionDays": 1,
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(tomb_doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, run_tomb) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-ind-tomb-run",
+            "reason": "Tombstone indirect targets",
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{run_tomb}");
+    assert_eq!(run_tomb["deletedCount"], 2, "{run_tomb}");
+
+    // 1) GET /api/audit-engagements/evidence-candidates excludes tombstoned checks and doc versions.
+    let (st, cands) = send_json(
+        &app,
+        Method::GET,
+        "/api/audit-engagements/evidence-candidates",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{cands}");
+    let cand_str = cands.to_string();
+    assert!(cand_str.contains("chk-g2-live"), "{cands}");
+    assert!(!cand_str.contains("chk-g2-tomb"), "{cands}");
+    assert!(!cand_str.contains("IndirectTombDoc"), "{cands}");
+
+    // 2) Indirect engagement attachments referencing tombstoned records return 409 evidence_tombstoned.
+    for (req_id, extra) in [
+        ("g2-ind-eng-vendor", json!({ "vendorIds": [vendor_id] })),
+        (
+            "g2-ind-eng-nc",
+            json!({ "nonconformityIds": [nc_id.to_string()] }),
+        ),
+        (
+            "g2-ind-eng-soa",
+            json!({ "applicabilityStatementId": stmt_id.to_string() }),
+        ),
+    ] {
+        let mut body = json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": req_id,
+            "title": "Should Reject Tombstoned Indirect",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-01-31",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [],
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            body[k] = v.clone();
+        }
+        let (st, resp) = send_json(
+            &app,
+            Method::POST,
+            "/api/audit-engagements",
+            &operator,
+            Some(body),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CONFLICT, "{req_id}: {resp}");
+        assert_eq!(resp["error"], "evidence_tombstoned", "{req_id}: {resp}");
+    }
+
+    // 3) Linking a tombstoned document version in incidents, vendor reviews, and nonconformity
+    //    effectiveness reviews returns 409 evidence_tombstoned.
+    let (st, inc_tomb_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/incidents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-ind-inc-tomb",
+            "title": "Incident With Tombstoned Doc",
+            "description": "Should reject tombstoned doc",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-01-10T00:00:00Z",
+            "ownerMemberId": "operator",
+            "linkedDocumentIds": [tomb_doc],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{inc_tomb_resp}");
+    assert_eq!(inc_tomb_resp["error"], "evidence_tombstoned");
+
+    let (st, eff_tomb_resp) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/nonconformities/{nc_id}/effectiveness-reviews"),
+        &second_op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "reviewer2",
+            "requestId": "g2-ind-eff-tomb",
+            "reviewedOn": "2026-01-15",
+            "outcome": "effective",
+            "notes": "Attempt to attach tombstoned doc",
+            "evidenceDocumentId": tomb_doc,
+            "evidenceDocumentVersion": 1,
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{eff_tomb_resp}");
+    assert_eq!(eff_tomb_resp["error"], "evidence_tombstoned");
+
+    // 4) Deterministic FOR SHARE vs FOR UPDATE test on POST /api/incidents/{id}/engagements:
+    //    create an incident linked to live_doc, hold FOR UPDATE on live_doc:v1 in Tx1, spawn
+    //    pin_engagement, prove via pg_locks that pin_engagement waits on Tx1's lock, then
+    //    tombstone live_doc:v1 in Tx1 and commit -> pin_engagement returns 409 evidence_tombstoned!
+    let (st, inc_live_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/incidents",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "g2-ind-inc-live",
+            "title": "Incident For Lock Race",
+            "description": "Linked to live_doc",
+            "kind": "security",
+            "severity": "medium",
+            "detectedAt": "2026-01-10T00:00:00Z",
+            "ownerMemberId": "operator",
+            "linkedDocumentIds": [live_doc],
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{inc_live_resp}");
+    let inc_live_id = inc_live_resp["incident"]["id"].as_str().unwrap().to_owned();
+
+    let mut tx_lock = pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_lock)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1
+         FOR UPDATE",
+    )
+    .bind(&workspace)
+    .bind(live_doc_id)
+    .fetch_one(&mut *tx_lock)
+    .await
+    .unwrap();
+
+    let pin_app = app.clone();
+    let pin_cookie = operator.clone();
+    let pin_ws = workspace.clone();
+    let pin_eng = base_eng_id.clone();
+    let pin_inc = inc_live_id.clone();
+    let pin_task = tokio::spawn(async move {
+        send_json(
+            &pin_app,
+            Method::POST,
+            &format!("/api/incidents/{pin_inc}/engagements"),
+            &pin_cookie,
+            Some(json!({
+                "workspaceId": pin_ws,
+                "memberId": "operator",
+                "requestId": "g2-ind-pin-race",
+                "engagementId": pin_eng,
+                "redactRestrictedFields": true,
+            })),
+        )
+        .await
+    });
+
+    assert!(
+        wait_for_pg_blocker(&pool, holder_pid, &pin_task).await,
+        "pin_engagement must block on FOR SHARE while retention holds FOR UPDATE on linked document version"
+    );
+
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2 AND version = 1",
+    )
+    .bind(&workspace)
+    .bind(live_doc_id)
+    .execute(&mut *tx_lock)
+    .await
+    .unwrap();
+    tx_lock.commit().await.unwrap();
+
+    let (st, pin_race_resp) = pin_task.await.unwrap();
+    assert_eq!(st, StatusCode::CONFLICT, "{pin_race_resp}");
+    assert_eq!(pin_race_resp["error"], "evidence_tombstoned");
 }
