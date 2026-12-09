@@ -1,0 +1,123 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import type { ReactNode } from "react";
+import { DateText } from "../DateText";
+import { Actions } from "../layout/Actions";
+
+export type PageFailureKind = "denied" | "refresh" | "load";
+
+export type PageFailureProps = {
+  /**
+   * - `"denied"`: viewer lacks access (`status="warning"`, names who grants access, optional action).
+   * - `"refresh"`: previous data remains visible below while reload failed (`status="warning"`, shows `loadedAt` + `Retry`).
+   * - `"load"`: initial load failed and nothing is on screen (`status="error"`, shows `Retry`).
+   */
+  kind: PageFailureKind;
+  /** Short plain-language heading or banner title. */
+  title: string;
+  /** Optional supporting copy; when omitted on `denied`, defaults to `Ask ${grantedBy} for access.` */
+  description?: ReactNode;
+  /** For `kind="denied"`: who can grant access (default: `"an administrator of this workspace"`). */
+  grantedBy?: string;
+  /** For `kind="refresh"`: when the visible data was loaded (ISO string, epoch ms, or Date). */
+  loadedAt?: string | number | Date;
+  /** Retry handler for `load` or `refresh`. Always renders `<Button label="Retry" variant="secondary" />`. */
+  onRetry?: () => void;
+  /** Loading state on the `Retry` button while retrying. */
+  isRetrying?: boolean;
+  /** Optional custom end-content action (e.g. `Recheck access` button on `denied`). */
+  action?: ReactNode;
+  /**
+   * Optional visual heading level inside the banner (`2` for page-level failure/denied states that
+   * need an `<h2>`, `3` inside a region/drawer). When omitted, passes plain string `title` to
+   * `<Banner>` so compact refresh banners in `Page`'s `notice` slot stay at banner title size.
+   */
+  headingLevel?: 2 | 3;
+  /** Optional semantic ARIA heading level when `headingLevel` is set inside a nested outline. */
+  accessibilityLevel?: 2 | 3 | 4;
+  /**
+   * Live-region announcement level mapped internally onto `<Banner role={...} />`.
+   * Named `announcement` (NOT `role`) so callers outside `src/ui/**` satisfy `eslint.config.js`
+   * which restricts `role="alert"` strictly to `<Banner>`.
+   * Defaults: `"alert"` for `"denied"` and `"load"`; `"status"` for `"refresh"`.
+   */
+  announcement?: "alert" | "status";
+};
+
+function toIso(value: string | number | Date): string {
+  if (typeof value === "string") return value;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+}
+
+/**
+ * Shared lasting-condition failure banner (DESIGN.md §4.5 & §5.1):
+ * - `"denied"`: warning banner naming who grants access (replaces "unavailable" empty states).
+ * - `"refresh"`: warning banner keeping visible data with its load time and `Retry`.
+ * - `"load"`: error banner with `Retry` when initial data could not be loaded.
+ * Always non-collapsible and non-dismissable.
+ */
+export function PageFailure({
+  kind,
+  title,
+  description,
+  grantedBy,
+  loadedAt,
+  onRetry,
+  isRetrying,
+  action,
+  headingLevel,
+  accessibilityLevel,
+  announcement,
+}: PageFailureProps) {
+  const status = kind === "load" ? "error" : "warning";
+  const role = announcement ?? (kind === "refresh" ? "status" : "alert");
+  const bannerTitle = headingLevel ? (
+    <Heading level={headingLevel} accessibilityLevel={accessibilityLevel}>
+      {title}
+    </Heading>
+  ) : title;
+
+  const loadedAtLine = kind === "refresh" && loadedAt !== undefined ? (
+    <>Showing data from <DateText value={toIso(loadedAt)} withTime />.</>
+  ) : undefined;
+
+  let bannerDescription: ReactNode;
+  if (kind === "denied") {
+    bannerDescription = description ?? `Ask ${grantedBy ?? "an administrator of this workspace"} for access.`;
+  } else if (kind === "refresh") {
+    const hasDescription = description !== undefined && description !== null && description !== false && description !== "";
+    if (hasDescription && loadedAtLine) {
+      bannerDescription = <>{description} {loadedAtLine}</>;
+    } else {
+      bannerDescription = hasDescription ? description : loadedAtLine;
+    }
+  } else {
+    bannerDescription = description;
+  }
+
+  const retryButton = onRetry ? (
+    <Button label="Retry" variant="secondary" isLoading={isRetrying} onClick={onRetry} />
+  ) : null;
+
+  const endContent = retryButton && action ? (
+    <Actions>
+      {retryButton}
+      {action}
+    </Actions>
+  ) : (
+    retryButton ?? action ?? undefined
+  );
+
+  return (
+    <Banner
+      status={status}
+      role={role}
+      collapsible={false}
+      title={bannerTitle}
+      description={bannerDescription}
+      endContent={endContent}
+    />
+  );
+}

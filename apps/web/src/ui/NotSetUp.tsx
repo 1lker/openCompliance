@@ -22,16 +22,29 @@ function isOnSetupCheck(): boolean {
   return new URLSearchParams(window.location.search).get("view") === "setup-check";
 }
 
-type NotSetUpProps = {
+export type NotSetUpProps = {
   /** One sentence on what cannot be done yet, and what to do meanwhile where there is something. */
   consequence: string;
   /** The viewer, who decides whether Setup check is offered. */
   access: WorkspaceAccess | undefined;
-  /** Gives the capability a heading at this level; without it the name is plain text in a labelled group. Ignored when `labelledBy` is set. */
+  /**
+   * Gives the capability a heading at level 2 or 3; omitted renders `<Text type="label">`.
+   * Ignored when `labelledBy` is set.
+   * `@deprecated` value `4` is kept strictly for compile-time compatibility with parallel job W17-C
+   * (`FollowUpDraft.tsx:177`) and renders `<Text type="label">` at runtime (never `<h4>`).
+   */
   headingLevel?: 2 | 3 | 4;
   /**
-   * Shown only to an operator on Setup check, in place of the link to Setup check, giving plain
-   * product guidance on what the server administrator does.
+   * True (default) when Setup check actively probes this capability (`apps/api/src/deployment_check/live.rs`).
+   * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,
+   * Audit handoff signing, Email/webhook notifications, Follow-up drafting): suppresses the
+   * `Open Setup check` link and uses plain server-administrator advice instead of
+   * `"Setup check lists what is missing."`.
+   */
+  inSetupCheck?: boolean;
+  /**
+   * Plain product guidance shown to an operator when Setup check is not offered (either already on
+   * Setup check or `inSetupCheck === false`).
    */
   onSetupCheckAdvice?: string;
 } & (
@@ -50,8 +63,9 @@ type NotSetUpProps = {
 /**
  * The one state for a capability the server is not set up for: the capability's name with the plain
  * `Not connected` status (or the status alone when `labelledBy` names the page heading), what the
- * person cannot do yet, and who can change that. An operator also gets a link to Setup check unless
- * already on Setup check (where `onSetupCheckAdvice` can give plain guidance instead); in the example
+ * person cannot do yet, and who can change that. An operator also gets a link to Setup check when
+ * Setup check probes the capability (`inSetupCheck`, default `true`) and they are not already on
+ * Setup check (otherwise `onSetupCheckAdvice` can give plain guidance instead); in the example
  * workspace everyone is told a private workspace's server administrator sets it up; everyone else is
  * told whom to ask. It has no tone and no retry, because nothing is wrong and trying again changes
  * nothing. Show it before the person starts the work, in place of the action it makes impossible.
@@ -61,6 +75,7 @@ export function NotSetUp({
   consequence,
   access,
   headingLevel,
+  inSetupCheck = true,
   labelledBy,
   onSetupCheckAdvice,
 }: NotSetUpProps) {
@@ -69,22 +84,23 @@ export function NotSetUp({
   const isDemoWorkspace = access?.workspaceId === "demo";
   const canOpenSetupCheck = access !== undefined && !isRoleRestricted(access, "setup-check");
   const onSetupCheck = isOnSetupCheck();
-  const offerSetupCheck = canOpenSetupCheck && !onSetupCheck;
+  const offerSetupCheck = inSetupCheck && canOpenSetupCheck && !onSetupCheck;
   const advice = isDemoWorkspace
     ? DEMO_ADVICE
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
-      : onSetupCheck
+      : !inSetupCheck || onSetupCheck
         ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
         : OPERATOR_ADVICE;
+  const renderedTitle = !externalHeadingId ? (
+    headingLevel === 2 || headingLevel === 3
+      ? <Heading level={headingLevel} id={nameId}>{capability}</Heading>
+      : <Text type="label" id={nameId}>{capability}</Text>
+  ) : null;
   return (
     <VStack gap={2} role="group" aria-labelledby={externalHeadingId ?? nameId}>
       <HStack gap={2} vAlign="center" wrap="wrap">
-        {!externalHeadingId && (
-          headingLevel
-            ? <Heading level={headingLevel} id={nameId}>{capability}</Heading>
-            : <Text weight="semibold" id={nameId}>{capability}</Text>
-        )}
+        {renderedTitle}
         <ConnectorHealthText state="not_configured" />
       </HStack>
       <Text color="secondary">{consequence}</Text>

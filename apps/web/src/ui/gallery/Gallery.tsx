@@ -16,6 +16,9 @@ import { Identifier } from "../Identifier";
 import { NotSetUp } from "../NotSetUp";
 import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
+import { Region } from "../Region";
+import { PageFailure } from "../states/PageFailure";
+import { PageSkeleton } from "../states/PageSkeleton";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
 import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText, type ConnectionHealthState } from "../status/ConnectorHealthText";
 import { COVERAGE_FORMS, CoverageText, type Coverage } from "../status/CoverageText";
@@ -84,6 +87,8 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 export default function Gallery() {
   const { appearance, theme } = useAppearance();
   const [date, setDate] = useState<DateInputProps["value"]>("2026-12-03");
+  const [refreshRetries, setRefreshRetries] = useState(0);
+  const [loadRetries, setLoadRetries] = useState(0);
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <main className="gallery">
@@ -160,6 +165,87 @@ export default function Gallery() {
                 access={operatorAccess}
               />
             </VStack>
+          </Specimen>
+          <Specimen id="not-set-up-not-in-setup-check" label="Operator, not in Setup check">
+            <NotSetUp
+              capability="Audit handoff signing"
+              consequence="No package can be exported until signing is set up."
+              access={operatorAccess}
+              inSetupCheck={false}
+            />
+          </Specimen>
+          <Specimen id="not-set-up-deprecated-level" label="Deprecated headingLevel={4}">
+            <NotSetUp
+              capability="Scheduled collection"
+              consequence="Scheduled collections without a browser cannot run yet."
+              access={operatorAccess}
+              headingLevel={4}
+              inSetupCheck={false}
+            />
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-regions" title="Regions">
+          <Specimen id="region-meta-and-actions" label="Meta beside title, trailing actions">
+            <Region
+              title="Connected repositories"
+              level={3}
+              meta="12 repositories"
+              description="Repositories included in scheduled compliance checks."
+              actions={<Button label="Sync now" variant="secondary" />}
+            >
+              <Text color="secondary">Region body content sits below the heading row.</Text>
+            </Region>
+          </Specimen>
+          <Specimen id="region-meta-and-menu" label="Meta beside title, menu pinned right">
+            <Region
+              title="Signing keys"
+              level={3}
+              meta="2 keys"
+              menu={<MoreMenu label="Signing key actions" alignment="end" items={[{ label: "Rotate key", onClick: () => undefined }]} />}
+            >
+              <Text color="secondary">Menu stays pinned at the end while meta stays beside the title.</Text>
+            </Region>
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-page-failures" title="Page failures">
+          <Specimen id="page-failure-denied" label="Denied">
+            <PageFailure
+              kind="denied"
+              title="Audit engagements unavailable"
+              grantedBy="an operator of this workspace"
+              headingLevel={3}
+            />
+          </Specimen>
+          <Specimen id="page-failure-refresh" label="Refresh failed">
+            <VStack gap={2}>
+              <PageFailure
+                kind="refresh"
+                title="Could not refresh controls"
+                loadedAt={asOf}
+                onRetry={() => setRefreshRetries((count) => count + 1)}
+              />
+              <Text type="supporting" color="secondary">Refresh retry count: {refreshRetries}</Text>
+            </VStack>
+          </Specimen>
+          <Specimen id="page-failure-load" label="Load failed">
+            <VStack gap={2}>
+              <PageFailure
+                kind="load"
+                title="Could not load controls"
+                description="The control register could not be read. Try again."
+                headingLevel={3}
+                onRetry={() => setLoadRetries((count) => count + 1)}
+              />
+              <Text type="supporting" color="secondary">Load retry count: {loadRetries}</Text>
+            </VStack>
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-page-skeletons" title="Page skeletons">
+          <Specimen id="page-skeleton-form" label="Form page">
+            <PageSkeleton kind="form" label="Loading form" hideHeader />
           </Specimen>
         </Group>
 

@@ -347,6 +347,88 @@ test.describe("not set up", () => {
       expect(results.violations).toEqual([]);
     }
   });
+
+  test("omits Setup check when inSetupCheck is false and renders a non-heading label when headingLevel is omitted or 4", async ({ page }) => {
+    await openGallery(page);
+    const notInSetupCheck = page.getByTestId("not-set-up-not-in-setup-check").getByRole("group", { name: "Audit handoff signing" });
+    await expectNotSetUp(notInSetupCheck, { isOperator: true, inSetupCheck: false });
+    await expect(notInSetupCheck.getByRole("heading")).toHaveCount(0);
+
+    const deprecatedLevel = page.getByTestId("not-set-up-deprecated-level").getByRole("group", { name: "Scheduled collection" });
+    await expectNotSetUp(deprecatedLevel, { isOperator: true, inSetupCheck: false });
+    await expect(deprecatedLevel.getByRole("heading")).toHaveCount(0);
+    await expect(deprecatedLevel.locator("h4")).toHaveCount(0);
+  });
+});
+
+test.describe("regions", () => {
+  test("places supporting meta beside the heading while actions and menus stay in trailing tools", async ({ page }) => {
+    await openGallery(page);
+
+    const withActions = page.getByTestId("region-meta-and-actions");
+    const actionsTitleGroup = withActions.locator(".oc-region-title-group");
+    const actionsTools = withActions.locator(".oc-region-tools");
+    await expect(actionsTitleGroup.getByRole("heading", { name: "Connected repositories", level: 3 })).toBeVisible();
+    await expect(actionsTitleGroup).toContainText("12 repositories");
+    await expect(actionsTools.getByRole("button", { name: "Sync now" })).toBeVisible();
+    await expect(actionsTools).not.toContainText("12 repositories");
+
+    const withMenu = page.getByTestId("region-meta-and-menu");
+    const menuTitleGroup = withMenu.locator(".oc-region-title-group");
+    const menuTools = withMenu.locator(".oc-region-tools");
+    await expect(menuTitleGroup.getByRole("heading", { name: "Signing keys", level: 3 })).toBeVisible();
+    await expect(menuTitleGroup).toContainText("2 keys");
+    await expect(menuTools.getByRole("button", { name: "Signing key actions" })).toBeVisible();
+    await expect(menuTools).not.toContainText("2 keys");
+  });
+});
+
+test.describe("page failures", () => {
+  test("announces denied, refresh, and load failures, wires Retry, and never allows dismissal", async ({ page }) => {
+    for (const mode of ["light", "dark"] as const) {
+      await openGallery(page, mode);
+
+      const denied = page.getByTestId("page-failure-denied");
+      const deniedAlert = denied.getByRole("alert");
+      await expect(deniedAlert).toBeVisible();
+      await expect(deniedAlert.getByRole("heading", { name: "Audit engagements unavailable", level: 3 })).toBeVisible();
+      await expect(deniedAlert).toContainText("Ask an operator of this workspace for access.");
+      await expect(deniedAlert.getByRole("button")).toHaveCount(0);
+
+      const refresh = page.getByTestId("page-failure-refresh");
+      const refreshStatus = refresh.getByRole("status");
+      await expect(refreshStatus).toBeVisible();
+      await expect(refreshStatus.getByRole("heading")).toHaveCount(0);
+      await expect(refreshStatus).toContainText("Could not refresh controls");
+      await expect(refreshStatus.locator('time[datetime="2026-12-03T09:00:00Z"]')).toHaveCount(1);
+      await expect(refreshStatus.getByRole("button")).toHaveCount(1);
+      await expect(refresh).toContainText("Refresh retry count: 0");
+      await refreshStatus.getByRole("button", { name: "Retry" }).click();
+      await expect(refresh).toContainText("Refresh retry count: 1");
+
+      const load = page.getByTestId("page-failure-load");
+      const loadAlert = load.getByRole("alert");
+      await expect(loadAlert).toBeVisible();
+      await expect(loadAlert.getByRole("heading", { name: "Could not load controls", level: 3 })).toBeVisible();
+      await expect(loadAlert).toContainText("The control register could not be read. Try again.");
+      await expect(loadAlert.getByRole("button")).toHaveCount(1);
+      await expect(load).toContainText("Load retry count: 0");
+      await loadAlert.getByRole("button", { name: "Retry" }).click();
+      await expect(load).toContainText("Load retry count: 1");
+
+      const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="page-failure"]'));
+      expect(results.violations).toEqual([]);
+    }
+  });
+});
+
+test.describe("page skeletons", () => {
+  test("renders a form page skeleton with a status announcement and busy body", async ({ page }) => {
+    await openGallery(page);
+    const formSkeleton = page.getByTestId("page-skeleton-form");
+    await expect(formSkeleton.getByRole("status", { name: "Loading form" })).toBeAttached();
+    await expect(formSkeleton.locator('[aria-busy="true"]')).toHaveCount(1);
+  });
 });
 
 test.describe("page header", { tag: "@webkit" }, () => {
