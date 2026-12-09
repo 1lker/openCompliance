@@ -42,7 +42,7 @@ use crate::{
 const WORKSPACE: &str = "northwind";
 
 fn policy(public_demo: bool) -> AccessPolicy {
-    AccessPolicy::new("https://compliance.example.test", public_demo, false).unwrap()
+    AccessPolicy::new("http://127.0.0.1:3000", public_demo, public_demo).unwrap()
 }
 
 fn lookup<'a>(entries: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {

@@ -271,9 +271,11 @@ mod microsoft_defender_endpoint {
     #[cfg(test)]
     mod tests;
 }
-/// `open_compliance_datadog::datadog`.
+/// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
 mod datadog {
     pub(crate) use open_compliance_datadog::datadog::*;
+    #[cfg(test)]
+    mod tests;
 }
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {

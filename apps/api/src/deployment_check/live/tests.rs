@@ -946,6 +946,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::DatadogConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -4032,7 +4033,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
 #[tokio::test]
 async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
     let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
-    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let api_file = dir.path().join("datadog-api-key");
     let app_file = dir.path().join("datadog-app-key");
