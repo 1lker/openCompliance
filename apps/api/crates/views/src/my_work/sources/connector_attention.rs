@@ -42,6 +42,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
         "microsoft_defender_endpoint",
         "Microsoft Defender for Endpoint",
     ),
+    ("onepassword", "1Password"),
 ];
 
 fn items() -> String {

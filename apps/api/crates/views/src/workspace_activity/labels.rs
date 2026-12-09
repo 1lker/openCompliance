@@ -510,6 +510,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "microsoft_defender_endpoint_schedule_configured",
         "Microsoft Defender for Endpoint schedule updated",
     ),
+    ("onepassword_collected", "1Password check run"),
+    (
+        "onepassword_schedule_configured",
+        "1Password schedule updated",
+    ),
 ];
 
 /// Returns true when `kind` is a known `access_events.kind` value.
@@ -528,9 +533,104 @@ pub fn event_label(kind: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, fs, path::Path};
 
     use super::*;
+
+    fn strip_sql_line_comments(sql: &str) -> String {
+        let mut out = String::with_capacity(sql.len());
+        for line in sql.lines() {
+            let code = line.split_once("--").map_or(line, |(code, _)| code);
+            out.push_str(code);
+            out.push('\n');
+        }
+        out
+    }
+
+    fn extract_access_events_kinds(file_name: &str, stripped: &str) -> BTreeSet<String> {
+        const NAMED_CHECK: &str = "add constraint access_events_kind_check check";
+        let words: Vec<&str> = stripped.split_whitespace().collect();
+        let normalized = words.join(" ");
+        let lower = normalized.to_ascii_lowercase();
+
+        let after_check_pos = if let Some(pos) = lower.find(NAMED_CHECK) {
+            pos + NAMED_CHECK.len()
+        } else {
+            let Some(drop_pos) = lower.find("access_events_kind_check") else {
+                panic!("missing access_events_kind_check in {file_name}");
+            };
+            let after_drop = drop_pos + "access_events_kind_check".len();
+            let Some(rel_add) = lower[after_drop..].find("add check") else {
+                panic!("missing ADD CHECK clause in {file_name}");
+            };
+            after_drop + rel_add + "add check".len()
+        };
+
+        let rest = lower[after_check_pos..].trim_start();
+        let Some(rest) = rest.strip_prefix('(') else {
+            panic!("expected '(' after CHECK in {file_name}");
+        };
+        let Some(rest) = rest.trim_start().strip_prefix("kind") else {
+            panic!("expected 'kind IN (...)' in {file_name}");
+        };
+        let Some(rest) = rest.strip_prefix(' ') else {
+            panic!("expected space after 'kind' in {file_name}");
+        };
+        let Some(rest) = rest.strip_prefix("in") else {
+            panic!("expected 'IN (...)' in {file_name}");
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('(') else {
+            panic!("expected '(' after 'IN' in {file_name}");
+        };
+        let list_start = lower.len() - rest.len();
+
+        let mut depth: usize = 1;
+        let mut in_quote = false;
+        let mut list_end = None;
+        let bytes = normalized.as_bytes();
+        let mut i = list_start;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\'' => {
+                    if in_quote && i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        i += 2;
+                        continue;
+                    }
+                    in_quote = !in_quote;
+                }
+                b'(' if !in_quote => depth += 1,
+                b')' if !in_quote => {
+                    depth -= 1;
+                    if depth == 0 {
+                        list_end = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let Some(list_end) = list_end else {
+            panic!("unclosed IN (...) list in {file_name}");
+        };
+        let list = &normalized[list_start..list_end];
+
+        let mut db_kinds = BTreeSet::new();
+        let mut rest = list;
+        while let Some(first) = rest.find('\'') {
+            rest = &rest[first + 1..];
+            let Some(end) = rest.find('\'') else {
+                panic!("unterminated kind literal in {file_name}");
+            };
+            db_kinds.insert(rest[..end].to_owned());
+            rest = &rest[end + 1..];
+        }
+        assert!(
+            !db_kinds.is_empty(),
+            "no event kinds found in access_events_kind_check of {file_name}"
+        );
+        db_kinds
+    }
 
     #[test]
     fn every_event_kind_has_unique_non_empty_plain_label() {
@@ -554,27 +654,57 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = include_str!("../../../../migrations/0164_edr_device_coverage.sql");
-        let start = migration
-            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
-            .expect("kind check in latest migration");
-        let body = &migration[start..];
-        let open = body.find("IN (").expect("IN clause") + 4;
-        let close = body[open..].find("));").expect("closing parens");
-        let list = &body[open..open + close];
-        let mut db_kinds = BTreeSet::new();
-        let mut rest = list;
-        while let Some(first) = rest.find('\'') {
-            rest = &rest[first + 1..];
-            let end = rest.find('\'').expect("closing quote");
-            db_kinds.insert(&rest[..end]);
-            rest = &rest[end + 1..];
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let migrations_dir = manifest_dir.join("../../migrations");
+        let mut migrations = Vec::new();
+        let entries = fs::read_dir(&migrations_dir).expect("read migrations dir");
+        for entry in entries {
+            let entry = entry.expect("read migration directory entry");
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("sql") {
+                continue;
+            }
+            let file_name = entry
+                .file_name()
+                .into_string()
+                .expect("UTF-8 migration filename");
+            let Some((prefix, _)) = file_name.split_once('_') else {
+                panic!("malformed migration filename: {file_name}");
+            };
+            let Ok(number) = prefix.parse::<u64>() else {
+                panic!("malformed migration prefix in {file_name}");
+            };
+            migrations.push((number, file_name));
         }
+        migrations.sort();
+
+        let mut latest = None;
+        for (_, file_name) in migrations.iter().rev() {
+            let sql = match fs::read_to_string(migrations_dir.join(file_name)) {
+                Ok(sql) => sql,
+                Err(err) => panic!("read migration {file_name}: {err}"),
+            };
+            let stripped = strip_sql_line_comments(&sql);
+            let lowered = stripped.to_ascii_lowercase();
+            if lowered.contains("access_events_kind_check") {
+                let db_kinds = extract_access_events_kinds(file_name, &stripped);
+                latest = Some((file_name.as_str(), db_kinds));
+                break;
+            }
+        }
+        let Some((latest_file, db_kinds)) = latest else {
+            panic!("no migration defines access_events_kind_check");
+        };
+
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
-        let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
+        let missing: Vec<&str> = db_kinds
+            .iter()
+            .map(String::as_str)
+            .filter(|&kind| !known.contains(kind))
+            .collect();
         assert!(
             missing.is_empty(),
-            "event kinds in migration missing from EVENT_LABELS: {missing:?}"
+            "event kinds in {latest_file} missing from EVENT_LABELS: {missing:?}"
         );
     }
 }
