@@ -785,10 +785,7 @@ fn enforcement_with_both_lists_unread_says_enforcement_could_not_be_judged() {
             &Parameters::default(),
         );
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(
-            result.collection().coverage.state(),
-            CoverageState::Unknown
-        );
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
         assert_eq!(
             replayed_as(&result, ENFORCEMENT_POLICY),
             Outcome::InsufficientEvidence

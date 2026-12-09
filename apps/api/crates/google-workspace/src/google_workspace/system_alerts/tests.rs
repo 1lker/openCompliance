@@ -21,7 +21,8 @@ use super::{
     evaluate, recipient_matches_approved, valid_recipient_or_domain, valid_required_rule_name,
 };
 use crate::google_workspace::{
-    Outcome, POLICY_SCOPE, READ_SCOPE, SCOPES, SourceError, policy::Policy, tests::directory_serving,
+    Outcome, POLICY_SCOPE, READ_SCOPE, SCOPES, SourceError, policy::Policy,
+    tests::directory_serving,
 };
 
 const POLICIES: &str = "/v1/policies";

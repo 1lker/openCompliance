@@ -149,7 +149,9 @@ impl Config {
     ) -> open_compliance_google_workspace::alert_center::AlertCenterReading {
         match &self.alert_center {
             Some(alert_center) => alert_center.collect(&self.customer).await,
-            None => open_compliance_google_workspace::alert_center::AlertCenterReading::NotConfigured,
+            None => {
+                open_compliance_google_workspace::alert_center::AlertCenterReading::NotConfigured
+            }
         }
     }
 

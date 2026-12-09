@@ -617,8 +617,12 @@ fn evaluate_inputs(
             Some(EmptySeverityPolicy::TreatAs(effective)) => {
                 if effective.meets_threshold(min_sev) {
                     let sla = cfg.sla_for(effective)?;
-                    if bucket_violates(&inputs.empty_severity, sla, cfg.max_in_progress, finished_at)?
-                    {
+                    if bucket_violates(
+                        &inputs.empty_severity,
+                        sla,
+                        cfg.max_in_progress,
+                        finished_at,
+                    )? {
                         any_violation = true;
                     }
                 }
