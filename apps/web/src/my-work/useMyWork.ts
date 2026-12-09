@@ -117,7 +117,7 @@ export function useMyWork({
     refetchOnWindowFocus: false,
   });
 
-  const leave = useCallback((failure: unknown) => {
+  const withdraw = useCallback(() => {
     abortGroupRequests();
     kept.current = undefined;
     setUnavailable(true);
@@ -125,17 +125,14 @@ export function useMyWork({
     groupCache.current.clear();
     void queryClient.cancelQueries({ queryKey: sessionPrefixRef.current });
     queryClient.removeQueries({ queryKey: sessionPrefixRef.current });
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChangeRef.current(failure);
-    }
   }, [abortGroupRequests, queryClient]);
 
   const failure = query.error;
   useLayoutEffect(() => {
     if (failure && isUnavailable(failure)) {
-      leave(failure);
+      withdraw();
     }
-  }, [failure, leave]);
+  }, [failure, withdraw]);
 
   const withdrawn = unavailable || (query.isError && isUnavailable(query.error));
   if (!withdrawn && query.data !== undefined) {
@@ -217,7 +214,10 @@ export function useMyWork({
         (err: unknown) => {
           if (controller.signal.aborted) return;
           if (isUnavailable(err)) {
-            leave(err);
+            withdraw();
+            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+              onAccessChangeRef.current(err);
+            }
             return;
           }
           setGroupPaging((current) => ({
@@ -236,7 +236,7 @@ export function useMyWork({
           groupControllers.current.delete(key);
         }
       });
-  }, [access, kinds, leave, scope]);
+  }, [access, kinds, scope, withdraw]);
 
   const goToGroupPage = useCallback((key: WorkGroupKey, targetPage: number) => {
     const root = latest.current;

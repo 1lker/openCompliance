@@ -127,6 +127,7 @@ export default function ApplicabilityStatements({
       <Page type="register">
         <EmptyState
           title="Applicability statements unavailable"
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           headingLevel={2}
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
