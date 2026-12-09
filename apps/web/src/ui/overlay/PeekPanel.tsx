@@ -7,12 +7,14 @@ import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
 import {
+  getOverlayPortalContainer,
   isDialogElementOpen,
   OverlayPresenceReset,
   useDrawerPresenceSync,
@@ -162,16 +164,22 @@ export function PeekPanel({
   // `showPopover()` and moves focus to `<h2>`. Never mutate `wasOpenRef` during render; reject
   // elements inside any `<dialog>` (the peek itself or a closing sibling `FormDrawer`/`InfoDrawer`)
   // or transient `[role="menu"]` / `[role="listbox"]` popups (e.g. a row `MoreMenu` item).
-  if (effectiveOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement
-      && active !== document.body
-      && active !== document.documentElement
-      && !active.closest(TRANSIENT_OPENER_SELECTOR)
-    ) {
-      openerRef.current = active;
-      openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+  if (effectiveOpen && !wasOpenRef.current && typeof document !== "undefined") {
+    if (pendingRestoreRef.current) {
+      openerRef.current = null;
+      openerTableRef.current = null;
+    }
+    if (openerRef.current === null) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement
+        && active !== document.body
+        && active !== document.documentElement
+        && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      ) {
+        openerRef.current = active;
+        openerTableRef.current = active.closest<HTMLElement>(".oc-register-table");
+      }
     }
   }
 
@@ -321,7 +329,7 @@ export function PeekPanel({
 
     const onModalClose = (event: Event) => {
       if (!(event.target instanceof HTMLDialogElement) || event.target === dialogElRef.current) return;
-      scheduleFocusCheck(true);
+      scheduleFocusCheck(false);
     };
     document.addEventListener("close", onModalClose, true);
 
@@ -472,7 +480,7 @@ export function PeekPanel({
     />
   );
 
-  return (
+  const drawerNode = (
     <Drawer
       isOpen={effectiveOpen}
       onOpenChange={close}
@@ -505,4 +513,7 @@ export function PeekPanel({
       </OverlayPresenceReset>
     </Drawer>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
 }

@@ -10,7 +10,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Page } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { riskRegisterKeys } from "./queries";
@@ -73,19 +73,19 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         : "loading";
 
   useLayoutEffect(() => {
-    let frame: number | undefined;
-    if ((previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving)) {
-      const targetId = openerId.current;
-      if (targetId) {
-        const focusOpener = () => document.getElementById(targetId)?.focus();
-        focusOpener();
-        frame = window.requestAnimationFrame(focusOpener);
-      }
-    }
-    if (!wasReceipt.current && receiving) savedHeading.current?.focus();
+    const shouldFocusOpener = (previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving);
+    const shouldFocusSaved = !wasReceipt.current && receiving;
     previouslyOpen.current = formOpen;
     wasReceipt.current = receiving;
-    return () => { if (frame !== undefined) window.cancelAnimationFrame(frame); };
+    if (shouldFocusSaved) {
+      return focusAfterClosingModals(() => savedHeading.current);
+    }
+    if (shouldFocusOpener) {
+      const targetId = openerId.current;
+      if (targetId) {
+        return focusAfterClosingModals(() => document.getElementById(targetId));
+      }
+    }
   }, [formOpen, receiving]);
 
   function edit(risk: "new" | Risk, id: string) {

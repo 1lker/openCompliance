@@ -21,7 +21,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
@@ -211,7 +211,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   useLayoutEffect(() => {
     if (pendingHeadingFocus.current && !action && heading.current) {
       pendingHeadingFocus.current = false;
-      heading.current.focus();
+      return focusAfterClosingModals(() => heading.current);
     }
   }, [action, record]);
 

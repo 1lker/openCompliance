@@ -16,6 +16,7 @@ import { Actions } from "../layout/Actions";
 import "../ui.css";
 import { ConfirmDialog } from "./Dialogs";
 import {
+  getOverlayPortalContainer,
   OverlayPresenceReset,
   useDrawerPresenceSync,
   useOverlayPresence,
@@ -170,7 +171,7 @@ export function FormDrawer({
     if (effectiveOpen && !isSubmitting && !blocked) onSubmit?.();
   }
 
-  return (
+  const drawerNode = (
     <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
@@ -216,4 +217,7 @@ export function FormDrawer({
       </OverlayPresenceReset>
     </Drawer>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
 }

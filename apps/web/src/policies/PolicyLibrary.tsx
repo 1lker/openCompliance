@@ -8,6 +8,7 @@ import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useActionToast } from "../ui/feedback";
 import { Page, Region } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -140,45 +141,52 @@ export default function PolicyLibrary({
 
   const overlays = (
     <>
-      {linkStart !== undefined && (
-        <LinkControlsDrawer access={access} isOpen
-          start={linkStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
-          onLinked={(links) => {
-            setLinkStart(undefined);
-            toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
-          }} />
-      )}
-      {starterEntry !== undefined && (
-        <StarterControlsDrawer access={access} search={search} openOn="controls"
-          entryId={starterEntry}
-          onClose={({ controlIds }) => {
-            if (controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: starterEntry });
-            setStarterEntry(undefined);
-            required.refetch();
-          }}
-          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-      )}
-      {canUseTemplates && templateStart !== undefined && (
-        <TemplateDrawer access={access} isOpen initialId={templateStart.id}
-          templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
-          onSaved={() => void records.load(null)}
-          onCreated={(draft) => {
-            setTemplateStart(undefined);
-            setPolicyRecordHandoff(sessionKey, draft.revision.policyId, {
-              title: draft.revision.title,
-              minimum: draft.revision.revision,
-              receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
-              templateDraft: draft,
-            });
-            rememberOpenedPolicy(sessionKey, draft.revision.policyId);
-            onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
-          }} />
-      )}
-      {vm.creating && (
+      <OverlayPresence value={linkStart ?? null}>
+        {(activeStart) => (
+          <LinkControlsDrawer access={access} isOpen
+            start={activeStart} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
+            onLinked={(links) => {
+              setLinkStart(undefined);
+              toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+            }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={starterEntry ?? null}>
+        {(activeEntryId) => (
+          <StarterControlsDrawer access={access} search={search} openOn="controls"
+            entryId={activeEntryId}
+            onClose={({ controlIds }) => {
+              if (controlIds[0] !== undefined) setCreatedFromRow({ controlId: controlIds[0], entryId: activeEntryId });
+              setStarterEntry(undefined);
+              required.refetch();
+            }}
+            onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canUseTemplates ? (templateStart ?? null) : null}>
+        {(activeTemplate) => (
+          <TemplateDrawer access={access} isOpen initialId={activeTemplate.id}
+            templates={templates} library={library} onClose={() => setTemplateStart(undefined)} onScopeFailure={required.rejectScope}
+            onSaved={() => void records.load(null)}
+            onCreated={(draft) => {
+              setTemplateStart(undefined);
+              setPolicyRecordHandoff(sessionKey, draft.revision.policyId, {
+                title: draft.revision.title,
+                minimum: draft.revision.revision,
+                receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
+                templateDraft: draft,
+              });
+              rememberOpenedPolicy(sessionKey, draft.revision.policyId);
+              onNavigateSearch(policyRecordSearch(draft.revision.policyId), { replace: false, settled: true });
+            }} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={vm.creating}>
         <PolicyDraftForm
           busy={vm.writing}
           error={vm.error}
           onCancel={vm.cancel}
+          returnFocusFallbackRef={newButton}
           onSave={(draft) => {
             vm.createDraft(draft, (revision) => {
               setPolicyRecordHandoff(sessionKey, revision.policyId, {
@@ -191,7 +199,7 @@ export default function PolicyLibrary({
             });
           }}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

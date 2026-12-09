@@ -7,9 +7,12 @@ const DIALOG_EXIT_ANIMATION = "oc-dialog-exit";
 /**
  * Gives Astryx's native `<Dialog>` and `<AlertDialog>` a consistent exit animation on desktop using
  * Astryx's `--duration-exit` and `--ease-exit` tokens (`motion.css`). Astryx calls `dialog.close()`
- * synchronously when `isOpen` flips `false`, so this hook holds `renderedOpen = true` and sets
- * `data-oc-dialog-closing="true"` on the `<dialog>` until `oc-dialog-exit` finishes, then lets Astryx
- * close the dialog cleanly. Under `prefers-reduced-motion: reduce`, closes immediately with no animation.
+ * synchronously when `isOpen` flips `false`, so this hook holds `renderedOpen = true` until
+ * `oc-dialog-exit` finishes. While closing, it immediately promotes the `<dialog>` from modal
+ * (`showModal()`) to a non-modal top-layer popover (`popover="manual"` + `showPopover()`) with
+ * `inert = true` so the exit fade plays in the top layer with `::backdrop` without keeping the page
+ * or parent drawer behind it inert (so caller `.focus()` calls, clicks, and Escape work on frame 0).
+ * Under `prefers-reduced-motion: reduce`, closes immediately with no animation.
  */
 export function useDialogExitTransition(
   isOpen: boolean,
@@ -18,6 +21,8 @@ export function useDialogExitTransition(
 ): { renderedOpen: boolean; isClosing: boolean } {
   const [renderedOpen, setRenderedOpen] = useState(isOpen);
   const [isClosing, setIsClosing] = useState(false);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
   const onExitedRef = useRef(onExited);
   onExitedRef.current = onExited;
   const wasOpenRef = useRef(isOpen);
@@ -43,7 +48,11 @@ export function useDialogExitTransition(
 
   useLayoutEffect(() => {
     if (!isClosing) {
-      dialogRef.current?.removeAttribute(DIALOG_CLOSING_ATTR);
+      const dialog = dialogRef.current;
+      if (dialog) {
+        dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+        dialog.inert = false;
+      }
     }
   }, [isClosing, dialogRef]);
 
@@ -51,19 +60,74 @@ export function useDialogExitTransition(
     if (!isClosing) return;
     const dialog = dialogRef.current;
     if (!dialog || !dialog.isConnected || !dialog.open || prefersReducedMotion()) {
-      dialog?.removeAttribute(DIALOG_CLOSING_ATTR);
+      if (dialog) {
+        dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+        dialog.inert = false;
+      }
       setIsClosing(false);
       setRenderedOpen(false);
       onExitedRef.current?.();
       return;
     }
 
+    const prevPopover = dialog.getAttribute("popover");
+    const prevInlineDisplay = dialog.style.display;
+    const computedDisplay = window.getComputedStyle(dialog).display;
+    let usedPopover = false;
+
+    if (typeof dialog.showPopover === "function") {
+      try {
+        dialog.close();
+        dialog.setAttribute("popover", "manual");
+        if (computedDisplay && computedDisplay !== "none") {
+          dialog.style.display = computedDisplay;
+        }
+        dialog.showPopover();
+        usedPopover = true;
+      } catch {
+        // Restore modal open state if popover promotion is unavailable on this element.
+        if (prevPopover === null) dialog.removeAttribute("popover");
+        else dialog.setAttribute("popover", prevPopover);
+        dialog.style.display = prevInlineDisplay;
+        if (!dialog.open) {
+          try {
+            dialog.showModal();
+          } catch {
+            // Dialog can no longer be shown modally; fall through to immediate close below.
+          }
+        }
+      }
+    }
+
+    const restoreElement = (reopenModalIfActive: boolean) => {
+      dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+      dialog.inert = false;
+      if (usedPopover) {
+        try {
+          if (dialog.matches(":popover-open")) dialog.hidePopover();
+        } catch {
+          // Ignore if already hidden or detached.
+        }
+        if (prevPopover === null) dialog.removeAttribute("popover");
+        else dialog.setAttribute("popover", prevPopover);
+        dialog.style.display = prevInlineDisplay;
+        if (reopenModalIfActive && isOpenRef.current && dialog.isConnected && !dialog.open) {
+          try {
+            dialog.showModal();
+          } catch {
+            // Astryx will reconcile on the next commit if showModal cannot run yet.
+          }
+        }
+      }
+    };
+
+    dialog.inert = true;
     dialog.setAttribute(DIALOG_CLOSING_ATTR, "true");
     const style = window.getComputedStyle(dialog);
     const names = style.animationName.split(",").map((name) => name.trim());
     const durationMs = parseCssDurationMs(style.animationDuration);
     if (!names.includes(DIALOG_EXIT_ANIMATION) || durationMs <= 1) {
-      dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+      restoreElement(true);
       setIsClosing(false);
       setRenderedOpen(false);
       onExitedRef.current?.();
@@ -74,7 +138,7 @@ export function useDialogExitTransition(
     const finish = () => {
       if (done) return;
       done = true;
-      dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+      restoreElement(false);
       setIsClosing(false);
       setRenderedOpen(false);
       onExitedRef.current?.();
@@ -86,10 +150,19 @@ export function useDialogExitTransition(
       }
     };
     const handleClose = () => finish();
+    const handleToggle = (event: Event) => {
+      if ("newState" in event && (event as Event & { newState?: string }).newState === "closed") {
+        finish();
+      }
+    };
 
     dialog.addEventListener("animationend", handleAnimationEnd);
     dialog.addEventListener("animationcancel", handleAnimationEnd);
-    dialog.addEventListener("close", handleClose);
+    if (usedPopover) {
+      dialog.addEventListener("toggle", handleToggle);
+    } else {
+      dialog.addEventListener("close", handleClose);
+    }
     const backstop = window.setTimeout(finish, Math.ceil(durationMs * 2));
 
     return () => {
@@ -97,8 +170,9 @@ export function useDialogExitTransition(
       window.clearTimeout(backstop);
       dialog.removeEventListener("animationend", handleAnimationEnd);
       dialog.removeEventListener("animationcancel", handleAnimationEnd);
+      dialog.removeEventListener("toggle", handleToggle);
       dialog.removeEventListener("close", handleClose);
-      dialog.removeAttribute(DIALOG_CLOSING_ATTR);
+      restoreElement(true);
     };
   }, [isClosing, dialogRef]);
 

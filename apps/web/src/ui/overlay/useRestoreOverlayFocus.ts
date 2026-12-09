@@ -3,7 +3,7 @@ import { isDialogElementOpen, watchDialogClose } from "./OverlayPresence";
 import { DIALOG_CLOSING_ATTR } from "./useDialogExitTransition";
 
 const TRANSIENT_OPENER_SELECTOR =
-  'dialog, [popover], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
+  'dialog[aria-modal="true"], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
 
 /**
  * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
@@ -28,16 +28,22 @@ export function useRestoreOverlayFocus(
 
   // Capture synchronously during render before child <Dialog>/<Drawer>/<AlertDialog> layout
   // effects move focus inside the overlay. Never mutate wasOpenRef during render; reject
-  // elements inside any <dialog> or transient menu/popover/listbox.
-  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement
-      && active !== document.body
-      && active !== document.documentElement
-      && !active.closest(TRANSIENT_OPENER_SELECTOR)
-    ) {
-      openerRef.current = active;
+  // elements inside a modal <dialog> or transient menu/listbox. If the overlay reopens while a
+  // previous close transition was still pending, replace the stale opener with the new trigger.
+  if (isOpen && !wasOpenRef.current && typeof document !== "undefined") {
+    if (pendingRestoreRef.current) {
+      openerRef.current = null;
+    }
+    if (openerRef.current === null) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement
+        && active !== document.body
+        && active !== document.documentElement
+        && !active.closest(TRANSIENT_OPENER_SELECTOR)
+      ) {
+        openerRef.current = active;
+      }
     }
   }
 

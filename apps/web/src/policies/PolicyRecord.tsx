@@ -13,7 +13,7 @@ import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyD
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, Page, PageHeaderMenu } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PolicyDate } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
@@ -111,32 +111,31 @@ export default function PolicyRecord({
   }, [initialStatus]);
 
   useLayoutEffect(() => {
-    heading.current?.focus();
+    return focusAfterClosingModals(() => heading.current);
   }, [detail]);
 
   useLayoutEffect(() => {
     // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
-    if (!action && prior.current) {
-      const target = opener.current?.isConnected ? opener.current : heading.current;
-      target?.focus();
-    }
+    const wasAction = prior.current;
     prior.current = action;
+    if (!action && wasAction) {
+      return focusAfterClosingModals(() => (actionRef.current ? null : opener.current?.isConnected ? opener.current : heading.current));
+    }
   }, [action]);
 
   useLayoutEffect(() => {
-    if (wasOverlayOpen.current && !anyOverlayOpen && !action) {
-      const saved = overlayOpener.current;
-      overlayOpener.current = null;
-      const fallback = saved && saved.isConnected ? saved : heading.current;
-      if (fallback && fallback.isConnected) {
-        fallback.focus();
-        window.requestAnimationFrame(() => {
-          if (anyOverlayOpenRef.current || actionRef.current) return;
-          if (fallback.isConnected) fallback.focus();
-        });
-      }
-    }
+    const closed = wasOverlayOpen.current && !anyOverlayOpen && !action;
     wasOverlayOpen.current = anyOverlayOpen;
+    if (!closed) return;
+    const saved = overlayOpener.current;
+    overlayOpener.current = null;
+    return focusAfterClosingModals(() => (
+      anyOverlayOpenRef.current || actionRef.current
+        ? null
+        : saved && saved.isConnected
+          ? saved
+          : heading.current
+    ));
   }, [action, anyOverlayOpen]);
 
   const approved = currentRevision.review?.decision === "approved";
@@ -336,22 +335,24 @@ export default function PolicyRecord({
   const overlays = (
     <>
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
-      {inForceRevision && !retired && assignOpen && (
-        <PolicyAssignDrawer
-          access={access}
-          policy={policy}
-          inForceRevision={inForceRevision}
-          isOpen
-          onClose={() => setAssignOpen(false)}
-          onAssigned={(roundId) => {
-            setAssignOpen(false);
-            setPreferredRoundId(roundId);
-            setDistributionVersion((version) => version + 1);
-            selectTab("acknowledgements");
-          }}
-          onScopeError={vm.rejectScope}
-        />
-      )}
+      <OverlayPresence value={inForceRevision && !retired && assignOpen ? inForceRevision : null}>
+        {(activeInForceRevision) => (
+          <PolicyAssignDrawer
+            access={access}
+            policy={policy}
+            inForceRevision={activeInForceRevision}
+            isOpen
+            onClose={() => setAssignOpen(false)}
+            onAssigned={(roundId) => {
+              setAssignOpen(false);
+              setPreferredRoundId(roundId);
+              setDistributionVersion((version) => version + 1);
+              selectTab("acknowledgements");
+            }}
+            onScopeError={vm.rejectScope}
+          />
+        )}
+      </OverlayPresence>
       <PolicyDistributionSettingsDialog
         access={access}
         policyId={policy.id}

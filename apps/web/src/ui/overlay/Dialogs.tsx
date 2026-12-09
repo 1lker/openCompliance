@@ -16,9 +16,11 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { Actions } from "../layout/Actions";
 import "../ui.css";
 import {
+  getOverlayPortalContainer,
   OverlayPresenceReset,
   useOverlayPresence,
   useRetainedWhileOpen,
@@ -115,7 +117,7 @@ export function FormDialog({
     presence?.notifyClosed(dialogElRef.current);
   }, [presence]);
   const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
-  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   const syncDialogFromNode = useCallback((node: HTMLElement | null) => {
     const previous = dialogElRef.current;
@@ -216,23 +218,28 @@ export function FormDialog({
     </OverlayPresenceReset>
   );
 
-  return (
+  const dialogNode = (
     <Dialog isOpen={renderedOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
-      {retained.hasSubmit ? (
-        <form
-          className="oc-dialog-form"
-          ref={setFormNode}
-          aria-label={retained.formAriaLabel}
-          onSubmit={handleSubmit}
-          noValidate
-        >
-          {layout}
-        </form>
-      ) : (
-        <div className="oc-dialog-form" ref={syncDialogFromNode}>{layout}</div>
-      )}
+      {renderedOpen ? (
+        retained.hasSubmit ? (
+          <form
+            className="oc-dialog-form"
+            ref={setFormNode}
+            aria-label={retained.formAriaLabel}
+            onSubmit={handleSubmit}
+            noValidate
+          >
+            {layout}
+          </form>
+        ) : (
+          <div className="oc-dialog-form" ref={syncDialogFromNode}>{layout}</div>
+        )
+      ) : null}
     </Dialog>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(dialogNode, portalTarget) : dialogNode;
 }
 
 export type ConfirmDialogProps = {
@@ -318,9 +325,9 @@ export function ConfirmDialog({
     };
   }, [presence]);
 
-  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
-  return (
+  const alertNode = (
     <>
       <span ref={anchorRef} hidden />
       <AlertDialog
@@ -336,6 +343,9 @@ export function ConfirmDialog({
       />
     </>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(alertNode, portalTarget) : alertNode;
 }
 
 export type ReasonDialogProps = {
@@ -459,7 +469,7 @@ export function InfoDialog({
     presence?.notifyClosed(dialogElRef.current);
   }, [presence]);
   const { renderedOpen, isClosing } = useDialogExitTransition(effectiveOpen, dialogElRef, handleExited);
-  useRestoreOverlayFocus(renderedOpen, returnFocusFallbackRef, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   const setContentNode = useCallback((node: HTMLElement | null) => {
     const previous = dialogElRef.current;
@@ -489,32 +499,37 @@ export function InfoDialog({
 
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
-  return (
+  const infoNode = (
     <Dialog isOpen={renderedOpen} onOpenChange={close} purpose={retained.purpose} width={DIALOG_WIDTH}>
-      <OverlayPresenceReset>
-        <Layout
-          header={(
-            <DialogHeader
-              title={retained.title}
-              subtitle={retained.subtitle}
-              hasDivider
-              onOpenChange={retained.hasHeaderClose && !isClosing ? close : undefined}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack ref={setContentNode} gap={4}>{retained.children}</VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <Actions align="end">
-                {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
-              </Actions>
-            </LayoutFooter>
-          )}
-        />
-      </OverlayPresenceReset>
+      {renderedOpen ? (
+        <OverlayPresenceReset>
+          <Layout
+            header={(
+              <DialogHeader
+                title={retained.title}
+                subtitle={retained.subtitle}
+                hasDivider
+                onOpenChange={retained.hasHeaderClose && !isClosing ? close : undefined}
+              />
+            )}
+            content={(
+              <LayoutContent>
+                <VStack ref={setContentNode} gap={4}>{retained.children}</VStack>
+              </LayoutContent>
+            )}
+            footer={(
+              <LayoutFooter hasDivider>
+                <Actions align="end">
+                  {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
+                </Actions>
+              </LayoutFooter>
+            )}
+          />
+        </OverlayPresenceReset>
+      ) : null}
     </Dialog>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(infoNode, portalTarget) : infoNode;
 }

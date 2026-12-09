@@ -2,11 +2,13 @@ import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
 import {
+  getOverlayPortalContainer,
   OverlayPresenceReset,
   useDrawerPresenceSync,
   useOverlayPresence,
@@ -73,7 +75,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
 
   const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{retained.title}</Mark> : retained.title;
 
-  return (
+  const drawerNode = (
     <Drawer
       isOpen={effectiveOpen}
       onOpenChange={close}
@@ -113,4 +115,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
       </OverlayPresenceReset>
     </Drawer>
   );
+
+  const portalTarget = getOverlayPortalContainer();
+  return portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode;
 }

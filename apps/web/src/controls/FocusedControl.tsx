@@ -12,7 +12,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, Page } from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
@@ -238,7 +238,7 @@ export default function FocusedControl({
   useLayoutEffect(() => {
     if (pendingFocus.current && !editing && detailHeading.current) {
       pendingFocus.current = false;
-      detailHeading.current.focus();
+      return focusAfterClosingModals(() => detailHeading.current);
     }
   }, [editing, control, receiptRefresh]);
 

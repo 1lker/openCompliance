@@ -34,7 +34,7 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -255,7 +255,7 @@ export default function ControlRegister({
   useLayoutEffect(() => {
     if (pendingFocus.current !== "new" || form) return;
     pendingFocus.current = undefined;
-    document.getElementById(NEW_CONTROL_BUTTON_ID)?.focus();
+    return focusAfterClosingModals(() => document.getElementById(NEW_CONTROL_BUTTON_ID));
   }, [form]);
 
   useLayoutEffect(() => {

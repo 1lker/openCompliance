@@ -447,7 +447,22 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
     expect(vendorExit.keptHeadingDuringExit).toBe(true);
     expect(vendorExit.computedDurationMs).toBeGreaterThanOrEqual(200);
 
-    // 3. Policy record -> New draft revision FormDrawer (PolicyRecord)
+    // 3a. Policies -> New policy FormDrawer (PolicyLibrary)
+    await page.goto("/policies");
+    await page.getByRole("button", { name: "New policy", exact: true }).click();
+    const newPolicyDrawer = page.getByRole("dialog", { name: "New policy", exact: true });
+    const newPolicyExit = await observeOverlayExit(
+      page,
+      newPolicyDrawer,
+      "drawer",
+      "New policy",
+      () => newPolicyDrawer.getByRole("button", { name: "Cancel", exact: true }).click(),
+    );
+    expect(newPolicyExit.observedExitMotion).toBe(true);
+    expect(newPolicyExit.keptHeadingDuringExit).toBe(true);
+    expect(newPolicyExit.computedDurationMs).toBeGreaterThanOrEqual(200);
+
+    // 3b. Policy record -> New draft revision FormDrawer (PolicyRecord)
     await page.goto("/policies?policy=49");
     await page.getByRole("button", { name: "New draft revision", exact: true }).click();
     const policyDrawer = page.getByRole("dialog", { name: "New draft revision", exact: true });

@@ -141,6 +141,66 @@ export function watchDialogClose(dialog: HTMLDialogElement, onClosed: () => void
 }
 
 /**
+ * Returns the root theme container (`[data-astryx-theme]`, falling back to `document.body`) for
+ * portaling shared overlays so exiting/closed drawers and dialogs never pollute `<Region>` DOM
+ * subtrees while still inheriting every Astryx theme radius, colour, and motion token.
+ */
+export function getOverlayPortalContainer(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return document.querySelector<HTMLElement>("[data-astryx-theme]") ?? document.body;
+}
+
+/**
+ * Moves focus to `getTarget()` immediately when no modal `<dialog>` is open, or right after any
+ * currently open modal `<dialog>` finishes closing so modal inertness never silently drops caller
+ * focus restoration during an overlay's exit transition.
+ */
+export function focusAfterClosingModals(getTarget: () => HTMLElement | null | undefined): () => void {
+  if (typeof document === "undefined") return () => {};
+  const openModals = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[aria-modal="true"][open]'));
+  if (openModals.length === 0) {
+    const target = getTarget();
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    return () => {};
+  }
+
+  let cancelled = false;
+  const frames = new Set<number>();
+  const cleanups: Array<() => void> = [];
+
+  const attemptFocus = () => {
+    if (cancelled) return;
+    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const target = getTarget();
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  };
+
+  const onModalClosed = () => {
+    if (cancelled) return;
+    queueMicrotask(() => {
+      attemptFocus();
+      if (cancelled) return;
+      const frame = window.requestAnimationFrame(() => {
+        frames.delete(frame);
+        attemptFocus();
+      });
+      frames.add(frame);
+    });
+  };
+
+  for (const modal of openModals) {
+    cleanups.push(watchDialogClose(modal, onModalClosed));
+  }
+
+  return () => {
+    cancelled = true;
+    for (const frame of frames) window.cancelAnimationFrame(frame);
+    frames.clear();
+    for (const cleanup of cleanups) cleanup();
+  };
+}
+
+/**
  * Resolves an overlay's effective open state by combining its own `isOpen` prop with any enclosing
  * `OverlayPresence` context. When `OverlayPresence` flips from active to inactive, `isOpen` becomes `false`
  * while `presence` keeps a stable object identity so overlays stay mounted through their exit transition.

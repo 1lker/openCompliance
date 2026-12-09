@@ -16,7 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, IndentedRow, InlineRow, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
@@ -125,20 +125,21 @@ export function DecisionRemediation({
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
 
-  // The reload that follows a save replaces the controls, so focus waits for the state it produced.
+  // The reload that follows a save replaces the controls, so focus waits for the state it produced
+  // and for any closing modal FormDrawer to finish exiting so inertness never drops `.focus()`.
   useEffect(() => {
     if (saved !== shown) return;
-    line.current?.focus();
     setSaved(null);
+    return focusAfterClosingModals(() => line.current);
   }, [saved, shown]);
   useEffect(() => {
-    if (named) line.current?.focus();
+    if (named) return focusAfterClosingModals(() => line.current);
   }, [named]);
 
   /** A drawer closed without a save: focus goes back to the menu that opened it. */
   function closeDrawer() {
     setDrawer(null);
-    menu.current?.focus();
+    focusAfterClosingModals(() => menu.current);
   }
 
   const authFailure = useCallback((error: unknown) => {
