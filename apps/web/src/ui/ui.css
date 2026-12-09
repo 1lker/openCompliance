@@ -25,6 +25,52 @@ html, body {
   padding-block-end: var(--spacing-10);
 }
 
+.oc-page-tabs {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/*
+ * FormDialog height/scroll containment: Astryx Dialog caps at 75dvh while reserving top padding on
+ * <dialog>, so its inner container is shorter than 75dvh and clips overflow. Constraining the
+ * Layout wrapper to the inner container's box (plus its negative-margin bleed) lets LayoutContent
+ * scroll internally while DialogHeader and LayoutFooter stay pinned with full bottom padding,
+ * and compact dialogs keep their intrinsic height.
+ */
+.oc-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: 100%;
+  inline-size: 100%;
+  margin: 0;
+  overflow: visible;
+}
+
+.oc-dialog-form > * {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: calc(100% + var(--container-padding-block-start, 0px) + var(--container-padding-block-end, 0px)) !important;
+}
+
+.oc-dialog-form > * > * {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  max-block-size: 100% !important;
+  block-size: auto !important;
+}
+
+/* Capped reading measure for prose inside full-width register tables (DESIGN.md §3.1: 42rem). */
+.oc-prose-measure {
+  max-inline-size: 42rem;
+  min-inline-size: 0;
+}
+
 .accent-swatch {
   display: block;
   inline-size: var(--spacing-3);

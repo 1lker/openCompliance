@@ -275,8 +275,8 @@ function IsoSoaInspectorDrawer({
             </Text>
           </MetadataListItem>
           {version.contentDigest && (
-            <MetadataListItem label="Content digest">
-              <Identifier value={version.contentDigest} label="Statement of Applicability digest" />
+            <MetadataListItem label="Content fingerprint">
+              <Identifier value={version.contentDigest} label="content fingerprint" />
             </MetadataListItem>
           )}
         </Facts>

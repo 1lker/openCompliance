@@ -107,6 +107,7 @@ export function Page({
   const isRecord = type === "record";
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!bodyEl || !scrollEl || type === "split" || isAutoHeight) {
@@ -138,6 +139,155 @@ export function Page({
       resizeObserver?.disconnect();
     };
   }, [bodyEl, scrollEl, type, isAutoHeight]);
+
+  // Keep the active tab cleanly visible clear of TabList's `<`/`>` scroll arrows on narrow viewports
+  // (pin tabs clear of the right arrow left, pin the last tab or right-aligned tabs full right so the
+  // right arrow clears, center middle tabs), while keying on active tab / label / geometry and
+  // respecting manual pointer/touch/wheel scrolling so arrow clicks are never overridden.
+  useEffect(() => {
+    if (!tabsContainer) return;
+
+    const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
+    const ARROW_CLEARANCE_PX = 52;
+    let rafIds: number[] = [];
+    let settleTimer: number | null = null;
+    let lastAlignedKey = "";
+    let lastActiveIndex = -1;
+    let userScrolled = false;
+
+    const isActiveTab = (tab: HTMLElement): boolean =>
+      tab.getAttribute("aria-selected") === "true" ||
+      tab.getAttribute("aria-current") === "true" ||
+      tab.getAttribute("aria-current") === "page" ||
+      tab.hasAttribute("data-selected");
+
+    const findScroller = (activeTab: HTMLElement): HTMLElement | null => {
+      let current: HTMLElement | null = activeTab.parentElement;
+      while (current && current !== tabsContainer) {
+        if (current.scrollWidth > current.clientWidth + 1) {
+          return current;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    };
+
+    const alignActiveTab = (force: boolean) => {
+      const allTabs = Array.from(tabsContainer.querySelectorAll<HTMLElement>(TAB_SELECTOR));
+      if (allTabs.length === 0) return;
+      const activeIndex = allTabs.findIndex(isActiveTab);
+      if (activeIndex < 0) return;
+      if (activeIndex !== lastActiveIndex) {
+        userScrolled = false;
+        lastActiveIndex = activeIndex;
+      }
+      if (userScrolled && !force) return;
+
+      const active = allTabs[activeIndex];
+      if (!active) return;
+      const scroller = findScroller(active);
+      if (!scroller) return;
+
+      const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      if (maxScroll <= 1) return;
+
+      const stateKey = `${activeIndex}|${active.textContent ?? ""}|${Math.round(scroller.clientWidth)}|${Math.round(scroller.scrollWidth)}`;
+      if (!force && stateKey === lastAlignedKey) return;
+
+      const scrollerRect = scroller.getBoundingClientRect();
+      const tabRect = active.getBoundingClientRect();
+      const tabLeftInScroller = (tabRect.left - scrollerRect.left) + scroller.scrollLeft;
+      const tabRightInScroller = tabLeftInScroller + tabRect.width;
+
+      let targetLeft: number;
+      if (activeIndex === 0 || tabRightInScroller <= scroller.clientWidth - ARROW_CLEARANCE_PX) {
+        targetLeft = 0;
+      } else if (activeIndex === allTabs.length - 1 || tabLeftInScroller >= maxScroll + ARROW_CLEARANCE_PX) {
+        targetLeft = maxScroll;
+      } else {
+        const tabCenterInScroller = tabLeftInScroller + tabRect.width / 2;
+        targetLeft = Math.max(0, Math.min(maxScroll, tabCenterInScroller - scroller.clientWidth / 2));
+      }
+
+      if (Math.abs(scroller.scrollLeft - targetLeft) > 1) {
+        scroller.scrollTo({ left: targetLeft, behavior: "instant" });
+        scroller.scrollLeft = targetLeft;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+      lastAlignedKey = stateKey;
+    };
+
+    const clearScheduled = () => {
+      for (const id of rafIds) cancelAnimationFrame(id);
+      rafIds = [];
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    };
+
+    const scheduleAlign = (force = false) => {
+      clearScheduled();
+      const run = () => alignActiveTab(force);
+      rafIds.push(requestAnimationFrame(() => {
+        run();
+        rafIds.push(requestAnimationFrame(run));
+      }));
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        if (!userScrolled) alignActiveTab(true);
+      }, 150);
+    };
+
+    const markUserScroll = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      // Clicking a tab selects it rather than manually scrolling the strip.
+      if (target?.closest(TAB_SELECTOR)) {
+        userScrolled = false;
+        return;
+      }
+      userScrolled = true;
+    };
+
+    tabsContainer.addEventListener("pointerdown", markUserScroll, { passive: true });
+    tabsContainer.addEventListener("wheel", markUserScroll, { passive: true });
+    tabsContainer.addEventListener("touchstart", markUserScroll, { passive: true });
+
+    alignActiveTab(true);
+    scheduleAlign(true);
+
+    const mutationObserver = typeof MutationObserver !== "undefined"
+      ? new MutationObserver((records) => {
+          const relevant = records.some((record) => {
+            const targetEl = record.target instanceof Element ? record.target : record.target.parentElement;
+            if (!targetEl) return false;
+            return Boolean(targetEl.closest(TAB_SELECTOR) || targetEl.querySelector(TAB_SELECTOR));
+          });
+          if (relevant) scheduleAlign(false);
+        })
+      : null;
+    mutationObserver?.observe(tabsContainer, {
+      attributes: true,
+      attributeFilter: ["aria-selected", "aria-current", "data-selected"],
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => scheduleAlign(false))
+      : null;
+    resizeObserver?.observe(tabsContainer);
+
+    return () => {
+      clearScheduled();
+      tabsContainer.removeEventListener("pointerdown", markUserScroll);
+      tabsContainer.removeEventListener("wheel", markUserScroll);
+      tabsContainer.removeEventListener("touchstart", markUserScroll);
+      mutationObserver?.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [tabsContainer, tabs]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
@@ -165,7 +315,7 @@ export function Page({
           headingRef={headingRef}
           areaRefs={areaRefs}
         />
-        {tabs}
+        {tabs && <div ref={setTabsContainer} className="oc-page-tabs">{tabs}</div>}
         {toolbar}
       </VStack>
     </LayoutHeader>

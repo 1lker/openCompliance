@@ -4,7 +4,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { workspaceHref } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
@@ -34,7 +33,7 @@ import { seedIso27001SoaFromAdopted } from "./transport";
 
 /**
  * ISO/IEC 27001:2022 ISMS readiness workspace (`/iso-27001`).
- * Uses `Page` (`overview` on the Overview tab, `register` on register tabs) with URL-synced
+ * Uses a constant `Page type="register"` frame across all URL-synced
  * `TabList`/`TabPanel` sections (`?section=overview|soa|risks|clauses|traceability|gaps`).
  */
 export default function Iso27001IsmsWorkspace({
@@ -173,7 +172,7 @@ export default function Iso27001IsmsWorkspace({
     switch (route.section) {
       case "overview":
         if (!data.packActivated) {
-          return <Button label="Open Frameworks" variant="primary" href={workspaceHref("frameworks")} />;
+          return undefined;
         }
         if (canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.activeDraft) {
           return (
@@ -257,12 +256,11 @@ export default function Iso27001IsmsWorkspace({
     </TabList>
   );
 
-  const pageType = route.section === "overview" ? "overview" : "register";
   const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
 
   return (
     <Page
-      type={pageType}
+      type="register"
       title="ISO 27001 ISMS"
       mark={{ kind: "framework", id: "iso-iec-27001" }}
       description={ISO27001_DESCRIPTION}
@@ -279,7 +277,7 @@ export default function Iso27001IsmsWorkspace({
       ) : undefined}
     >
       {readinessQuery.isLoading && !data ? (
-        <PageSkeleton kind={pageType} label="Loading ISO 27001 ISMS" />
+        <PageSkeleton kind="register" label="Loading ISO 27001 ISMS" />
       ) : isEngagementNotFound ? (
         <Banner
           status="error"
@@ -351,7 +349,7 @@ export default function Iso27001IsmsWorkspace({
           )}
 
           {route.section === "traceability" && (
-            <TraceabilitySection rows={data.traceability} />
+            <TraceabilitySection rows={data.traceability} route={route} onNavigate={navigate} />
           )}
 
           {route.section === "gaps" && (

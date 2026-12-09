@@ -13,7 +13,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { SELECTION_LIST_MAX } from "../shared/limits";
 import { riskAcceptanceStateLabels } from "../risk-register/acceptance";
 import { formatRatingPair } from "../risk-register/riskStatus";
-import { treatmentItemStatuses, treatmentStrategies } from "../risk-register/transport";
+import { treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -27,6 +27,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
@@ -253,8 +254,8 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
                 <Text weight="semibold">{item.title}</Text>
                 <InlineFacts
                   items={[
+                    <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
                     <Person key="owner" person={item.owner} inline size="supporting" />,
-                    treatmentItemStatuses[item.status],
                     <DueText
                       key="due"
                       date={item.dueOn}
@@ -341,8 +342,8 @@ function RiskSnapshotInspectorDrawer({
               <MetadataListItem label="Risks frozen">
                 <Text hasTabularNumbers>{snapshot.riskCount}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Content digest">
-                <Identifier value={snapshot.contentDigest} label="risk snapshot digest" />
+              <MetadataListItem label="Content fingerprint">
+                <Identifier value={snapshot.contentDigest} label="content fingerprint" />
               </MetadataListItem>
               {snapshot.notes && (
                 <MetadataListItem label="Notes">

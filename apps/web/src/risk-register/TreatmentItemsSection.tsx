@@ -27,7 +27,6 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { focusFirstInvalid } from "./AcceptanceProposalForm";
 import {
@@ -49,12 +48,6 @@ type ItemField = "title" | "description" | "owner" | "dueOn";
 const STATUS_OPTIONS = (Object.entries(treatmentItemStatuses) as [RiskTreatmentItemStatus, string][]).map(
   ([value, label]) => ({ value, label }),
 );
-
-function TreatmentItemStatusText({ status, size }: { status: RiskTreatmentItemStatus; size?: StatusTextSize }) {
-  if (status === "open") return <LifecycleText kind="remediation" state="open" size={size} />;
-  if (status === "completed") return <LifecycleText kind="migration" state="completed" size={size} />;
-  return <StatusMark form="progress" label="In progress" size={size} />;
-}
 
 function TreatmentItemDrawer({
   access,
@@ -460,8 +453,8 @@ export default function TreatmentItemsSection({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (item) => <TreatmentItemStatusText status={item.status} />,
+      width: pixel(120),
+      renderCell: (item) => <LifecycleText kind="treatment_item" state={item.status} />,
     },
     {
       key: "control",
@@ -514,7 +507,7 @@ export default function TreatmentItemsSection({
                 state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
                 size="supporting"
               />,
-              <TreatmentItemStatusText key="status" status={item.status} size="supporting" />,
+              <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
               item.controlId ? (
                 <Link key="control" href={controlHref(item.controlId)} hasUnderline>
                   {item.controlTitle ?? "Control"}
@@ -528,7 +521,7 @@ export default function TreatmentItemsSection({
     ...(canManage ? [{
       key: "actions",
       header: "Actions",
-      width: pixel(84),
+      width: pixel(104),
       align: "end" as const,
       renderCell: (item: RiskTreatmentItem) => (
         <Button

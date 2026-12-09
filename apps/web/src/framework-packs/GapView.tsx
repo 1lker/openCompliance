@@ -453,20 +453,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Button label="Map control" variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
   );
-  const headerSecondary = (view.counts.noControl > 0 || isIso27001) ? (
-    <>
-      {isIso27001 && (
-        <Button
-          label="Open ISO 27001 ISMS workspace"
-          variant="secondary"
-          href={workspaceHref("iso27001-isms")}
-        />
-      )}
-      {view.counts.noControl > 0 && (
-        <Button label="Add starter controls" variant="secondary"
-          onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
-      )}
-    </>
+  const headerSecondary = view.counts.noControl > 0 ? (
+    <Button label="Add starter controls" variant="secondary"
+      onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
   ) : undefined;
 
   const breadcrumbs = (
@@ -673,12 +662,27 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <TightStack>
           <OriginLabel pack={view.pack} />
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+          {isIso27001 && (
+            <Link href={workspaceHref("iso27001-isms")} hasUnderline>
+              Open ISO 27001 ISMS workspace
+            </Link>
+          )}
         </TightStack>
       ) : (
         <InlineRow>
           <OriginLabel pack={view.pack} />
           <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
           <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
+          {isIso27001 && (
+            <>
+              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+              <Text type="supporting">
+                <Link href={workspaceHref("iso27001-isms")} type="inherit" hasUnderline>
+                  Open ISO 27001 ISMS workspace
+                </Link>
+              </Text>
+            </>
+          )}
         </InlineRow>
       )}
       overlays={overlays}

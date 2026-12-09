@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -12,11 +12,8 @@ import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions,
-  DividerRows,
   InlineFact,
   InlineFacts,
-  InlineRow,
   ItemLines,
   Region,
   RegisterTable,
@@ -134,7 +131,7 @@ export default function ClausesSection({
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (obj) => (
         obj.status === "met"
-          ? <Text weight="semibold">Met</Text>
+          ? <ReadinessText state="met" />
           : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} />
       ),
     },
@@ -183,6 +180,7 @@ export default function ClausesSection({
     {
       key: "title",
       header: "Objective",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
           lead={obj.title}
@@ -190,7 +188,7 @@ export default function ClausesSection({
             <InlineFacts>
               <InlineFact>
                 {obj.status === "met"
-                  ? <Text type="supporting" weight="semibold">Met</Text>
+                  ? <ReadinessText state="met" size="supporting" />
                   : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
               </InlineFact>
               <InlineFact>Target <DateText value={obj.targetOn} /></InlineFact>
@@ -203,20 +201,126 @@ export default function ClausesSection({
             <TightStack>
               <Text>{obj.description}</Text>
               <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
-              {canManageObjectives && (
-                <Actions align="start">
-                  <Button
-                    label="Edit objective"
-                    variant="ghost"
-                    onClick={(event) => {
-                      event.currentTarget.focus();
-                      setDrawerMode({ kind: "edit", objective: obj });
-                    }}
-                  />
-                </Actions>
-              )}
             </TightStack>
           )}
+        />
+      ),
+    },
+    ...(canManageObjectives ? [{
+      key: "actions",
+      header: "Actions",
+      width: pixel(104),
+      align: "end" as const,
+      renderCell: (obj: IsmsObjective) => (
+        <Button
+          label="Edit"
+          aria-label={`Edit ${obj.title}`}
+          variant="ghost"
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setDrawerMode({ kind: "edit", objective: obj });
+          }}
+        />
+      ),
+    }] : []),
+  ];
+
+  function renderClauseLinks(clause: IsmsClauseStatus, supporting = false) {
+    return clause.links.map((link) => {
+      const href = clauseLinkHref(clause.clause, link);
+      const isInternalSection = link.view === "iso27001-isms" && link.section;
+      return (
+        <InlineFact key={`${clause.clause}:${link.view}:${link.section ?? ""}`}>
+          <Link
+            href={href}
+            type={supporting ? "inherit" : undefined}
+            hasUnderline
+            onClick={isInternalSection
+              ? (event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onNavigate({ section: link.section as Iso27001Section });
+                }
+              : undefined}
+          >
+            {link.label} ({link.count})
+          </Link>
+        </InlineFact>
+      );
+    });
+  }
+
+  const clauseColumns: TableColumn<IsmsClauseStatus>[] = [
+    {
+      key: "clause",
+      header: "Clause",
+      width: proportional(1.4, { minWidth: 180 }),
+      renderCell: (clause) => (
+        <Text weight="semibold">Clause {clause.clause} — {clause.title}</Text>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: pixel(136),
+      renderCell: (clause) => (
+        clause.readinessState
+          ? <ReadinessText state={clause.readinessState} />
+          : <Text color="secondary">—</Text>
+      ),
+    },
+    {
+      key: "metrics",
+      header: "Live metrics",
+      width: proportional(2.0, { minWidth: 220 }),
+      renderCell: (clause) => (
+        <TightStack>
+          {clause.metrics.map((metric) => (
+            <Text key={metric.key} hasTabularNumbers>
+              {formatClauseMetric(metric)}
+            </Text>
+          ))}
+        </TightStack>
+      ),
+    },
+    {
+      key: "registers",
+      header: "Registers",
+      width: proportional(1.2, { minWidth: 160 }),
+      renderCell: (clause) => (
+        clause.links.length > 0
+          ? <InlineFacts tone="body">{renderClauseLinks(clause)}</InlineFacts>
+          : <Text color="secondary">—</Text>
+      ),
+    },
+  ];
+
+  const narrowClauseColumns: TableColumn<IsmsClauseStatus>[] = [
+    {
+      key: "clause",
+      header: "Clause",
+      renderCell: (clause) => (
+        <ItemLines
+          lead={`Clause ${clause.clause} — ${clause.title}`}
+          supporting={(
+            <InlineFacts>
+              {clause.readinessState && (
+                <InlineFact>
+                  <ReadinessText state={clause.readinessState} size="supporting" />
+                </InlineFact>
+              )}
+              {renderClauseLinks(clause, true)}
+            </InlineFacts>
+          )}
+          body={clause.metrics.length > 0 ? (
+            <TightStack>
+              {clause.metrics.map((metric) => (
+                <Text key={metric.key} hasTabularNumbers>
+                  {formatClauseMetric(metric)}
+                </Text>
+              ))}
+            </TightStack>
+          ) : undefined}
         />
       ),
     },
@@ -228,53 +332,16 @@ export default function ClausesSection({
         title="ISMS management system (Clauses 4–10)"
         description="Live counts connected directly to existing workspace registers without duplicating them."
       >
-        <DividerRows aria-label="ISO 27001 Clauses 4 to 10">
-          {clauses.map((clause) => (
-            <ItemLines
-              key={clause.clause}
-              lead={(
-                <InlineRow justify="between">
-                  <Text weight="semibold">Clause {clause.clause} — {clause.title}</Text>
-                  {clause.readinessState && <ReadinessText state={clause.readinessState} />}
-                </InlineRow>
-              )}
-              supporting={(
-                <InlineFacts>
-                  {clause.metrics.map((metric) => (
-                    <InlineFact key={metric.key}>
-                      {formatClauseMetric(metric)}
-                    </InlineFact>
-                  ))}
-                </InlineFacts>
-              )}
-              body={clause.links.length > 0 ? (
-                <InlineFacts tone="body">
-                  {clause.links.map((link) => {
-                    const href = clauseLinkHref(clause.clause, link);
-                    const isInternalSection = link.view === "iso27001-isms" && link.section;
-                    return (
-                      <InlineFact key={`${clause.clause}:${link.view}:${link.section ?? ""}`}>
-                        <Link
-                          href={href}
-                          hasUnderline
-                          onClick={isInternalSection
-                            ? (event) => {
-                                if (!isPlainLinkClick(event)) return;
-                                event.preventDefault();
-                                onNavigate({ section: link.section as Iso27001Section });
-                              }
-                            : undefined}
-                        >
-                          {link.label} ({link.count})
-                        </Link>
-                      </InlineFact>
-                    );
-                  })}
-                </InlineFacts>
-              ) : undefined}
-            />
-          ))}
-        </DividerRows>
+        <RegisterTable<IsmsClauseStatus>
+          kind="records"
+          aria-label="ISO 27001 Clauses 4 to 10"
+          data={clauses}
+          idKey="clause"
+          columns={clauseColumns}
+          narrowColumns={narrowClauseColumns}
+          verticalAlign="top"
+          hasHover={false}
+        />
       </Region>
 
       <Region

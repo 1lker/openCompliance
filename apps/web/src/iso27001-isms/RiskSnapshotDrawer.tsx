@@ -25,12 +25,12 @@ import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   ACCEPTANCE_STATE_LABELS,
   formatRiskRating,
   riskStrategyLabel,
-  TREATMENT_ITEM_STATUS_LABELS,
 } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
 
@@ -110,8 +110,8 @@ export default function RiskSnapshotDrawer({
               <MetadataListItem label="Frozen risks">
                 <Text hasTabularNumbers>{snapshot.riskCount}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Content digest">
-                <Identifier value={snapshot.contentDigest} label="risk snapshot digest" />
+              <MetadataListItem label="Content fingerprint">
+                <Identifier value={snapshot.contentDigest} label="content fingerprint" />
               </MetadataListItem>
             </Facts>
             {snapshot.notes && (
@@ -208,12 +208,16 @@ export default function RiskSnapshotDrawer({
                                 lead={item.title}
                                 supporting={(
                                   <InlineFacts>
-                                    <InlineFact>{TREATMENT_ITEM_STATUS_LABELS[item.status]}</InlineFact>
-                                    <InlineFact>{personName(item.owner)}</InlineFact>
+                                    <InlineFact>
+                                      <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+                                    </InlineFact>
+                                    <InlineFact>
+                                      <Person person={item.owner} inline size="supporting" />
+                                    </InlineFact>
                                     <InlineFact>
                                       <DueText
                                         date={item.dueOn}
-                                        state={item.overdueAsOfCapture ? "overdue" : "none"}
+                                        state={item.status === "completed" ? "none" : item.overdueAsOfCapture ? "overdue" : "due_soon"}
                                         size="supporting"
                                       />
                                     </InlineFact>

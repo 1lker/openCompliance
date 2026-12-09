@@ -7,12 +7,12 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { useCallback, useRef, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { Actions } from "../layout/Actions";
+import "../ui.css";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 
 const DIALOG_WIDTH = 480;
-const noValidate: Record<string, unknown> = { noValidate: true };
 
 export type FormDialogProps = {
   title: string;
@@ -66,7 +66,12 @@ export function FormDialog({
   returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
-  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  useRestoreOverlayFocus(isOpen, returnFocusFallbackRef, dialogElRef);
+  const setFormNode = useCallback((node: HTMLFormElement | null) => {
+    if (formRef) formRef.current = node;
+    dialogElRef.current = node?.closest<HTMLDialogElement>("dialog") ?? null;
+  }, [formRef]);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
   const close = (open: boolean) => { if (!open && !isSubmitting) onClose(); };
 
@@ -120,10 +125,18 @@ export function FormDialog({
   return (
     <Dialog isOpen={isOpen} onOpenChange={close} purpose="form" width={DIALOG_WIDTH}>
       {onSubmit ? (
-        <VStack as="form" ref={formRef} aria-label={formAriaLabel} onSubmit={handleSubmit} {...noValidate}>
+        <form
+          className="oc-dialog-form"
+          ref={setFormNode}
+          aria-label={formAriaLabel}
+          onSubmit={handleSubmit}
+          noValidate
+        >
           {layout}
-        </VStack>
-      ) : layout}
+        </form>
+      ) : (
+        <div className="oc-dialog-form">{layout}</div>
+      )}
     </Dialog>
   );
 }

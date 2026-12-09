@@ -3,12 +3,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -18,14 +18,13 @@ import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Identifier } from "../ui/Identifier";
 import {
   Actions,
-  DividerRows,
   Facts,
   InlineFact,
   InlineFacts,
   ItemLines,
+  ProseMeasure,
   Region,
   RegisterTable,
   TightStack,
@@ -310,12 +309,6 @@ export default function RisksSection({
       ),
     },
     {
-      key: "digest",
-      header: "Content digest",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (snap) => <Identifier value={snap.contentDigest} label="risk snapshot digest" />,
-    },
-    {
       key: "actions",
       header: "Actions",
       width: proportional(1.3, { minWidth: 0 }),
@@ -367,6 +360,91 @@ export default function RisksSection({
           )}
         />
       ),
+    },
+  ];
+
+  type MethodCriterionRow = {
+    id: string;
+    criterion: string;
+    content: ReactNode;
+  };
+
+  const methodRows: MethodCriterionRow[] = method ? [
+    {
+      id: "likelihood",
+      criterion: "Likelihood scale",
+      content: (
+        <ProseMeasure>
+          <TightStack>
+            <Text>Low: {method.likelihoodCriteria.low}</Text>
+            <Text>Medium: {method.likelihoodCriteria.medium}</Text>
+            <Text>High: {method.likelihoodCriteria.high}</Text>
+          </TightStack>
+        </ProseMeasure>
+      ),
+    },
+    {
+      id: "impact",
+      criterion: "Impact scale",
+      content: (
+        <ProseMeasure>
+          <TightStack>
+            <Text>Low: {method.impactCriteria.low}</Text>
+            <Text>Medium: {method.impactCriteria.medium}</Text>
+            <Text>High: {method.impactCriteria.high}</Text>
+          </TightStack>
+        </ProseMeasure>
+      ),
+    },
+    {
+      id: "rating_matrix",
+      criterion: "Rating matrix and evaluation criteria",
+      content: (
+        <ProseMeasure>
+          <WrittenText>{method.ratingMatrixNote}</WrittenText>
+        </ProseMeasure>
+      ),
+    },
+    {
+      id: "acceptance",
+      criterion: "Risk acceptance criteria",
+      content: (
+        <ProseMeasure>
+          <WrittenText>{method.acceptanceCriteria}</WrittenText>
+        </ProseMeasure>
+      ),
+    },
+    {
+      id: "review_cadence",
+      criterion: "Review cadence",
+      content: (
+        <ProseMeasure>
+          <WrittenText>{method.reviewCadenceNote}</WrittenText>
+        </ProseMeasure>
+      ),
+    },
+  ] : [];
+
+  const methodColumns: TableColumn<MethodCriterionRow>[] = [
+    {
+      key: "criterion",
+      header: "Criterion",
+      width: pixel(220),
+      renderCell: (row) => <Text weight="semibold">{row.criterion}</Text>,
+    },
+    {
+      key: "details",
+      header: "Documented criteria",
+      width: proportional(3, { minWidth: 260 }),
+      renderCell: (row) => row.content,
+    },
+  ];
+
+  const narrowMethodColumns: TableColumn<MethodCriterionRow>[] = [
+    {
+      key: "criterion",
+      header: "Criterion",
+      renderCell: (row) => <ItemLines lead={row.criterion} body={row.content} />,
     },
   ];
 
@@ -427,40 +505,16 @@ export default function RisksSection({
               </MetadataListItem>
             </Facts>
 
-            <DividerRows aria-label="Risk assessment criteria">
-              <ItemLines
-                lead="Likelihood scale"
-                body={(
-                  <TightStack>
-                    <Text>Low: {method.likelihoodCriteria.low}</Text>
-                    <Text>Medium: {method.likelihoodCriteria.medium}</Text>
-                    <Text>High: {method.likelihoodCriteria.high}</Text>
-                  </TightStack>
-                )}
-              />
-              <ItemLines
-                lead="Impact scale"
-                body={(
-                  <TightStack>
-                    <Text>Low: {method.impactCriteria.low}</Text>
-                    <Text>Medium: {method.impactCriteria.medium}</Text>
-                    <Text>High: {method.impactCriteria.high}</Text>
-                  </TightStack>
-                )}
-              />
-              <ItemLines
-                lead="Rating matrix and evaluation criteria"
-                body={<WrittenText>{method.ratingMatrixNote}</WrittenText>}
-              />
-              <ItemLines
-                lead="Risk acceptance criteria"
-                body={<WrittenText>{method.acceptanceCriteria}</WrittenText>}
-              />
-              <ItemLines
-                lead="Review cadence"
-                body={<WrittenText>{method.reviewCadenceNote}</WrittenText>}
-              />
-            </DividerRows>
+            <RegisterTable<MethodCriterionRow>
+              kind="records"
+              aria-label="Risk assessment criteria"
+              data={methodRows}
+              idKey="id"
+              columns={methodColumns}
+              narrowColumns={narrowMethodColumns}
+              verticalAlign="top"
+              hasHover={false}
+            />
           </>
         )}
       </Region>
@@ -502,7 +556,9 @@ export default function RisksSection({
         title="Live risk register summary"
         description="Maintain inherent and residual ratings, Annex A references, treatment options, and treatment plan items directly in the Risk register."
         actions={(
-          <Button label="Open risk register" variant="secondary" href={workspaceHref("risk-register")} />
+          <Link href={workspaceHref("risk-register")} hasUnderline>
+            Open risk register
+          </Link>
         )}
       >
         <Facts placement="page" aria-label="Live risk register summary">

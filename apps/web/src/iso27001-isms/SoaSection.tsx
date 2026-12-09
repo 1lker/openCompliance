@@ -8,7 +8,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
@@ -17,7 +17,6 @@ import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Identifier } from "../ui/Identifier";
 import {
   Actions,
   Facts,
@@ -28,7 +27,6 @@ import {
   MachineText,
   Region,
   RegisterTable,
-  TableRowButton,
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -36,6 +34,7 @@ import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
 import {
   ANNEX_A_DOMAIN_LABELS,
   implementationStatusLabel,
@@ -230,7 +229,6 @@ export default function SoaSection({
   const toast = useActionToast();
   const [entryFilter, setEntryFilter] = useState<EntryFilter>("all");
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [newDraftOpen, setNewDraftOpen] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -238,9 +236,10 @@ export default function SoaSection({
   const seedControllerRef = useRef<AbortController | null>(null);
   const exportControllerRef = useRef<AbortController | null>(null);
   const seedRequestIdRef = useRef<string | null>(null);
-  const rowButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const selectedTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const rowLinkRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const selectedTriggerRef = useRef<HTMLElement | null>(null);
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
+  const selectedCode = route.entry;
 
   useEffect(() => {
     seedRequestIdRef.current = null;
@@ -316,6 +315,13 @@ export default function SoaSection({
     () => (selectedCode && detail ? detail.entries.find((e) => e.annexACode === selectedCode) ?? null : null),
     [selectedCode, detail],
   );
+
+  useEffect(() => {
+    if (selectedCode) {
+      const link = rowLinkRefs.current.get(selectedCode) ?? null;
+      if (link) selectedTriggerRef.current = link;
+    }
+  }, [selectedCode, detail]);
 
   const filteredEntries = useMemo(() => {
     const entries = detail?.entries ?? [];
@@ -426,17 +432,18 @@ export default function SoaSection({
     }
   }
 
-  function openEntry(code: string) {
-    const trigger = rowButtonRefs.current.get(code) ?? null;
-    trigger?.focus();
-    selectedTriggerRef.current = trigger;
-    setSelectedCode(code);
+  function handleOpenEntry(event: MouseEvent<HTMLElement>, code: string) {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    event.currentTarget.focus();
+    selectedTriggerRef.current = event.currentTarget;
+    onNavigate({ section: "soa", version: currentVersion?.id ?? route.version, entry: code });
   }
 
-  function registerRowButton(code: string) {
-    return (node: HTMLButtonElement | null) => {
-      if (node) rowButtonRefs.current.set(code, node);
-      else rowButtonRefs.current.delete(code);
+  function registerRowLink(code: string) {
+    return (node: HTMLElement | null) => {
+      if (node) rowLinkRefs.current.set(code, node);
+      else rowLinkRefs.current.delete(code);
     };
   }
 
@@ -451,24 +458,26 @@ export default function SoaSection({
           : !entry.applicable && !entry.justification?.trim()
             ? "Justification required before approval"
             : null;
+        const href = iso27001Href({
+          ...route,
+          section: "soa",
+          version: currentVersion?.id ?? route.version,
+          entry: entry.annexACode,
+        });
         return (
-          <TableRowButton
-            selected={selectedCode === entry.annexACode}
-            label={`${entry.annexACode} ${entry.annexATitle}`}
-            buttonRef={registerRowButton(entry.annexACode)}
-            onClick={() => openEntry(entry.annexACode)}
-          >
-            <TightStack as="span">
-              <Text type="label" weight="semibold" display="block">
+          <ItemLines
+            lead={(
+              <Link
+                ref={registerRowLink(entry.annexACode)}
+                href={href}
+                aria-current={selectedCode === entry.annexACode ? "true" : undefined}
+                onClick={(event) => handleOpenEntry(event, entry.annexACode)}
+              >
                 <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
-              </Text>
-              {note && (
-                <Text type="supporting" color="secondary" display="block">
-                  {note}
-                </Text>
-              )}
-            </TightStack>
-          </TableRowButton>
+              </Link>
+            )}
+            supporting={note ?? undefined}
+          />
         );
       },
     },
@@ -524,32 +533,43 @@ export default function SoaSection({
     {
       key: "code",
       header: "Control",
-      renderCell: (entry) => (
-        <ItemLines
-          lead={(
-            <TableRowButton
-              selected={selectedCode === entry.annexACode}
-              label={`${entry.annexACode} ${entry.annexATitle}`}
-              buttonRef={registerRowButton(entry.annexACode)}
-              onClick={() => openEntry(entry.annexACode)}
-            >
-              <Text type="label" weight="semibold" display="block">
+      renderCell: (entry) => {
+        const note = entry.suggestedExclusion
+          ? "Suggested exclusion awaiting review"
+          : !entry.applicable && !entry.justification?.trim()
+            ? "Justification required before approval"
+            : null;
+        const href = iso27001Href({
+          ...route,
+          section: "soa",
+          version: currentVersion?.id ?? route.version,
+          entry: entry.annexACode,
+        });
+        return (
+          <ItemLines
+            lead={(
+              <Link
+                ref={registerRowLink(entry.annexACode)}
+                href={href}
+                aria-current={selectedCode === entry.annexACode ? "true" : undefined}
+                onClick={(event) => handleOpenEntry(event, entry.annexACode)}
+              >
                 <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
-              </Text>
-            </TableRowButton>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>{entry.applicable ? "Applicable" : "Excluded"}</InlineFact>
-              <InlineFact>{implementationStatusLabel(entry.implementationStatus)}</InlineFact>
-              <InlineFact>
-                {entry.linkedControls.length} {entry.linkedControls.length === 1 ? "control" : "controls"}
-              </InlineFact>
-              {entry.suggestedExclusion && <InlineFact>Suggested exclusion</InlineFact>}
-            </InlineFacts>
-          )}
-        />
-      ),
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts>
+                <InlineFact>{entry.applicable ? "Applicable" : "Excluded"}</InlineFact>
+                <InlineFact>{implementationStatusLabel(entry.implementationStatus)}</InlineFact>
+                <InlineFact>
+                  {entry.linkedControls.length} {entry.linkedControls.length === 1 ? "control" : "controls"}
+                </InlineFact>
+              </InlineFacts>
+            )}
+            body={note ? <Text type="supporting" color="secondary">{note}</Text> : undefined}
+          />
+        );
+      },
     },
   ];
 
@@ -562,14 +582,13 @@ export default function SoaSection({
         <ItemLines
           lead={(
             <Link
-              href={iso27001Href({ ...route, section: "soa", version: ver.id })}
+              href={iso27001Href({ ...route, section: "soa", version: ver.id, entry: null })}
               aria-current={ver.id === resolvedVersionId ? "true" : undefined}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  setSelectedCode(null);
-                  onNavigate({ section: "soa", version: ver.id, entry: null }, true);
-                }}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                onNavigate({ section: "soa", version: ver.id, entry: null }, true);
+              }}
             >
               Version {ver.versionNumber} — {ver.title}
             </Link>
@@ -619,7 +638,6 @@ export default function SoaSection({
             label="View"
             variant="ghost"
             onClick={() => {
-              setSelectedCode(null);
               onNavigate({ section: "soa", version: ver.id, entry: null }, true);
             }}
           />
@@ -644,13 +662,13 @@ export default function SoaSection({
         <ItemLines
           lead={(
             <Link
-              href={iso27001Href({ ...route, section: "soa", version: ver.id })}
-                onClick={(event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  setSelectedCode(null);
-                  onNavigate({ section: "soa", version: ver.id, entry: null }, true);
-                }}
+              href={iso27001Href({ ...route, section: "soa", version: ver.id, entry: null })}
+              aria-current={ver.id === resolvedVersionId ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                onNavigate({ section: "soa", version: ver.id, entry: null }, true);
+              }}
             >
               Version {ver.versionNumber} — {ver.title}
             </Link>
@@ -685,7 +703,6 @@ export default function SoaSection({
               label={hasAnyVersion ? "Show latest version" : "Clear version"}
               variant="secondary"
               onClick={() => {
-                setSelectedCode(null);
                 onNavigate({ section: "soa", version: null, entry: null }, true);
               }}
             />
@@ -749,7 +766,6 @@ export default function SoaSection({
                 value={resolvedVersionId ?? ""}
                 onChange={(value) => {
                   if (value) {
-                    setSelectedCode(null);
                     onNavigate({ section: "soa", version: value, entry: null }, true);
                   }
                 }}
@@ -790,9 +806,11 @@ export default function SoaSection({
                     </Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label={currentVersion.contentDigest ? "Content digest" : "Revision"}>
+                <MetadataListItem label={currentVersion.contentDigest ? "Content fingerprint" : "Revision"}>
                   {currentVersion.contentDigest ? (
-                    <Identifier value={currentVersion.contentDigest} label="Statement of Applicability digest" />
+                    <MachineText title={currentVersion.contentDigest}>
+                      {truncateMiddle(currentVersion.contentDigest)}
+                    </MachineText>
                   ) : (
                     <Text hasTabularNumbers>Revision {currentVersion.revision}</Text>
                   )}
@@ -957,7 +975,7 @@ export default function SoaSection({
           canManage={canManageSoa}
           returnFocusFallbackRef={selectedTriggerRef}
           onSaved={(updated, message) => {
-            setSelectedCode(null);
+            onNavigate({ section: "soa", entry: null }, true);
             queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, updated.version.id), updated);
             upsertSoaHeaderInCache(queryClient, access, updated.version);
             invalidateSoaQueries(queryClient, access, updated.version.id);
@@ -967,7 +985,7 @@ export default function SoaSection({
             void detailQuery.refetch();
             void versionsQuery.refetch();
           }}
-          onClose={() => setSelectedCode(null)}
+          onClose={() => onNavigate({ section: "soa", entry: null }, true)}
           onAccessChange={onAccessChange}
         />
       )}

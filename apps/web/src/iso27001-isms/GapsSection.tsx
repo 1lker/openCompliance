@@ -51,26 +51,6 @@ function gapHref(gap: IsmsGap): string {
   }
 }
 
-function gapActionLabel(gap: IsmsGap): string {
-  switch (gap.targetKind) {
-    case "soa_entry":
-      return "Map control";
-    case "evidence_item":
-      return "Open evidence item";
-    case "control":
-      return gap.kind === "annex_a_evidence_not_defined" ? "Define evidence" : "Open control";
-    case "check":
-      return "Open check";
-    case "policy":
-    case "policies":
-      return "Open policies";
-    case "risk":
-      return "Open risk";
-    default:
-      return "Open record";
-  }
-}
-
 export default function GapsSection({
   gaps,
   route,
@@ -118,7 +98,7 @@ export default function GapsSection({
     {
       key: "title",
       header: "Record & detail",
-      width: proportional(2.8, { minWidth: 0 }),
+      width: proportional(3.2, { minWidth: 0 }),
       renderCell: (gap) => (
         <ItemLines
           lead={(
@@ -128,16 +108,6 @@ export default function GapsSection({
           )}
           body={gap.detail}
         />
-      ),
-    },
-    {
-      key: "action",
-      header: "Next step",
-      width: proportional(1.0, { minWidth: 0 }),
-      renderCell: (gap) => (
-        <Link href={gapHref(gap)} hasUnderline>
-          {gapActionLabel(gap)}
-        </Link>
       ),
     },
   ];

@@ -95,6 +95,11 @@ export const LIFECYCLES = {
     verified: done("Verified"),
     closed: done("Closed"),
   },
+  treatment_item: {
+    open: progress("Open"),
+    in_progress: progress("In progress"),
+    completed: done("Completed"),
+  },
   exception: {
     pending: progress("Pending decision"),
     approved: done("Approved"),

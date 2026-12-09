@@ -4,14 +4,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { controlHref, controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
-  Actions,
   ContentStack,
   DividerRows,
   Facts,
@@ -26,17 +25,17 @@ import {
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
-import { personName } from "../ui/personName";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DueText } from "../ui/status/DueText";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   formatRiskRating,
   traceGapLabel,
-  TREATMENT_ITEM_STATUS_LABELS,
 } from "./labels";
-import { ISO27001_PACK_KEY } from "./route";
+import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route } from "./route";
 import type { TraceabilityRow } from "./transport";
 
 function totalEvidenceNodes(row: TraceabilityRow): number {
@@ -77,14 +76,16 @@ function totalInForcePolicies(row: TraceabilityRow): number {
 
 export default function TraceabilitySection({
   rows,
+  route,
+  onNavigate,
 }: {
   rows: readonly TraceabilityRow[];
+  route: Iso27001Route;
+  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
 }) {
-  const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
-
   const selectedRow = useMemo(
-    () => (selectedRiskId ? rows.find((row) => row.riskId === selectedRiskId) ?? null : null),
-    [selectedRiskId, rows],
+    () => (route.risk ? rows.find((row) => row.riskId === route.risk) ?? null : null),
+    [route.risk, rows],
   );
 
   const columns: TableColumn<TraceabilityRow>[] = [
@@ -173,7 +174,10 @@ export default function TraceabilitySection({
           label="Inspect"
           aria-label={`Inspect traceability chain for ${row.riskTitle}`}
           variant="ghost"
-          onClick={() => setSelectedRiskId(row.riskId)}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            onNavigate({ section: "traceability", risk: row.riskId });
+          }}
         />
       ),
     },
@@ -183,33 +187,40 @@ export default function TraceabilitySection({
     {
       key: "risk",
       header: "Risk",
-      renderCell: (row) => (
-        <ItemLines
-          lead={(
-            <Link href={riskRecordHref(row.riskId)} hasUnderline>
-              {row.riskTitle}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>{row.controls.length} {row.controls.length === 1 ? "control" : "controls"}</InlineFact>
-              <InlineFact>{totalInForcePolicies(row)} policies</InlineFact>
-              <InlineFact>{totalEvidenceNodes(row)} evidence</InlineFact>
-              {row.traceGaps.length > 0 && <InlineFact>{row.traceGaps.map(traceGapLabel).join(", ")}</InlineFact>}
-            </InlineFacts>
-          )}
-          body={(
-            <Actions align="start">
-              <Button
-                label="Inspect"
-                aria-label={`Inspect traceability chain for ${row.riskTitle}`}
-                variant="ghost"
-                onClick={() => setSelectedRiskId(row.riskId)}
-              />
-            </Actions>
-          )}
-        />
-      ),
+      renderCell: (row) => {
+        const policyCount = totalInForcePolicies(row);
+        return (
+          <ItemLines
+            lead={(
+              <Link
+                href={iso27001Href({ ...route, section: "traceability", risk: row.riskId })}
+                hasUnderline
+                aria-current={route.risk === row.riskId ? "true" : undefined}
+                onClick={(event) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  event.currentTarget.focus();
+                  onNavigate({ section: "traceability", risk: row.riskId });
+                }}
+              >
+                {row.riskTitle}
+              </Link>
+            )}
+            supporting={(
+              <InlineFacts>
+                <InlineFact>{row.controls.length} {row.controls.length === 1 ? "control" : "controls"}</InlineFact>
+                <InlineFact>{policyCount} {policyCount === 1 ? "policy" : "policies"}</InlineFact>
+                <InlineFact>{totalEvidenceNodes(row)} evidence</InlineFact>
+              </InlineFacts>
+            )}
+            body={row.traceGaps.length > 0 ? (
+              <Text type="supporting" color="secondary">
+                {row.traceGaps.map(traceGapLabel).join(" · ")}
+              </Text>
+            ) : undefined}
+          />
+        );
+      },
     },
   ];
 
@@ -219,7 +230,9 @@ export default function TraceabilitySection({
         title="Treatment-to-evidence traceability"
         description="Live chain for every risk treated with Reduce (Mitigate): risk → linked controls → Annex A references with edition → in-force policies → evidence."
         actions={(
-          <Button label="Open risk register" variant="secondary" href={workspaceHref("risk-register")} />
+          <Link href={workspaceHref("risk-register")} hasUnderline>
+            Open risk register
+          </Link>
         )}
       >
         <RegisterTable<TraceabilityRow>
@@ -236,7 +249,9 @@ export default function TraceabilitySection({
               title="No Reduce (Mitigate) risks recorded yet"
               description="Record a risk with treatment option Reduce (Mitigate) and link controls in the Risk register to inspect its end-to-end chain."
               actions={(
-                <Button label="Open risk register" variant="secondary" href={workspaceHref("risk-register")} />
+                <Link href={workspaceHref("risk-register")} hasUnderline>
+                  Open risk register
+                </Link>
               )}
             />
           )}
@@ -246,7 +261,7 @@ export default function TraceabilitySection({
       {selectedRow && (
         <InfoDrawer
           isOpen
-          onClose={() => setSelectedRiskId(null)}
+          onClose={() => onNavigate({ section: "traceability", risk: null }, true)}
           wholeTimes
           title={selectedRow.riskTitle}
           subtitle={`Risk revision ${selectedRow.riskRevision} · Reduce (Mitigate)`}
@@ -297,12 +312,16 @@ export default function TraceabilitySection({
                     lead={item.title}
                     supporting={(
                       <InlineFacts>
-                        <InlineFact>{TREATMENT_ITEM_STATUS_LABELS[item.status]}</InlineFact>
-                        <InlineFact>{personName(item.owner)}</InlineFact>
+                        <InlineFact>
+                          <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+                        </InlineFact>
+                        <InlineFact>
+                          <Person person={item.owner} inline size="supporting" />
+                        </InlineFact>
                         <InlineFact>
                           <DueText
                             date={item.dueOn}
-                            state={item.overdue ? "overdue" : "none"}
+                            state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
                             size="supporting"
                           />
                         </InlineFact>

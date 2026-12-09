@@ -1,10 +1,10 @@
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { packHref } from "../framework-packs/pack-display";
+import { readinessWords } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
@@ -33,13 +33,9 @@ export default function OverviewSection({
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
   const isoPackLink = packHref(ISO27001_PACK_KEY);
 
-  const readinessValue = (() => {
-    if (!packActivated || !readiness) return "Pack not active";
-    const { figure } = readiness;
-    if (figure.applicable === 0) return "0 of 0 applicable";
-    const suffix = figure.percent !== null ? ` (${figure.percent}%)` : "";
-    return `${figure.met} of ${figure.applicable} requirements met${suffix}`;
-  })();
+  const readinessValue = !packActivated || !readiness
+    ? "Pack not active"
+    : readinessWords(readiness.figure, "long");
 
   const evidenceNotDefinedValue = !packActivated || !readiness
     ? "Pack not active"
@@ -158,7 +154,26 @@ export default function OverviewSection({
             title="ISO/IEC 27001:2022 is not active yet"
             description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to all 93 Annex A controls."
             actions={(
-              <Button label="Open Statement of Applicability" variant="secondary" href={iso27001Href({ section: "soa" })} />
+              <InlineFacts tone="body">
+                <InlineFact>
+                  <Link href={workspaceHref("frameworks")} hasUnderline>
+                    Open Frameworks
+                  </Link>
+                </InlineFact>
+                <InlineFact>
+                  <Link
+                    href={iso27001Href({ section: "soa" })}
+                    hasUnderline
+                    onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      onNavigate({ section: "soa" });
+                    }}
+                  >
+                    Open Statement of Applicability
+                  </Link>
+                </InlineFact>
+              </InlineFacts>
             )}
           />
         </Region>
@@ -167,7 +182,9 @@ export default function OverviewSection({
           title="ISMS workspace status"
           description="Readiness counts reflect the same server calculation shown on Frameworks and Home; independent auditors make formal audit conclusions."
           actions={(
-            <Button label="Open ISO 27001 pack" variant="secondary" href={isoPackLink} />
+            <Link href={isoPackLink} hasUnderline>
+              Open ISO 27001 pack
+            </Link>
           )}
         >
           {readiness && (
