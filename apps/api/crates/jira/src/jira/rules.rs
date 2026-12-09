@@ -152,7 +152,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[RuleParameterInput {
         control: Control::Days,
         bounds: Some(Bounds {
             min: 1,
-            max: Some(u32::from(MAX_DAYS)),
+            max: Some(MAX_DAYS as u32),
         }),
         options: &[],
     },
