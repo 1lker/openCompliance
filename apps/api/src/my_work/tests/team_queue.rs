@@ -27,10 +27,7 @@ async fn sign_in_with_presets(
 }
 
 fn items_in(body: &Value, group: &str) -> Vec<Value> {
-    body["groups"][group]["items"]
-        .as_array()
-        .unwrap()
-        .to_vec()
+    body["groups"][group]["items"].as_array().unwrap().to_vec()
 }
 
 fn all_items(body: &Value) -> Vec<(String, Value)> {
@@ -291,22 +288,41 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
         behind(today, 2),
     )
     .await;
-    let rem_verify = seed_remediation(
-        &pool,
-        &workspace,
-        "rem-check-verify",
-        "rem-target-verify",
-        "dan-contrib",
-        ahead(today, 10),
-    )
-    .await;
-    sqlx::query(
-        "UPDATE remediation_tasks SET fixed_at = statement_timestamp(), fixed_by = 'dan-contrib'
-         WHERE workspace_id = $1 AND id = $2",
+    let fix_doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+             (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Fix proof', 'internal', 'priya-shah', 'priya-shah', 'fix-doc-1')
+         RETURNING id",
     )
     .bind(&workspace)
-    .bind(rem_verify)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+             (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+              file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 12, 'application/pdf', 'fix.pdf', 'dan-contrib', 'fix-doc-1')",
+    )
+    .bind(&workspace)
+    .bind(fix_doc_id)
+    .bind("c".repeat(64))
     .execute(&pool)
+    .await
+    .unwrap();
+    let rem_verify: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on, fix_document_id, fix_document_version,
+              fixed_by, fixed_at)
+         VALUES ($1, 'review_disposition', 'rem-check-verify', 'dan-contrib', 'priya-shah',
+                 'priya-shah', 'high', $2, $2, $3, 1, 'dan-contrib', statement_timestamp())
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .bind(ahead(today, 10))
+    .bind(fix_doc_id)
+    .fetch_one(&pool)
     .await
     .unwrap();
 
@@ -350,15 +366,27 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
 
     // Acceptance #1: `no_owner` lists exactly the 6 open items without an eligible active owner
     // (and zero setup_step / engagement / finding / acknowledgement items).
-    let (status, no_owner) = call(&app, &format!("{MY_WORK}?scope=no_owner"), Some(&priya), None).await;
+    let (status, no_owner) = call(
+        &app,
+        &format!("{MY_WORK}?scope=no_owner"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{no_owner}");
     assert_eq!(no_owner["scope"], "no_owner");
     assert_eq!(no_owner["dueSoonDays"], 7);
     let no_owner_pairs: BTreeSet<(String, String)> = all_items(&no_owner)
         .into_iter()
         .map(|(_, item)| {
-            assert_eq!(item["ownerActive"], false, "expected ownerActive=false: {item}");
-            assert_eq!(item["canAssignOwner"], true, "expected canAssignOwner=true: {item}");
+            assert_eq!(
+                item["ownerActive"], false,
+                "expected ownerActive=false: {item}"
+            );
+            assert_eq!(
+                item["canAssignOwner"], true,
+                "expected canAssignOwner=true: {item}"
+            );
             assert_eq!(item["owner"]["id"], "departed-op", "{item}");
             assert_eq!(item["owner"]["active"], false, "{item}");
             (
@@ -452,15 +480,25 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
 
     // `scope=everyone` shows individual control_review rows (un-grouped, count=1), hides `engagement`,
     // includes `finding` and `policy_acknowledgement`, and marks `verify_fix` non-assignable.
-    let (status, everyone) = call(&app, &format!("{MY_WORK}?scope=everyone"), Some(&priya), None).await;
+    let (status, everyone) = call(
+        &app,
+        &format!("{MY_WORK}?scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{everyone}");
     let all_ev = all_items(&everyone);
     assert!(!all_ev.iter().any(|(_, i)| i["kind"] == "engagement"));
-    assert!(all_ev.iter().any(|(_, i)| i["kind"] == "finding" && i["owner"]["id"] == "tomas-novak"));
     assert!(
         all_ev
             .iter()
-            .any(|(_, i)| i["kind"] == "policy_acknowledgement" && i["owner"]["id"] == "sofia-rossi")
+            .any(|(_, i)| i["kind"] == "finding" && i["owner"]["id"] == "tomas-novak")
+    );
+    assert!(
+        all_ev.iter().any(
+            |(_, i)| i["kind"] == "policy_acknowledgement" && i["owner"]["id"] == "sofia-rossi"
+        )
     );
     let marcus_ctrl_rows: Vec<Value> = items_in(&everyone, "overdue")
         .into_iter()
@@ -501,11 +539,15 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     assert_eq!(status, StatusCode::OK, "{filtered}");
     for (_, item) in all_items(&filtered) {
         let k = item["kind"].as_str().unwrap();
-        assert!(k == "control_review" || k == "vendor_review", "unexpected {k}");
+        assert!(
+            k == "control_review" || k == "vendor_review",
+            "unexpected {k}"
+        );
     }
 
     // ComplianceManager without Administrator can read `everyone`/`no_owner`, without admin-only kinds.
-    let (status, cm_everyone) = call(&app, &format!("{MY_WORK}?scope=everyone"), Some(&cm), None).await;
+    let (status, cm_everyone) =
+        call(&app, &format!("{MY_WORK}?scope=everyone"), Some(&cm), None).await;
     assert_eq!(status, StatusCode::OK, "{cm_everyone}");
     assert!(
         !cm_everyone["asked"]
@@ -789,7 +831,10 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
         })),
     )
     .await;
-    assert_eq!((status, err), (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})));
+    assert_eq!(
+        (status, err),
+        (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
+    );
 
     // Ineligible owner role -> 422 (Participant cannot own controls; Tester cannot be ER assignee).
     let (status, err) = call(
@@ -807,7 +852,10 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     .await;
     assert_eq!(
         (status, err),
-        (StatusCode::UNPROCESSABLE_ENTITY, json!({"error": "invalid_remediation_owner"}))
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "invalid_remediation_owner"})
+        )
     );
     let (status, err) = call(
         &app,
@@ -862,7 +910,10 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     )
     .await;
     assert_eq!(st_foreign_item, StatusCode::NOT_FOUND);
-    assert_eq!((st_foreign_item, body_foreign_item), (st_missing_item, body_missing_item));
+    assert_eq!(
+        (st_foreign_item, body_foreign_item),
+        (st_missing_item, body_missing_item)
+    );
 
     let (st_foreign_owner, body_foreign_owner) = call(
         &app,
@@ -891,7 +942,13 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
         "ownerMemberId": "marcus-owner",
         "reason": "Reassigning departed member's queue to Marcus.",
     });
-    let (status, created) = call(&app, BULK_ASSIGN, Some(&priya), Some(assign_payload.clone())).await;
+    let (status, created) = call(
+        &app,
+        BULK_ASSIGN,
+        Some(&priya),
+        Some(assign_payload.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["updated"].as_array().unwrap().len(), 5);
     assert_eq!(created["skipped"], json!([]));
@@ -939,8 +996,13 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
     assert_eq!(risk_assigned["updated"].as_array().unwrap().len(), 1);
 
     // Every previously unowned item is now gone from `scope=no_owner`.
-    let (status, no_owner_after) =
-        call(&app, &format!("{MY_WORK}?scope=no_owner"), Some(&priya), None).await;
+    let (status, no_owner_after) = call(
+        &app,
+        &format!("{MY_WORK}?scope=no_owner"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{no_owner_after}");
     assert!(all_items(&no_owner_after).is_empty(), "{no_owner_after}");
 
@@ -1120,7 +1182,13 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     .await;
 
     // Verify `canMoveDueDate` flags in `GET /api/my-work?scope=everyone`.
-    let (status, before) = call(&app, &format!("{MY_WORK}?scope=everyone"), Some(&priya), None).await;
+    let (status, before) = call(
+        &app,
+        &format!("{MY_WORK}?scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{before}");
     let overdue = items_in(&before, "overdue");
     let flag_for = |kind: &str, id: &str| -> bool {
@@ -1155,7 +1223,10 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     .await;
     assert_eq!(
         (status, err),
-        (StatusCode::BAD_REQUEST, json!({"error": "invalid_due_date"}))
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_due_date"})
+        )
     );
 
     // Unsupported kind (`remediation_task`) -> 400 invalid_request.
@@ -1194,7 +1265,13 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
         "dueOn": target_date,
         "reason": "Aligned deadlines with audit kickoff.",
     });
-    let (status, created) = call(&app, BULK_DUE_DATE, Some(&priya), Some(move_payload.clone())).await;
+    let (status, created) = call(
+        &app,
+        BULK_DUE_DATE,
+        Some(&priya),
+        Some(move_payload.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(
         created["updated"],
@@ -1238,7 +1315,13 @@ async fn bulk_move_due_date_updates_movable_items_and_skips_fixed_schedules() {
     );
 
     // Verify all 3 moved items landed in `upcoming` with `dueOn == target_date`.
-    let (status, after) = call(&app, &format!("{MY_WORK}?scope=everyone"), Some(&priya), None).await;
+    let (status, after) = call(
+        &app,
+        &format!("{MY_WORK}?scope=everyone"),
+        Some(&priya),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{after}");
     let upcoming = items_in(&after, "upcoming");
     for (kind, id) in [

@@ -620,7 +620,10 @@ fn sources_for<'a>(
             return None;
         }
         match scope {
-            WorkScope::Mine => source.asks.admits(member).then_some((*source, source.items)),
+            WorkScope::Mine => source
+                .asks
+                .admits(member)
+                .then_some((*source, source.items)),
             WorkScope::Everyone => {
                 let sql = source.everyone_items?;
                 if source.asks == ADMINISTER && !ADMINISTER.admits(member) {
@@ -852,21 +855,21 @@ async fn undecidable_exceptions(
     let active = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
-    let candidates = if active(|kind| {
-        matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence)
-    }) || (scope == WorkScope::Everyone
-        && active(|kind| matches!(kind, WorkKind::ExceptionDecision)))
-    {
-        None
-    } else if active(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
-        Some(
-            exception_decisions::candidate_ids(tx, member, github_installation)
-                .await
-                .map_err(errors::database_unavailable)?,
-        )
-    } else {
-        return Ok(Vec::new());
-    };
+    let candidates =
+        if active(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
+            || (scope == WorkScope::Everyone
+                && active(|kind| matches!(kind, WorkKind::ExceptionDecision)))
+        {
+            None
+        } else if active(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+            Some(
+                exception_decisions::candidate_ids(tx, member, github_installation)
+                    .await
+                    .map_err(errors::database_unavailable)?,
+            )
+        } else {
+            return Ok(Vec::new());
+        };
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
@@ -890,7 +893,8 @@ async fn prepare_inputs(
     };
     let undecidable =
         undecidable_exceptions(state, tx, member, scope, kinds, github_installation).await?;
-    let superseded_follow_ups = if only_group.is_none_or(|state| matches!(state, WorkState::Waiting))
+    let superseded_follow_ups = if only_group
+        .is_none_or(|state| matches!(state, WorkState::Waiting))
         && has_kind(|kind| matches!(kind, WorkKind::ReviewFollowUp))
     {
         review_follow_ups::superseded_ids(state, tx, member, github_installation).await?

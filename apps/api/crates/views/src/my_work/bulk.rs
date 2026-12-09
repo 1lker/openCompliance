@@ -693,11 +693,9 @@ async fn assign_corrective_action_owner(
     per_item_request_id: &str,
     digest: &[u8],
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (task_id, current_rev, status, current_owner, due_on, due_reason) = sqlx::query_as::<
-        _,
-        (Option<i64>, i32, String, String, NaiveDate, Option<String>),
-    >(
-        "SELECT nc.remediation_task_id, latest.revision, latest.status,
+    let (task_id, current_rev, status, current_owner, due_on, due_reason) =
+        sqlx::query_as::<_, (Option<i64>, i32, String, String, NaiveDate, Option<String>)>(
+            "SELECT nc.remediation_task_id, latest.revision, latest.status,
                 latest.owner_member_id, latest.due_on, latest.due_reason
          FROM nonconformities nc
          JOIN LATERAL (
@@ -707,13 +705,13 @@ async fn assign_corrective_action_owner(
              ORDER BY rev.revision DESC LIMIT 1
          ) latest ON TRUE
          WHERE nc.workspace_id = $1 AND nc.id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(nc_id)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(nc_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     if status == "closed" {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
@@ -1185,7 +1183,13 @@ pub async fn bulk_assign_owner(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, batch_outcome(member, result)));
     }
-    require_eligible_owner(&mut tx, &member.workspace_id, &input.owner_member_id, &items).await?;
+    require_eligible_owner(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        &items,
+    )
+    .await?;
     lock_targets(&mut tx, &member, &items).await?;
     let mut result = StoredBatchResult::default();
     for (index, item) in items.iter().copied().enumerate() {
