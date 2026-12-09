@@ -835,7 +835,7 @@ pub(crate) fn privileged_access_approved(
     let admin_principals: Vec<Vec<String>>;
     let has_unapproved: bool;
 
-    match approved_setting {
+    match &approved_setting {
         None => {
             has_unapproved = false;
             let mut all_holders: Vec<&AdminHolder> = holders.values().collect();
@@ -1017,7 +1017,7 @@ fn record_admin_assignment(
                 .unwrap_or(&assignment.principal_id);
             match memberships_by_store_group.get(&(store_id, assignment.principal_id.as_str())) {
                 Some(Ok(members)) => {
-                    for member in *members {
+                    for member in members {
                         if let Some(user) =
                             users_by_store.get(&(store_id, member.user_id.as_str()))
                         {
