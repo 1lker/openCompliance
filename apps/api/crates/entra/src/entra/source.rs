@@ -145,18 +145,29 @@ pub(crate) fn classify_response(status: StatusCode, body: Option<&Value>) -> Sou
 }
 
 /// Microsoft Graph `Prefer` header value opting into evolvable enum members (such as
-/// `restoreSessionStatus::failed` and `protectionPolicyStatus::offboardRequested`/`offboarded`)
+/// `restoreSessionStatus::failed`, `protectionPolicyStatus::offboardRequested`/`offboarded`,
+/// `alertSeverity`/`alertStatus`/`serviceSource`, and `auditLogQueryStatus`/`auditLogRecordType`)
 /// instead of the `unknownFutureValue` sentinel.
 /// Source: <https://learn.microsoft.com/en-us/graph/best-practices-concept#handling-future-members-in-evolvable-enumerations>
 pub(crate) const PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS: &str = "include-unknown-enum-members";
 
-/// Whether a Microsoft Graph v1.0 request targets the Microsoft 365 Backup Storage API
-/// (`/v1.0/solutions/backupRestore` or any sub-resource or pagination link beneath it).
+/// Whether a Microsoft Graph v1.0 request targets a route that uses evolvable enumerations
+/// (`/v1.0/solutions/backupRestore`, `/v1.0/security/alerts_v2`, or
+/// `/v1.0/security/auditLog/queries`, including any sub-resource or pagination link beneath them).
 pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix(&format!("{GRAPH}/solutions/backupRestore")) else {
+    let Some(path) = url.strip_prefix(GRAPH) else {
         return false;
     };
-    rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')
+    [
+        "/solutions/backupRestore",
+        "/security/alerts_v2",
+        "/security/auditLog/queries",
+    ]
+    .iter()
+    .any(|prefix| {
+        path.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/') || rest.starts_with('?'))
+    })
 }
 
 /// Microsoft Graph with a short-lived bearer token.
@@ -171,7 +182,7 @@ impl Graph {
     }
 
     /// Builds one GET request against Microsoft Graph v1.0, rejecting non-Graph hosts and adding
-    /// `Prefer: include-unknown-enum-members` on Microsoft 365 Backup Storage routes.
+    /// `Prefer: include-unknown-enum-members` on routes with evolvable enumerations.
     pub(crate) fn build_request(&self, url: &str) -> Result<reqwest::Request, SourceError> {
         // A next link names its own host; only Microsoft Graph receives the token.
         if !url.starts_with(&format!("{GRAPH}/")) {
@@ -257,7 +268,10 @@ mod tests {
     use reqwest::StatusCode;
     use serde_json::json;
 
-    use super::{SourceError, classify, classify_response};
+    use super::{
+        GRAPH, Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, SourceError, classify,
+        classify_response, needs_unknown_enum_members_header,
+    };
     use crate::connector_contract::CoverageReason;
 
     #[test]
@@ -379,5 +393,60 @@ mod tests {
             classify(StatusCode::SERVICE_UNAVAILABLE),
             SourceError::Unavailable
         );
+    }
+
+    #[test]
+    fn evolvable_enum_header_applies_only_to_backup_alerts_v2_and_audit_log_queries() {
+        for url in [
+            format!("{GRAPH}/solutions/backupRestore"),
+            format!("{GRAPH}/solutions/backupRestore/protectionPolicies?$skiptoken=next"),
+            format!("{GRAPH}/security/alerts_v2"),
+            format!("{GRAPH}/security/alerts_v2?$filter=status%20ne%20%27resolved%27"),
+            format!("{GRAPH}/security/alerts_v2/alert-1"),
+            format!("{GRAPH}/security/auditLog/queries"),
+            format!("{GRAPH}/security/auditLog/queries?$filter=status%20eq%20%27succeeded%27"),
+            format!(
+                "{GRAPH}/security/auditLog/queries/11111111-2222-4333-8444-555555555555/records?$select=id,service,createdDateTime"
+            ),
+        ] {
+            assert!(
+                needs_unknown_enum_members_header(&url),
+                "expected Prefer header on {url}"
+            );
+            let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned());
+            let request = graph.build_request(&url).unwrap();
+            assert_eq!(
+                request
+                    .headers()
+                    .get("Prefer")
+                    .and_then(|value| value.to_str().ok()),
+                Some(PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS),
+                "missing Prefer header on built request for {url}"
+            );
+        }
+
+        for url in [
+            format!("{GRAPH}/admin/sharepoint/settings"),
+            format!("{GRAPH}/security/secureScores?$top=1"),
+            format!("{GRAPH}/security/secureScoreControlProfiles"),
+            format!("{GRAPH}/security/alerts_v2_other"),
+            format!("{GRAPH}/security/auditLog/queriesOther"),
+            format!("{GRAPH}/users"),
+            "https://graph.example.com/v1.0/security/alerts_v2".to_owned(),
+            "https://graph.example.com/v1.0/security/auditLog/queries".to_owned(),
+        ] {
+            assert!(
+                !needs_unknown_enum_members_header(&url),
+                "unexpected Prefer header on {url}"
+            );
+            if url.starts_with(&format!("{GRAPH}/")) {
+                let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned());
+                let request = graph.build_request(&url).unwrap();
+                assert!(
+                    request.headers().get("Prefer").is_none(),
+                    "unexpected Prefer header on built request for {url}"
+                );
+            }
+        }
     }
 }

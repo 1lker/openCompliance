@@ -18,9 +18,10 @@ use crate::{
     entra::{
         Config as EntraConfig, Credentials as EntraCredentials,
         collect::{
-            Held as EntraHeld, Holding as EntraHolding, PrincipalKind as EntraPrincipalKind,
-            Read as EntraRead, Registration as EntraRegistration,
-            RoleDefinition as EntraRoleDefinition, Scope as EntraScope,
+            AuditLogActivityCollection as EntraAuditLogActivityCollection, Held as EntraHeld,
+            Holding as EntraHolding, PrincipalKind as EntraPrincipalKind, Read as EntraRead,
+            Registration as EntraRegistration, RoleDefinition as EntraRoleDefinition,
+            Scope as EntraScope, SecureScoreProfiles as EntraSecureScoreProfiles,
             SharePointDomainRestrictionMode as EntraSharePointDomainRestrictionMode,
             SharePointSharingCapability as EntraSharePointSharingCapability,
             SharePointTenantSettings as EntraSharePointTenantSettings, Snapshot as EntraSnapshot,
@@ -208,6 +209,11 @@ fn entra_snapshot(
             is_unmanaged_sync_app_for_tenant_restricted: Some(true),
             idle_session_sign_out_enabled: Some(true),
         }),
+        security_alerts: entra_read_ok(Vec::new()),
+        security_alerts_unfinished: Vec::new(),
+        secure_score: entra_read_ok(None),
+        secure_score_profiles: entra_read_ok(EntraSecureScoreProfiles::default()),
+        audit_log_activity: entra_read_ok(EntraAuditLogActivityCollection::default()),
     }
 }
 

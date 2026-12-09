@@ -243,6 +243,11 @@ fn unread_snapshot(config: &Config, error: AuthError, now: chrono::DateTime<Utc>
         backup_policies: failed_read(error, now),
         backup_restore_sessions: failed_read(error, now),
         sharepoint_settings: failed_read(error, now),
+        security_alerts: failed_read(error, now),
+        security_alerts_unfinished: Vec::new(),
+        secure_score: failed_read(error, now),
+        secure_score_profiles: failed_read(error, now),
+        audit_log_activity: failed_read(error, now),
     }
 }
 

@@ -19,10 +19,12 @@ use crate::{
     entra::{
         Config, Credentials,
         collect::{
-            BackupProtectionPolicy, BackupRestoreSession, BackupServiceStatus, BackupWorkload,
-            Device, Held, Holding, PrincipalKind, Read, Registration, Scope,
-            SharePointDomainRestrictionMode, SharePointSharingCapability, SharePointTenantSettings,
-            Snapshot, User,
+            AuditLogActivityCollection, AuditLogQuery, AuditLogRecord, BackupProtectionPolicy,
+            BackupRestoreSession, BackupServiceStatus, BackupWorkload, Device, Held, Holding,
+            PrincipalKind, Read, Registration, Scope, SecureScoreControlProfile,
+            SecureScoreControlScore, SecureScoreProfiles, SecureScoreSnapshot, SecurityAlert,
+            SecurityAlertSeverity, SecurityAlertStatus, SharePointDomainRestrictionMode,
+            SharePointSharingCapability, SharePointTenantSettings, Snapshot, User,
         },
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
         rules as entra_rules, run, schedule,
@@ -231,6 +233,68 @@ fn compliant() -> Snapshot {
             is_unmanaged_sync_app_for_tenant_restricted: Some(true),
             idle_session_sign_out_enabled: Some(true),
         }),
+        security_alerts: observed(vec![SecurityAlert {
+            id: "alert-recent-1".into(),
+            title: Some("Suspicious sign-in investigated".into()),
+            severity: Some(SecurityAlertSeverity::High),
+            status: Some(SecurityAlertStatus::InProgress),
+            service_source: Some("microsoftDefenderForIdentity".into()),
+            created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+            created_at_unparseable: false,
+            last_update_at: Some(Utc::now() - chrono::Duration::minutes(10)),
+            assigned_to: Some("secops@northwind.example".into()),
+        }]),
+        security_alerts_unfinished: Vec::new(),
+        secure_score: observed(Some(SecureScoreSnapshot {
+            created_at: Some(Utc::now() - chrono::Duration::hours(2)),
+            created_at_unparseable: false,
+            enabled_services: vec!["HasExchange".into(), "HasSharePoint".into()],
+            control_scores: vec![SecureScoreControlScore {
+                control_name: "mfa_admin".into(),
+                score_millis: Some(10_000),
+                corrupt_score: false,
+                control_category: Some("Identity".into()),
+            }],
+            duplicate_control_conflict: false,
+        })),
+        secure_score_profiles: observed(SecureScoreProfiles {
+            profiles: vec![SecureScoreControlProfile {
+                id: "mfa_admin".into(),
+                title: Some("Require MFA for administrative roles".into()),
+                service: Some("AzureAD".into()),
+                max_score_millis: Some(10_000),
+                corrupt_max_score: false,
+                deprecated: false,
+            }],
+            duplicate_profile_conflict: false,
+        }),
+        audit_log_activity: observed(AuditLogActivityCollection {
+            queries: vec![AuditLogQuery {
+                id: "11111111-2222-4333-8444-555555555555".into(),
+                display_name: Some("Recent M365 activity".into()),
+                status: "succeeded".into(),
+                filter_start_at: Some(Utc::now() - chrono::Duration::days(7)),
+                filter_end_at: Some(Utc::now() - chrono::Duration::minutes(5)),
+                is_record_count_limit_exceeded: false,
+            }],
+            scanned_query_ids: vec!["11111111-2222-4333-8444-555555555555".into()],
+            records: vec![
+                AuditLogRecord {
+                    id: "rec-exch-1".into(),
+                    service: Some("Exchange".into()),
+                    workload: Some("exchange"),
+                    created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                    created_at_unparseable: false,
+                },
+                AuditLogRecord {
+                    id: "rec-sp-1".into(),
+                    service: Some("SharePoint".into()),
+                    workload: Some("sharepoint"),
+                    created_at: Some(Utc::now() - chrono::Duration::hours(1)),
+                    created_at_unparseable: false,
+                },
+            ],
+        }),
     }
 }
 
@@ -420,6 +484,7 @@ mod microsoft {
     use super::{GLOBAL_ADMIN, PRIYA, TENANT};
 
     pub(super) const BEARER: &str = "synthetic-graph-bearer-token-for-test-only";
+    const AUDIT_QUERY_ID: &str = "11111111-2222-4333-8444-555555555555";
     const HOSTS: [&str; 2] = ["login.microsoftonline.com", "graph.microsoft.com"];
 
     pub(super) struct Microsoft {
@@ -493,6 +558,62 @@ mod microsoft {
                 "isRequireAcceptingUserToMatchInvitedUserEnabled": true,
                 "isUnmanagedSyncAppForTenantRestricted": true,
                 "idleSessionSignOut": { "isEnabled": true }
+            })
+        } else if method == "GET" && path == graph("security/alerts_v2") {
+            json!({
+                "value": [{
+                    "id": "alert-mock-1",
+                    "title": "Suspicious sign-in",
+                    "severity": "high",
+                    "status": "inProgress",
+                    "serviceSource": "microsoftDefenderForIdentity",
+                    "createdDateTime": "2026-12-08T10:00:00Z",
+                    "lastUpdateDateTime": "2026-12-08T11:00:00Z",
+                    "assignedTo": "secops@northwind.example"
+                }]
+            })
+        } else if method == "GET" && path == graph("security/secureScores") {
+            json!({
+                "value": [{
+                    "createdDateTime": "2026-12-08T00:00:00Z",
+                    "enabledServices": ["HasExchange", "HasSharePoint"],
+                    "controlScores": [{
+                        "controlName": "mfa_admin",
+                        "score": 10.0,
+                        "controlCategory": "Identity"
+                    }]
+                }]
+            })
+        } else if method == "GET" && path == graph("security/secureScoreControlProfiles") {
+            json!({
+                "value": [{
+                    "id": "mfa_admin",
+                    "title": "Require MFA for administrative roles",
+                    "service": "AzureAD",
+                    "maxScore": 10.0,
+                    "deprecated": false
+                }]
+            })
+        } else if method == "GET" && path == graph("security/auditLog/queries") {
+            json!({
+                "value": [{
+                    "id": AUDIT_QUERY_ID,
+                    "displayName": "Weekly M365 activity",
+                    "status": "succeeded",
+                    "filterStartDateTime": "2026-12-01T00:00:00Z",
+                    "filterEndDateTime": "2026-12-08T00:00:00Z",
+                    "isRecordCountLimitExceeded": false
+                }]
+            })
+        } else if method == "GET"
+            && path == graph(&format!("security/auditLog/queries/{AUDIT_QUERY_ID}/records"))
+        {
+            json!({
+                "value": [{
+                    "id": "rec-mock-1",
+                    "service": "Exchange",
+                    "createdDateTime": "2026-12-07T12:00:00Z"
+                }]
             })
         } else {
             return (
@@ -742,6 +863,44 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .filter(|request| request.starts_with("GET /v1.0/admin/sharepoint/settings"))
         .collect();
     assert_eq!(sharepoint_requests.len(), 2);
+    assert!(sharepoint_requests.iter().all(|request| {
+        !request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
+    let alerts_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/security/alerts_v2"))
+        .collect();
+    assert_eq!(alerts_requests.len(), 2);
+    assert!(alerts_requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
+    let secure_score_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| {
+            request.starts_with("GET /v1.0/security/secureScores")
+                || request.starts_with("GET /v1.0/security/secureScoreControlProfiles")
+        })
+        .collect();
+    assert_eq!(secure_score_requests.len(), 4);
+    assert!(secure_score_requests.iter().all(|request| {
+        !request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
+    let audit_log_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/security/auditLog/queries"))
+        .collect();
+    assert_eq!(audit_log_requests.len(), 4);
+    assert!(audit_log_requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
     assert!(
         requests
             .iter()
@@ -1195,7 +1354,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn m365_sharepoint_sharing_check_records_with_workspace_settings_and_replays_offline() {
+async fn m365_checks_record_with_workspace_settings_and_replay_offline() {
     use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
 
     let (pool, state) = setup().await;
@@ -1203,25 +1362,86 @@ async fn m365_sharepoint_sharing_check_records_with_workspace_settings_and_repla
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
     let settings = settings_for(&workspace);
 
-    let mut tx = pool.begin().await.unwrap();
-    let m365_rule = entra_rules::M365_PARAMETERS[0];
-    for (param_idx, label) in [(0, "Authenticated-Guests-Only"), (1, "Allow-List"), (2, "TRUE")] {
+    async fn apply_m365(
+        tx: &mut sqlx::PgConnection,
+        workspace: &str,
+        rule_idx: usize,
+        param_idx: usize,
+        value: SettingValue,
+    ) {
+        let rule = entra_rules::M365_PARAMETERS[rule_idx];
+        let param = &rule.parameters[param_idx];
         test_settings::change(
-            &mut tx,
-            &workspace,
-            m365_rule.rule_id,
-            &m365_rule.parameters[param_idx],
-            Change::Operator {
-                value: SettingValue::Label {
-                    label: label.into(),
-                },
-            },
+            tx,
+            workspace,
+            rule.rule_id,
+            param,
+            Change::Operator { value },
             "priya",
         )
         .await
         .unwrap()
         .unwrap();
     }
+
+    let mut tx = pool.begin().await.unwrap();
+    // Rule 1: SharePoint external sharing
+    for (param_idx, label) in [(0, "Authenticated-Guests-Only"), (1, "Allow-List"), (2, "TRUE")] {
+        apply_m365(
+            &mut tx,
+            &workspace,
+            0,
+            param_idx,
+            SettingValue::Label {
+                label: label.into(),
+            },
+        )
+        .await;
+    }
+    // Rule 2: Security alerts triage
+    apply_m365(
+        &mut tx,
+        &workspace,
+        1,
+        0,
+        SettingValue::Names {
+            names: vec!["High".into(), "Medium".into()],
+        },
+    )
+    .await;
+    apply_m365(
+        &mut tx,
+        &workspace,
+        1,
+        1,
+        SettingValue::Label { label: "24".into() },
+    )
+    .await;
+    // Rule 3: Secure Score controls
+    apply_m365(
+        &mut tx,
+        &workspace,
+        2,
+        0,
+        SettingValue::Names {
+            names: vec!["MFA_Admin".into()],
+        },
+    )
+    .await;
+    apply_m365(&mut tx, &workspace, 2, 1, SettingValue::Days { days: 7 }).await;
+    // Rule 4: Purview Unified Audit Log activity
+    apply_m365(
+        &mut tx,
+        &workspace,
+        3,
+        0,
+        SettingValue::Names {
+            names: vec!["Exchange".into(), "SharePoint".into()],
+        },
+    )
+    .await;
+    apply_m365(&mut tx, &workspace, 3, 1, SettingValue::Days { days: 7 }).await;
+
     let resolved_e8 = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace)
         .await
         .unwrap();
@@ -1232,7 +1452,7 @@ async fn m365_sharepoint_sharing_check_records_with_workspace_settings_and_repla
 
     let claim = requested(&pool, &settings).await;
     let run_results = run::results_of_all(&compliant(), &settings, &resolved_e8, &resolved_m365);
-    assert_eq!(run_results.additional.len(), 6);
+    assert_eq!(run_results.additional.len(), 9);
     let summary = run::record_run_all(&pool, &settings, &claim, &run_results, None)
         .await
         .unwrap();
@@ -1247,43 +1467,50 @@ async fn m365_sharepoint_sharing_check_records_with_workspace_settings_and_repla
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(records.len(), 7, "{records:?}");
+    assert_eq!(records.len(), 10, "{records:?}");
 
-    let (_, check_id) = records
-        .iter()
-        .find(|(rule_id, _)| rule_id == entra_rules::M365_SHAREPOINT_EXTERNAL_SHARING.id)
-        .expect("missing recorded SharePoint external sharing check");
-    let payload: crate::checks::export::ExportRequest =
-        serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
-    let exported = serving(
-        &state.access,
-        Method::POST,
-        "/checks/{id}/connector-record",
-        crate::connector_record::export(
-            State(state.clone()),
-            axum::extract::Path(check_id.clone()),
-            operator.clone(),
-            Ok(Json(payload)),
-        ),
-    )
-    .await
-    .map_err(|err| err.status())
-    .unwrap();
-    assert_eq!(exported.status(), StatusCode::OK);
-    let digest = exported.headers()["x-content-sha256"]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+    for rule in entra_rules::M365_RULES {
+        let (_, check_id) = records
+            .iter()
+            .find(|(rule_id, _)| rule_id == rule.id)
+            .unwrap_or_else(|| panic!("missing recorded M365 check for {}", rule.id));
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
         .await
+        .map_err(|err| err.status())
         .unwrap();
-    let verified = crate::connector_contract::portable::verify_judged(
-        &bytes[..],
-        &digest,
-        crate::test_catalog::replayable_rules(),
-        &crate::test_catalog::replay_judges(),
-    )
-    .unwrap();
-    assert_eq!(verified.check_id, *check_id);
-    assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
+        assert_eq!(exported.status(), StatusCode::OK, "{}", rule.id);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let verified = crate::connector_contract::portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(verified.check_id, *check_id);
+        assert_eq!(
+            verified.outcome,
+            crate::connector_contract::Outcome::Passed,
+            "{}",
+            rule.id
+        );
+    }
 }

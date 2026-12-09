@@ -48,6 +48,102 @@ pub const SHAREPOINT_ONLINE_LICENCE: &str = "Microsoft 365 plan with SharePoint 
 pub const SHAREPOINT_SETTINGS_URL: &str =
     "https://graph.microsoft.com/v1.0/admin/sharepoint/settings";
 
+/// Application permission required to list Microsoft 365 and Defender XDR security alerts
+/// (`GET /v1.0/security/alerts_v2`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2?view=graph-rest-1.0>
+pub const SECURITY_ALERT_READ: &str = "SecurityAlert.Read.All";
+
+/// Licence requirement for Microsoft Graph `GET /v1.0/security/alerts_v2`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
+pub const DEFENDER_XDR_LICENCE: &str = "Microsoft Defender XDR / Microsoft 365 Defender";
+
+/// Microsoft Graph v1.0 endpoint listing unresolved Microsoft 365 / Defender XDR security alerts
+/// (`GET` only, paged via `@odata.nextLink` using Graph's default page size).
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
+pub const SECURITY_ALERTS_V2_URL: &str = "https://graph.microsoft.com/v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27&$select=id,title,severity,status,serviceSource,createdDateTime,lastUpdateDateTime,assignedTo";
+
+/// Application permission required to read Microsoft Secure Score snapshots and control profiles
+/// (`GET /v1.0/security/secureScores` and `GET /v1.0/security/secureScoreControlProfiles`).
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/security-list-securescores?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/security-list-securescorecontrolprofiles?view=graph-rest-1.0>
+pub const SECURITY_EVENTS_READ: &str = "SecurityEvents.Read.All";
+
+/// Licence requirement for Microsoft Graph Secure Score APIs.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/securescore?view=graph-rest-1.0>
+pub const SECURE_SCORE_LICENCE: &str = "Microsoft 365 tenant with Microsoft Secure Score";
+
+/// Microsoft Graph v1.0 endpoint returning the latest daily Microsoft Secure Score snapshot
+/// (`$top=1` is directly documented in Microsoft Learn's `list secureScores` example).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-securescores?view=graph-rest-1.0>
+pub const SECURE_SCORES_LATEST_URL: &str =
+    "https://graph.microsoft.com/v1.0/security/secureScores?$top=1";
+
+/// Microsoft Graph v1.0 endpoint listing Microsoft Secure Score control profiles (`GET` only,
+/// paged via `@odata.nextLink`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-securescorecontrolprofiles?view=graph-rest-1.0>
+pub const SECURE_SCORE_CONTROL_PROFILES_URL: &str =
+    "https://graph.microsoft.com/v1.0/security/secureScoreControlProfiles";
+
+/// Application permissions required to read Microsoft Purview Unified Audit Log search queries and
+/// per-workload records (`GET /v1.0/security/auditLog/queries` and `.../records`).
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
+pub const AUDIT_LOGS_QUERY_EXCHANGE: &str = "AuditLogsQuery-Exchange.Read.All";
+pub const AUDIT_LOGS_QUERY_SHAREPOINT: &str = "AuditLogsQuery-SharePoint.Read.All";
+pub const AUDIT_LOGS_QUERY_ONEDRIVE: &str = "AuditLogsQuery-OneDrive.Read.All";
+pub const AUDIT_LOGS_QUERY_ENTRA: &str = "AuditLogsQuery-Entra.Read.All";
+
+/// Licence and cloud requirement for Microsoft Graph Purview Unified Audit Log query APIs.
+/// Source: <https://learn.microsoft.com/en-us/purview/audit-solutions-overview>
+pub const PURVIEW_AUDIT_LICENCE: &str = "Microsoft Purview Audit (Standard: 180-day default, off by default on Business plans; Premium: 1-year default on E5/Purview Suite); global cloud only";
+
+/// Microsoft Graph v1.0 endpoint listing succeeded Microsoft Purview Unified Audit Log queries
+/// visible to the current app registration authentication context (`GET` only, paged via
+/// `@odata.nextLink`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-1.0>
+pub const AUDIT_LOG_QUERIES_URL: &str = "https://graph.microsoft.com/v1.0/security/auditLog/queries?$filter=status%20eq%20%27succeeded%27&$select=id,displayName,status,filterStartDateTime,filterEndDateTime,isRecordCountLimitExceeded";
+
+/// Base URL for Microsoft Graph v1.0 Purview Unified Audit Log queries.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
+pub const AUDIT_LOG_QUERIES_BASE_URL: &str =
+    "https://graph.microsoft.com/v1.0/security/auditLog/queries";
+
+/// Compact `$select` query for `GET /v1.0/security/auditLog/queries/{id}/records` that omits large
+/// `auditData` blobs so record listing stays bounded inside the run lease.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
+pub const AUDIT_LOG_QUERY_RECORDS_SELECT: &str = "$select=id,service,createdDateTime";
+
+/// Canonical Microsoft 365 Purview Unified Audit Log workload keys.
+pub const M365_AUDIT_WORKLOADS: [&str; 4] = ["exchange", "sharepoint", "onedrive", "entra"];
+
+/// Normalizes a Microsoft Graph `auditLogRecord.service` value into a canonical workload key
+/// (`"exchange"`, `"sharepoint"`, `"onedrive"`, or `"entra"`), or `None` for other services.
+pub fn normalize_audit_log_service(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("exchange") || trimmed.eq_ignore_ascii_case("exchangeonline") {
+        Some("exchange")
+    } else if trimmed.eq_ignore_ascii_case("sharepoint")
+        || trimmed.eq_ignore_ascii_case("sharepointonline")
+    {
+        Some("sharepoint")
+    } else if trimmed.eq_ignore_ascii_case("onedrive")
+        || trimmed.eq_ignore_ascii_case("onedriveforbusiness")
+    {
+        Some("onedrive")
+    } else if trimmed.eq_ignore_ascii_case("azureactivedirectory")
+        || trimmed.eq_ignore_ascii_case("entra")
+        || trimmed.eq_ignore_ascii_case("microsoftentraid")
+    {
+        Some("entra")
+    } else {
+        None
+    }
+}
+
 /// ISM-1407 ("Use latest or previous operating system release") and ISM-1501 ("Replace
 /// vendor-unsupported operating systems") state no number of days for `approximateLastSignInDateTime`
 /// to distinguish active from stale Microsoft Entra directory devices. Left unset so the test

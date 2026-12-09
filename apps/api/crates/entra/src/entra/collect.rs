@@ -12,7 +12,12 @@ use serde_json::Value;
 
 use super::{
     Config,
-    constants::{DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY, SHAREPOINT_SETTINGS_URL},
+    constants::{
+        AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, AUDIT_LOG_QUERY_RECORDS_SELECT,
+        DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY, M365_AUDIT_WORKLOADS,
+        SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
+        SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
+    },
     source::{Fetch, GRAPH, SourceError, list_all},
     valid_guid,
 };
@@ -298,6 +303,186 @@ pub struct SharePointTenantSettings {
     pub idle_session_sign_out_enabled: Option<bool>,
 }
 
+/// Microsoft Graph `security.alertSeverity` values from `GET /v1.0/security/alerts_v2`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SecurityAlertSeverity {
+    High,
+    Medium,
+    Low,
+    Informational,
+    Unknown,
+    UnknownFutureValue,
+}
+
+impl SecurityAlertSeverity {
+    /// Canonical severity key for the four classifiable severities, or `None` for unknown/future
+    /// severities that must fail closed in `unclassified_alerts`.
+    pub fn canonical_str(self) -> Option<&'static str> {
+        match self {
+            Self::High => Some("high"),
+            Self::Medium => Some("medium"),
+            Self::Low => Some("low"),
+            Self::Informational => Some("informational"),
+            Self::Unknown | Self::UnknownFutureValue => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Informational => "informational",
+            Self::Unknown => "unknown",
+            Self::UnknownFutureValue => "unknownFutureValue",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("high") {
+            Self::High
+        } else if trimmed.eq_ignore_ascii_case("medium") {
+            Self::Medium
+        } else if trimmed.eq_ignore_ascii_case("low") {
+            Self::Low
+        } else if trimmed.eq_ignore_ascii_case("informational") {
+            Self::Informational
+        } else if trimmed.eq_ignore_ascii_case("unknown") {
+            Self::Unknown
+        } else {
+            // Includes explicit `unknownFutureValue` and any future evolvable enum member returned
+            // when `Prefer: include-unknown-enum-members` is set; all fail closed as unclassified.
+            Self::UnknownFutureValue
+        }
+    }
+}
+
+/// Microsoft Graph `security.alertStatus` values from `GET /v1.0/security/alerts_v2`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecurityAlertStatus {
+    Unknown,
+    New,
+    InProgress,
+    Resolved,
+    UnknownFutureValue,
+}
+
+impl SecurityAlertStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::New => "new",
+            Self::InProgress => "inProgress",
+            Self::Resolved => "resolved",
+            Self::UnknownFutureValue => "unknownFutureValue",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("unknown") {
+            Self::Unknown
+        } else if trimmed.eq_ignore_ascii_case("new") {
+            Self::New
+        } else if trimmed.eq_ignore_ascii_case("inProgress") {
+            Self::InProgress
+        } else if trimmed.eq_ignore_ascii_case("resolved") {
+            Self::Resolved
+        } else {
+            Self::UnknownFutureValue
+        }
+    }
+}
+
+/// One Microsoft 365 / Defender XDR security alert from `GET /v1.0/security/alerts_v2`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-alert?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecurityAlert {
+    pub id: String,
+    pub title: Option<String>,
+    pub severity: Option<SecurityAlertSeverity>,
+    pub status: Option<SecurityAlertStatus>,
+    pub service_source: Option<String>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub created_at_unparseable: bool,
+    pub last_update_at: Option<DateTime<Utc>>,
+    pub assigned_to: Option<String>,
+}
+
+/// One control score entry inside a Microsoft Secure Score snapshot (`controlScores[]`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/controlscore?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecureScoreControlScore {
+    pub control_name: String,
+    pub score_millis: Option<u64>,
+    pub corrupt_score: bool,
+    pub control_category: Option<String>,
+}
+
+/// Latest Microsoft Secure Score daily posture snapshot from `GET /v1.0/security/secureScores?$top=1`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/securescore?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecureScoreSnapshot {
+    pub created_at: Option<DateTime<Utc>>,
+    pub created_at_unparseable: bool,
+    pub enabled_services: Vec<String>,
+    pub control_scores: Vec<SecureScoreControlScore>,
+    pub duplicate_control_conflict: bool,
+}
+
+/// One Microsoft Secure Score control profile from `GET /v1.0/security/secureScoreControlProfiles`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/securescorecontrolprofile?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecureScoreControlProfile {
+    pub id: String,
+    pub title: Option<String>,
+    pub service: Option<String>,
+    pub max_score_millis: Option<u64>,
+    pub corrupt_max_score: bool,
+    pub deprecated: bool,
+}
+
+/// All Microsoft Secure Score control profiles listed from `GET /v1.0/security/secureScoreControlProfiles`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SecureScoreProfiles {
+    pub profiles: Vec<SecureScoreControlProfile>,
+    pub duplicate_profile_conflict: bool,
+}
+
+/// One succeeded Microsoft Purview Unified Audit Log query from `GET /v1.0/security/auditLog/queries`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-auditlogquery?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditLogQuery {
+    pub id: String,
+    pub display_name: Option<String>,
+    pub status: String,
+    pub filter_start_at: Option<DateTime<Utc>>,
+    pub filter_end_at: Option<DateTime<Utc>>,
+    pub is_record_count_limit_exceeded: bool,
+}
+
+/// One Purview Unified Audit Log record from `GET /v1.0/security/auditLog/queries/{id}/records`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/security-auditlogrecord?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditLogRecord {
+    pub id: String,
+    pub service: Option<String>,
+    pub workload: Option<&'static str>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub created_at_unparseable: bool,
+}
+
+/// Collected Purview Unified Audit Log queries and scanned records (`GET` only).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuditLogActivityCollection {
+    pub queries: Vec<AuditLogQuery>,
+    pub scanned_query_ids: Vec<String>,
+    pub records: Vec<AuditLogRecord>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub tenant_id: String,
@@ -329,6 +514,17 @@ pub struct Snapshot {
     pub backup_restore_sessions: Read<Vec<BackupRestoreSession>>,
     /// Tenant-wide SharePoint and OneDrive sharing settings (`GET /v1.0/admin/sharepoint/settings`).
     pub sharepoint_settings: Read<SharePointTenantSettings>,
+    /// Unresolved Microsoft 365 / Defender XDR security alerts (`GET /v1.0/security/alerts_v2`).
+    pub security_alerts: Read<Vec<SecurityAlert>>,
+    /// Alerts read before a pagination or transport gap on `GET /v1.0/security/alerts_v2`.
+    pub security_alerts_unfinished: Vec<SecurityAlert>,
+    /// Latest daily Microsoft Secure Score snapshot (`GET /v1.0/security/secureScores?$top=1`);
+    /// `Ok(None)` when Graph returns `200 OK` with an empty `value` array (no snapshot / unlicensed).
+    pub secure_score: Read<Option<SecureScoreSnapshot>>,
+    /// Microsoft Secure Score control profiles (`GET /v1.0/security/secureScoreControlProfiles`).
+    pub secure_score_profiles: Read<SecureScoreProfiles>,
+    /// Microsoft Purview Unified Audit Log succeeded queries and scanned records (`GET` only).
+    pub audit_log_activity: Read<AuditLogActivityCollection>,
 }
 
 pub(crate) fn roles_url() -> String {
@@ -387,6 +583,37 @@ pub(crate) fn backup_restore_sessions_url() -> String {
 /// Source: <https://learn.microsoft.com/en-us/graph/api/sharepointsettings-get?view=graph-rest-1.0>
 pub(crate) fn sharepoint_settings_url() -> String {
     SHAREPOINT_SETTINGS_URL.to_owned()
+}
+
+/// Microsoft Graph v1.0 unresolved security alerts endpoint (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2?view=graph-rest-1.0>
+pub(crate) fn security_alerts_v2_url() -> String {
+    SECURITY_ALERTS_V2_URL.to_owned()
+}
+
+/// Microsoft Graph v1.0 latest Secure Score snapshot endpoint (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-securescores?view=graph-rest-1.0>
+pub(crate) fn secure_scores_latest_url() -> String {
+    SECURE_SCORES_LATEST_URL.to_owned()
+}
+
+/// Microsoft Graph v1.0 Secure Score control profiles endpoint (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-list-securescorecontrolprofiles?view=graph-rest-1.0>
+pub(crate) fn secure_score_control_profiles_url() -> String {
+    SECURE_SCORE_CONTROL_PROFILES_URL.to_owned()
+}
+
+/// Microsoft Graph v1.0 succeeded Purview Unified Audit Log queries endpoint (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditcoreroot-list-auditlogqueries?view=graph-rest-1.0>
+pub(crate) fn audit_log_queries_url() -> String {
+    AUDIT_LOG_QUERIES_URL.to_owned()
+}
+
+/// Microsoft Graph v1.0 Purview Unified Audit Log records endpoint for one validated query GUID
+/// (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
+pub(crate) fn audit_log_query_records_url(id: &str) -> String {
+    format!("{AUDIT_LOG_QUERIES_BASE_URL}/{id}/records?{AUDIT_LOG_QUERY_RECORDS_SELECT}")
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -858,6 +1085,421 @@ pub(crate) fn parse_sharepoint_settings(
     })
 }
 
+fn parse_optional_string(body: &Value, key: &str) -> Result<Option<String>, SourceError> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) => {
+            let trimmed = raw.trim();
+            Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+        }
+        Some(_) => Err(SourceError::Unavailable),
+    }
+}
+
+fn parse_strict_optional_timestamp(
+    body: &Value,
+    key: &str,
+) -> Result<Option<DateTime<Utc>>, SourceError> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Err(SourceError::Unavailable);
+            }
+            DateTime::parse_from_rfc3339(trimmed)
+                .map(|dt| Some(dt.with_timezone(&Utc)))
+                .map_err(|_| SourceError::Unavailable)
+        }
+        Some(_) => Err(SourceError::Unavailable),
+    }
+}
+
+/// Converts a finite non-negative Microsoft Secure Score float in `0.0..=1_000_000_000.0` to exact
+/// integer thousandths (`round()` avoids IEEE-754 truncation like `0.29 * 1000.0 -> 289`).
+pub(crate) fn float_to_score_millis(val: f64) -> Option<u64> {
+    if val.is_finite() && (0.0..=1_000_000_000.0).contains(&val) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        Some((val * 1000.0).round() as u64)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn parse_score_millis(value: Option<&Value>) -> (Option<u64>, bool) {
+    match value {
+        None | Some(Value::Null) => (None, false),
+        Some(Value::Number(num)) => match num.as_f64().and_then(float_to_score_millis) {
+            Some(millis) => (Some(millis), false),
+            None => (None, true),
+        },
+        Some(_) => (None, true),
+    }
+}
+
+pub(crate) fn parse_security_alerts(items: &[Value]) -> Result<Vec<SecurityAlert>, SourceError> {
+    let mut seen_ids = BTreeSet::new();
+    let mut alerts = Vec::with_capacity(items.len());
+    for item in items {
+        if !item.is_object() {
+            return Err(SourceError::Unavailable);
+        }
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        if !seen_ids.insert(id.clone()) {
+            continue;
+        }
+        let severity = match item.get("severity") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => Some(SecurityAlertSeverity::parse_graph(raw)),
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        let status = match item.get("status") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => Some(SecurityAlertStatus::parse_graph(raw)),
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        let title = parse_optional_string(item, "title")?;
+        let service_source = parse_optional_string(item, "serviceSource")?;
+        let assigned_to = parse_optional_string(item, "assignedTo")?;
+        let (created_at, created_at_unparseable) =
+            parse_optional_timestamp(&item["createdDateTime"]);
+        let (last_update_at, _) = parse_optional_timestamp(&item["lastUpdateDateTime"]);
+        alerts.push(SecurityAlert {
+            id,
+            title,
+            severity,
+            status,
+            service_source,
+            created_at,
+            created_at_unparseable,
+            last_update_at,
+            assigned_to,
+        });
+    }
+    Ok(alerts)
+}
+
+pub(crate) fn parse_secure_score_response(
+    body: &Value,
+) -> Result<Option<SecureScoreSnapshot>, SourceError> {
+    if !body.is_object() {
+        return Err(SourceError::Unavailable);
+    }
+    let Some(items) = body.get("value").and_then(Value::as_array) else {
+        return Err(SourceError::Unavailable);
+    };
+    let Some(first) = items.first() else {
+        return Ok(None);
+    };
+    if !first.is_object() {
+        return Err(SourceError::Unavailable);
+    }
+    let (created_at, created_at_unparseable) = parse_optional_timestamp(&first["createdDateTime"]);
+    let enabled_services = match first.get("enabledServices") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(services)) => {
+            let mut normalized = BTreeSet::new();
+            for service in services {
+                let Some(raw) = service.as_str() else {
+                    return Err(SourceError::Unavailable);
+                };
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    normalized.insert(trimmed.to_owned());
+                }
+            }
+            normalized.into_iter().collect()
+        }
+        Some(_) => return Err(SourceError::Unavailable),
+    };
+
+    let mut duplicate_control_conflict = false;
+    let mut control_map: BTreeMap<String, SecureScoreControlScore> = BTreeMap::new();
+    match first.get("controlScores") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(scores)) => {
+            for item in scores {
+                if !item.is_object() {
+                    return Err(SourceError::Unavailable);
+                }
+                let control_name = item
+                    .get("controlName")
+                    .and_then(Value::as_str)
+                    .map(|name| name.trim().to_ascii_lowercase())
+                    .filter(|name| !name.is_empty())
+                    .ok_or(SourceError::Unavailable)?;
+                let (score_millis, corrupt_score) = parse_score_millis(item.get("score"));
+                let control_category = parse_optional_string(item, "controlCategory")?;
+                let entry = SecureScoreControlScore {
+                    control_name: control_name.clone(),
+                    score_millis,
+                    corrupt_score,
+                    control_category,
+                };
+                if let Some(existing) = control_map.get(&control_name) {
+                    if existing.score_millis != entry.score_millis
+                        || existing.corrupt_score != entry.corrupt_score
+                    {
+                        duplicate_control_conflict = true;
+                    }
+                } else {
+                    control_map.insert(control_name, entry);
+                }
+            }
+        }
+        Some(_) => return Err(SourceError::Unavailable),
+    }
+
+    Ok(Some(SecureScoreSnapshot {
+        created_at,
+        created_at_unparseable,
+        enabled_services,
+        control_scores: control_map.into_values().collect(),
+        duplicate_control_conflict,
+    }))
+}
+
+pub(crate) fn parse_secure_score_profiles(
+    items: &[Value],
+) -> Result<SecureScoreProfiles, SourceError> {
+    let mut duplicate_profile_conflict = false;
+    let mut profile_map: BTreeMap<String, SecureScoreControlProfile> = BTreeMap::new();
+    for item in items {
+        if !item.is_object() {
+            return Err(SourceError::Unavailable);
+        }
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        let title = parse_optional_string(item, "title")?;
+        let service = parse_optional_string(item, "service")?;
+        let (max_score_millis, corrupt_max_score) = parse_score_millis(item.get("maxScore"));
+        let deprecated = parse_optional_bool(item, "deprecated")?.unwrap_or(false);
+        let entry = SecureScoreControlProfile {
+            id: id.clone(),
+            title,
+            service,
+            max_score_millis,
+            corrupt_max_score,
+            deprecated,
+        };
+        if let Some(existing) = profile_map.get(&id) {
+            if existing.max_score_millis != entry.max_score_millis
+                || existing.corrupt_max_score != entry.corrupt_max_score
+                || existing.deprecated != entry.deprecated
+            {
+                duplicate_profile_conflict = true;
+            }
+        } else {
+            profile_map.insert(id, entry);
+        }
+    }
+    Ok(SecureScoreProfiles {
+        profiles: profile_map.into_values().collect(),
+        duplicate_profile_conflict,
+    })
+}
+
+/// Parses `GET /v1.0/security/auditLog/queries` items and enforces the upfront GUID path-traversal
+/// guard on EVERY returned `succeeded` query before any `/records` request is made.
+pub(crate) fn parse_audit_log_queries(items: &[Value]) -> Result<Vec<AuditLogQuery>, SourceError> {
+    let mut seen: BTreeMap<String, AuditLogQuery> = BTreeMap::new();
+    for item in items {
+        if !item.is_object() {
+            return Err(SourceError::Unavailable);
+        }
+        let status = item
+            .get("status")
+            .and_then(Value::as_str)
+            .map(|status| status.trim().to_ascii_lowercase())
+            .filter(|status| !status.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        if status != "succeeded" {
+            continue;
+        }
+        let raw_id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or(SourceError::Unavailable)?;
+        if !valid_guid(raw_id) {
+            return Err(SourceError::Unavailable);
+        }
+        let id = raw_id.to_ascii_lowercase();
+        let display_name = parse_optional_string(item, "displayName")?;
+        let filter_start_at = parse_strict_optional_timestamp(item, "filterStartDateTime")?;
+        let filter_end_at = parse_strict_optional_timestamp(item, "filterEndDateTime")?;
+        let is_record_count_limit_exceeded =
+            parse_optional_bool(item, "isRecordCountLimitExceeded")?.unwrap_or(false);
+        let entry = AuditLogQuery {
+            id: id.clone(),
+            display_name,
+            status,
+            filter_start_at,
+            filter_end_at,
+            is_record_count_limit_exceeded,
+        };
+        if let Some(existing) = seen.get(&id) {
+            if existing.filter_start_at != entry.filter_start_at
+                || existing.filter_end_at != entry.filter_end_at
+                || existing.is_record_count_limit_exceeded != entry.is_record_count_limit_exceeded
+            {
+                return Err(SourceError::Unavailable);
+            }
+        } else {
+            seen.insert(id, entry);
+        }
+    }
+    Ok(seen.into_values().collect())
+}
+
+pub(crate) fn parse_audit_log_records(items: &[Value]) -> Result<Vec<AuditLogRecord>, SourceError> {
+    let mut records = Vec::with_capacity(items.len());
+    for item in items {
+        if !item.is_object() {
+            return Err(SourceError::Unavailable);
+        }
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        let service = parse_optional_string(item, "service")?;
+        let workload = service.as_deref().and_then(normalize_audit_log_service);
+        let (created_at, created_at_unparseable) =
+            parse_optional_timestamp(&item["createdDateTime"]);
+        records.push(AuditLogRecord {
+            id,
+            service,
+            workload,
+            created_at,
+            created_at_unparseable,
+        });
+    }
+    Ok(records)
+}
+
+async fn collect_audit_log_activity(fetch: &impl Fetch) -> Read<AuditLogActivityCollection> {
+    let queries_listing = list_all(fetch, audit_log_queries_url()).await;
+    if let Some(error) = queries_listing.gap {
+        return Read::now(Err(error));
+    }
+    // Step A: upfront path-traversal guard validates EVERY returned succeeded query ID before any
+    // `/records` request or early-exit.
+    let parsed_queries = match parse_audit_log_queries(&queries_listing.items) {
+        Ok(queries) => queries,
+        Err(error) => return Read::now(Err(error)),
+    };
+
+    // Step B: partition into unbounded (`filterEndDateTime == None`, scanned first) and bounded
+    // (`Some(end)`, sorted descending by `filterEndDateTime`, tie-broken by `id`).
+    let (mut unbounded, mut bounded): (Vec<AuditLogQuery>, Vec<AuditLogQuery>) = parsed_queries
+        .into_iter()
+        .partition(|query| query.filter_end_at.is_none());
+    unbounded.sort_by(|a, b| a.id.cmp(&b.id));
+    bounded.sort_by(|a, b| b.filter_end_at.cmp(&a.filter_end_at).then_with(|| a.id.cmp(&b.id)));
+
+    let mut seen_record_ids = BTreeSet::new();
+    let mut records = Vec::new();
+    let mut scanned_query_ids = Vec::new();
+    let mut latest_by_workload: BTreeMap<&'static str, DateTime<Utc>> = BTreeMap::new();
+
+    // Scan all unbounded queries first.
+    for query in &unbounded {
+        if !valid_guid(&query.id) {
+            return Read::now(Err(SourceError::Unavailable));
+        }
+        let rec_listing = list_all(fetch, audit_log_query_records_url(&query.id)).await;
+        if let Some(error) = rec_listing.gap {
+            return Read::now(Err(error));
+        }
+        let parsed_records = match parse_audit_log_records(&rec_listing.items) {
+            Ok(recs) => recs,
+            Err(error) => return Read::now(Err(error)),
+        };
+        scanned_query_ids.push(query.id.clone());
+        for record in parsed_records {
+            if seen_record_ids.insert(record.id.clone()) {
+                if !record.created_at_unparseable
+                    && let (Some(workload), Some(created_at)) = (record.workload, record.created_at)
+                {
+                    latest_by_workload
+                        .entry(workload)
+                        .and_modify(|newest| {
+                            if created_at > *newest {
+                                *newest = created_at;
+                            }
+                        })
+                        .or_insert(created_at);
+                }
+                records.push(record);
+            }
+        }
+    }
+
+    // Step C: scan bounded queries descending by `filterEndDateTime`, skipping `q_next` and all
+    // remaining older queries only when all 4 canonical workloads already have a verified
+    // `createdDateTime >= q_next.filter_end_at`.
+    for query in &bounded {
+        let Some(next_end) = query.filter_end_at else {
+            continue;
+        };
+        let all_workloads_covered = M365_AUDIT_WORKLOADS.iter().all(|workload| {
+            latest_by_workload
+                .get(workload)
+                .is_some_and(|newest| *newest >= next_end)
+        });
+        if all_workloads_covered {
+            break;
+        }
+        if !valid_guid(&query.id) {
+            return Read::now(Err(SourceError::Unavailable));
+        }
+        let rec_listing = list_all(fetch, audit_log_query_records_url(&query.id)).await;
+        if let Some(error) = rec_listing.gap {
+            return Read::now(Err(error));
+        }
+        let parsed_records = match parse_audit_log_records(&rec_listing.items) {
+            Ok(recs) => recs,
+            Err(error) => return Read::now(Err(error)),
+        };
+        scanned_query_ids.push(query.id.clone());
+        for record in parsed_records {
+            if seen_record_ids.insert(record.id.clone()) {
+                if !record.created_at_unparseable
+                    && let (Some(workload), Some(created_at)) = (record.workload, record.created_at)
+                {
+                    latest_by_workload
+                        .entry(workload)
+                        .and_modify(|newest| {
+                            if created_at > *newest {
+                                *newest = created_at;
+                            }
+                        })
+                        .or_insert(created_at);
+                }
+                records.push(record);
+            }
+        }
+    }
+
+    let mut queries = unbounded;
+    queries.extend(bounded);
+    Read::now(Ok(AuditLogActivityCollection {
+        queries,
+        scanned_query_ids,
+        records,
+    }))
+}
+
 /// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
 pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let roles = listing(fetch, roles_url(), |items| {
@@ -1009,6 +1651,11 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         backup_policies,
         backup_restore_sessions,
         sharepoint_settings: Read::now(Err(SourceError::Unavailable)),
+        security_alerts: Read::now(Err(SourceError::Unavailable)),
+        security_alerts_unfinished: Vec::new(),
+        secure_score: Read::now(Err(SourceError::Unavailable)),
+        secure_score_profiles: Read::now(Err(SourceError::Unavailable)),
+        audit_log_activity: Read::now(Err(SourceError::Unavailable)),
     }
 }
 
@@ -1020,6 +1667,33 @@ pub(crate) async fn populate_m365(fetch: &impl Fetch, snapshot: &mut Snapshot) {
             .await
             .and_then(|body| parse_sharepoint_settings(&body)),
     );
+
+    let alerts_listing = list_all(fetch, security_alerts_v2_url()).await;
+    let (security_alerts, security_alerts_unfinished) = match (
+        alerts_listing.gap,
+        parse_security_alerts(&alerts_listing.items),
+    ) {
+        (None, parsed) => (Read::now(parsed), Vec::new()),
+        (Some(error), Ok(read)) => (Read::now(Err(error)), read),
+        (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
+    };
+    snapshot.security_alerts = security_alerts;
+    snapshot.security_alerts_unfinished = security_alerts_unfinished;
+
+    snapshot.secure_score = Read::now(
+        fetch
+            .get(secure_scores_latest_url())
+            .await
+            .and_then(|body| parse_secure_score_response(&body)),
+    );
+    snapshot.secure_score_profiles = listing(
+        fetch,
+        secure_score_control_profiles_url(),
+        parse_secure_score_profiles,
+    )
+    .await;
+
+    snapshot.audit_log_activity = collect_audit_log_activity(fetch).await;
 }
 
 /// Reads everything the administrator MFA, Essential Eight, and Microsoft 365 rules need for the

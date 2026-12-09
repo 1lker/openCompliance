@@ -4270,7 +4270,8 @@
         "mongodb-atlas-supported-mongodb-version@1",
         "mongodb-atlas-resource-policy-compliance@1",
         "mongodb-atlas-cluster-termination-protection@1",
-        "mongodb-atlas-cluster-hardening-process-args@1"
+        "mongodb-atlas-cluster-hardening-process-args@1",
+        "microsoft-entra-id-m365-secure-score-controls@1"
       ],
       "mappings": [
         {
@@ -5550,7 +5551,10 @@
         "digitalocean-monitoring-alert-policies-active@2",
         "mongodb-atlas-control-plane-events-no-unremediated-weakening@1",
         "mongodb-atlas-security-alerts-configured-and-addressed@1",
-        "ado-auditing-on@1"
+        "ado-auditing-on@1",
+        "microsoft-entra-id-m365-security-alerts-triage@1",
+        "microsoft-entra-id-m365-secure-score-controls@1",
+        "microsoft-entra-id-m365-audit-log-activity@1"
       ],
       "mappings": [
         {
@@ -6851,7 +6855,8 @@
         }
       ],
       "connectorTests": [
-        "mongodb-atlas-security-alerts-configured-and-addressed@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1",
+        "microsoft-entra-id-m365-security-alerts-triage@1"
       ]
     },
     {
