@@ -49,7 +49,8 @@ pub fn canonical_base_url(origin: &Url) -> String {
 /// Validates an operator-configured KnowBe4 regional base URL: must be one of the five official
 /// HTTPS origins with no path, query, fragment, userinfo, or explicit port.
 pub fn parse_region_origin(value: &str) -> Option<(Url, &'static str)> {
-    let url = Url::parse(value.trim()).ok()?;
+    let trimmed = value.trim();
+    let url = Url::parse(trimmed).ok()?;
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
@@ -58,6 +59,11 @@ pub fn parse_region_origin(value: &str) -> Option<(Url, &'static str)> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
+        return None;
+    }
+    let normalized = trimmed.strip_suffix('/').unwrap_or(trimmed);
+    let canonical = canonical_base_url(&url);
+    if !normalized.eq_ignore_ascii_case(&canonical) {
         return None;
     }
     let label = region_label(&url)?;
