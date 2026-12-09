@@ -32,10 +32,16 @@ use super::{
 use crate::test_settings::{Fixed, Kind, Parameter, RuleParameters, Settings, Sourced, State};
 
 pub mod leavers;
+pub mod system_alerts;
 
 pub use leavers::{
     LEAVER_GRACE_DAYS, LEAVERS_JUDGE, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED,
     LEAVERS_SUSPENDED_CATALOG, leavers_result,
+};
+pub use system_alerts::{
+    APPROVED_RECIPIENTS, REQUIRED_ALERT_RULES, SYSTEM_ALERT_NOTIFICATIONS,
+    SYSTEM_ALERT_NOTIFICATIONS_CATALOG, SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
+    SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS, system_alert_notifications_result,
 };
 
 /// The current version of the enrollment rule: the excluded accounts are a test setting the

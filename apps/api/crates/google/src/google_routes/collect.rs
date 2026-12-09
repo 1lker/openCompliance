@@ -246,6 +246,7 @@ pub(crate) async fn record_tests(
     customer: &str,
     reading: &Reading,
     essential_eight: &EssentialEightReading,
+    system_alerts: &open_compliance_google_workspace::system_alerts::SystemAlertsReading,
     alert_center: &open_compliance_google_workspace::alert_center::AlertCenterReading,
     granted: &[String],
     started_at: DateTime<Utc>,
@@ -304,6 +305,20 @@ pub(crate) async fn record_tests(
             .await
             .map_err(|_| RecordError::Check)?;
     }
+    let system_alerts_settings = test_settings::resolve(
+        &mut *connection,
+        workspace,
+        &google_directory::SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS,
+    )
+    .await?;
+    let system_alerts_result = google_directory::system_alert_notifications_result(
+        &run,
+        system_alerts,
+        &system_alerts_settings,
+    );
+    store::record(connection, workspace, &system_alerts_result)
+        .await
+        .map_err(|_| RecordError::Check)?;
     let alert_center_settings = test_settings::resolve(
         &mut *connection,
         workspace,

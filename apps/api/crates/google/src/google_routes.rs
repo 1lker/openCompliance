@@ -539,7 +539,7 @@ pub async fn complete(
         refresh,
         scopes,
     } = grant;
-    let (collection, reading, essential_eight) = directory_grant
+    let (collection, reading, essential_eight, system_alerts) = directory_grant
         .collect_all_with_policy_schemas(
             &config.directory,
             &config.customer,
@@ -613,6 +613,7 @@ pub async fn complete(
         &config.customer,
         &reading,
         &essential_eight,
+        &system_alerts,
         &alert_center,
         &scopes,
         started_at,

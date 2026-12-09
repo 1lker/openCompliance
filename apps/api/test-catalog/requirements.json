@@ -11683,6 +11683,15 @@
       ]
     },
     {
+      "rule": "google-workspace.system-alert-notifications",
+      "source": {
+        "file": "tests-e8-cc.json",
+        "test": "google-workspace-system-alert-notifications"
+      },
+      "review": "Evidences that operator-required Google Workspace system-defined security alert rules (rule.system_defined_alerts via Cloud Identity Policy API) are ACTIVE, send to Alert Center (alertCenterConfig.status = ENABLED), and email monitored or approved security/CISO recipients. Narrow supporting configuration check for Essential Eight ISM-0123 only: verifies automated email routing of Google Workspace built-in security alerts and does not on its own prove timely human reporting of all cyber security incidents to the CISO, so ISM-0123 remains unmapped under E8-CC (consistent with azure-defender-alert-notifications).",
+      "mappings": []
+    },
+    {
       "rule": "heroku-admin-count-bounded",
       "source": {
         "file": "tests-heroku.json",

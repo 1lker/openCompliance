@@ -86,6 +86,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::ENFORCEMENT_POLICY_CATALOG,
     google_directory::LEAVERS_SUSPENDED_CATALOG,
     google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED_CATALOG,
+    google_directory::SYSTEM_ALERT_NOTIFICATIONS_CATALOG,
     google_directory::essential_eight::CATALOG[0],
     google_directory::essential_eight::CATALOG[1],
     google_directory::essential_eight::CATALOG[2],
@@ -614,6 +615,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::ENFORCEMENT_POLICY_V1,
         google_directory::LEAVERS_SUSPENDED,
         google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED,
+        google_directory::SYSTEM_ALERT_NOTIFICATIONS,
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
@@ -688,6 +690,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain([
             google_directory::LEAVERS_PARAMETERS,
             google_directory::alert_center::PARAMETERS,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
             crate::crowdstrike_falcon::PARAMETERS,
             crate::microsoft_defender_endpoint::PARAMETERS,
@@ -762,6 +765,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             google_directory::alert_center::JUDGE,
+            google_directory::SYSTEM_ALERT_NOTIFICATIONS_JUDGE,
             crate::rippling::rules::JUDGE,
             crate::crowdstrike_falcon::JUDGE,
             crate::microsoft_defender_endpoint::JUDGE,

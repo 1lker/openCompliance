@@ -11,6 +11,7 @@ pub mod devices;
 pub mod oauth;
 pub mod policy;
 pub mod portable;
+pub mod system_alerts;
 pub mod users;
 
 use std::{collections::BTreeSet, fmt, time::Duration};

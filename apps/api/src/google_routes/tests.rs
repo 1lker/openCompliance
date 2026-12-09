@@ -9,6 +9,7 @@ mod alert_center;
 mod essential_eight_checks;
 mod fake_google;
 mod roster_and_disconnect;
+mod system_alert_notifications;
 mod unattended;
 mod user_list_checks;
 

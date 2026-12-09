@@ -5568,7 +5568,8 @@
         "datadog-log-retention-archives-and-detection-rules@1",
         "pagerduty-audit-trail-available@1",
         "okta.log-streaming-enabled@1",
-        "google-workspace.alert-center-alerts-triaged@1"
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1"
       ],
       "mappings": [
         {
@@ -6444,7 +6445,8 @@
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",
         "pagerduty-incident-acknowledgement-and-resolution@1",
-        "google-workspace.alert-center-alerts-triaged@1"
+        "google-workspace.alert-center-alerts-triaged@1",
+        "google-workspace.system-alert-notifications@1"
       ],
       "mappings": [
         {
