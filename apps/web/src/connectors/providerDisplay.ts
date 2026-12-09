@@ -155,6 +155,15 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  knowbe4: {
+    label: "KnowBe4",
+    resources: "Account",
+    setup: {
+      href: workspaceHref("knowbe4"),
+      label: "Open KnowBe4",
+      guideAnchor: "knowbe4-setup",
+    },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

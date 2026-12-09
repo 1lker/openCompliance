@@ -68,6 +68,8 @@ const probeLabels: Record<ProbeId, string> = {
   crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
   microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
   microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
+  knowbe4_connection: "KnowBe4 connection",
+  knowbe4_workspace: "KnowBe4 connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -82,6 +84,7 @@ const connectorIds: readonly ProbeId[] = [
   "mongodb_atlas_connection", "mongodb_atlas_workspace", "intune_connection", "intune_workspace", "jamf_pro_connection", "jamf_pro_workspace",
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace", "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
+  "knowbe4_connection", "knowbe4_workspace",
   "prowler_workspace",
 ];
 
@@ -133,6 +136,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   crowdstrike_falcon_workspace: "crowdstrike_falcon",
   microsoft_defender_endpoint_connection: "microsoft_defender_endpoint",
   microsoft_defender_endpoint_workspace: "microsoft_defender_endpoint",
+  knowbe4_connection: "knowbe4",
+  knowbe4_workspace: "knowbe4",
   prowler_workspace: "prowler",
 };
 

@@ -551,6 +551,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Microsoft's own Defender shield icon from microsoft.com/en-us/security/business/microsoft-defender, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-08",
   },
+  knowbe4: {
+    decision: "file",
+    tile: "directory",
+    researchId: "knowbe4",
+    researchDecision: "use-official-mark",
+    owner: "KnowBe4, Inc.",
+    sourceUrl: "https://www.knowbe4.com/",
+    guidelinesUrl: "https://www.knowbe4.com/legal/website-terms-of-use",
+    rule: "KnowBe4's own orange circular-arrow emblem, cut from its official website logo file on knowbe4.com, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -652,6 +663,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-light.svg", "light", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "crowdstrike_falcon", connectorMarks.crowdstrike_falcon, "crowdstrike-falcon-dark.svg", "dark", 31, 24, "https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/images/graphics-and-illustrations/marketplace/CS_Logo_Falcon.svg"),
   assetOf("connector", "microsoft_defender_endpoint", connectorMarks.microsoft_defender_endpoint, "microsoft-defender.svg", "any", 24, 24, "https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/3568520-SCI-Microsoft-Defender"),
+  assetOf("connector", "knowbe4", connectorMarks.knowbe4, "knowbe4.svg", "any", 62.86, 60.49, "https://www.knowbe4.com/hubfs/knowbe4-logo-blk-orange-cropped-rgb_fixed.svg"),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),
