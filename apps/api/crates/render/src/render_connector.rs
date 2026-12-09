@@ -538,6 +538,7 @@ fn compute_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Collects Render configuration evidence (never reading secrets) using in-memory API key(s), with no database connection open.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn observe_with_tokens(
     render: &Render,
@@ -550,14 +551,46 @@ pub(crate) async fn observe_with_tokens(
     org_audit_token: Option<&ApiKey>,
     deadline: Instant,
 ) -> Collected {
+    let latest = match hr_roster {
+        Some(recorded) => hr_roster::Latest::One(recorded),
+        None => hr_roster::Latest::None,
+    };
+    observe_with_tokens_latest(
+        render,
+        expected_owner_id,
+        plan,
+        parameters,
+        latest,
+        token,
+        org_id,
+        org_audit_token,
+        deadline,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn observe_with_tokens_latest(
+    render: &Render,
+    expected_owner_id: Option<&str>,
+    plan: Plan,
+    parameters: &Parameters,
+    hr_roster: hr_roster::Latest,
+    token: Option<&ApiKey>,
+    org_id: Option<&str>,
+    org_audit_token: Option<&ApiKey>,
+    deadline: Instant,
+) -> Collected {
     let started_at = Utc::now();
     let params = parameters.normalized();
     let mut inputs = Inputs::empty(started_at, plan, params.clone());
     inputs.expected_owner_id = expected_owner_id.map(str::to_owned);
-    if let Some(recorded) = hr_roster {
+    let (single_roster, conflicts) = hr_roster.into_parts();
+    if let Some(recorded) = single_roster {
         inputs.hr_roster_provider = Some(recorded.provider);
         inputs.hr_roster = Some(recorded.roster);
     }
+    inputs.hr_roster_conflicts = conflicts;
     inputs.org_id = org_id.map(str::to_owned);
     inputs.org_audit_token_configured = org_id.is_some() && org_audit_token.is_some();
 
@@ -941,7 +974,7 @@ pub(crate) async fn observe_with_tokens(
 pub(crate) async fn observe_stored(
     config: &Config,
     stored: &Stored,
-    hr_roster: Option<hr_roster::Recorded>,
+    hr_roster: hr_roster::Latest,
     deadline: Instant,
 ) -> Collected {
     let token = config.seal.open_workspace_token(
@@ -957,7 +990,7 @@ pub(crate) async fn observe_stored(
         }
         _ => None,
     };
-    observe_with_tokens(
+    observe_with_tokens_latest(
         &config.render,
         Some(&stored.target_id),
         stored.parsed_plan(),

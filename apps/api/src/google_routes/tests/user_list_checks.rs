@@ -1231,11 +1231,11 @@ async fn a_roster_of_another_workspace_never_decides_this_workspaces_leaver_test
     )
     .await
     .unwrap();
-    assert!(
+    assert_eq!(
         hr_roster::latest(&mut connection, &setup.workspace)
             .await
-            .unwrap()
-            .is_none()
+            .unwrap(),
+        hr_roster::Latest::None
     );
     setup.client.consent(&setup.operator).await;
     let (_, outcome, record) = setup.latest(LEAVERS).await;

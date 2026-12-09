@@ -4286,3 +4286,37 @@ async fn pre_pr_v1_atlas_receipts_and_bundles_replay_identically_and_reject_tamp
         );
     }
 }
+
+#[tokio::test]
+async fn mongodb_atlas_leavers_multiple_hr_sources_fail_closed_and_replay_legacy_receipts() {
+    // 1. Legacy receipt JSON without `hrRosterConflicts` deserializes and replays identically.
+    let base = baseline_inputs().await;
+    let legacy = rules::Receipt::new(base.clone());
+    let legacy_json = serde_json::to_value(&legacy).unwrap();
+    assert!(legacy_json["inputs"].get("hrRosterConflicts").is_none());
+    let restored: rules::Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(restored.replay(), legacy);
+
+    // 2. Multiple active HR sources fail closed on mongodb-atlas-leavers-removed and replay cleanly.
+    let mut conflict = base;
+    conflict.hr_roster = None;
+    conflict.hr_roster_provider = None;
+    conflict.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    let check = eval_single(&conflict, rules::LEAVERS_REMOVED.id);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        check.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        check.description().contains("BambooHR and Deel")
+            && check.description().contains("Disconnect"),
+        "{}",
+        check.description()
+    );
+    let conflict_receipt = rules::Receipt::new(conflict);
+    assert_eq!(conflict_receipt.replay(), conflict_receipt);
+    let bundle = portable::export("northwind", &check).unwrap();
+    let verified = bundle.replay(RULES.iter().copied()).unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+}

@@ -169,6 +169,26 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "knowbe4-setup",
     },
   },
+  onepassword: {
+    label: "1Password",
+    resources: "Account",
+    setup: { href: workspaceHref("onepassword"), label: "Open 1Password", guideAnchor: "1password-setup" },
+  },
+  pagerduty: {
+    label: "PagerDuty",
+    resources: "Account and services",
+    setup: { href: workspaceHref("pagerduty"), label: "Open PagerDuty", guideAnchor: "pagerduty-setup" },
+  },
+  bamboohr: {
+    label: "BambooHR",
+    resources: "Company",
+    setup: { href: workspaceHref("bamboohr"), label: "Open BambooHR", guideAnchor: "bamboohr-setup" },
+  },
+  deel: {
+    label: "Deel",
+    resources: "Organization",
+    setup: { href: workspaceHref("deel"), label: "Open Deel", guideAnchor: "deel-setup" },
+  },
   jira: {
     label: "Jira Cloud",
     resources: "Site and projects",

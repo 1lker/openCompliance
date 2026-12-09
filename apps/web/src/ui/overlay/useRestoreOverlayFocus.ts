@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+
+const TRANSIENT_OPENER_SELECTOR =
+  'dialog, [popover], [role="menu"], [role="menubar"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listbox"], [role="option"]';
+
+/**
+ * Captures the opening control synchronously before a dialog or drawer moves focus, and restores
+ * focus cleanly when the overlay closes or unmounts. Guards against React 18 StrictMode double
+ * mounts, transient menu/popover triggers, and open modal dialogs (such as nested confirmation
+ * alerts or chained dialogs).
+ */
+export function useRestoreOverlayFocus(
+  isOpen: boolean,
+  fallbackRef?: RefObject<HTMLElement | null>,
+  ownDialogRef?: RefObject<HTMLElement | null>,
+): void {
+  const mountedRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const fallbackRefLatest = useRef(fallbackRef);
+  fallbackRefLatest.current = fallbackRef;
+  const ownDialogRefLatest = useRef(ownDialogRef);
+  ownDialogRefLatest.current = ownDialogRef;
+
+  // Capture synchronously during render before child <Dialog>/<Drawer>/<AlertDialog> layout
+  // effects move focus inside the overlay. Never mutate wasOpenRef during render; reject
+  // elements inside any <dialog> or transient menu/popover/listbox.
+  if (isOpen && !wasOpenRef.current && openerRef.current === null && typeof document !== "undefined") {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement
+      && active !== document.body
+      && active !== document.documentElement
+      && !active.closest(TRANSIENT_OPENER_SELECTOR)
+    ) {
+      openerRef.current = active;
+    }
+  }
+
+  const restore = useCallback(() => {
+    if (mountedRef.current && wasOpenRef.current) return;
+    const opener = openerRef.current;
+    const ownDialog = ownDialogRefLatest.current?.current ?? null;
+    openerRef.current = null;
+    if (typeof document === "undefined") return;
+    // Never steal focus when another modal dialog (e.g. FormDrawer's nested "Discard changes?"
+    // AlertDialog or a chained modal dialog) is open.
+    if (document.querySelector('dialog[aria-modal="true"][open]')) return;
+    const active = document.activeElement;
+    const focusIsOrphaned =
+      !active
+      || active === document.body
+      || active === document.documentElement
+      || !active.isConnected
+      || Boolean(ownDialog?.contains(active));
+    if (!focusIsOrphaned) return;
+    if (opener?.isConnected) {
+      opener.focus({ preventScroll: true });
+      return;
+    }
+    const fallback = fallbackRefLatest.current?.current;
+    if (fallback?.isConnected) {
+      fallback.focus({ preventScroll: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (wasOpenRef.current) {
+        queueMicrotask(() => {
+          if (!mountedRef.current) restore();
+        });
+      }
+    };
+  }, [restore]);
+
+  useEffect(() => {
+    if (!isOpen && wasOpenRef.current) {
+      queueMicrotask(restore);
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, restore]);
+}

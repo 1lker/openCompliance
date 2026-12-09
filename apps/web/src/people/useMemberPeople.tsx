@@ -11,10 +11,13 @@ export const SIGNED_IN_PERSON_LABEL = "You";
  * A member this client has no name for: the record carries only the member ID. The ID is never
  * the label, and "Name not set" would claim the name is missing when it may well be set.
  */
-function UnnamedMember({ secondary, inline = false }: { secondary?: string; inline?: boolean }) {
+function UnnamedMember({ secondary, inline = false, size = "body" }: {
+  secondary?: string; inline?: boolean; size?: "body" | "supporting";
+}) {
+  const textType = size === "supporting" ? "supporting" : undefined;
   if (inline) {
     return (
-      <Text>
+      <Text type={textType}>
         {UNKNOWN_MEMBER_LABEL}
         {secondary && <Text type="supporting" color="secondary">{" · "}{secondary}</Text>}
       </Text>
@@ -22,7 +25,7 @@ function UnnamedMember({ secondary, inline = false }: { secondary?: string; inli
   }
   return (
     <ItemLines
-      lead={<Text>{UNKNOWN_MEMBER_LABEL}</Text>}
+      lead={<Text type={textType}>{UNKNOWN_MEMBER_LABEL}</Text>}
       supporting={secondary}
     />
   );
@@ -33,12 +36,16 @@ function UnnamedMember({ secondary, inline = false }: { secondary?: string; inli
  * is whether the record lets them still own or be assigned work. `inline` puts the supporting text
  * after the name on its line, for a relationship label such as the role a decider held.
  */
-export function MemberPerson({ person, operator, secondary, inline = false }: {
-  person: PersonRecord | null | undefined; operator?: boolean; secondary?: string; inline?: boolean;
+export function MemberPerson({ person, operator, secondary, inline = false, size = "body" }: {
+  person: PersonRecord | null | undefined;
+  operator?: boolean;
+  secondary?: string;
+  inline?: boolean;
+  size?: "body" | "supporting";
 }) {
-  if (person) return <Person person={person} secondary={secondary} operator={operator} inline={inline} />;
+  if (person) return <Person person={person} secondary={secondary} operator={operator} inline={inline} size={size} />;
   const status = operator === false ? [secondary, FORMER_OPERATOR_LABEL].filter(Boolean).join(" · ") : secondary;
-  return <UnnamedMember secondary={status} inline={inline} />;
+  return <UnnamedMember secondary={status} inline={inline} size={size} />;
 }
 
 /** The signed-in member and their workspace. */

@@ -24,7 +24,12 @@ const probeIds = new Set<string>([
   "azure_devops_connection", "azure_devops_workspace", "bitbucket_connection", "bitbucket_workspace", "gitlab_connection", "gitlab_workspace",
   "crowdstrike_falcon_connection", "crowdstrike_falcon_workspace",
   "microsoft_defender_endpoint_connection", "microsoft_defender_endpoint_workspace",
-  "datadog_connection", "datadog_workspace", "knowbe4_connection", "knowbe4_workspace",
+  "datadog_connection", "datadog_workspace",
+  "knowbe4_connection", "knowbe4_workspace",
+  "onepassword_connection", "onepassword_workspace",
+  "pagerduty_connection", "pagerduty_workspace",
+  "bamboohr_connection", "bamboohr_workspace",
+  "deel_connection", "deel_workspace",
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);

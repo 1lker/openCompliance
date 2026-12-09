@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -258,6 +259,15 @@ export default function ApplicabilityStatements({
       primaryAction={register.data ? (
         <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
       ) : undefined}
+      toolbar={(
+        <Text color="secondary">
+          Manage the 93-control versioned ISO/IEC 27001:2022 Annex A Statement of Applicability in the{" "}
+          <Link href={workspaceHref("iso27001-isms", { section: "soa" })} type="inherit" hasUnderline>
+            ISO 27001 ISMS workspace
+          </Link>
+          .
+        </Text>
+      )}
       notice={register.failure ? (
         <Banner
           status="error"

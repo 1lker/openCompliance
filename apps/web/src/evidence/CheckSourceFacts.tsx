@@ -97,6 +97,10 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
   datadog: { label: "Datadog site", identifier: false },
   knowbe4: { label: "KnowBe4 account", identifier: false },
+  onepassword: { label: "1Password account", identifier: false },
+  pagerduty: { label: "PagerDuty account", identifier: false },
+  bamboohr: { label: "BambooHR company", identifier: false },
+  deel: { label: "Deel organization", identifier: false },
   jira: { label: "Jira Cloud site", identifier: false },
   linear: { label: "Linear workspace", identifier: false },
 };

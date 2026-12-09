@@ -102,6 +102,18 @@ pub struct Sources {
     /// The interval of the KnowBe4 schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub knowbe4_interval_hours: Option<i32>,
+    /// The interval of the 1Password schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub onepassword_interval_hours: Option<i32>,
+    /// The interval of the PagerDuty schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub pagerduty_interval_hours: Option<i32>,
+    /// The interval of the BambooHR schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub bamboohr_interval_hours: Option<i32>,
+    /// The interval of the Deel schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub deel_interval_hours: Option<i32>,
     /// The interval of the Jira Cloud schedule, when the connector is configured and connected
     /// and an operator turned the schedule on.
     pub jira_interval_hours: Option<i32>,
@@ -604,6 +616,10 @@ fn entry(
         Provider::MicrosoftDefenderEndpoint => sources.microsoft_defender_endpoint_interval_hours,
         Provider::Datadog => sources.datadog_interval_hours,
         Provider::Knowbe4 => sources.knowbe4_interval_hours,
+        Provider::Onepassword => sources.onepassword_interval_hours,
+        Provider::Pagerduty => sources.pagerduty_interval_hours,
+        Provider::Bamboohr => sources.bamboohr_interval_hours,
+        Provider::Deel => sources.deel_interval_hours,
         Provider::Jira => sources.jira_interval_hours,
         Provider::Linear => sources.linear_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,

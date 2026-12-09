@@ -23,11 +23,13 @@ use crate::{
 mod aws;
 mod azure;
 pub(crate) mod azure_devops;
+pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
 pub(crate) mod cloudflare;
 pub(crate) mod crowdstrike_falcon;
 mod database;
 pub(crate) mod datadog;
+pub(crate) mod deel;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
@@ -47,6 +49,8 @@ pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
 mod oidc;
 pub(crate) mod okta;
+pub(crate) mod onepassword;
+pub(crate) mod pagerduty;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod supabase;
@@ -125,6 +129,14 @@ pub(crate) enum ProbeId {
     DatadogWorkspace,
     Knowbe4Connection,
     Knowbe4Workspace,
+    OnepasswordConnection,
+    OnepasswordWorkspace,
+    PagerdutyConnection,
+    PagerdutyWorkspace,
+    BamboohrConnection,
+    BamboohrWorkspace,
+    DeelConnection,
+    DeelWorkspace,
     JiraConnection,
     JiraWorkspace,
     LinearConnection,
@@ -339,6 +351,10 @@ pub(crate) struct Target {
     >,
     pub(crate) datadog: ConnectorSetup<Arc<crate::datadog::Config>, datadog::Issue>,
     pub(crate) knowbe4: ConnectorSetup<Arc<crate::knowbe4::Config>, knowbe4::Issue>,
+    pub(crate) onepassword: ConnectorSetup<Arc<crate::onepassword::Config>, onepassword::Issue>,
+    pub(crate) pagerduty: ConnectorSetup<Arc<crate::pagerduty_connector::Config>, pagerduty::Issue>,
+    pub(crate) bamboohr: ConnectorSetup<Arc<crate::bamboohr::Config>, bamboohr::Issue>,
+    pub(crate) deel: ConnectorSetup<Arc<crate::deel::Config>, deel::Issue>,
     pub(crate) jira: ConnectorSetup<Arc<crate::jira::Config>, jira::Issue>,
     pub(crate) linear: ConnectorSetup<Arc<crate::linear::Config>, linear::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
@@ -383,6 +399,10 @@ impl Target {
             microsoft_defender_endpoint: microsoft_defender_endpoint::load(policy, shared_oidc),
             datadog: datadog::load(policy, shared_oidc),
             knowbe4: knowbe4::load(policy, shared_oidc),
+            onepassword: onepassword::load(policy, shared_oidc),
+            pagerduty: pagerduty::load(policy, shared_oidc),
+            bamboohr: bamboohr::load(policy, shared_oidc),
+            deel: deel::load(policy, shared_oidc),
             jira: jira::load(policy, shared_oidc),
             linear: linear::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
@@ -425,7 +445,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         aws,
         entra,
         okta,
-        rippling,
+        mut rippling,
         jumpcloud,
         supabase,
         vercel,
@@ -444,6 +464,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         microsoft_defender_endpoint,
         datadog,
         knowbe4,
+        onepassword,
+        pagerduty,
+        mut bamboohr,
+        mut deel,
         jira,
         linear,
         tls,
@@ -489,6 +513,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         microsoft_defender_endpoint::probes(&target.microsoft_defender_endpoint, scope),
         datadog::probes(&target.datadog, scope),
         knowbe4::probes(&target.knowbe4, scope),
+        onepassword::probes(&target.onepassword, scope),
+        pagerduty::probes(&target.pagerduty, scope),
+        bamboohr::probes(&target.bamboohr, scope),
+        deel::probes(&target.deel, scope),
         jira::probes(&target.jira, scope),
         linear::probes(&target.linear, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
@@ -499,6 +527,15 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
         database::connector_workspaces(pool, target, scope),
+    );
+    apply_hr_workspace_conflicts(
+        &target.rippling,
+        &target.bamboohr,
+        &target.deel,
+        scope,
+        &mut rippling,
+        &mut bamboohr,
+        &mut deel,
     );
     let mut probes = Vec::new();
     probes.extend(oidc);
@@ -529,6 +566,10 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(microsoft_defender_endpoint);
     probes.extend(datadog);
     probes.extend(knowbe4);
+    probes.extend(onepassword);
+    probes.extend(pagerduty);
+    probes.extend(bamboohr);
+    probes.extend(deel);
     probes.extend(jira);
     probes.extend(linear);
     probes.extend(workspaces);
@@ -540,3 +581,76 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
 
 const FIX_CONFIGURATION: &str =
     "Fix the configuration problem reported by the offline check, then run this check again.";
+
+const MULTIPLE_HR_RIPPLING_BAMBOOHR_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*) and BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
+const MULTIPLE_HR_RIPPLING_DEEL_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*) and Deel (OPEN_COMPLIANCE_DEEL_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
+const MULTIPLE_HR_BAMBOOHR_DEEL_HINT: &str = "BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*) and Deel (OPEN_COMPLIANCE_DEEL_*) are both configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
+const MULTIPLE_HR_ALL_HINT: &str = "Rippling (OPEN_COMPLIANCE_RIPPLING_*), BambooHR (OPEN_COMPLIANCE_BAMBOOHR_*), and Deel (OPEN_COMPLIANCE_DEEL_*) are all configured for this workspace. Only one HR connector may be configured per workspace; remove the unused settings and restart.";
+
+fn multiple_hr_hint(providers: &[crate::connector_contract::Provider]) -> &'static str {
+    use crate::connector_contract::Provider;
+    match providers {
+        [Provider::Rippling, Provider::Bamboohr] => MULTIPLE_HR_RIPPLING_BAMBOOHR_HINT,
+        [Provider::Rippling, Provider::Deel] => MULTIPLE_HR_RIPPLING_DEEL_HINT,
+        [Provider::Bamboohr, Provider::Deel] => MULTIPLE_HR_BAMBOOHR_DEEL_HINT,
+        _ => MULTIPLE_HR_ALL_HINT,
+    }
+}
+
+pub(crate) fn apply_hr_workspace_conflicts(
+    rippling_setup: &ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    bamboohr_setup: &ConnectorSetup<Arc<crate::bamboohr::Config>, bamboohr::Issue>,
+    deel_setup: &ConnectorSetup<Arc<crate::deel::Config>, deel::Issue>,
+    scope: Scope<'_>,
+    rippling_probes: &mut Vec<Probe>,
+    bamboohr_probes: &mut Vec<Probe>,
+    deel_probes: &mut Vec<Probe>,
+) {
+    let rippling_ws = match rippling_setup {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let bamboohr_ws = match bamboohr_setup {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let deel_ws = match deel_setup {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let conflicts = open_compliance_hr::hr_workspace_conflicts(rippling_ws, bamboohr_ws, deel_ws);
+    if conflicts.is_empty() {
+        return;
+    }
+    let conflict_hint = |workspace: Option<&str>| -> Option<&'static str> {
+        let workspace = workspace?;
+        if !scope.includes(workspace) {
+            return None;
+        }
+        conflicts
+            .iter()
+            .find(|(ws, _)| *ws == workspace)
+            .map(|(_, providers)| multiple_hr_hint(providers))
+    };
+    if let Some(hint) = conflict_hint(rippling_ws) {
+        *rippling_probes = vec![Probe::failed(
+            ProbeId::RipplingConnection,
+            "multiple_hr_sources",
+            hint,
+        )];
+    }
+    if let Some(hint) = conflict_hint(bamboohr_ws) {
+        *bamboohr_probes = vec![Probe::failed(
+            ProbeId::BamboohrConnection,
+            "multiple_hr_sources",
+            hint,
+        )];
+    }
+    if let Some(hint) = conflict_hint(deel_ws) {
+        *deel_probes = vec![Probe::failed(
+            ProbeId::DeelConnection,
+            "multiple_hr_sources",
+            hint,
+        )];
+    }
+}

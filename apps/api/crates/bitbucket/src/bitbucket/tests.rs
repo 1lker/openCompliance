@@ -72,7 +72,7 @@ fn base_context(now: DateTime<Utc>) -> ObservationContext {
         open_emergency_prs: BTreeMap::new(),
         retrospective_approvals: Vec::new(),
         manual_evidence: northwind_manual_evidence(now.date_naive(), now),
-        hr_roster: Some(northwind_hr_roster(now)),
+        hr_roster: hr_roster::Latest::One(northwind_hr_roster(now)),
         settings: northwind_settings(),
     }
 }
@@ -893,7 +893,7 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
     // 1. No HR connector / roster -> InsufficientEvidence explaining why
     let fake = FakeBitbucket::start().await;
     let mut ctx_no_hr = base_context(now);
-    ctx_no_hr.hr_roster = None;
+    ctx_no_hr.hr_roster = hr_roster::Latest::None;
     let no_hr = observe(
         &fake.client(),
         Some(&fake.token()),
@@ -1014,7 +1014,7 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
     let mut ctx_incomplete = base_context(now);
     let mut incomplete_hr = northwind_hr_roster(now);
     incomplete_hr.roster.complete = false;
-    ctx_incomplete.hr_roster = Some(incomplete_hr);
+    ctx_incomplete.hr_roster = hr_roster::Latest::One(incomplete_hr);
     let incomplete_run = observe(
         &fake.client(),
         Some(&fake.token()),
@@ -1077,7 +1077,7 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
     people[0].work_email = Some("ana@northwind.example".to_owned());
     people[194].work_email = Some("ben@northwind.example".to_owned());
     let mut ctx_batch = base_context(now);
-    ctx_batch.hr_roster = Some(hr_roster::Recorded {
+    ctx_batch.hr_roster = hr_roster::Latest::One(hr_roster::Recorded {
         provider: Provider::Rippling,
         roster: hr_roster::Roster {
             as_of: now,
@@ -1683,6 +1683,7 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         repository_permissions: repo_perms,
         repository_permissions_failure: None,
         hr_roster: Some(northwind_hr_roster(now).into()),
+        hr_roster_conflicts: Vec::new(),
         manual_evidence: northwind_manual_evidence(today, now),
     };
 
@@ -1690,6 +1691,47 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
     assert_eq!(evaluated.results.len(), 9);
     assert_portable_replays(&evaluated.results);
     evaluated.receipt.replay().unwrap();
+
+    // Legacy RunInputs JSON without `hrRosterConflicts` still deserializes and replays cleanly.
+    let legacy_receipt = serde_json::to_value(&evaluated.receipt).unwrap();
+    assert!(legacy_receipt["inputs"].get("hrRosterConflicts").is_none());
+    let restored: rules::RunReceipt = serde_json::from_value(legacy_receipt).unwrap();
+    restored.replay().unwrap();
+
+    // Multiple active HR sources fail closed on accounts-linked and replay offline via both
+    // RunReceipt::replay() and portable::verify().
+    let mut conflict_inputs = evaluated.receipt.inputs.clone();
+    conflict_inputs.hr_roster = None;
+    conflict_inputs.hr_roster_conflicts = vec![Provider::Bamboohr, Provider::Deel];
+    let conflict_eval = rules::evaluate_run(
+        TEST_WORKSPACE_ID,
+        conflict_inputs,
+        &northwind_settings(),
+        now,
+        now,
+    );
+    let conflict_check = find_checks(&conflict_eval.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0];
+    assert_eq!(conflict_check.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        conflict_check
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(conflict_check.description().contains("BambooHR and Deel"));
+    assert_portable_replays(&conflict_eval.results);
+    let replayed = conflict_eval.receipt.replay().unwrap();
+    assert_eq!(replayed.len(), conflict_eval.results.len());
+    let accounts_idx = conflict_eval
+        .results
+        .iter()
+        .position(|result| result.collection().rule.id == ACCOUNTS_LINKED_TO_PEOPLE.id)
+        .unwrap();
+    assert_eq!(
+        replayed[accounts_idx].outcome,
+        Outcome::InsufficientEvidence
+    );
 }
 
 // ============================================================================
@@ -2379,7 +2421,7 @@ async fn email_lookup_resolves_approved_workspace_admins_without_hr_roster_and_s
     // batched `q=user.email IN (...)` lookup and pass `bitbucket-workspace-admins-approved` (325-54).
     let fake_admins = FakeBitbucket::start().await;
     let mut ctx_admins = base_context(now);
-    ctx_admins.hr_roster = None;
+    ctx_admins.hr_roster = hr_roster::Latest::None;
     ctx_admins.settings.workspace_admins = with_param(
         Settings::defaults(rules::WORKSPACE_ADMINS_PARAMETERS.parameters),
         &APPROVED_WORKSPACE_ADMINS,
@@ -2424,7 +2466,7 @@ async fn email_lookup_resolves_approved_workspace_admins_without_hr_roster_and_s
         json!({"error": {"message": "temporary failure"}}),
     )));
     let mut ctx_admin_err = base_context(now);
-    ctx_admin_err.hr_roster = None;
+    ctx_admin_err.hr_roster = hr_roster::Latest::None;
     ctx_admin_err.settings.workspace_admins = with_param(
         Settings::defaults(rules::WORKSPACE_ADMINS_PARAMETERS.parameters),
         &APPROVED_WORKSPACE_ADMINS,
@@ -2725,7 +2767,7 @@ async fn classify_forbidden_headers_generic_dual_scope_fallback_and_malformed_hr
     for person in &mut bad_roster.roster.people {
         person.work_email = Some("not-an-email".to_owned());
     }
-    ctx_hr.hr_roster = Some(bad_roster);
+    ctx_hr.hr_roster = hr_roster::Latest::One(bad_roster);
     let run_hr = observe(
         &fake_hr.client(),
         Some(&fake_hr.token()),

@@ -16,16 +16,16 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    azure, azure_devops, bitbucket, cloudflare,
+    azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, datadog, digitalocean_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    render_connector, rippling, supabase,
+    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -173,6 +173,10 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::MicrosoftDefenderEndpoint => ScopeKind::Tenant,
         Provider::Datadog => ScopeKind::Organization,
         Provider::Knowbe4 => ScopeKind::Account,
+        Provider::Onepassword => ScopeKind::Account,
+        Provider::Pagerduty => ScopeKind::Account,
+        Provider::Bamboohr => ScopeKind::Company,
+        Provider::Deel => ScopeKind::Organization,
         Provider::Jira => ScopeKind::Tenant,
         Provider::Linear => ScopeKind::Organization,
     }
@@ -181,9 +185,9 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, Datadog, KnowBe4, Jira Cloud, and Linear track decidedness
-/// separately so partial or unset-setting runs still report unread scopes, partial reasons, unset
-/// settings, and earlier complete run times.
+/// Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, Jira Cloud, and Linear track
+/// decidedness separately so partial or unset-setting runs still report unread scopes, partial
+/// reasons, unset settings, and earlier complete run times.
 pub(super) struct Configured {
     github_repositories: BTreeSet<String>,
     github_organization: BTreeSet<String>,
@@ -194,6 +198,7 @@ pub(super) struct Configured {
     defender_decided: bool,
     datadog_decided: bool,
     knowbe4_decided: bool,
+    onepassword_decided: bool,
     jira_decided: bool,
     linear_decided: bool,
     sending_domains: BTreeSet<String>,
@@ -479,6 +484,74 @@ impl Configured {
                     .await?;
         }
         listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
+        // 1Password reads the deployment's account. Keeping that target in scope preserves unread
+        // scopes, partial reasons, unset settings, and earlier complete run times while
+        // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut onepassword_scopes = BTreeSet::new();
+        let mut onepassword_decided = false;
+        if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace)
+        {
+            onepassword_scopes.insert(config.account_id().to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &onepassword::PARAMETERS).await?;
+            onepassword_decided = onepassword::latest_run_decided(
+                connection,
+                workspace,
+                config.account_id(),
+                config.base_url(),
+                &settings,
+            )
+            .await?;
+        }
+        listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
+        // PagerDuty reads the deployment's account target. Keeping that target in scope preserves
+        // unread scopes, partial reasons, and earlier complete run times on partial or plan-gated
+        // runs.
+        let mut pagerduty_scopes = BTreeSet::new();
+        if let Some(config) =
+            pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace)
+        {
+            let target_id = config.target_id();
+            names.insert(
+                (
+                    Provider::Pagerduty.as_str(),
+                    ScopeKind::Account,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            pagerduty_scopes.insert(target_id);
+        }
+        listed.push((Provider::Pagerduty, Listed::Only(pagerduty_scopes)));
+        listed.push((
+            Provider::Bamboohr,
+            Listed::Only(
+                match bamboohr::routes::configured_for(&platforms.bamboohr, workspace) {
+                    Some(config) => BTreeSet::from([config.subdomain().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
+        listed.push((
+            Provider::Deel,
+            Listed::Only(
+                match deel::routes::configured_for(&platforms.deel, workspace) {
+                    Some(_) => {
+                        names.insert(
+                            (
+                                Provider::Deel.as_str(),
+                                ScopeKind::Organization,
+                                deel::rules::TARGET_ID.to_owned(),
+                            ),
+                            deel::rules::TARGET_NAME.to_owned(),
+                        );
+                        BTreeSet::from([deel::rules::TARGET_ID.to_owned()])
+                    }
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
         // Jira Cloud reads the deployment's Atlassian Cloud ID. Keeping that target in scope
         // preserves unread scopes, partial reasons, unset settings, and earlier complete run times
         // while `jira_decided` keeps the test uncovered unless the latest run replays to a
@@ -702,6 +775,7 @@ impl Configured {
             defender_decided,
             datadog_decided,
             knowbe4_decided,
+            onepassword_decided,
             jira_decided,
             linear_decided,
             sending_domains,
@@ -744,6 +818,7 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
             Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
+            Provider::Onepassword => self.onepassword_decided,
             Provider::Jira => self.jira_decided,
             Provider::Linear => self.linear_decided,
             _ => true,

@@ -44,6 +44,10 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ),
     ("datadog", "Datadog"),
     ("knowbe4", "KnowBe4"),
+    ("onepassword", "1Password"),
+    ("pagerduty", "PagerDuty"),
+    ("bamboohr", "BambooHR"),
+    ("deel", "Deel"),
     ("jira", "Jira Cloud"),
     ("linear", "Linear"),
 ];

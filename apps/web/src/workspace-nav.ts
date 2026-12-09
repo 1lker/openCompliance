@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, Iso27001IsmsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
@@ -44,6 +44,10 @@ export const views = {
   "microsoft-defender-endpoint": { label: "Microsoft Defender for Endpoint", href: workspaceHref("microsoft-defender-endpoint") },
   datadog: { label: "Datadog", href: workspaceHref("datadog") },
   knowbe4: { label: "KnowBe4", href: workspaceHref("knowbe4") },
+  onepassword: { label: "1Password", href: workspaceHref("onepassword") },
+  pagerduty: { label: "PagerDuty", href: workspaceHref("pagerduty") },
+  bamboohr: { label: "BambooHR", href: workspaceHref("bamboohr") },
+  deel: { label: "Deel", href: workspaceHref("deel") },
   jira: { label: "Jira Cloud", href: workspaceHref("jira") },
   linear: { label: "Linear", href: workspaceHref("linear") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
@@ -62,6 +66,7 @@ export const views = {
   "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
   activity: { label: "Activity", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
+  "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
   "setup-check": { label: "Setup check", href: workspaceHref("setup-check") },
   migrations: { label: "Migrations", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
@@ -102,6 +107,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
   incidents: "Security incidents and personal data breaches, with timelines and deadlines.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
+  "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
   members: "People who can sign in to this workspace, and their roles.",
@@ -139,6 +145,10 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "microsoft-defender-endpoint": "What Open Compliance reads from Microsoft Defender for Endpoint, when it runs and how its test ran.",
   datadog: "What Open Compliance reads from Datadog, when it runs and how its test ran.",
   knowbe4: "What Open Compliance reads from KnowBe4, when it runs and how its test ran.",
+  onepassword: "What Open Compliance reads from 1Password, when it runs and how its test ran.",
+  pagerduty: "What Open Compliance reads from PagerDuty, when it runs and how its tests ran.",
+  bamboohr: "What Open Compliance reads from BambooHR, when it runs and how its tests ran.",
+  deel: "What Open Compliance reads from Deel, when it runs and how its tests ran.",
   jira: "What Open Compliance reads from Jira Cloud, when it runs and how its test ran.",
   linear: "What Open Compliance reads from Linear, when it runs and how its test ran.",
   "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
@@ -188,6 +198,10 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "microsoft-defender-endpoint",
     "datadog",
     "knowbe4",
+    "onepassword",
+    "pagerduty",
+    "bamboohr",
+    "deel",
     "jira",
     "linear",
     "engagements",
@@ -205,6 +219,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "api-tokens",
     "activity",
     "frameworks",
+    "iso27001-isms",
     "notifications",
     "migrations",
     "setup-check",
@@ -251,6 +266,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "frameworks",
+      "iso27001-isms",
       "data-subject-requests",
       "processing-activities",
       "vulnerabilities",
@@ -286,6 +302,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   "api-tokens": ApiTokensIcon,
   activity: "clock",
   frameworks: FrameworksIcon,
+  "iso27001-isms": Iso27001IsmsIcon,
   "setup-check": SetupCheckIcon,
   migrations: MigrationsIcon,
   connectors: ConnectorsIcon,

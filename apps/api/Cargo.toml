@@ -78,6 +78,8 @@ open-compliance-crowdstrike-falcon.workspace = true
 open-compliance-microsoft-defender-endpoint.workspace = true
 open-compliance-datadog.workspace = true
 open-compliance-knowbe4.workspace = true
+open-compliance-onepassword.workspace = true
+open-compliance-pagerduty.workspace = true
 open-compliance-jira.workspace = true
 open-compliance-linear.workspace = true
 
@@ -115,5 +117,7 @@ open-compliance-crowdstrike-falcon = { workspace = true, features = ["test-suppo
 open-compliance-microsoft-defender-endpoint = { workspace = true, features = ["test-support"] }
 open-compliance-datadog = { workspace = true, features = ["test-support"] }
 open-compliance-knowbe4 = { workspace = true, features = ["test-support"] }
+open-compliance-onepassword = { workspace = true, features = ["test-support"] }
+open-compliance-pagerduty = { workspace = true, features = ["test-support"] }
 open-compliance-jira = { workspace = true, features = ["test-support"] }
 open-compliance-linear = { workspace = true, features = ["test-support"] }

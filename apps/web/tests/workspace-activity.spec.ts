@@ -1012,27 +1012,43 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud and Linear runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud and Linear runs and schedule changes read as their own events with connector links", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    event("9007199254741020", "crowdstrike_falcon_collected"),
-    event("9007199254741019", "crowdstrike_falcon_schedule_configured"),
-    event("9007199254741018", "microsoft_defender_endpoint_collected"),
-    event("9007199254741017", "microsoft_defender_endpoint_schedule_configured"),
-    event("9007199254741016", "datadog_collected"),
-    event("9007199254741015", "datadog_schedule_configured"),
-    event("9007199254741014", "jira_collected"),
-    event("9007199254741013", "jira_schedule_configured"),
-    event("9007199254741012", "linear_collected"),
-    event("9007199254741011", "linear_schedule_configured"),
-  ], nextBefore: null } }));
+  const events = [
+    event("9007199254741018", "crowdstrike_falcon_collected"),
+    event("9007199254741017", "crowdstrike_falcon_schedule_configured"),
+    event("9007199254741016", "microsoft_defender_endpoint_collected"),
+    event("9007199254741015", "microsoft_defender_endpoint_schedule_configured"),
+    event("9007199254741014", "datadog_collected"),
+    event("9007199254741013", "datadog_schedule_configured"),
+    event("9007199254741012", "onepassword_collected"),
+    event("9007199254741011", "onepassword_schedule_configured"),
+    event("9007199254741010", "pagerduty_collected"),
+    event("9007199254741009", "pagerduty_schedule_configured"),
+    event("9007199254741008", "bamboohr_collected"),
+    event("9007199254741007", "bamboohr_schedule_configured"),
+    event("9007199254741006", "deel_collected"),
+    event("9007199254741005", "deel_schedule_configured"),
+    event("9007199254741004", "jira_collected"),
+    event("9007199254741003", "jira_schedule_configured"),
+    event("9007199254741002", "linear_collected"),
+    event("9007199254741001", "linear_schedule_configured"),
+  ];
+  const requestedKinds: Array<string | null> = [];
+  await page.route(activityPath, (route) => {
+    const kind = new URL(route.request().url()).searchParams.get("kind");
+    requestedKinds.push(kind);
+    const wanted = kind ? new Set(kind.split(",")) : null;
+    const matched = wanted ? events.filter((item) => wanted.has(item.kind)) : events;
+    return route.fulfill({ json: { access: operator, events: matched, nextBefore: null } });
+  });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(10);
+  await expect(rows).toHaveCount(18);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1040,16 +1056,62 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, Jira Cloud a
   await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
   await expect(rows.nth(4)).toContainText("Datadog check run");
   await expect(rows.nth(5)).toContainText("Datadog schedule updated");
-  await expect(rows.nth(6)).toContainText("Jira Cloud check run");
-  await expect(rows.nth(7)).toContainText("Jira Cloud schedule updated");
-  await expect(rows.nth(8)).toContainText("Linear check run");
-  await expect(rows.nth(9)).toContainText("Linear schedule updated");
+  await expect(rows.nth(8)).toContainText("PagerDuty check run");
+  await expect(rows.nth(9)).toContainText("PagerDuty schedule updated");
+  await expect(rows.nth(10)).toContainText("BambooHR check run");
+  await expect(rows.nth(11)).toContainText("BambooHR schedule updated");
+  await expect(rows.nth(12)).toContainText("Deel check run");
+  await expect(rows.nth(13)).toContainText("Deel schedule updated");
+  await expect(rows.nth(14)).toContainText("Jira Cloud check run");
+  await expect(rows.nth(15)).toContainText("Jira Cloud schedule updated");
+  await expect(rows.nth(16)).toContainText("Linear check run");
+  await expect(rows.nth(17)).toContainText("Linear schedule updated");
 
-  // Datadog activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
+  // Datadog, PagerDuty, BambooHR, and Deel activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
-  const peek = page.getByRole("dialog", { name: "Datadog check run" });
+  const datadogPeek = page.getByRole("dialog", { name: "Datadog check run" });
+  await expect(datadogPeek).toBeVisible();
+  await expect(datadogPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "PagerDuty schedule updated" }).click();
+  const pagerdutyPeek = page.getByRole("dialog", { name: "PagerDuty schedule updated" });
+  await expect(pagerdutyPeek).toBeVisible();
+  await expect(pagerdutyPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "BambooHR schedule updated" }).click();
+  const bambooPeek = page.getByRole("dialog", { name: "BambooHR schedule updated" });
+  await expect(bambooPeek).toBeVisible();
+  await expect(bambooPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expect(bambooPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Deel schedule updated" }).click();
+  const deelPeek = page.getByRole("dialog", { name: "Deel schedule updated" });
+  await expect(deelPeek).toBeVisible();
+  await expect(deelPeek.getByRole("button", { name: /Filter by connectors/i })).toBeVisible();
+  await expect(deelPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await page.goto("/activity?kind=onepassword_collected,onepassword_schedule_configured");
+  await expect(rows).toHaveCount(2);
+  expect(requestedKinds).toContain("onepassword_collected,onepassword_schedule_configured");
+  await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
+  await expect(rows.filter({ hasText: /onepassword_/ })).toHaveCount(0);
+  const actionTexts = await rows.evaluateAll((items) =>
+    items.map((item) => item.querySelectorAll("td")[2]?.textContent?.trim() ?? ""),
+  );
+  expect(actionTexts).toHaveLength(2);
+  expect(actionTexts.every((text) => text.includes("1Password"))).toBe(true);
+  expect(new Set(actionTexts).size).toBe(2);
+
+  await rows.nth(1).locator("td").nth(2).getByRole("link").click();
+  await expect(page).toHaveURL(/peek=9007199254741011/);
+  const peek = page.getByRole("dialog", { name: /1Password/ });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(peek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(peek.getByRole("button", { name: "Filter by connectors", exact: true })).toBeVisible();
 });
 
 test("KnowBe4 runs and schedule changes read as their own events and link to the check or connectors", async ({ page }) => {

@@ -255,6 +255,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
+  const iso27001IsmsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["iso27001-isms"],
+    validateSearch: searchParams("section", "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId"),
+    ...screenOptions("iso27001-isms", () => import("./screens/Iso27001IsmsScreen")),
+  });
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["google-workspace"],
@@ -416,6 +422,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.knowbe4,
     validateSearch: searchParams(),
     ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
+  });
+  const onePasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.onepassword,
+    validateSearch: searchParams(),
+    ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
+  });
+  const pagerDutyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.pagerduty,
+    validateSearch: searchParams(),
+    ...screenOptions("pagerduty", () => import("./screens/PagerDutyScreen")),
+  });
+  const bamboohrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bamboohr,
+    validateSearch: searchParams(),
+    ...screenOptions("bamboohr", () => import("./screens/BambooHRScreen")),
+  });
+  const deelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.deel,
+    validateSearch: searchParams(),
+    ...screenOptions("deel", () => import("./screens/DeelScreen")),
   });
   const jiraRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -605,6 +635,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       changesRoute,
       changeDetailRoute,
       frameworksRoute,
+      iso27001IsmsRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
       slackRoute,
@@ -632,6 +663,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       microsoftDefenderEndpointRoute,
       datadogRoute,
       knowBe4Route,
+      onePasswordRoute,
+      pagerDutyRoute,
+      bamboohrRoute,
+      deelRoute,
       jiraRoute,
       linearRoute,
       setupCheckRoute,

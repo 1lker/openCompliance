@@ -25,6 +25,7 @@ use crate::{
 pub mod export;
 
 const MAX_ENTRIES: usize = 250;
+pub const RATIONALE_MAX: usize = 1000;
 pub const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 pub(crate) const MAX_CITATIONS_PER_ENTRY: i64 = 30;
 /// The columns of a statement header, with `$author` as its author by name.
@@ -45,13 +46,13 @@ const EXPORT_HEADER_FIELDS: &str = header_fields!("NULL::jsonb");
 const ENTRY_INPUT: &str = "jsonb_to_recordset($3::jsonb) AS authored(
     control_id bigint, control_revision integer, rationale text, implementation_status statement_implementation_status)";
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(
     type_name = "statement_implementation_status",
     rename_all = "snake_case"
 )]
-enum ImplementationStatus {
+pub enum ImplementationStatus {
     NotImplemented,
     InProgress,
     Implemented,
@@ -105,7 +106,7 @@ impl TryFrom<ApplicabilityEntryInput> for AuthoredEntry {
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .map(|value| text(value, 1000))
+                .map(|value| text(value, RATIONALE_MAX))
                 .transpose()?,
             implementation_status: input.implementation_status,
         })
@@ -380,10 +381,78 @@ pub async fn create(
                      SELECT jsonb_agg(jsonb_build_object('id',ref.id::text,'framework',ref.framework,
                                   'edition',ref.edition,'referenceCode',ref.reference_code) ORDER BY ref.id) AS citations,
                             count(*) AS total
-                     FROM (SELECT id,framework,edition,reference_code FROM control_framework_references
-                           WHERE workspace_id=$1 AND control_id=authored.control_id
-                             AND control_revision=authored.control_revision
-                           ORDER BY id LIMIT $4) ref
+                     FROM (
+                         WITH legacy AS (
+                             SELECT id, framework, edition, reference_code
+                             FROM control_framework_references
+                             WHERE workspace_id=$1 AND control_id=authored.control_id
+                               AND control_revision=authored.control_revision
+                         ),
+                         legacy_max AS (
+                             SELECT COALESCE(max(id), 0::bigint) AS max_id FROM legacy
+                         ),
+                         pack_mapped AS (
+                             SELECT resolved.framework,
+                                    resolved.edition,
+                                    resolved.reference_code,
+                                    min(resolved.mapping_id) AS first_mapping_id
+                             FROM (
+                                 SELECT m.id AS mapping_id,
+                                        COALESCE(
+                                            p.legacy_framework,
+                                            CASE lower(p.framework)
+                                                WHEN 'iso-iec-27001' THEN 'iso27001'::control_framework
+                                                WHEN 'iso27001' THEN 'iso27001'::control_framework
+                                                WHEN 'aicpa-soc2-security' THEN 'soc2'::control_framework
+                                                WHEN 'soc2' THEN 'soc2'::control_framework
+                                                WHEN 'nist-csf' THEN 'nist_csf'::control_framework
+                                                WHEN 'cis-controls' THEN 'cis_controls'::control_framework
+                                            END
+                                        ) AS framework,
+                                        lower(p.edition) AS edition,
+                                        upper(r.identifier) AS reference_code
+                                 FROM framework_requirement_mappings m
+                                 JOIN framework_pack_requirements r
+                                   ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+                                 JOIN framework_packs p
+                                   ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+                                 WHERE m.workspace_id = $1
+                                   AND m.control_id = authored.control_id
+                                   AND COALESCE(
+                                       (SELECT a.active FROM framework_pack_activations a
+                                        WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+                                        ORDER BY a.id DESC LIMIT 1),
+                                       false
+                                   )
+                             ) resolved
+                             WHERE resolved.framework IS NOT NULL
+                               AND length(resolved.edition) BETWEEN 1 AND 32
+                               AND length(resolved.reference_code) BETWEEN 1 AND 64
+                               AND resolved.edition ~ '^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$'
+                               AND resolved.reference_code ~ '^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$'
+                               AND NOT EXISTS (
+                                   SELECT 1 FROM legacy
+                                   WHERE legacy.framework = resolved.framework
+                                     AND lower(legacy.edition) = resolved.edition
+                                     AND upper(legacy.reference_code) = resolved.reference_code
+                               )
+                             GROUP BY resolved.framework, resolved.edition, resolved.reference_code
+                         ),
+                         combined AS (
+                             SELECT id, framework, edition, reference_code FROM legacy
+                             UNION ALL
+                             SELECT legacy_max.max_id + row_number() OVER (ORDER BY pack_mapped.first_mapping_id) AS id,
+                                    pack_mapped.framework,
+                                    pack_mapped.edition,
+                                    pack_mapped.reference_code
+                             FROM pack_mapped
+                             CROSS JOIN legacy_max
+                         )
+                         SELECT id, framework, edition, reference_code
+                         FROM combined
+                         ORDER BY id
+                         LIMIT $4
+                     ) ref
                  ) captured WHERE captured.total < $4"
             ))
             .bind(&member.workspace_id)

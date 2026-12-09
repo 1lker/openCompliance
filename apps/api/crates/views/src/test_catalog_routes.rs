@@ -13,18 +13,19 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    aws_connector, azure, azure_devops, bitbucket, cloudflare,
+    aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, datadog, digitalocean_connector, errors, github_inventory as github,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
     gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
+    onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    render_connector, rippling, supabase,
+    pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -65,6 +66,10 @@ pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
+pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
+pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
+pub(crate) type BamboohrConfig = Option<Extension<Arc<bamboohr::Config>>>;
+pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 
@@ -89,6 +94,10 @@ pub struct PlatformConfigs {
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
     pub datadog: DatadogConfig,
     pub knowbe4: Knowbe4Config,
+    pub onepassword: OnepasswordConfig,
+    pub pagerduty: PagerdutyConfig,
+    pub bamboohr: BamboohrConfig,
+    pub deel: DeelConfig,
     pub jira: JiraConfig,
     pub linear: LinearConfig,
 }
@@ -181,6 +190,26 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             knowbe4: parts
                 .extensions
                 .get::<Arc<knowbe4::Config>>()
+                .cloned()
+                .map(Extension),
+            onepassword: parts
+                .extensions
+                .get::<Arc<onepassword::Config>>()
+                .cloned()
+                .map(Extension),
+            pagerduty: parts
+                .extensions
+                .get::<Arc<pagerduty_connector::Config>>()
+                .cloned()
+                .map(Extension),
+            bamboohr: parts
+                .extensions
+                .get::<Arc<bamboohr::Config>>()
+                .cloned()
+                .map(Extension),
+            deel: parts
+                .extensions
+                .get::<Arc<deel::Config>>()
                 .cloned()
                 .map(Extension),
             jira: parts
@@ -918,6 +947,84 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // 1Password is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let onepassword_configured =
+        onepassword::routes::configured_for(&platforms.onepassword, workspace).is_some();
+    let onepassword = if onepassword_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Onepassword, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::Onepassword)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let onepassword_interval_hours = if onepassword != HealthState::NotConfigured {
+        onepassword::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    // PagerDuty is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let pagerduty_configured =
+        pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace).is_some();
+    let pagerduty = if pagerduty_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Pagerduty, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Pagerduty)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let pagerduty_interval_hours = if pagerduty != HealthState::NotConfigured {
+        pagerduty_connector::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
+    let (bamboohr, bamboohr_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Bamboohr,
+        bamboohr::routes::configured_for(&platforms.bamboohr, workspace).is_some(),
+        "bamboohr_check_schedules",
+    )
+    .await?;
+    let (deel, deel_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Deel,
+        deel::routes::configured_for(&platforms.deel, workspace).is_some(),
+        "deel_check_schedules",
+    )
+    .await?;
     // Jira Cloud is configured by the deployment for one workspace; before its first run it reads
     // as configured.
     let jira_configured = jira::routes::configured_for(&platforms.jira, workspace).is_some();
@@ -1009,6 +1116,10 @@ pub(crate) async fn sources(
             ),
             (Provider::Datadog, datadog),
             (Provider::Knowbe4, knowbe4),
+            (Provider::Onepassword, onepassword),
+            (Provider::Pagerduty, pagerduty),
+            (Provider::Bamboohr, bamboohr),
+            (Provider::Deel, deel),
             (Provider::Jira, jira),
             (Provider::Linear, linear),
         ],
@@ -1039,6 +1150,10 @@ pub(crate) async fn sources(
         microsoft_defender_endpoint_interval_hours,
         datadog_interval_hours,
         knowbe4_interval_hours,
+        onepassword_interval_hours,
+        pagerduty_interval_hours,
+        bamboohr_interval_hours,
+        deel_interval_hours,
         jira_interval_hours,
         linear_interval_hours,
     })

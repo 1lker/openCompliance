@@ -8,14 +8,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { riskRecordHref, type RiskTab } from "./route";
-import { riskAcceptanceSummary, RiskStatusCell } from "./riskStatus";
-import { riskLevels, treatmentStrategies, type Risk } from "./transport";
+import { formatRatingPair, riskAcceptanceSummary, RiskStatusCell } from "./riskStatus";
+import { treatmentStrategies, type Risk } from "./transport";
 
 export type RiskPeekStatus = "loading" | "ready" | "missing" | "error";
 
@@ -48,6 +48,9 @@ export default function RiskPeek({
   onRetry: () => void;
   onReassess: (risk: Risk) => void;
 }) {
+  const inherentRating = risk ? formatRatingPair(risk.likelihood, risk.impact) : null;
+  const residualRating = risk ? formatRatingPair(risk.residualLikelihood, risk.residualImpact) : null;
+  const annexACodes = risk?.annexACodes ?? [];
   const acceptanceSummary = risk ? riskAcceptanceSummary(risk) : undefined;
   const sections: { tab: RiskTab; label: string; meta?: string }[] = risk ? [
     { tab: "controls", label: "Treatment controls" },
@@ -100,14 +103,14 @@ export default function RiskPeek({
               <MetadataListItem label="Owner">
                 <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />
               </MetadataListItem>
-              <MetadataListItem label="Likelihood">
-                <Text color={risk.likelihood ? "primary" : "secondary"}>
-                  {risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}
+              <MetadataListItem label="Inherent rating">
+                <Text color={inherentRating ? "primary" : "secondary"}>
+                  {inherentRating ?? "Not assessed"}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Impact">
-                <Text color={risk.impact ? "primary" : "secondary"}>
-                  {risk.impact ? riskLevels[risk.impact] : "Not assessed"}
+              <MetadataListItem label="Residual rating">
+                <Text color={residualRating ? "primary" : "secondary"}>
+                  {residualRating ?? "Not assessed"}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Treatment">
@@ -124,6 +127,14 @@ export default function RiskPeek({
           {risk.treatment && (
             <PeekBlock title="Treatment plan">
               <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
+            </PeekBlock>
+          )}
+          {annexACodes.length > 0 && (
+            <PeekBlock title="ISO 27001 Annex A references">
+              <InlineFacts
+                tone="body"
+                items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+              />
             </PeekBlock>
           )}
           {risk.scopeEntries.length > 0 && (

@@ -410,12 +410,14 @@ fn admin_error_detail(errors: &[(&str, SlackError)]) -> String {
 /// what it judged. Each person who left is one observation, failures first. When the export of
 /// every person would not fit, the most that fit are listed and one more observation counts the
 /// rest; the summary counts every person.
-pub(super) fn leavers_result(
+pub(super) fn leavers_result<'a>(
     reading: &Reading<'_>,
     workspace: &str,
-    roster: Option<&Recorded>,
+    roster: impl Into<crate::hr_roster::LatestRef<'a>>,
     settings: &Settings,
 ) -> CheckResult {
+    let roster = roster.into();
+    let single_roster = roster.single();
     let team_name = reading.team_name;
     let not_judged_description = format!(
         "The Slack accounts of the people who left could not be judged in Slack {team_name}."
@@ -445,7 +447,7 @@ pub(super) fn leavers_result(
                 detail,
                 SOURCE.to_owned(),
             ),
-            roster,
+            single_roster,
             settings,
             not_judged_description,
         );
@@ -464,7 +466,7 @@ pub(super) fn leavers_result(
                 ),
                 SOURCE.to_owned(),
             ),
-            roster,
+            single_roster,
             settings,
             not_judged_description,
         );
@@ -495,23 +497,30 @@ pub(super) fn leavers_result(
                 detail,
                 SOURCE.to_owned(),
             ),
-            roster,
+            single_roster,
             settings,
             format!(
                 "The Slack accounts of the people who left could not be judged in Slack {team_name}: {USERS_READ_EMAIL} is required to match members by email."
             ),
         );
     }
-    let Some(recorded) = roster.filter(|recorded| recorded.roster.complete) else {
+    let Some(recorded) = single_roster.filter(|recorded| recorded.roster.complete) else {
+        let description = match roster {
+            crate::hr_roster::LatestRef::Multiple(providers) => format!(
+                "The Slack accounts of the people who left could not be judged in Slack {team_name}: {}",
+                crate::hr_roster::multiple_sources_detail(providers)
+            ),
+            _ => format!(
+                "The Slack accounts of the people who left could not be judged in Slack {team_name}: no people roster was read in full."
+            ),
+        };
         return not_judged(
             reading,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             shared::missing_roster_gap(roster, reading.finished_at),
-            roster,
+            single_roster,
             settings,
-            format!(
-                "The Slack accounts of the people who left could not be judged in Slack {team_name}: no people roster was read in full."
-            ),
+            description,
         );
     };
     let source = shared::source_name(recorded.provider);

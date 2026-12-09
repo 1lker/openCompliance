@@ -199,7 +199,7 @@ pub(crate) async fn run_tests(
     let roster = hr_roster::latest(&mut tx, workspace).await?;
     let leaver_settings =
         test_settings::resolve(&mut tx, workspace, &rules::LEAVERS_PARAMETERS).await?;
-    results.push(reading.leavers_result(workspace, roster.as_ref(), &leaver_settings));
+    results.push(reading.leavers_result(workspace, &roster, &leaver_settings));
     let mut recorded = Vec::with_capacity(results.len());
     for result in &results {
         let check_id = checks::record(&mut tx, workspace, result)

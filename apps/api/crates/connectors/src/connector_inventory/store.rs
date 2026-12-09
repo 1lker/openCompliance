@@ -591,6 +591,56 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM knowbe4_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Onepassword => {
+            "SELECT
+                (SELECT max(finished_at) FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM onepassword_runs
+                 WHERE workspace_id = $1 AND account_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM onepassword_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Pagerduty => {
+            "SELECT
+                (SELECT max(finished_at) FROM pagerduty_runs
+                 WHERE workspace_id = $1 AND target_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM pagerduty_runs
+                 WHERE workspace_id = $1 AND target_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM pagerduty_runs
+                 WHERE workspace_id = $1 AND target_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM pagerduty_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Bamboohr => {
+            "SELECT
+                (SELECT max(finished_at) FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM bamboohr_runs
+                 WHERE workspace_id = $1 AND subdomain = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM bamboohr_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
+        Provider::Deel => {
+            "SELECT
+                (SELECT max(finished_at) FROM deel_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM deel_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM deel_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM deel_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Jira => {
             "SELECT
                 (SELECT max(finished_at) FROM jira_runs
@@ -632,6 +682,9 @@ pub(crate) async fn run_times(
         | Provider::MicrosoftDefenderEndpoint
         | Provider::Datadog
         | Provider::Knowbe4
+        | Provider::Onepassword
+        | Provider::Pagerduty
+        | Provider::Bamboohr
         | Provider::Jira
         | Provider::Linear => query.bind(resources),
         _ => query,

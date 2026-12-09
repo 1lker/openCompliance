@@ -6,7 +6,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { riskRegisterKeys } from "./queries";
+import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import { riskRecordHref } from "./route";
 import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
 
@@ -34,7 +34,10 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     }) => reference
       ? reviseRisk(access, reference, input, requestId, signal)
       : createRisk(access, input, requestId, signal),
-    onSuccess: ({ risk }) => queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true }),
+    onSuccess: ({ risk }) => {
+      void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true });
+      void invalidateIso27001Readiness(queryClient, access);
+    },
   });
   const [form, setForm] = useState<"new" | Risk>();
   const [busy, setBusy] = useState(false);

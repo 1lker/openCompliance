@@ -228,6 +228,22 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let onepassword = match &target.onepassword {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let pagerduty = match &target.pagerduty {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let bamboohr = match &target.bamboohr {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let deel = match &target.deel {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let jira = match &target.jira {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -266,6 +282,10 @@ pub(super) async fn connector_workspaces(
         ),
         (ProbeId::DatadogWorkspace, datadog),
         (ProbeId::Knowbe4Workspace, knowbe4),
+        (ProbeId::OnepasswordWorkspace, onepassword),
+        (ProbeId::PagerdutyWorkspace, pagerduty),
+        (ProbeId::BamboohrWorkspace, bamboohr),
+        (ProbeId::DeelWorkspace, deel),
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
     ] {

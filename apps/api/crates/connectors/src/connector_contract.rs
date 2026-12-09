@@ -55,6 +55,10 @@ pub enum Provider {
     MicrosoftDefenderEndpoint,
     Datadog,
     Knowbe4,
+    Onepassword,
+    Pagerduty,
+    Bamboohr,
+    Deel,
     Jira,
     Linear,
 }
@@ -90,6 +94,10 @@ impl Provider {
             Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
             Self::Datadog => "datadog",
             Self::Knowbe4 => "knowbe4",
+            Self::Onepassword => "onepassword",
+            Self::Pagerduty => "pagerduty",
+            Self::Bamboohr => "bamboohr",
+            Self::Deel => "deel",
             Self::Jira => "jira",
             Self::Linear => "linear",
         }

@@ -265,6 +265,26 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.knowbe4.path, (route) => route.fulfill({ json: connections.knowbe4.connected })),
   },
   {
+    name: "1Password, connected", path: viewPaths.onepassword, title: "1Password",
+    actions: ["Run again", "1Password connection actions"],
+    mock: (page) => page.route(connections.onepassword.path, (route) => route.fulfill({ json: connections.onepassword.connected })),
+  },
+  {
+    name: "PagerDuty, connected", path: viewPaths.pagerduty, title: "PagerDuty",
+    actions: ["Run again", "PagerDuty connection actions"],
+    mock: (page) => page.route(connections.pagerduty.path, (route) => route.fulfill({ json: connections.pagerduty.connected })),
+  },
+  {
+    name: "BambooHR, connected", path: viewPaths.bamboohr, title: "BambooHR",
+    actions: ["Run again", "BambooHR connection actions"],
+    mock: (page) => page.route(connections.bamboohr.path, (route) => route.fulfill({ json: connections.bamboohr.connected })),
+  },
+  {
+    name: "Deel, connected", path: viewPaths.deel, title: "Deel",
+    actions: ["Run again", "Deel connection actions"],
+    mock: (page) => page.route(connections.deel.path, (route) => route.fulfill({ json: connections.deel.connected })),
+  },
+  {
     name: "Jira Cloud, connected", path: viewPaths.jira, title: "Jira Cloud",
     actions: ["Run again", "Jira Cloud connection actions"],
     mock: (page) => page.route(connections.jira.path, (route) => route.fulfill({ json: connections.jira.connected })),

@@ -130,6 +130,10 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   microsoft_defender_endpoint: "microsoft-defender-endpoint",
   datadog: "datadog",
   knowbe4: "knowbe4",
+  onepassword: "onepassword",
+  pagerduty: "pagerduty",
+  bamboohr: "bamboohr",
+  deel: "deel",
   jira: "jira",
   linear: "linear",
 };

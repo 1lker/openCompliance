@@ -828,6 +828,7 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
                        enrollments: Vec<TrainingEnrollment>| Inputs {
         observed_at,
         roster: roster.map(RecordedRoster::from),
+        hr_roster_conflicts: Vec::new(),
         account: Some(Account {
             name: Some("Northwind".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -1244,6 +1245,7 @@ fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
     let inputs = Inputs {
         observed_at,
         roster: Some(RecordedRoster::from(roster)),
+        hr_roster_conflicts: Vec::new(),
         account: Some(Account {
             name: Some("Northwind".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -1389,6 +1391,7 @@ fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
     let grace_wait_inputs = Inputs {
         observed_at,
         roster: Some(RecordedRoster::from(grace_wait_roster)),
+        hr_roster_conflicts: Vec::new(),
         account: inputs.account.clone(),
         users: vec![],
         campaigns: vec![],
@@ -1553,6 +1556,7 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
             observed_at,
             people,
         ))),
+        hr_roster_conflicts: Vec::new(),
         account: Some(Account {
             name: Some("Northwind Large".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -1690,6 +1694,7 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
             observed_at,
             all_overdue_people,
         ))),
+        hr_roster_conflicts: Vec::new(),
         account: Some(Account {
             name: Some("Northwind Overdue".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -1836,6 +1841,7 @@ fn alias_matched_person_unions_primary_email_enrollments_without_user_id() {
     let make_inputs = |users: Vec<KnowBe4User>, enrollments: Vec<TrainingEnrollment>| Inputs {
         observed_at,
         roster: Some(RecordedRoster::from(roster.clone())),
+        hr_roster_conflicts: Vec::new(),
         account: Some(Account {
             name: Some("Northwind".to_owned()),
             account_type: Some("paid".to_owned()),
@@ -2247,6 +2253,7 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
         |roster: Recorded, users: Vec<KnowBe4User>, enrollments: Vec<TrainingEnrollment>| Inputs {
             observed_at,
             roster: Some(RecordedRoster::from(roster)),
+            hr_roster_conflicts: Vec::new(),
             account: Some(Account {
                 name: Some("Northwind".to_owned()),
                 account_type: Some("paid".to_owned()),

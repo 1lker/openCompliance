@@ -109,6 +109,8 @@ open-compliance-crowdstrike-falcon = { path = "apps/api/crates/crowdstrike-falco
 open-compliance-microsoft-defender-endpoint = { path = "apps/api/crates/microsoft-defender-endpoint" }
 open-compliance-datadog = { path = "apps/api/crates/datadog" }
 open-compliance-knowbe4 = { path = "apps/api/crates/knowbe4" }
+open-compliance-onepassword = { path = "apps/api/crates/onepassword" }
+open-compliance-pagerduty = { path = "apps/api/crates/pagerduty" }
 open-compliance-jira = { path = "apps/api/crates/jira" }
 open-compliance-linear = { path = "apps/api/crates/linear" }
 # Router tests of a feature crate reach the router through this dev-dependency.

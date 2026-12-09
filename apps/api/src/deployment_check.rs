@@ -215,6 +215,52 @@ impl OptionalConfiguration {
         }
     }
 
+    async fn onepassword(result: io::Result<Option<Arc<crate::onepassword::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::onepassword::secret_readable(Path::new(&config.client_secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn pagerduty(
+        result: io::Result<Option<Arc<crate::pagerduty_connector::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::pagerduty::secret_readable(config.credentials().file_path()).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn bamboohr(result: io::Result<Option<Arc<crate::bamboohr::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::bamboohr::credential_check(&config).await.is_some() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    async fn deel(result: io::Result<Option<Arc<crate::deel::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::deel::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     async fn jira(result: io::Result<Option<Arc<crate::jira::Config>>>) -> Self {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
@@ -298,6 +344,10 @@ pub(crate) struct Report {
     microsoft_defender_endpoint: OptionalConfiguration,
     datadog: OptionalConfiguration,
     knowbe4: OptionalConfiguration,
+    onepassword: OptionalConfiguration,
+    pagerduty: OptionalConfiguration,
+    bamboohr: OptionalConfiguration,
+    deel: OptionalConfiguration,
     jira: OptionalConfiguration,
     linear: OptionalConfiguration,
 }
@@ -339,6 +389,10 @@ impl Report {
             && self.microsoft_defender_endpoint.valid()
             && self.datadog.valid()
             && self.knowbe4.valid()
+            && self.onepassword.valid()
+            && self.pagerduty.valid()
+            && self.bamboohr.valid()
+            && self.deel.valid()
             && self.jira.valid()
             && self.linear.valid()
             && self.evidence_store.valid()
@@ -478,6 +532,10 @@ pub(crate) async fn inspect() -> Report {
         microsoft_defender_endpoint,
         datadog,
         knowbe4,
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
         jira,
         linear,
     ) = match runtime_access_configuration() {
@@ -498,20 +556,63 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
         ),
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
             Ok(mode) => {
                 let oidc = matches!(mode, AuthenticationMode::Oidc);
-                tokio::join!(
+                let rippling_cfg = crate::rippling::Config::load(&runtime.policy, oidc);
+                let bamboohr_cfg = crate::bamboohr::Config::load(&runtime.policy, oidc);
+                let deel_cfg = crate::deel::Config::load(&runtime.policy, oidc);
+                let conflicting_hr: Vec<crate::connector_contract::Provider> =
+                    open_compliance_hr::hr_workspace_conflicts(
+                        rippling_cfg
+                            .as_ref()
+                            .ok()
+                            .and_then(|cfg| cfg.as_deref().map(crate::rippling::Config::workspace)),
+                        bamboohr_cfg
+                            .as_ref()
+                            .ok()
+                            .and_then(|cfg| cfg.as_deref().map(crate::bamboohr::Config::workspace)),
+                        deel_cfg
+                            .as_ref()
+                            .ok()
+                            .and_then(|cfg| cfg.as_deref().map(crate::deel::Config::workspace)),
+                    )
+                    .into_iter()
+                    .flat_map(|(_, providers)| providers)
+                    .collect();
+                let (
+                    entra,
+                    okta,
+                    mut rippling,
+                    jumpcloud,
+                    supabase,
+                    vercel,
+                    cloudflare,
+                    netlify,
+                    intune,
+                    jamf_pro,
+                    crowdstrike_falcon,
+                    microsoft_defender_endpoint,
+                    datadog,
+                    knowbe4,
+                    onepassword,
+                    pagerduty,
+                    mut bamboohr,
+                    mut deel,
+                    jira,
+                    linear,
+                ) = tokio::join!(
                     OptionalConfiguration::entra(crate::entra::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::okta(crate::okta_connector::Config::load(
                         &runtime.policy,
                         oidc,
                     )),
-                    OptionalConfiguration::rippling(crate::rippling::Config::load(
-                        &runtime.policy,
-                        oidc,
-                    )),
+                    OptionalConfiguration::rippling(rippling_cfg),
                     OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
                         &runtime.policy,
                         oidc,
@@ -558,11 +659,52 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::onepassword(crate::onepassword::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::pagerduty(crate::pagerduty_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::bamboohr(bamboohr_cfg),
+                    OptionalConfiguration::deel(deel_cfg),
                     OptionalConfiguration::jira(crate::jira::Config::load(&runtime.policy, oidc)),
                     OptionalConfiguration::linear(crate::linear::Config::load(
                         &runtime.policy,
                         oidc,
                     )),
+                );
+                if conflicting_hr.contains(&crate::connector_contract::Provider::Rippling) {
+                    rippling = OptionalConfiguration::Invalid;
+                }
+                if conflicting_hr.contains(&crate::connector_contract::Provider::Bamboohr) {
+                    bamboohr = OptionalConfiguration::Invalid;
+                }
+                if conflicting_hr.contains(&crate::connector_contract::Provider::Deel) {
+                    deel = OptionalConfiguration::Invalid;
+                }
+                (
+                    entra,
+                    okta,
+                    rippling,
+                    jumpcloud,
+                    supabase,
+                    vercel,
+                    cloudflare,
+                    netlify,
+                    intune,
+                    jamf_pro,
+                    crowdstrike_falcon,
+                    microsoft_defender_endpoint,
+                    datadog,
+                    knowbe4,
+                    onepassword,
+                    pagerduty,
+                    bamboohr,
+                    deel,
+                    jira,
+                    linear,
                 )
             }
             Err(_) => (
@@ -582,9 +724,17 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -727,6 +877,10 @@ pub(crate) async fn inspect() -> Report {
         microsoft_defender_endpoint,
         datadog,
         knowbe4,
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
         jira,
         linear,
     }
@@ -880,6 +1034,10 @@ mod tests {
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
             datadog: OptionalConfiguration::Disabled,
             knowbe4: OptionalConfiguration::Disabled,
+            onepassword: OptionalConfiguration::Disabled,
+            pagerduty: OptionalConfiguration::Disabled,
+            bamboohr: OptionalConfiguration::Disabled,
+            deel: OptionalConfiguration::Disabled,
             jira: OptionalConfiguration::Disabled,
             linear: OptionalConfiguration::Disabled,
         }
@@ -1518,6 +1676,69 @@ mod tests {
             OptionalConfiguration::datadog(load_datadog()).await,
             OptionalConfiguration::Configured
         );
+
+        // 1Password: disabled, invalid settings, missing/empty/control-char/valid secret.
+        let mut ready_op = base_report();
+        ready_op.onepassword = OptionalConfiguration::Configured;
+        assert!(ready_op.ready());
+        assert_eq!(
+            serde_json::to_value(&ready_op).unwrap()["onepassword"],
+            "configured"
+        );
+        let mut invalid_op = base_report();
+        invalid_op.onepassword = OptionalConfiguration::Invalid;
+        assert!(!invalid_op.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid_op).unwrap()["onepassword"],
+            "invalid"
+        );
+        assert_eq!(
+            OptionalConfiguration::onepassword(crate::onepassword::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        let op_secret = directory.path().join("onepassword-secret");
+        let op_entries = [
+            ("OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "https://api.1password.com",
+            ),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "WX52YXL2MVEPBK43P3R4XMWKXI",
+            ),
+            ("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "op-client-id"),
+            (
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                op_secret.to_str().unwrap(),
+            ),
+        ];
+        let load_op =
+            || crate::onepassword::Config::from_settings(&policy, true, lookup(&op_entries));
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "  \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "bad\nsecret").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&op_secret, "onepassword-offline-secret\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::onepassword(load_op()).await,
+            OptionalConfiguration::Configured
+        );
     }
 
     #[tokio::test]
@@ -1602,6 +1823,193 @@ mod tests {
         }
         assert_eq!(
             OptionalConfiguration::knowbe4(load_knowbe4()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn pagerduty_offline_checks_validate_settings_and_credential_files() {
+        let mut ready = base_report();
+        ready.pagerduty = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.pagerduty = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.northwind.example", false, false)
+                .unwrap();
+        assert_eq!(
+            OptionalConfiguration::pagerduty(crate::pagerduty_connector::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("pagerduty-api-key");
+        let entries = [
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_path.to_str().unwrap(),
+            ),
+        ];
+        let load_pd =
+            || crate::pagerduty_connector::Config::from_settings(&policy, true, lookup(&entries));
+        assert_eq!(
+            OptionalConfiguration::pagerduty(load_pd()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_path, "pagerduty-offline-api-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::pagerduty(load_pd()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn bamboohr_offline_check_validates_settings_and_both_credential_modes() {
+        let mut ready = base_report();
+        ready.bamboohr = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.bamboohr = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let key_file = directory.path().join("bamboohr-api-key");
+        let token_file = directory.path().join("bamboohr-access-token");
+
+        assert_eq!(
+            OptionalConfiguration::bamboohr(crate::bamboohr::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        // Dual credential files configured -> Invalid.
+        assert_eq!(
+            OptionalConfiguration::bamboohr(crate::bamboohr::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[
+                    ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+                    ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                        key_file.to_str().unwrap(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                        token_file.to_str().unwrap(),
+                    ),
+                ]),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+
+        // API key mode: missing file -> Invalid; invalid colon -> Invalid; valid key -> Configured.
+        let key_entries = [
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ];
+        let load_key =
+            || crate::bamboohr::Config::from_settings(&policy, true, lookup(&key_entries));
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "bad:key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&key_file, "valid-bamboohr-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_key()).await,
+            OptionalConfiguration::Configured
+        );
+
+        // Access token mode: missing file -> Invalid; valid token -> Configured.
+        let token_entries = [
+            ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
+            (
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ];
+        let load_token =
+            || crate::bamboohr::Config::from_settings(&policy, true, lookup(&token_entries));
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_token()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "valid-oauth-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::bamboohr(load_token()).await,
+            OptionalConfiguration::Configured
+        );
+    }
+
+    #[tokio::test]
+    async fn deel_offline_check_validates_settings_and_token_file() {
+        let mut ready = base_report();
+        ready.deel = OptionalConfiguration::Configured;
+        assert!(ready.ready());
+        let mut invalid = base_report();
+        invalid.deel = OptionalConfiguration::Invalid;
+        assert!(!invalid.ready());
+
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let token_file = directory.path().join("deel-token");
+
+        assert_eq!(
+            OptionalConfiguration::deel(crate::deel::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+
+        let entries = [
+            ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+                token_file.to_str().unwrap(),
+            ),
+        ];
+        let load = || crate::deel::Config::from_settings(&policy, true, lookup(&entries));
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "   \n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&token_file, "valid-deel-org-token\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::deel(load()).await,
             OptionalConfiguration::Configured
         );
     }
