@@ -150,7 +150,6 @@ export default function EditTrustCenterSettingsDialog({
     >
       <TextInput
         label="Public heading"
-        description={`Up to ${TRUST_CENTER_TITLE_MAX_CHARS} characters.`}
         value={title}
         hasAutoFocus
         isDisabled={busy}
@@ -169,7 +168,6 @@ export default function EditTrustCenterSettingsDialog({
       />
       <TextArea
         label="Public summary"
-        description={`Optional introduction shown on the public Trust Center (up to ${TRUST_CENTER_SUMMARY_MAX_CHARS.toLocaleString("en")} characters). Leave blank to omit.`}
         value={summary}
         rows={4}
         isOptional

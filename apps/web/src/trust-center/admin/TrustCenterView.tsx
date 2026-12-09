@@ -451,10 +451,7 @@ export default function TrustCenterView({
         }}
       />
 
-      <Region
-        title="Public heading and summary"
-        description="Heading and optional summary shown at the top of the public Trust Center page."
-      >
+      <Region title="Public heading and summary">
         <Facts placement="page">
           <MetadataListItem label="Heading">
             <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
