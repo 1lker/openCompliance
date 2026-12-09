@@ -856,6 +856,8 @@ mod tests {
             internal_audit_title: None,
             management_review_title: None,
             nonconformity_title: None,
+            retention_due_at: None,
+            lifecycle_event: None,
         }
     }
 

@@ -726,7 +726,7 @@ async fn verify_selection(
             revision,
         }) => {
             let policy_id = positive_id(policy_id)?;
-            if super::policies::find_selected(tx, engagement, policy_id, *revision)
+            if super::policies::find_selected(&mut tx, engagement, policy_id, *revision)
                 .await?
                 .is_none()
             {
@@ -735,7 +735,7 @@ async fn verify_selection(
         }
         FeedbackSelection::Policy(PolicyFeedbackTarget::PolicyRoster { policy_roster_id }) => {
             let roster_id = positive_id(policy_roster_id)?;
-            if !super::policy_rosters::exists(tx, engagement, roster_id).await? {
+            if !super::policy_rosters::exists(&mut tx, engagement, roster_id).await? {
                 return Err(not_found());
             }
         }
