@@ -732,7 +732,7 @@ test("edits Trust Center heading and summary from MoreMenu dialog with validatio
   await summaryInput.fill(nextSummary);
   await saveButton.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dialog.locator("form").getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(headingInput).toHaveValue(nextHeading);
   await expect(summaryInput).toHaveValue(nextSummary);
   expect(updates).toHaveLength(1);
