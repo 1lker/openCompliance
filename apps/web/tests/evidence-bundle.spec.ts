@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
@@ -20,6 +21,7 @@ const baseCheck = {
 const jsonCheck = { ...baseCheck, id: "record-json", title: "JSON-only check" } satisfies Check;
 const bundledCheck = { ...baseCheck, id: "raw-capture", title: "Captured approval", bundleAvailable: true } satisfies Check;
 const bundlePath = "**/api/checks/raw-capture/bundle";
+const menuName = "More evidence actions";
 const bundleName = "Download verification bundle";
 const reviewDigest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const archive = Buffer.alloc(1024);
@@ -28,6 +30,11 @@ const bundleResponse = {
   headers: { "Content-Disposition": 'attachment; filename="evidence-bundle.tar"' },
   body: archive,
 };
+
+async function openAndClickBundle(page: Page) {
+  await page.getByRole("button", { name: menuName, exact: true }).click();
+  await page.getByRole("menuitem", { name: bundleName, exact: true }).click();
+}
 
 function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized = () => true) {
   return page.route("**/api/checks/*/review", (route) => {
@@ -73,16 +80,23 @@ test("downloads the exact scoped verification bundle and preserves the JSON acti
   });
 
   await page.goto("/?view=evidence");
-  const bundle = page.getByRole("button", { name: bundleName, exact: true });
+  const menu = page.getByRole("button", { name: menuName, exact: true });
+  const bundleButton = page.getByRole("button", { name: bundleName, exact: true });
   const json = page.getByRole("button", { name: "Download evidence", exact: true });
   await expect(page.getByRole("article", { name: jsonCheck.title })).toBeVisible();
-  await expect(bundle).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await expect(bundleButton).toHaveCount(0);
   const [jsonDownload] = await Promise.all([page.waitForEvent("download"), json.click()]);
   expect(jsonDownload.suggestedFilename()).toBe("evidence.json");
 
-  await page.getByRole("button", { name: `${bundledCheck.title} ${bundledCheck.repository}`, exact: true }).click();
+  await page.getByRole("link", { name: `${bundledCheck.title} ${bundledCheck.repository}`, exact: true }).click();
   await expect(json).toBeVisible();
-  const [tarDownload] = await Promise.all([page.waitForEvent("download"), bundle.click()]);
+  await expect(bundleButton).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const bundleItem = page.getByRole("menuitem", { name: bundleName, exact: true });
+  await expect(bundleItem).toBeVisible();
+  const [tarDownload] = await Promise.all([page.waitForEvent("download"), bundleItem.click()]);
   expect(tarDownload.suggestedFilename()).toBe("evidence-bundle.tar");
   expect(await readFile(await tarDownload.path())).toEqual(archive);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
@@ -102,28 +116,30 @@ test("keeps bundle access scoped and sanitizes unavailable responses", async ({ 
   await page.route(bundlePath, (route) => route.fulfill({ status, json: { error: "Private diagnostic fixture" } }));
 
   await page.goto("/?view=evidence");
-  const bundle = page.getByRole("button", { name: bundleName, exact: true });
+  const menu = page.getByRole("button", { name: menuName, exact: true });
   await expect(page.getByRole("article", { name: bundledCheck.title })).toBeVisible();
-  await expect(bundle).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("button", { name: bundleName, exact: true })).toHaveCount(0);
 
   session = "authenticated";
   await page.reload();
-  const feedback = page.getByRole("alert").filter({ hasText: "Could not download this verification bundle." });
+  const failureMessage = "Could not download this verification bundle.";
   for (const failure of [403, 404]) {
     status = failure;
     const response = page.waitForResponse(bundlePath);
-    await bundle.click();
+    await openAndClickBundle(page);
     expect((await response).status()).toBe(failure);
-    await expect(feedback).toBeVisible();
+    await expect(notifications(page).getByText(failureMessage, { exact: true })).toBeVisible();
+    await expectOneToastOnly(page);
     await expect(page.getByText("Private diagnostic fixture")).toHaveCount(0);
     expect(downloads).toBe(0);
   }
 
   status = 401;
   session = "expired";
-  await bundle.click();
+  await openAndClickBundle(page);
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-  await expect(bundle).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
   expect(downloads).toBe(0);
 });
 
@@ -155,8 +171,10 @@ test("cancels a pending bundle when session revalidation reports expiry", async 
   try {
     await page.goto("/?view=evidence");
     const started = page.waitForRequest(bundlePath);
-    await page.getByRole("button", { name: bundleName, exact: true }).click();
+    await openAndClickBundle(page);
     await started;
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: menuName, exact: true })).toBeDisabled();
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/bundle"));
     authorized = false;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

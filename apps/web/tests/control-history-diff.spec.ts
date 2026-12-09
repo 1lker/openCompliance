@@ -430,3 +430,155 @@ test("opens Request evidence, Record manual evidence, Attach Prowler report in F
   await expect(receiptPeek).toHaveCount(0);
   await expect(inspectButton).toBeFocused();
 });
+
+test("changing a control's review interval records a revision whose history entry names the old and new values while legacy revisions show no false interval change", async ({ page }) => {
+  const rev1Legacy: Record<string, unknown> = {
+    ...rev1,
+    reviewIntervalMonths: null,
+    changes: [],
+  };
+  const rev2WithInterval: Record<string, unknown> = {
+    ...rev2,
+    reviewIntervalMonths: 12,
+    changes: [
+      { field: "owner", before: priya, after: daniel },
+    ],
+  };
+  let revisions: Record<string, unknown>[] = [rev2WithInterval, rev1Legacy];
+  let schedule = {
+    intervalMonths: 12 as number | null,
+    dueOn: rev2.nextReviewOn,
+    state: null as string | null,
+    revision: 2,
+    intervalMonthsMax: 60,
+  };
+  const sentIntervals: unknown[] = [];
+
+  await mockControlRecord(page, [rev2, rev1]);
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions, nextBefore: null } }),
+  );
+  await page.unroute("**/api/controls/*/reviews*");
+  await page.route("**/api/controls/*/reviews*", (route) =>
+    route.fulfill({ json: { access: operator, schedule, reviews: [], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/12/review-interval", (route) => {
+    const body = route.request().postDataJSON() as { intervalMonths: number | null };
+    sentIntervals.push(body);
+    const previousMonths = schedule.intervalMonths;
+    schedule = { ...schedule, intervalMonths: body.intervalMonths, revision: 3 };
+    const rev3: Record<string, unknown> = {
+      ...rev2WithInterval,
+      revision: 3,
+      reviewIntervalMonths: body.intervalMonths,
+      revisedAt: "2026-12-05T14:00:00Z",
+      changes: [
+        { field: "review_interval_months", before: previousMonths, after: body.intervalMonths },
+      ],
+    };
+    revisions = [rev3, rev2WithInterval, rev1Legacy];
+    return route.fulfill({ json: { access: operator, schedule } });
+  });
+
+  await page.goto("/controls/12?tab=details");
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await expect(reviews).toBeVisible();
+  await reviews.getByRole("button", { name: "More review actions" }).click();
+  await page.getByRole("menuitem", { name: "Set interval" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set review interval" });
+  await dialog.getByRole("spinbutton", { name: /Review every/ }).fill("6");
+  await dialog.getByRole("button", { name: "Save interval" }).click();
+
+  await expect.poll(() => sentIntervals.length).toBe(1);
+  expect(sentIntervals[0]).toEqual({ workspaceId: "alpha", memberId: "priya-shah", intervalMonths: 6 });
+  const facts = page.getByLabel("Control facts");
+  await expect(facts).toContainText("Revision 3");
+
+  await page.getByRole("region", { name: rev2.title, exact: true }).getByRole("button", { name: "History", exact: true }).click();
+  const history = page.getByRole("region", { name: "Revision history", exact: true });
+  const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
+  await expect(entries).toHaveCount(3);
+
+  const third = entries.nth(0);
+  await expect(third).toContainText("Revision 3");
+  const thirdDiff = third.getByLabel("Changed fields");
+  await expect(thirdDiff.locator("dt")).toHaveText(["Review interval"]);
+  await expect(thirdDiff).toContainText("Every 12 months");
+  await expect(thirdDiff).toContainText("Every 6 months");
+  await third.getByRole("button", { name: "Show full revision", exact: true }).click();
+  await expect(third.getByLabel("Full revision")).toContainText("Every 6 months");
+
+  // Legacy revision 1 -> 2 shows only its real owner change and no false review interval change.
+  const second = entries.nth(1);
+  await expect(second.getByLabel("Changed fields").locator("dt")).toHaveText(["Owner"]);
+  await second.getByRole("button", { name: "Show full revision", exact: true }).click();
+  await expect(second.getByLabel("Full revision")).toContainText("Every 12 months");
+});
+
+test("history shows setting and clearing a review interval with None for the absent side and avoids false diffs on legacy revisions", async ({ page }) => {
+  const rev1Plain: Record<string, unknown> = {
+    ...rev1,
+    reviewIntervalMonths: null,
+    changes: [],
+  };
+  const rev2LegacyFallback: Record<string, unknown> = {
+    ...rev1,
+    title: "Approve production deployments safely",
+    revision: 2,
+    reviewIntervalMonths: 6,
+    revisedAt: "2026-12-02T10:00:00Z",
+  };
+  delete rev2LegacyFallback.changes;
+  const rev3SetInterval: Record<string, unknown> = {
+    ...rev2LegacyFallback,
+    revision: 3,
+    reviewIntervalMonths: 6,
+    revisedAt: "2026-12-03T10:00:00Z",
+    changes: [
+      { field: "review_interval_months", before: null, after: 6 },
+    ],
+  };
+  const rev4ClearInterval: Record<string, unknown> = {
+    ...rev3SetInterval,
+    revision: 4,
+    reviewIntervalMonths: null,
+    revisedAt: "2026-12-04T10:00:00Z",
+    changes: [
+      { field: "review_interval_months", before: 6, after: null },
+    ],
+  };
+
+  await mockControlRecord(page, [rev2, rev1]);
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        revisions: [rev4ClearInterval, rev3SetInterval, rev2LegacyFallback, rev1Plain],
+        nextBefore: null,
+      },
+    }),
+  );
+
+  await page.goto("/controls/12?tab=history");
+  const history = page.getByRole("region", { name: "Revision history", exact: true });
+  const entries = history.getByRole("list", { name: "Control revisions", exact: true }).getByRole("listitem");
+  await expect(entries).toHaveCount(4);
+
+  // Revision 4 clears interval: Every 6 months -> None.
+  const fourthDiff = entries.nth(0).getByLabel("Changed fields");
+  await expect(fourthDiff.locator("dt")).toHaveText(["Review interval"]);
+  await expect(fourthDiff).toContainText("Every 6 months");
+  await expect(fourthDiff).toContainText("None");
+
+  // Revision 3 sets interval: None -> Every 6 months.
+  const thirdDiff = entries.nth(1).getByLabel("Changed fields");
+  await expect(thirdDiff.locator("dt")).toHaveText(["Review interval"]);
+  await expect(thirdDiff).toContainText("None");
+  await expect(thirdDiff).toContainText("Every 6 months");
+
+  // Revision 2 (client-side fallback against legacy rev 1 with null interval) shows only Title.
+  const secondDiff = entries.nth(2).getByLabel("Changed fields");
+  await expect(secondDiff.locator("dt")).toHaveText(["Title"]);
+});

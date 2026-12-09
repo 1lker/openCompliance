@@ -41,7 +41,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
   const acceptanceHost: AcceptanceHost = {
-    mutationSignal: records.mutationSignal, rejectScope: records.rejectScope, remember: vm.remember, reloadRisk: vm.reloadRisk,
+    mutationSignal: records.mutationSignal, withdrawScope: records.withdrawScope, rejectScope: records.rejectScope, remember: vm.remember, reloadRisk: vm.reloadRisk,
   };
 
   const activeId = route.riskId ?? route.peekId;
@@ -54,13 +54,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   });
 
   const detailError = detailQuery.error;
-  const { rejectScope } = records;
+  const { withdrawScope } = records;
   useEffect(() => {
     if (!detailError) return;
     if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
-      rejectScope(detailError);
+      withdrawScope(detailError);
     }
-  }, [detailError, rejectScope]);
+  }, [detailError, withdrawScope]);
 
   const activeRisk = listed ?? (detailQuery.data?.id === activeId ? detailQuery.data : undefined);
   const detailStatus: "loading" | "ready" | "missing" | "error" = activeRisk
@@ -113,6 +113,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     return (
       <Page type="register">
         <EmptyState title="Risk register unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
       </Page>
     );

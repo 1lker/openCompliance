@@ -365,13 +365,6 @@ export function DsrDetailRetentionSection({
     placeholderData: keepPreviousData,
   });
 
-  const failure = eventsQuery.error;
-  useEffect(() => {
-    if (isAuthError(failure)) {
-      onAccessChange(failure);
-    }
-  }, [failure, onAccessChange]);
-
   const events = currentCursor === null ? request.events : (eventsQuery.data?.events ?? request.events);
   const totalEvents = currentCursor === null ? request.eventsTotal : (eventsQuery.data?.total ?? request.eventsTotal);
   const nextBefore = currentCursor === null

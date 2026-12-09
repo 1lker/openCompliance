@@ -13,7 +13,7 @@ type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
 export function usePagedRecordsQuery<T extends { id: string }>(
   queryKey: QueryKey,
   read: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
-  onAccessError: (failure: unknown) => void,
+  onAccessError?: (failure: unknown) => void,
 ) {
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
@@ -42,7 +42,7 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAccessError(failure);
+    onAccessError?.(failure);
     return true;
   }, [onAccessError, queryClient]);
 
