@@ -63933,6 +63933,41 @@
         },
         "additionalProperties": false
       },
+      "DatadogEndpointReadStatus": {
+        "type": "string",
+        "description": "Explicit read outcome of one Datadog API endpoint on a recorded run.",
+        "enum": [
+          "readable",
+          "not_licensed",
+          "truncated",
+          "unreadable"
+        ]
+      },
+      "DatadogEndpointStatuses": {
+        "type": "object",
+        "description": "Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run.",
+        "required": [
+          "indexes",
+          "archives",
+          "securityRules",
+          "monitors"
+        ],
+        "properties": {
+          "archives": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "indexes": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "monitors": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "securityRules": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          }
+        },
+        "additionalProperties": false
+      },
       "DatadogIndexFinding": {
         "type": "object",
         "description": "Per-index retention finding exposed on the connection view and stored in the receipt.",
@@ -64075,6 +64110,7 @@
           "outcome",
           "failure",
           "checkId",
+          "endpointStatus",
           "assessment"
         ],
         "properties": {
@@ -64083,6 +64119,9 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "endpointStatus": {
+            "$ref": "#/components/schemas/DatadogEndpointStatuses"
           },
           "failure": {
             "oneOf": [

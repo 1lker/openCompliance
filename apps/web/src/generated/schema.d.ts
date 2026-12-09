@@ -11553,6 +11553,18 @@ export interface components {
             severities: string[];
             source: components["schemas"]["DatadogDetectionRuleSource"];
         };
+        /**
+         * @description Explicit read outcome of one Datadog API endpoint on a recorded run.
+         * @enum {string}
+         */
+        DatadogEndpointReadStatus: "readable" | "not_licensed" | "truncated" | "unreadable";
+        /** @description Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run. */
+        DatadogEndpointStatuses: {
+            archives: components["schemas"]["DatadogEndpointReadStatus"];
+            indexes: components["schemas"]["DatadogEndpointReadStatus"];
+            monitors: components["schemas"]["DatadogEndpointReadStatus"];
+            securityRules: components["schemas"]["DatadogEndpointReadStatus"];
+        };
         /** @description Per-index retention finding exposed on the connection view and stored in the receipt. */
         DatadogIndexFinding: {
             /** Format: int64 */
@@ -11601,6 +11613,7 @@ export interface components {
         DatadogRun: {
             assessment: components["schemas"]["DatadogAssessment"];
             checkId: string;
+            endpointStatus: components["schemas"]["DatadogEndpointStatuses"];
             failure: null | components["schemas"]["DatadogRunFailure"];
             /** Format: date-time */
             finishedAt: string;
