@@ -761,7 +761,7 @@ async fn assign_corrective_action_owner(
         .await
         .map_err(errors::database_input)?;
     }
-    record_nonconformity_event(&mut **tx, member, nc_id).await?;
+    record_nonconformity_event(tx, member, nc_id).await?;
     Ok(None)
 }
 
@@ -1055,7 +1055,7 @@ async fn move_corrective_action_due_date(
         .await
         .map_err(errors::database_input)?;
     }
-    record_nonconformity_event(&mut **tx, member, nc_id).await?;
+    record_nonconformity_event(tx, member, nc_id).await?;
     Ok(None)
 }
 

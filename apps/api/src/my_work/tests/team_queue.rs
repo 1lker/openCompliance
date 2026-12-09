@@ -937,15 +937,16 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
             )
         })
         .collect();
-    for expected in [
+    for (kind, id) in [
         ("control_review", ctrl_id.to_string()),
         ("evidence_request", er_id.to_string()),
         ("remediation_task", rem_id.to_string()),
         ("corrective_action", nc_id.clone()),
     ] {
+        let key = (kind.to_owned(), id);
         assert!(
-            marcus_pairs.contains(&(expected.0.to_owned(), expected.1.clone())),
-            "missing {expected:?} in marcus queue: {marcus_pairs:?}"
+            marcus_pairs.contains(&key),
+            "missing {key:?} in marcus queue: {marcus_pairs:?}"
         );
     }
 
