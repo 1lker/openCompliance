@@ -593,17 +593,17 @@ export default function ChangeRecordPage({
                   : <Text color="secondary">Not scheduled</Text>}
               </MetadataListItem>
               <MetadataListItem label="Risk and impact">
-                {record.riskImpactNote
+                {record.riskImpactNote?.trim()
                   ? <WrittenText>{record.riskImpactNote}</WrittenText>
                   : <Text color="secondary">Not recorded</Text>}
               </MetadataListItem>
               <MetadataListItem label="Testing note">
-                {record.testingNote
+                {record.testingNote?.trim()
                   ? <WrittenText>{record.testingNote}</WrittenText>
                   : <Text color="secondary">Not recorded</Text>}
               </MetadataListItem>
               <MetadataListItem label="Rollback plan">
-                {record.rollbackPlan
+                {record.rollbackPlan?.trim()
                   ? <WrittenText>{record.rollbackPlan}</WrittenText>
                   : <Text color="secondary">Not recorded</Text>}
               </MetadataListItem>
@@ -726,7 +726,7 @@ export default function ChangeRecordPage({
                   </MetadataListItem>
                 )}
                 <MetadataListItem label="Notes">
-                  {record.implementationNotes
+                  {record.implementationNotes?.trim()
                     ? <WrittenText>{record.implementationNotes}</WrittenText>
                     : <Text color="secondary">No notes recorded</Text>}
                 </MetadataListItem>
