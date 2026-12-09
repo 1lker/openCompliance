@@ -457,6 +457,56 @@ test("displays JumpCloud System Insights HTTP 402 out-of-licence notice, disk en
   const diskRow = page.getByRole("table", { name: "JumpCloud tests" }).getByRole("row").filter({ hasText: "Full-disk encryption" });
   await expect(diskRow).toContainText("Not run");
   await expect(diskRow).toContainText("Not run yet");
+
+  // (3) Failed run (key_refused) omits Managed computers so 0 of 0 never appears beneath "Nothing was read".
+  const refusedRun = makeRun({ complete: false, failure: "key_refused" });
+  refusedRun.receipt.assessment.diskEncryptionDetail = {
+    ...refusedRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: ["source_unavailable"],
+    inScope: 0,
+    encrypted: 0,
+    devices: [],
+    reason: "JumpCloud refused the API key.",
+  };
+  state = makeConnection({ health: "revoked", latestRun: refusedRun });
+  await page.goto("/jumpcloud");
+
+  await expect(page.getByRole("alert")).toContainText(/Nothing was read/i);
+  await expect(page.getByRole("region", { name: "Managed computers" })).toHaveCount(0);
+  await expect(page.getByText("0 of 0")).toHaveCount(0);
+  await expect(page.getByText("No managed computers in scope in the latest run.")).toHaveCount(0);
+
+  // (4) Unreadable systems listing (systemsError: scope_denied, 0 devices) omits 0 of 0 and shows the reason.
+  const systemsDeniedRun = makeRun({ complete: false, failure: null });
+  systemsDeniedRun.receipt.inputs.systemsError = "scope_denied";
+  systemsDeniedRun.receipt.inputs.missingScopes = ["systems.readonly"];
+  systemsDeniedRun.receipt.assessment.diskEncryptionDetail = {
+    ...systemsDeniedRun.receipt.assessment.diskEncryptionDetail!,
+    outcome: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: ["missing_permission"],
+    inScope: 0,
+    encrypted: 0,
+    devices: [],
+    reason: "JumpCloud denied systems.readonly when listing managed systems.",
+  };
+  state = makeConnection({
+    health: "degraded",
+    scopes: defaultScopes.map((scope) => ({
+      ...scope,
+      granted: scope.scope === "systems.readonly" ? false : true,
+    })),
+    latestRun: systemsDeniedRun,
+  });
+  await page.goto("/jumpcloud");
+
+  const deniedRegion = page.getByRole("region", { name: "Managed computers" });
+  await expect(deniedRegion).toBeVisible();
+  await expect(deniedRegion).toContainText("JumpCloud denied systems.readonly when listing managed systems.");
+  await expect(deniedRegion).not.toContainText("0 of 0");
+  await expect(deniedRegion).not.toContainText("No managed computers in scope in the latest run.");
 });
 
 test("shows missing scope, HTTP 402 payment-required, and run failure notices without exposing raw API codes", async ({ page }) => {

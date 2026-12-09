@@ -453,6 +453,15 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         .execute(&pool)
         .await
         .unwrap();
+        sqlx::query(
+            "INSERT INTO kandji_check_schedules
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, 6, true, '2026-01-01T00:00:00Z', 'admin')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
 
         // Mark database restored from backup at T and run startup reconciliation.
         let backup_taken_at: DateTime<Utc> = "2026-12-06T18:30:00Z".parse().unwrap();
@@ -484,6 +493,18 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(crate::vercel::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::cloudflare::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::netlify::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
+        let kandji_due_while_paused: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT next_due_at FROM kandji_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            kandji_due_while_paused,
+            "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap()
+        );
         let dns = crate::email_domain::system_resolver();
         assert!(
             !crate::email_domain::schedule::run_once(&pool, dns.as_ref())
@@ -672,6 +693,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert_eq!(body["identity"]["confirmedBy"], "admin");
 
         assert!(!crate::github_schedule::run_once(&state, &catch_up).await.unwrap());
+        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
         let (status, body) = send(
             &app,
             Method::POST,
@@ -785,6 +807,10 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         .await;
         assert_eq!(status, StatusCode::OK);
         assert!(requests.load(Ordering::SeqCst) > 0);
+
+        // Resuming production lets due Kandji schedules claim again without double-claiming.
+        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_some());
+        assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
 
         source_task.abort();
     })

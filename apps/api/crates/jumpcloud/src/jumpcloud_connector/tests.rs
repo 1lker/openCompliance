@@ -4183,23 +4183,40 @@ fn disk_encryption_evaluates_all_standings_multi_volume_sleeping_laptops_and_pre
     assert_eq!(kne_detail.key_not_escrowed, 1);
     assert_offline_replay_matches(&key_not_escrowed);
 
-    // 4. Windows BitLocker failing states: protection_status = 0, conversion_status in {0, 3, 5}.
-    for (prot, conv) in [(0, 1), (1, 0), (1, 3), (1, 5)] {
+    // 4. Windows BitLocker failing states: suspended protection on encrypted drive (0, 1),
+    //    unprotected (0, 0) / (0, None), and conversion_status in {0, 3, 5}.
+    for (prot, conv) in [
+        (Some(0), Some(1)),
+        (Some(0), Some(0)),
+        (Some(0), None),
+        (Some(1), Some(0)),
+        (Some(1), Some(3)),
+        (Some(1), Some(5)),
+    ] {
         let mut win_fail = passing.clone();
         win_fail.bitlocker_volumes = vec![
-            bitlocker_volume("sys-win-multi", Some("C:"), Some(prot), Some(conv)),
+            bitlocker_volume("sys-win-multi", Some("C:"), prot, conv),
             bitlocker_volume("sys-win-no-c", Some("E:"), Some(1), Some(1)),
         ];
+        let detail = rules::assess_disk_encryption(&win_fail);
         assert_eq!(
-            rules::evaluate_all(WORKSPACE, &win_fail)[4].outcome(),
-            ContractOutcome::Failed,
-            "Windows BitLocker ({prot}, {conv}) must fail"
+            detail.outcome,
+            Outcome::Failed,
+            "Windows BitLocker ({prot:?}, {conv:?}) must fail"
         );
+        assert_eq!(detail.not_encrypted, 1);
+        assert!(detail.devices.iter().any(|d| {
+            d.system_id == "sys-win-multi" && d.standing == DiskEncryptionStanding::NotEncrypted
+        }));
         assert_offline_replay_matches(&win_fail);
     }
 
-    // 5. Windows BitLocker in-progress / paused / missing status -> UndecidedState (InsufficientEvidence).
+    // 5. Windows BitLocker in-progress / paused / missing status -> UndecidedState
+    //    (InsufficientEvidence), including real WMI protection_status = 0 while encrypting (2)
+    //    or encryption-paused (4).
     for (prot, conv) in [
+        (Some(0), Some(2)),
+        (Some(0), Some(4)),
         (Some(1), Some(2)),
         (Some(1), Some(4)),
         (None, Some(1)),
@@ -4211,25 +4228,46 @@ fn disk_encryption_evaluates_all_standings_multi_volume_sleeping_laptops_and_pre
             bitlocker_volume("sys-win-no-c", Some("E:"), Some(1), Some(1)),
         ];
         let detail = rules::assess_disk_encryption(&win_undecided);
-        assert_eq!(detail.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(
+            detail.outcome,
+            Outcome::InsufficientEvidence,
+            "Windows BitLocker ({prot:?}, {conv:?}) must be undecided"
+        );
+        assert_eq!(detail.not_encrypted, 0);
         assert_eq!(detail.undecided, 1);
+        assert!(detail.devices.iter().any(|d| {
+            d.system_id == "sys-win-multi" && d.standing == DiskEncryptionStanding::UndecidedState
+        }));
         assert_offline_replay_matches(&win_undecided);
     }
 
-    // 6. MissingEncryptionReport: fde: None and no System Insights rows when endpoints completed cleanly -> Failed.
-    let mut missing_report = passing.clone();
-    missing_report.systems.push(managed_system(
-        "sys-linux-silent",
-        Some("Debian 12"),
-        Some("SN-SILENT"),
-        Some(true),
-        Some(recent),
+    // 6. MissingEncryptionReport: absent fde OR empty `"fde": {}` with no System Insights rows
+    //    when endpoints completed cleanly -> Failed (never masked as UndecidedState).
+    for fde in [
         None,
-    ));
-    let mr_detail = rules::assess_disk_encryption(&missing_report);
-    assert_eq!(mr_detail.outcome, Outcome::Failed);
-    assert_eq!(mr_detail.missing_encryption_report, 1);
-    assert_offline_replay_matches(&missing_report);
+        Some(SystemFde {
+            active: None,
+            key_present: None,
+        }),
+    ] {
+        let mut missing_report = passing.clone();
+        missing_report.systems.push(managed_system(
+            "sys-linux-silent",
+            Some("Debian 12"),
+            Some("SN-SILENT"),
+            Some(true),
+            Some(recent),
+            fde,
+        ));
+        let mr_detail = rules::assess_disk_encryption(&missing_report);
+        assert_eq!(mr_detail.outcome, Outcome::Failed);
+        assert_eq!(mr_detail.missing_encryption_report, 1);
+        assert!(mr_detail.devices.iter().any(|d| {
+            d.system_id == "sys-linux-silent"
+                && d.standing == DiskEncryptionStanding::MissingEncryptionReport
+        }));
+        assert_offline_replay_matches(&missing_report);
+    }
 
     // 7. MissingFromRoster: System Insights system_id absent from complete /api/systems -> Failed.
     let mut unrostered = passing.clone();
@@ -4425,6 +4463,15 @@ fn disk_encryption_offline_replay_catches_setting_tampering_and_trims_under_64ki
         record["judged"]["oldestEncryptedCheckinAt"] = json!(null);
     });
     assert!(tampered_timestamp.replay_judged(RULES, &JUDGES).is_err());
+
+    // Truncated judged payload omitting required sourceIncomplete field -> REJECTED!
+    let missing_source_incomplete = readdressed_bundle(pass_res, |record| {
+        record["judged"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sourceIncomplete");
+    });
+    assert!(missing_source_incomplete.replay_judged(RULES, &JUDGES).is_err());
 
     // Large fleet (600 managed computers) trims cleanly under portable::MAX_BYTES (64 KiB)
     // and verifies offline via portable::verify_judged.

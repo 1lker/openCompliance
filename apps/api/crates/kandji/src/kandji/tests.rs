@@ -146,6 +146,11 @@ fn api_origin_validates_only_official_kandji_and_iru_origins() {
         "https://northwind.api.kandji.io/api/v1",
         "https://northwind.api.kandji.io?x=1",
         "https://northwind.api.kandji.io#frag",
+        "https://northwind.api.kandji.io\\",
+        "https://north\twind.api.kandji.io",
+        "https://north\rwind.api.kandji.io",
+        "https://north\nwind.api.kandji.io",
+        "https://nörthwind.api.kandji.io",
         "https://northwind.api.kandji.io.evil.example",
         "https://example.com",
         &long_label,
@@ -246,10 +251,26 @@ fn classify_kandji_family_distinguishes_mac_non_mac_appliances_and_unknown() {
 #[test]
 fn ratelimit_reset_handles_epoch_and_delta_seconds() {
     let now_unix = 1_800_000_000i64;
+    let now_unix_u64 = u64::try_from(now_unix).unwrap();
     assert_eq!(
         ratelimit_reset("1800000045", now_unix),
         Some(Duration::from_secs(45))
     );
+    // Past/current-second Unix epochs (clock skew) return 0s so fetch_page falls back to backoff.
+    assert_eq!(
+        ratelimit_reset(&(now_unix - 1).to_string(), now_unix),
+        Some(Duration::ZERO)
+    );
+    assert_eq!(
+        ratelimit_reset(&now_unix.to_string(), now_unix),
+        Some(Duration::ZERO)
+    );
+    // u64::MAX parses without i64 overflow and clamps against now_unix.
+    assert_eq!(
+        ratelimit_reset(&u64::MAX.to_string(), now_unix),
+        Some(Duration::from_secs(u64::MAX - now_unix_u64))
+    );
+    assert_eq!(ratelimit_reset("999999999999999999999999", now_unix), None);
     assert_eq!(
         ratelimit_reset("30", now_unix),
         Some(Duration::from_secs(30))
@@ -1052,4 +1073,124 @@ fn device_roster_marks_incomplete_on_unknown_management_or_permission_gap() {
     assert!(!roster.complete);
     assert!(roster.devices.is_empty());
     assert_eq!(EXCLUDED_BLUEPRINT_IDS.key, "excluded_blueprint_ids");
+}
+
+#[test]
+fn assess_filevault_normalizes_hand_constructed_excluded_blueprint_ids() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 8, 12, 0, 0).unwrap();
+    let recent = observed_at - chrono::Duration::hours(2);
+    let inputs = Inputs {
+        api_host: "northwind.api.kandji.io".to_owned(),
+        observed_at,
+        parameters: FileVaultParameters {
+            excluded_blueprint_ids: vec![
+                "  BP-LAB-UPPER  ".to_owned(),
+                "invalid blueprint id".to_owned(),
+            ],
+            max_days_since_last_checkin: Some(7),
+        },
+        missing_permissions: Vec::new(),
+        expected_total_devices: Some(2),
+        devices: vec![
+            DeviceInfo {
+                device_id: "mac-pass".to_owned(),
+                name: Some("Eng Mac".to_owned()),
+                host_name: None,
+                device_family: Some("Mac".to_owned()),
+                user_email: None,
+                blueprint_id: Some(STANDARD_BLUEPRINT_ID.to_owned()),
+                blueprint_name: None,
+                serial_number: Some("C02PASS1".to_owned()),
+                os_version: Some("macOS 15.1".to_owned()),
+                mdm_enabled: Some(true),
+                last_checkin: Some(recent),
+                last_checkin_mdm: None,
+                last_checkin_agent: None,
+                last_collected_at: None,
+            },
+            DeviceInfo {
+                device_id: "mac-excluded".to_owned(),
+                name: Some("Lab Mac".to_owned()),
+                host_name: None,
+                device_family: Some("Mac".to_owned()),
+                user_email: None,
+                blueprint_id: Some("bp-lab-upper".to_owned()),
+                blueprint_name: None,
+                serial_number: Some("C02LAB2".to_owned()),
+                os_version: Some("macOS 15.1".to_owned()),
+                mdm_enabled: Some(true),
+                last_checkin: Some(recent),
+                last_checkin_mdm: None,
+                last_checkin_agent: None,
+                last_collected_at: None,
+            },
+        ],
+        device_information_error: None,
+        expected_total_filevault: Some(2),
+        filevault: vec![
+            FileVaultRecord {
+                device_id: "mac-pass".to_owned(),
+                name: None,
+                device_family: Some("Mac".to_owned()),
+                user_email: None,
+                blueprint_id: Some(STANDARD_BLUEPRINT_ID.to_owned()),
+                blueprint_name: None,
+                serial_number: Some("C02PASS1".to_owned()),
+                status: Some(true),
+                key_type: None,
+                key_escrowed: Some(true),
+                regeneration_needed: None,
+                last_checkin: Some(recent),
+                last_collected_at: None,
+            },
+            FileVaultRecord {
+                device_id: "mac-excluded".to_owned(),
+                name: None,
+                device_family: Some("Mac".to_owned()),
+                user_email: None,
+                blueprint_id: Some("BP-LAB-UPPER".to_owned()),
+                blueprint_name: None,
+                serial_number: Some("C02LAB2".to_owned()),
+                status: Some(false),
+                key_type: None,
+                key_escrowed: Some(false),
+                regeneration_needed: None,
+                last_checkin: Some(recent),
+                last_collected_at: None,
+            },
+        ],
+        filevault_error: None,
+    };
+
+    let assessment = assess_filevault(&inputs);
+    assert_eq!(assessment.outcome, Outcome::Passed);
+    assert_eq!(assessment.in_scope, 1);
+    assert_eq!(assessment.encrypted, 1);
+    assert_eq!(
+        assessment
+            .computers
+            .iter()
+            .find(|c| c.device_id == "mac-excluded")
+            .unwrap()
+            .standing,
+        FileVaultStanding::OutOfScope
+    );
+
+    let settings = Settings::defaults(FILEVAULT_PARAMETERS.parameters)
+        .with(
+            EXCLUDED_BLUEPRINT_IDS.key,
+            SettingValue::Names {
+                names: vec!["bp-lab-upper".to_owned()],
+            },
+        )
+        .with(
+            MAX_DAYS_SINCE_LAST_CHECKIN.key,
+            SettingValue::Days { days: 7 },
+        );
+    let check = filevault_result("northwind", &inputs, &assessment, &settings, observed_at);
+    let verified = portable::export("northwind", &check)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(verified.outcome, ContractOutcome::Passed);
 }

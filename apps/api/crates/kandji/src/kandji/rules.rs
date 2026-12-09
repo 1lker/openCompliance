@@ -502,7 +502,10 @@ fn latest_filevault_by_id(records: &[FileVaultRecord]) -> BTreeMap<&str, &FileVa
 fn excluded_blueprint(blueprint_id: Option<&str>, excluded: &[String]) -> bool {
     blueprint_id.is_some_and(|raw| {
         let normalized = raw.trim().to_ascii_lowercase();
-        !normalized.is_empty() && excluded.iter().any(|item| item == &normalized)
+        valid_blueprint_id(&normalized)
+            && excluded
+                .iter()
+                .any(|item| item.trim().eq_ignore_ascii_case(&normalized))
     })
 }
 
@@ -522,6 +525,7 @@ fn kandji_filevault_standing(
     device: &DeviceInfo,
     fv: Option<&FileVaultRecord>,
     inputs: &Inputs,
+    excluded_blueprint_ids: &[String],
 ) -> (FileVaultStanding, String) {
     let family = classify_kandji_family(device.device_family.as_deref());
     // 1. OutOfScope
@@ -543,10 +547,7 @@ fn kandji_filevault_standing(
             ),
         );
     }
-    if excluded_blueprint(
-        device.blueprint_id.as_deref(),
-        &inputs.parameters.excluded_blueprint_ids,
-    ) {
+    if excluded_blueprint(device.blueprint_id.as_deref(), excluded_blueprint_ids) {
         return (
             FileVaultStanding::OutOfScope,
             "Out of scope: device belongs to an excluded Kandji (Iru) blueprint.".to_owned(),
@@ -739,6 +740,8 @@ pub(crate) fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
 
 pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
     let mut coverage = coverage(inputs);
+    let excluded_blueprint_ids =
+        normalize_blueprint_ids(inputs.parameters.excluded_blueprint_ids.clone());
     let devices_by_id = latest_devices_by_id(&inputs.devices);
     let fv_by_id = latest_filevault_by_id(&inputs.filevault);
 
@@ -746,7 +749,8 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
         .values()
         .map(|device| {
             let fv = fv_by_id.get(device.device_id.as_str()).copied();
-            let (standing, reason) = kandji_filevault_standing(device, fv, inputs);
+            let (standing, reason) =
+                kandji_filevault_standing(device, fv, inputs, &excluded_blueprint_ids);
             FileVaultComputerResult {
                 device_id: device.device_id.clone(),
                 serial_number: device.serial_number.clone(),
@@ -784,7 +788,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
             if devices_by_id.contains_key(id) {
                 continue;
             }
-            if !unrostered_filevault_in_scope(record, &inputs.parameters.excluded_blueprint_ids) {
+            if !unrostered_filevault_in_scope(record, &excluded_blueprint_ids) {
                 continue;
             }
             let (standing, reason) = if inputs.parameters.max_days_since_last_checkin.is_some() {

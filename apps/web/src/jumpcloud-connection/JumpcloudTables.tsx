@@ -250,8 +250,15 @@ function deviceTitle(device: JumpcloudDiskEncryptionDevice): string {
     || device.systemId;
 }
 
-function deviceSerial(device: JumpcloudDiskEncryptionDevice): string | null {
-  return device.serialNumber?.trim() || null;
+type DeviceSubtitle = { kind: "machine"; value: string } | { kind: "missing_serial" } | null;
+
+function deviceSubtitle(device: JumpcloudDiskEncryptionDevice): DeviceSubtitle {
+  const label = device.displayName?.trim() || device.hostname?.trim() || null;
+  const serial = device.serialNumber?.trim() || null;
+  const id = device.systemId.trim() || null;
+  if (!serial) return { kind: "missing_serial" };
+  if (label) return { kind: "machine", value: serial };
+  return id && id !== serial ? { kind: "machine", value: id } : null;
 }
 
 function devicePlatformText(device: JumpcloudDiskEncryptionDevice): string {
@@ -269,13 +276,14 @@ function deviceKeyText(device: JumpcloudDiskEncryptionDevice): string {
 
 export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly JumpcloudDiskEncryptionDevice[] }) {
   const computerCell = (device: JumpcloudDiskEncryptionDevice) => {
-    const serial = deviceSerial(device);
+    const subtitle = deviceSubtitle(device);
     return (
       <TightStack>
         <Text weight="semibold">{deviceTitle(device)}</Text>
-        {serial ? (
-          <MachineText type="supporting" color="secondary">{serial}</MachineText>
-        ) : (
+        {subtitle?.kind === "machine" && (
+          <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+        )}
+        {subtitle?.kind === "missing_serial" && (
           <Text type="supporting" color="secondary">Missing serial</Text>
         )}
       </TightStack>
@@ -308,13 +316,17 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
     header: "Computer",
     width: proportional(1),
     renderCell: (device) => {
-      const serial = deviceSerial(device);
+      const subtitle = deviceSubtitle(device);
       return (
         <TightStack>
           <Text weight="semibold">{deviceTitle(device)}</Text>
           <InlineFacts
             items={[
-              serial ? <MachineText type="supporting" color="secondary">{serial}</MachineText> : "Missing serial",
+              subtitle?.kind === "machine"
+                ? <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+                : subtitle?.kind === "missing_serial"
+                  ? "Missing serial"
+                  : null,
               devicePlatformText(device),
               device.keyPresent !== null ? deviceKeyText(device) : null,
               device.lastContact ? <>Last contact <DateText value={device.lastContact} withTime /></> : "Never contacted",

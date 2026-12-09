@@ -681,7 +681,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   );
 
   const administrators = run?.receipt.inputs.administrators ?? null;
-  const diskEncryptionDetail = run?.receipt.assessment.diskEncryptionDetail ?? null;
+  const completedRun = run && !run.failure ? run : null;
+  const diskEncryptionDetail = completedRun?.receipt.assessment.diskEncryptionDetail ?? null;
+  const systemsUnreadable = completedRun?.receipt.inputs.systemsError != null;
   const diskEncryptionInScope = diskEncryptionDetail?.devices.filter((device) => device.standing !== "out_of_scope") ?? [];
   const diskEncryptionFailing = diskEncryptionDetail
     ? diskEncryptionDetail.notEncrypted
@@ -752,18 +754,26 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           description="Managed macOS, Windows and Linux computers evaluated for full-disk encryption (sleeping laptops stay in scope). Check-in age window and excluded systems come from Disk encryption Settings."
           actions={<Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>}
         >
-          <Facts placement="page" aria-label="Disk encryption summary">
-            <MetadataListItem label="In scope">{String(diskEncryptionDetail.inScope)}</MetadataListItem>
-            <MetadataListItem label="Encrypted">
-              {`${diskEncryptionDetail.encrypted} of ${diskEncryptionDetail.inScope}`}
-            </MetadataListItem>
-            <MetadataListItem label="Failing">{String(diskEncryptionFailing)}</MetadataListItem>
-            <MetadataListItem label="Undecided">{String(diskEncryptionDetail.undecided)}</MetadataListItem>
-          </Facts>
-          {diskEncryptionInScope.length > 0 ? (
-            <JumpcloudDiskEncryptionTable devices={diskEncryptionInScope} />
+          {systemsUnreadable && diskEncryptionInScope.length === 0 ? (
+            <Text color="secondary">
+              {diskEncryptionDetail.reason.trim() || "Managed computers could not be read in the latest run."}
+            </Text>
           ) : (
-            <Text color="secondary">No managed computers in scope in the latest run.</Text>
+            <>
+              <Facts placement="page" aria-label="Disk encryption summary">
+                <MetadataListItem label="In scope">{String(diskEncryptionDetail.inScope)}</MetadataListItem>
+                <MetadataListItem label="Encrypted">
+                  {`${diskEncryptionDetail.encrypted} of ${diskEncryptionDetail.inScope}`}
+                </MetadataListItem>
+                <MetadataListItem label="Failing">{String(diskEncryptionFailing)}</MetadataListItem>
+                <MetadataListItem label="Undecided">{String(diskEncryptionDetail.undecided)}</MetadataListItem>
+              </Facts>
+              {diskEncryptionInScope.length > 0 ? (
+                <JumpcloudDiskEncryptionTable devices={diskEncryptionInScope} />
+              ) : (
+                <Text color="secondary">No managed computers in scope in the latest run.</Text>
+              )}
+            </>
           )}
         </Region>
       )}

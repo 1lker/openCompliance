@@ -100,6 +100,9 @@ fn valid_subdomain_label(label: &str) -> bool {
 /// no IP literal.
 pub(crate) fn api_origin(value: &str) -> Option<Url> {
     let trimmed = value.trim();
+    if !trimmed.bytes().all(|b| b.is_ascii_graphic() && b != b'\\') {
+        return None;
+    }
     let bytes = trimmed.as_bytes();
     if bytes.len() < 8 || !bytes[..8].eq_ignore_ascii_case(b"https://") {
         return None;
@@ -391,7 +394,7 @@ pub async fn observe(
         }
     };
 
-    inputs.observed_at = Utc::now();
+    inputs.observed_at = Utc::now().max(started_at);
     let health = run_health(&inputs, failure);
     Collected {
         started_at,

@@ -941,6 +941,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::MongodbAtlasConnection,
             ProbeId::IntuneConnection,
             ProbeId::JamfProConnection,
+            ProbeId::KandjiConnection,
             ProbeId::AzureDevopsConnection,
             ProbeId::BitbucketConnection,
             ProbeId::GitlabConnection,

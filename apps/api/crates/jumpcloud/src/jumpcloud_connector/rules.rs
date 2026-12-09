@@ -228,7 +228,7 @@ const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
         version: DISK_ENCRYPTION.version,
         checks: "Pages through GET /api/systems (limit 100, sort=_id), GET /api/v2/systeminsights/disk_encryption, and GET /api/v2/systeminsights/bitlocker_info without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On Windows, checks C: BitLocker rows when present (otherwise all reported volumes) for protection_status = 1 and conversion_status = 1. On macOS, requires fde.active = true and at least one encrypted osquery volume row (helper APFS partitions such as Preboot, Recovery, or VM may report unencrypted alongside an encrypted data volume). On Linux, requires at least one encrypted osquery volume row without a contradictory fde.active = false (helper partitions such as /boot may report unencrypted alongside an encrypted root volume).",
         passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems and System Insights listings completed cleanly, every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without fde.keyPresent = false, and no System Insights computer is missing from /api/systems.",
-        fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker protection_status = 0 or conversion_status in {0, 3, 5}, or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
+        fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
         insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems or a System Insights endpoint returned an error (including HTTP 402 / out_of_licence when the System Insights add-on is not enabled, HTTP 403 missing systems.readonly or systeminsights.readonly, HTTP 401 key refused, rate limit, or pagination gap), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
     }],
 };
@@ -2926,7 +2926,8 @@ fn selected_bitlocker_rows<'a>(rows: &[&'a BitlockerVolume]) -> Vec<&'a Bitlocke
 }
 
 fn bitlocker_row_failed(row: &BitlockerVolume) -> bool {
-    row.protection_status == Some(0) || matches!(row.conversion_status, Some(0 | 3 | 5))
+    matches!(row.conversion_status, Some(0 | 3 | 5))
+        || (row.protection_status == Some(0) && !matches!(row.conversion_status, Some(2 | 4)))
 }
 
 fn bitlocker_row_encrypted(row: &BitlockerVolume) -> bool {
@@ -3019,8 +3020,9 @@ fn classify_encryption_posture(
         ));
     }
 
-    // 3. Confirmed MissingEncryptionReport: no system.fde and no System Insights rows in the
-    //    relevant endpoint when BOTH /api/systems and that endpoint completed without error.
+    // 3. Confirmed MissingEncryptionReport: neither fde.active nor fde.keyPresent (covering both
+    //    absent `fde` and empty `"fde": {}`) and no System Insights rows in the relevant endpoint
+    //    when BOTH /api/systems and that endpoint completed without error.
     let (relevant_error, has_relevant_rows) = match platform {
         device_roster::Platform::Windows => (inputs.bitlocker_error, !bl_rows.is_empty()),
         device_roster::Platform::Macos | device_roster::Platform::Linux => {
@@ -3028,13 +3030,14 @@ fn classify_encryption_posture(
         }
         _ => (None, false),
     };
-    if system.fde.is_none()
+    if fde_active.is_none()
+        && key_present.is_none()
         && !has_relevant_rows
         && inputs.systems_error.is_none()
         && relevant_error.is_none()
     {
         return EncryptionPosture::Failed(EncryptionFailure::MissingEncryptionReport(
-            "Managed computer has no system.fde summary and no System Insights encryption report despite complete listings."
+            "Managed computer has no system.fde encryption fields and no System Insights encryption report despite complete listings."
                 .to_owned(),
         ));
     }
@@ -3583,7 +3586,6 @@ struct DiskEncryptionJudged {
     /// incomplete telemetry, or missing serial on a non-failing computer).
     undecided: u32,
     /// True when any of `/api/systems`, `disk_encryption`, or `bitlocker_info` returned an error.
-    #[serde(default)]
     source_incomplete: bool,
 }
 

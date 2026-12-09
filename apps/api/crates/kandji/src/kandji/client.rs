@@ -32,14 +32,19 @@ pub const MAX_PAGE_LIMIT: usize = 300;
 /// Stable sort field for paginated Prism reads.
 pub const SORT_BY: &str = "device_id";
 
-/// Kandji (Iru) API Bearer token held in memory only for one run; never prints.
-pub struct ApiToken {
-    header_value: header::HeaderValue,
-}
+/// Kandji (Iru) API Bearer token held in memory only for one run; never prints and is wiped on
+/// drop.
+pub struct ApiToken(String);
 
 impl fmt::Debug for ApiToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("ApiToken(..)")
+    }
+}
+
+impl Drop for ApiToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
     }
 }
 
@@ -52,11 +57,18 @@ impl ApiToken {
             return None;
         }
         let mut formatted = format!("Bearer {trimmed}");
-        let parsed = header::HeaderValue::from_str(&formatted).ok();
-        secret_file::wipe_string(&mut formatted);
-        let mut header_value = parsed?;
-        header_value.set_sensitive(true);
-        Some(Self { header_value })
+        if header::HeaderValue::from_str(&formatted).is_err() {
+            secret_file::wipe_string(&mut formatted);
+            return None;
+        }
+        Some(Self(formatted))
+    }
+
+    fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
+        let mut value =
+            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
+        value.set_sensitive(true);
+        Ok(value)
     }
 }
 
@@ -232,18 +244,24 @@ pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
     Some((at - now).to_std().unwrap_or(Duration::ZERO))
 }
 
+/// Minimum integer treated as a Unix epoch timestamp rather than relative delta seconds
+/// (September 2001). Prevents past/current-second epoch timestamps under clock skew from being
+/// misread as multi-decade delays.
+const UNIX_EPOCH_THRESHOLD: u64 = 1_000_000_000;
+
 /// Parses a `Ratelimit-Reset` integer header, distinguishing Unix epoch seconds
-/// (`value > now_unix`) from relative delta seconds (`value <= now_unix`).
+/// (`value >= 1_000_000_000`) from relative delta seconds (`value < 1_000_000_000`).
 pub(crate) fn ratelimit_reset(value: &str, now_unix: i64) -> Option<Duration> {
     let trimmed = value.trim();
     if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let parsed = trimmed.parse::<i64>().ok()?;
-    let seconds = if parsed > now_unix {
-        u64::try_from(parsed.saturating_sub(now_unix)).ok()?
+    let parsed = trimmed.parse::<u64>().ok()?;
+    let now_unix_u64 = u64::try_from(now_unix).unwrap_or(0);
+    let seconds = if parsed >= UNIX_EPOCH_THRESHOLD {
+        parsed.saturating_sub(now_unix_u64)
     } else {
-        u64::try_from(parsed).ok()?
+        parsed
     };
     Some(Duration::from_secs(seconds))
 }
@@ -337,11 +355,19 @@ impl Kandji {
         let mut rate_limited = false;
         let mut retries = 0u32;
         loop {
+            if Instant::now() >= deadline {
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
+            }
+            let auth_header = token.header_value()?;
             let request = self
                 .client
                 .get(url.clone())
                 .header(header::ACCEPT, "application/json")
-                .header(header::AUTHORIZATION, token.header_value.clone());
+                .header(header::AUTHORIZATION, auth_header);
             let response = match tokio::time::timeout_at(deadline, request.send()).await {
                 Ok(Ok(response)) => response,
                 Ok(Err(_)) => return Err(SourceError::Unavailable),

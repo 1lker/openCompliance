@@ -2245,7 +2245,7 @@ An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/ru
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Rippling, Microsoft Intune, Jamf Pro, or Kandji (Iru); see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), [Jamf Pro setup](jamf-pro-setup.md), and [Kandji (Iru) setup](kandji-setup.md)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Rippling, Microsoft Intune, Jamf Pro, Kandji (Iru), or JumpCloud MDM; see [Rippling setup](#rippling-setup), [Microsoft Intune setup](microsoft-intune-setup.md), [Jamf Pro setup](jamf-pro-setup.md), [Kandji (Iru) setup](kandji-setup.md), and [JumpCloud setup](#jumpcloud-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Falcon hosts by normalized serial number first, falling back to exact normalized hostname when no serial match exists. Non-computer mobile and ChromeOS devices are out of scope; computers with an unknown platform or ambiguous matches stay undecided (`insufficient_evidence`).
 
@@ -2298,7 +2298,7 @@ An operator starts a manual run with `POST /api/connectors/microsoft-defender-en
 
 ### Device roster prerequisite and test settings
 
-This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Microsoft Intune, Jamf Pro, Kandji (Iru), or Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (Microsoft Intune, Jamf Pro, Kandji (Iru), JumpCloud MDM, or Rippling; Microsoft Intune supplies Microsoft Entra device IDs from `azureADDeviceId` alongside hostnames and serial numbers). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
 
 Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Defender machines by Microsoft Entra device ID (`aadDeviceId`) first, falling back to exact normalized hostname (`computerDnsName`). Because Microsoft Defender for Endpoint's `/api/machines` API does not return hardware serial numbers, a roster that provides only serial numbers (with neither `entra_device_id` nor `hostname`) leaves managed computers undecided (`insufficient_evidence`) until a device roster source supplies Entra device IDs or hostnames.
 

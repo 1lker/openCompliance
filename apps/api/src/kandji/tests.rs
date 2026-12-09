@@ -21,14 +21,14 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, Trigger, claim_due, claim_now, deadline, observe,
+    Config, RunError, Trigger, claim_due, claim_now, deadline, observe,
     routes::{configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
         EXCLUDED_BLUEPRINT_IDS, FILEVAULT_RULE, FileVaultParameters, MAX_DAYS_SINCE_LAST_CHECKIN,
         Receipt,
     },
-    store_run,
+    run, store_run,
     test_support::{
         API_TOKEN, APPLE_TV, FakeKandji, MAC_ENCRYPTED, MAC_UNMANAGED, Page, RECOVERY_KEY_SENTINEL,
         STANDARD_BLUEPRINT_ID, WIN_LAPTOP, device_json, filevault_json, filevault_parameters,
@@ -648,4 +648,146 @@ async fn kandji_records_shared_device_roster_consumable_by_crowdstrike_falcon() 
     assert_eq!(replaced.provider, Provider::Kandji);
     assert!(!replaced.roster.complete);
     assert!(replaced.roster.devices.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn kandji_superseded_claim_records_nothing_and_preserves_newer_lease() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+    let fake = FakeKandji::start().await;
+    fake.all_passing();
+    let (_dir, path) = token_file();
+    let config = Config::with_origin_for_test(&workspace, fake.origin.clone(), path);
+    seed_settings(&pool, &workspace, "priya", &filevault_parameters()).await;
+
+    // Worker 1 takes claim_fence = 1, then its lease expires before it finishes.
+    let mut tx = pool.begin().await.unwrap();
+    let first_claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
+
+    sqlx::query(
+        "UPDATE kandji_check_schedules
+         SET lease_until = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Worker 2 supersedes the expired lease with claim_fence = 2.
+    let mut tx = pool.begin().await.unwrap();
+    let second_claim = claim_now(&mut tx, &workspace).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
+
+    let (fence_before, lease_before): (i64, Option<chrono::DateTime<Utc>>) = sqlx::query_as(
+        "SELECT claim_fence, lease_until FROM kandji_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fence_before, 2);
+    assert!(lease_before.is_some());
+
+    // Worker 1 finishes late with its stale claim: must return Superseded, record nothing,
+    // and leave Worker 2's lease untouched.
+    let stale_result = run(
+        &pool,
+        &config,
+        &first_claim,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await;
+    assert!(matches!(stale_result, Err(RunError::Superseded)));
+
+    let (fence_after, lease_after): (i64, Option<chrono::DateTime<Utc>>) = sqlx::query_as(
+        "SELECT claim_fence, lease_until FROM kandji_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fence_after, fence_before);
+    assert_eq!(lease_after, lease_before);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM kandji_runs WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM device_rosters WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM connector_health_events WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        0
+    );
+
+    // Worker 2's active claim records cleanly and releases its own lease.
+    let recorded = run(
+        &pool,
+        &config,
+        &second_claim,
+        deadline(),
+        Trigger::Manual,
+        Some("priya"),
+    )
+    .await;
+    assert!(recorded.is_ok());
+
+    let lease_final: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT lease_until FROM kandji_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(lease_final.is_none());
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM kandji_runs WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM device_rosters WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
+        1
+    );
 }

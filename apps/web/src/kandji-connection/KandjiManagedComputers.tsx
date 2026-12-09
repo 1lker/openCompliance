@@ -27,8 +27,15 @@ function computerTitle(computer: KandjiFileVaultComputer): string {
   return computer.name?.trim() || computer.serialNumber?.trim() || computer.deviceId.trim() || computer.deviceId;
 }
 
-function serialText(computer: KandjiFileVaultComputer): string | null {
-  return computer.serialNumber?.trim() || null;
+type ComputerSubtitle = { kind: "machine"; value: string } | { kind: "missing_serial" } | null;
+
+function computerSubtitle(computer: KandjiFileVaultComputer): ComputerSubtitle {
+  const name = computer.name?.trim() || null;
+  const serial = computer.serialNumber?.trim() || null;
+  const id = computer.deviceId.trim() || null;
+  if (!serial) return { kind: "missing_serial" };
+  if (name) return { kind: "machine", value: serial };
+  return id && id !== serial ? { kind: "machine", value: id } : null;
 }
 
 function userEmailText(email: string | null): string | null {
@@ -42,13 +49,14 @@ function keyEscrowText(computer: KandjiFileVaultComputer): string {
 }
 
 function ComputerCell({ computer }: { computer: KandjiFileVaultComputer }) {
-  const serial = serialText(computer);
+  const subtitle = computerSubtitle(computer);
   return (
     <TightStack>
       <Text weight="semibold">{computerTitle(computer)}</Text>
-      {serial ? (
-        <MachineText type="supporting" color="secondary">{serial}</MachineText>
-      ) : (
+      {subtitle?.kind === "machine" && (
+        <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+      )}
+      {subtitle?.kind === "missing_serial" && (
         <Text type="supporting" color="secondary">Missing serial</Text>
       )}
     </TightStack>
@@ -87,7 +95,7 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
     header: "Computer",
     width: proportional(1),
     renderCell: (item) => {
-      const serial = serialText(item);
+      const subtitle = computerSubtitle(item);
       const email = userEmailText(item.userEmail);
       const os = item.osVersion?.trim() || null;
       return (
@@ -95,7 +103,11 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
           <Text weight="semibold">{computerTitle(item)}</Text>
           <InlineFacts
             items={[
-              serial ? <MachineText type="supporting" color="secondary">{serial}</MachineText> : "Missing serial",
+              subtitle?.kind === "machine"
+                ? <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
+                : subtitle?.kind === "missing_serial"
+                  ? "Missing serial"
+                  : null,
               email ? <BreakAtSeparators value={email} /> : "Not assigned",
               os,
               item.keyEscrowed !== null ? keyEscrowText(item) : null,
