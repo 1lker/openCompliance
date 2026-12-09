@@ -24,7 +24,7 @@ use crate::{
     gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    render_connector, rippling, supabase,
+    pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -66,6 +66,7 @@ pub(crate) type MicrosoftDefenderEndpointConfig =
 pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
 pub(crate) type OnepasswordConfig = Option<Extension<Arc<onepassword::Config>>>;
+pub(crate) type PagerdutyConfig = Option<Extension<Arc<pagerduty_connector::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
 /// extractor so handlers stay within Axum's extractor limit.
@@ -89,6 +90,7 @@ pub struct PlatformConfigs {
     pub datadog: DatadogConfig,
     pub knowbe4: Knowbe4Config,
     pub onepassword: OnepasswordConfig,
+    pub pagerduty: PagerdutyConfig,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
@@ -184,6 +186,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             onepassword: parts
                 .extensions
                 .get::<Arc<onepassword::Config>>()
+                .cloned()
+                .map(Extension),
+            pagerduty: parts
+                .extensions
+                .get::<Arc<pagerduty_connector::Config>>()
                 .cloned()
                 .map(Extension),
         })
@@ -943,6 +950,36 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // PagerDuty is configured by the deployment for one workspace; before its first run it reads
+    // as configured.
+    let pagerduty_configured =
+        pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace).is_some();
+    let pagerduty = if pagerduty_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Pagerduty, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Pagerduty)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let pagerduty_interval_hours = if pagerduty != HealthState::NotConfigured {
+        pagerduty_connector::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -977,6 +1014,7 @@ pub(crate) async fn sources(
             (Provider::Datadog, datadog),
             (Provider::Knowbe4, knowbe4),
             (Provider::Onepassword, onepassword),
+            (Provider::Pagerduty, pagerduty),
         ],
         github_installation,
         github_interval_hours,
@@ -1006,6 +1044,7 @@ pub(crate) async fn sources(
         datadog_interval_hours,
         knowbe4_interval_hours,
         onepassword_interval_hours,
+        pagerduty_interval_hours,
     })
 }
 

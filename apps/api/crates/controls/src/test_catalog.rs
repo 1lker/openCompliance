@@ -31,7 +31,7 @@ use crate::{
     heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4, microsoft_defender_endpoint,
     mongodb_atlas_connector,
     netlify::rules as netlify,
-    okta_connector, onepassword, render_connector, rippling,
+    okta_connector, onepassword, pagerduty_connector, render_connector, rippling,
     slack_connector::rules as slack,
     supabase::rules as supabase,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
@@ -585,6 +585,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     datadog::CATALOG,
     knowbe4::CATALOG,
     onepassword::CATALOG,
+    pagerduty_connector::CATALOG[0],
+    pagerduty_connector::CATALOG[1],
+    pagerduty_connector::CATALOG[2],
+    pagerduty_connector::CATALOG[3],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -630,6 +634,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::knowbe4::RULE,
         crate::onepassword::RULE,
     ])
+    .chain(pagerduty_connector::RULES)
     .chain([slack::LEAVERS_DEACTIVATED])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
@@ -689,6 +694,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(ado::PARAMETERS)
         .chain(bitbucket::PARAMETERS)
         .chain(gitlab::PARAMETERS)
+        .chain(pagerduty_connector::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -708,6 +714,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .chain(datadog::PARAMETER_INPUTS)
         .chain(knowbe4::PARAMETER_INPUTS)
+        .chain(pagerduty_connector::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -755,6 +762,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(ado::JUDGES)
         .chain(bitbucket::JUDGES)
         .chain(gitlab::JUDGES)
+        .chain(pagerduty_connector::JUDGES)
         .collect()
 }
 

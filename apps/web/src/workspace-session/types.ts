@@ -61,6 +61,7 @@ export type WorkspaceView =
   | "datadog"
   | "knowbe4"
   | "onepassword"
+  | "pagerduty"
   | "setup-check"
   | "migrations"
   | "connectors"

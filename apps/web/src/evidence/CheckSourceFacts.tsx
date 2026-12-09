@@ -98,6 +98,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   datadog: { label: "Datadog site", identifier: false },
   knowbe4: { label: "KnowBe4 account", identifier: false },
   onepassword: { label: "1Password account", identifier: false },
+  pagerduty: { label: "PagerDuty account", identifier: false },
 };
 
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */

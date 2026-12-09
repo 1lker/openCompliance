@@ -289,6 +289,13 @@ mod onepassword {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_pagerduty::pagerduty_connector`, with the PagerDuty tests that drive the
+/// router.
+mod pagerduty_connector {
+    pub(crate) use open_compliance_pagerduty::pagerduty_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -1053,6 +1060,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         onepassword::routes::read,
         onepassword::routes::run_now,
         onepassword::routes::configure_schedule,
+        pagerduty_connector::routes::read,
+        pagerduty_connector::routes::run_now,
+        pagerduty_connector::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1677,6 +1687,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let onepassword_schedule = onepassword
         .clone()
         .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
+    let pagerduty = pagerduty_connector::Config::load(&state.access, state.oidc.is_some())?;
+    let pagerduty_schedule = pagerduty
+        .clone()
+        .map(|config| tokio::spawn(pagerduty_connector::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1810,6 +1824,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = onepassword {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = pagerduty {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1938,6 +1955,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = onepassword_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = pagerduty_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2780,6 +2801,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::post(
                 Members(ADMINISTER),
                 onepassword::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty",
+            route_guard::get(Members(ADMINISTER), pagerduty_connector::routes::read),
+        )
+        .route(
+            "/connectors/pagerduty/runs",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/pagerduty/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                pagerduty_connector::routes::configure_schedule,
             ),
         )
         .route(

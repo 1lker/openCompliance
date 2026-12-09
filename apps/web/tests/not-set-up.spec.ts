@@ -268,6 +268,28 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "PagerDuty",
+    path: viewPaths.pagerduty,
+    apiPath: "**/api/connectors/pagerduty",
+    payload: {
+      access: operator, configured: false, region: null, subdomain: null, authMode: null, targetId: null,
+      credentialSource: null, health: "not_configured", healthReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: null, state: "unchecked", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: null, state: "unchecked", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "Slack",
     path: viewPaths.slack,
     apiPath: "**/api/connectors/slack",

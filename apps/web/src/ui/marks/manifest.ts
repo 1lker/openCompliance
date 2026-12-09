@@ -584,6 +584,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "1Password's own keyhole symbol from 1password.com's official light and dark icon files: #303136 on light, #FFFEFB on dark.",
     checkedOn: "2026-12-08",
   },
+  pagerduty: {
+    decision: "file",
+    tile: "cloud",
+    researchId: "pagerduty",
+    researchDecision: "use-official-mark",
+    owner: "PagerDuty, Inc.",
+    sourceUrl: "https://docs.pagerduty.com/icon.svg",
+    guidelinesUrl: "https://www.pagerduty.com/terms-of-service/",
+    rule: "PagerDuty's official square icon from docs.pagerduty.com/icon.svg (#04ac38 green mark with white P), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-09",
+  },
 };
 
 /**
@@ -690,6 +701,7 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "knowbe4", connectorMarks.knowbe4, "knowbe4.svg", "any", 62.86, 60.49, "https://www.knowbe4.com/hubfs/knowbe4-logo-blk-orange-cropped-rgb_fixed.svg"),
   assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-light.svg", "light", 32, 32, "https://1password.com/favicon/icon-v2.svg"),
   assetOf("connector", "onepassword", connectorMarks.onepassword, "onepassword-dark.svg", "dark", 32, 32, "https://1password.com/favicon/icon-v2-light.svg"),
+  assetOf("connector", "pagerduty", connectorMarks.pagerduty, "pagerduty.svg", "any", 450, 450),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

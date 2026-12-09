@@ -50,6 +50,7 @@ use open_compliance_mongodb_atlas::mongodb_atlas_connector;
 use open_compliance_netlify::netlify;
 use open_compliance_okta::okta_connector;
 use open_compliance_onepassword::onepassword;
+use open_compliance_pagerduty::pagerduty_connector;
 use open_compliance_remediation::remediation_tasks;
 use open_compliance_render::render_connector;
 use open_compliance_supabase::supabase;

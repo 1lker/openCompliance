@@ -105,6 +105,9 @@ pub struct Sources {
     /// The interval of the 1Password schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub onepassword_interval_hours: Option<i32>,
+    /// The interval of the PagerDuty schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub pagerduty_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -602,6 +605,7 @@ fn entry(
         Provider::Datadog => sources.datadog_interval_hours,
         Provider::Knowbe4 => sources.knowbe4_interval_hours,
         Provider::Onepassword => sources.onepassword_interval_hours,
+        Provider::Pagerduty => sources.pagerduty_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

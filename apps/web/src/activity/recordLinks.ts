@@ -43,6 +43,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "datadog_",
   "knowbe4_",
   "onepassword_",
+  "pagerduty_",
 ] as const;
 
 export function isDsrEventKind(kind: string): boolean {

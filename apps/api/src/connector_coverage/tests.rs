@@ -383,6 +383,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Datadog,
             Provider::Knowbe4,
             Provider::Onepassword,
+            Provider::Pagerduty,
         ]
     );
     let google_only = assembled(
@@ -797,6 +798,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "datadog",
             "knowbe4",
             "onepassword",
+            "pagerduty",
         ]
     );
     for provider in providers {

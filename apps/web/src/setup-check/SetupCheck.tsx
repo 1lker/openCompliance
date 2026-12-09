@@ -74,6 +74,8 @@ const probeLabels: Record<ProbeId, string> = {
   knowbe4_workspace: "KnowBe4 connector workspace",
   onepassword_connection: "1Password connection",
   onepassword_workspace: "1Password connector workspace",
+  pagerduty_connection: "PagerDuty connection",
+  pagerduty_workspace: "PagerDuty connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -91,6 +93,7 @@ const connectorIds: readonly ProbeId[] = [
   "datadog_connection", "datadog_workspace",
   "knowbe4_connection", "knowbe4_workspace",
   "onepassword_connection", "onepassword_workspace",
+  "pagerduty_connection", "pagerduty_workspace",
   "prowler_workspace",
 ];
 
@@ -148,6 +151,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   knowbe4_workspace: "knowbe4",
   onepassword_connection: "onepassword",
   onepassword_workspace: "onepassword",
+  pagerduty_connection: "pagerduty",
+  pagerduty_workspace: "pagerduty",
   prowler_workspace: "prowler",
 };
 

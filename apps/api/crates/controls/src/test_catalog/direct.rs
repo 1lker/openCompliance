@@ -1284,6 +1284,7 @@ mod tests {
             "DORA-ART-8(4)-(6)",
             "DORA-ART-10",
             "DORA-ART-12(1)-(3)",
+            "DORA-ART-13",
             "RTS-1774-ART-6",
             "RTS-1774-ART-7",
             "RTS-1774-ART-10",
@@ -1414,6 +1415,10 @@ mod tests {
                 "mongodb-atlas-backup-pitr-and-retention",
                 "mongodb-atlas-backup-restore-tested",
             ])
+        );
+        assert_eq!(
+            rules_with("eu-dora", "DORA-ART-13"),
+            rule_set(&["pagerduty-post-incident-reviews-completed"])
         );
         assert!(
             !codes_in("aws-backup-recovery-points-encrypted", "eu-dora")

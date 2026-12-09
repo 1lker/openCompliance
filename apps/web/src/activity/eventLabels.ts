@@ -121,6 +121,8 @@ const labels = new Map<string, string>([
   ["knowbe4_schedule_configured", "KnowBe4 schedule updated"],
   ["onepassword_collected", "1Password check run"],
   ["onepassword_schedule_configured", "1Password schedule updated"],
+  ["pagerduty_collected", "PagerDuty check run"],
+  ["pagerduty_schedule_configured", "PagerDuty schedule updated"],
   ["oidc_identity_linked", "Identity linked"],
   ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
   ["sign_in_throttled", "Sign-in attempts throttled"],

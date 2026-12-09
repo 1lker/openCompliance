@@ -232,6 +232,10 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let pagerduty = match &target.pagerduty {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -263,6 +267,7 @@ pub(super) async fn connector_workspaces(
         (ProbeId::DatadogWorkspace, datadog),
         (ProbeId::Knowbe4Workspace, knowbe4),
         (ProbeId::OnepasswordWorkspace, onepassword),
+        (ProbeId::PagerdutyWorkspace, pagerduty),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

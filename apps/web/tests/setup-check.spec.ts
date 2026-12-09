@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, and 1Password probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password and PagerDuty probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const probes: Probe[] = [
+  const connectorProbes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -638,8 +638,15 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
       hint: "Check OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE names a readable file on the server.",
     },
     { id: "onepassword_workspace", status: "ok", code: "workspace_exists" },
+    {
+      id: "pagerduty_connection",
+      status: "failed",
+      code: "secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE names a readable secret file before restarting.",
+    },
+    { id: "pagerduty_workspace", status: "ok", code: "workspace_exists" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(connectorProbes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -687,4 +694,13 @@ test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe
   const onePasswordWorkspace = connectors.getByRole("listitem").filter({ hasText: "1Password connector workspace" });
   await expect(onePasswordWorkspace.locator('[data-status-form="on"]')).toBeVisible();
   await expect(onePasswordWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const pagerduty = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connection" });
+  await expect(pagerduty.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(pagerduty.locator("[data-mark]")).toHaveCount(1);
+  await expect(pagerduty.locator("code", { hasText: "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE" })).toHaveCount(1);
+
+  const pagerdutyWorkspace = connectors.getByRole("listitem").filter({ hasText: "PagerDuty connector workspace" });
+  await expect(pagerdutyWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(pagerdutyWorkspace.locator("[data-mark]")).toHaveCount(1);
 });

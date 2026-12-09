@@ -423,6 +423,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
   });
+  const pagerDutyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.pagerduty,
+    validateSearch: searchParams(),
+    ...screenOptions("pagerduty", () => import("./screens/PagerDutyScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -627,6 +633,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       datadogRoute,
       knowBe4Route,
       onePasswordRoute,
+      pagerDutyRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

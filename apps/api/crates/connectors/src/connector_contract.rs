@@ -56,6 +56,7 @@ pub enum Provider {
     Datadog,
     Knowbe4,
     Onepassword,
+    Pagerduty,
 }
 
 impl Provider {
@@ -90,6 +91,7 @@ impl Provider {
             Self::Datadog => "datadog",
             Self::Knowbe4 => "knowbe4",
             Self::Onepassword => "onepassword",
+            Self::Pagerduty => "pagerduty",
         }
     }
 

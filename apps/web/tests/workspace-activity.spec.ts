@@ -1012,7 +1012,7 @@ test("every Azure DevOps, Bitbucket Cloud and GitLab activity event reads as its
   expect(actionTexts).toContain("GitLab retrospective approval recorded");
 });
 
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, and 1Password runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
+test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password and PagerDuty runs and schedule changes read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const event = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
@@ -1027,6 +1027,8 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, and 1Passwor
     event("9007199254741013", "datadog_schedule_configured"),
     event("9007199254741012", "onepassword_collected"),
     event("9007199254741011", "onepassword_schedule_configured"),
+    event("9007199254741010", "pagerduty_collected"),
+    event("9007199254741009", "pagerduty_schedule_configured"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1038,7 +1040,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, and 1Passwor
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(10);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1046,12 +1048,20 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, and 1Passwor
   await expect(rows.nth(3)).toContainText("Microsoft Defender for Endpoint schedule updated");
   await expect(rows.nth(4)).toContainText("Datadog check run");
   await expect(rows.nth(5)).toContainText("Datadog schedule updated");
+  await expect(rows.nth(8)).toContainText("PagerDuty check run");
+  await expect(rows.nth(9)).toContainText("PagerDuty schedule updated");
 
-  // Datadog activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
+  // Datadog and PagerDuty activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
   const datadogPeek = page.getByRole("dialog", { name: "Datadog check run" });
   await expect(datadogPeek).toBeVisible();
   await expect(datadogPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "PagerDuty schedule updated" }).click();
+  const pagerdutyPeek = page.getByRole("dialog", { name: "PagerDuty schedule updated" });
+  await expect(pagerdutyPeek).toBeVisible();
+  await expect(pagerdutyPeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
 
   await page.goto("/activity?kind=onepassword_collected,onepassword_schedule_configured");
   await expect(rows).toHaveCount(2);
