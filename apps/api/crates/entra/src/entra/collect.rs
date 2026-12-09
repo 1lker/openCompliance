@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::{
     Config,
-    constants::{DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY},
+    constants::{DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY, SHAREPOINT_SETTINGS_URL},
     source::{Fetch, GRAPH, SourceError, list_all},
     valid_guid,
 };
@@ -200,6 +200,104 @@ pub struct BackupRestoreSession {
     pub artifact_count_corrupt: bool,
 }
 
+/// Tenant-wide SharePoint and OneDrive external sharing capability from Microsoft Graph
+/// `GET /v1.0/admin/sharepoint/settings` (`sharingCapability`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/sharepointsettings?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SharePointSharingCapability {
+    Disabled,
+    ExistingExternalUserSharingOnly,
+    ExternalUserSharingOnly,
+    ExternalUserAndGuestSharing,
+}
+
+impl SharePointSharingCapability {
+    /// Strictness rank where higher numbers are more permissive (`0` = disabled, `3` = anonymous
+    /// Anyone links).
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Disabled => 0,
+            Self::ExistingExternalUserSharingOnly => 1,
+            Self::ExternalUserSharingOnly => 2,
+            Self::ExternalUserAndGuestSharing => 3,
+        }
+    }
+
+    pub fn as_graph_str(self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::ExistingExternalUserSharingOnly => "existingExternalUserSharingOnly",
+            Self::ExternalUserSharingOnly => "externalUserSharingOnly",
+            Self::ExternalUserAndGuestSharing => "externalUserAndGuestSharing",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("disabled") {
+            Some(Self::Disabled)
+        } else if trimmed.eq_ignore_ascii_case("existingExternalUserSharingOnly") {
+            Some(Self::ExistingExternalUserSharingOnly)
+        } else if trimmed.eq_ignore_ascii_case("externalUserSharingOnly") {
+            Some(Self::ExternalUserSharingOnly)
+        } else if trimmed.eq_ignore_ascii_case("externalUserAndGuestSharing") {
+            Some(Self::ExternalUserAndGuestSharing)
+        } else {
+            None
+        }
+    }
+}
+
+/// Tenant-wide SharePoint sharing domain restriction mode from Microsoft Graph
+/// `GET /v1.0/admin/sharepoint/settings` (`sharingDomainRestrictionMode`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/sharepointsettings?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SharePointDomainRestrictionMode {
+    None,
+    AllowList,
+    BlockList,
+}
+
+impl SharePointDomainRestrictionMode {
+    pub fn as_graph_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::AllowList => "allowList",
+            Self::BlockList => "blockList",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("none") {
+            Some(Self::None)
+        } else if trimmed.eq_ignore_ascii_case("allowList") {
+            Some(Self::AllowList)
+        } else if trimmed.eq_ignore_ascii_case("blockList") {
+            Some(Self::BlockList)
+        } else {
+            None
+        }
+    }
+}
+
+/// Tenant-wide SharePoint and OneDrive settings from `GET /v1.0/admin/sharepoint/settings`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/sharepointsettings?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharePointTenantSettings {
+    pub sharing_capability: SharePointSharingCapability,
+    pub sharing_domain_restriction_mode: Option<SharePointDomainRestrictionMode>,
+    pub sharing_allowed_domain_list: Vec<String>,
+    pub sharing_blocked_domain_list: Vec<String>,
+    pub is_legacy_auth_protocols_enabled: Option<bool>,
+    pub is_resharing_by_external_users_enabled: Option<bool>,
+    pub is_require_accepting_user_to_match_invited_user_enabled: Option<bool>,
+    pub is_unmanaged_sync_app_for_tenant_restricted: Option<bool>,
+    pub idle_session_sign_out_enabled: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub tenant_id: String,
@@ -229,6 +327,8 @@ pub struct Snapshot {
     pub backup_policies: Read<Vec<BackupProtectionPolicy>>,
     /// Microsoft 365 Backup restore sessions (`GET /v1.0/solutions/backupRestore/restoreSessions`).
     pub backup_restore_sessions: Read<Vec<BackupRestoreSession>>,
+    /// Tenant-wide SharePoint and OneDrive sharing settings (`GET /v1.0/admin/sharepoint/settings`).
+    pub sharepoint_settings: Read<SharePointTenantSettings>,
 }
 
 pub(crate) fn roles_url() -> String {
@@ -281,6 +381,12 @@ pub(crate) fn backup_protection_policies_url() -> String {
 
 pub(crate) fn backup_restore_sessions_url() -> String {
     format!("{GRAPH}/solutions/backupRestore/restoreSessions")
+}
+
+/// Microsoft Graph v1.0 SharePoint tenant settings endpoint (`GET` only).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/sharepointsettings-get?view=graph-rest-1.0>
+pub(crate) fn sharepoint_settings_url() -> String {
+    SHAREPOINT_SETTINGS_URL.to_owned()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -674,8 +780,86 @@ fn parse_backup_restore_sessions(
         .collect()
 }
 
-/// Reads everything the administrator MFA rule needs for the configured tenant.
-pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
+fn parse_optional_bool(body: &Value, key: &str) -> Result<Option<bool>, SourceError> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(flag)) => Ok(Some(*flag)),
+        Some(_) => Err(SourceError::Unavailable),
+    }
+}
+
+fn parse_domain_list(body: &Value, key: &str) -> Result<Vec<String>, SourceError> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            let mut domains = BTreeSet::new();
+            for item in items {
+                let Some(raw) = item.as_str() else {
+                    return Err(SourceError::Unavailable);
+                };
+                let normalized = raw.trim().to_ascii_lowercase();
+                if normalized.is_empty() || normalized.chars().any(char::is_control) {
+                    return Err(SourceError::Unavailable);
+                }
+                domains.insert(normalized);
+            }
+            Ok(domains.into_iter().collect())
+        }
+        Some(_) => Err(SourceError::Unavailable),
+    }
+}
+
+pub(crate) fn parse_sharepoint_settings(
+    body: &Value,
+) -> Result<SharePointTenantSettings, SourceError> {
+    if !body.is_object() {
+        return Err(SourceError::Unavailable);
+    }
+    let sharing_capability = body
+        .get("sharingCapability")
+        .and_then(Value::as_str)
+        .and_then(SharePointSharingCapability::parse_graph)
+        .ok_or(SourceError::Unavailable)?;
+    let sharing_domain_restriction_mode = match body.get("sharingDomainRestrictionMode") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => Some(
+            SharePointDomainRestrictionMode::parse_graph(raw).ok_or(SourceError::Unavailable)?,
+        ),
+        Some(_) => return Err(SourceError::Unavailable),
+    };
+    let sharing_allowed_domain_list = parse_domain_list(body, "sharingAllowedDomainList")?;
+    let sharing_blocked_domain_list = parse_domain_list(body, "sharingBlockedDomainList")?;
+    let is_legacy_auth_protocols_enabled =
+        parse_optional_bool(body, "isLegacyAuthProtocolsEnabled")?;
+    let is_resharing_by_external_users_enabled =
+        parse_optional_bool(body, "isResharingByExternalUsersEnabled")?;
+    let is_require_accepting_user_to_match_invited_user_enabled =
+        parse_optional_bool(body, "isRequireAcceptingUserToMatchInvitedUserEnabled")?;
+    let is_unmanaged_sync_app_for_tenant_restricted =
+        parse_optional_bool(body, "isUnmanagedSyncAppForTenantRestricted")?;
+    let idle_session_sign_out_enabled = match body.get("idleSessionSignOut") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(map)) => match map.get("isEnabled") {
+            Some(Value::Bool(enabled)) => Some(*enabled),
+            _ => return Err(SourceError::Unavailable),
+        },
+        Some(_) => return Err(SourceError::Unavailable),
+    };
+    Ok(SharePointTenantSettings {
+        sharing_capability,
+        sharing_domain_restriction_mode,
+        sharing_allowed_domain_list,
+        sharing_blocked_domain_list,
+        is_legacy_auth_protocols_enabled,
+        is_resharing_by_external_users_enabled,
+        is_require_accepting_user_to_match_invited_user_enabled,
+        is_unmanaged_sync_app_for_tenant_restricted,
+        idle_session_sign_out_enabled,
+    })
+}
+
+/// Reads core Microsoft Entra ID and Essential Eight facts for the configured tenant.
+pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let roles = listing(fetch, roles_url(), |items| {
         Ok(items
             .iter()
@@ -824,5 +1008,24 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
         backup_service,
         backup_policies,
         backup_restore_sessions,
+        sharepoint_settings: Read::now(Err(SourceError::Unavailable)),
     }
+}
+
+/// Reads optional Microsoft 365 workload settings into an existing tenant snapshot (strictly GET).
+pub(crate) async fn populate_m365(fetch: &impl Fetch, snapshot: &mut Snapshot) {
+    snapshot.sharepoint_settings = Read::now(
+        fetch
+            .get(sharepoint_settings_url())
+            .await
+            .and_then(|body| parse_sharepoint_settings(&body)),
+    );
+}
+
+/// Reads everything the administrator MFA, Essential Eight, and Microsoft 365 rules need for the
+/// configured tenant.
+pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
+    let mut snapshot = snapshot_core(fetch, config).await;
+    populate_m365(fetch, &mut snapshot).await;
+    snapshot
 }

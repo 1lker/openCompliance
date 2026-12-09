@@ -20,7 +20,10 @@ use crate::{
         collect::{
             Held as EntraHeld, Holding as EntraHolding, PrincipalKind as EntraPrincipalKind,
             Read as EntraRead, Registration as EntraRegistration,
-            RoleDefinition as EntraRoleDefinition, Scope as EntraScope, Snapshot as EntraSnapshot,
+            RoleDefinition as EntraRoleDefinition, Scope as EntraScope,
+            SharePointDomainRestrictionMode as EntraSharePointDomainRestrictionMode,
+            SharePointSharingCapability as EntraSharePointSharingCapability,
+            SharePointTenantSettings as EntraSharePointTenantSettings, Snapshot as EntraSnapshot,
             User as EntraUser,
         },
         rules as entra_rules,
@@ -194,6 +197,17 @@ fn entra_snapshot(
         backup_service: entra_read_ok(None),
         backup_policies: entra_read_ok(Vec::new()),
         backup_restore_sessions: entra_read_ok(Vec::new()),
+        sharepoint_settings: entra_read_ok(EntraSharePointTenantSettings {
+            sharing_capability: EntraSharePointSharingCapability::Disabled,
+            sharing_domain_restriction_mode: Some(EntraSharePointDomainRestrictionMode::None),
+            sharing_allowed_domain_list: Vec::new(),
+            sharing_blocked_domain_list: Vec::new(),
+            is_legacy_auth_protocols_enabled: Some(false),
+            is_resharing_by_external_users_enabled: Some(false),
+            is_require_accepting_user_to_match_invited_user_enabled: Some(true),
+            is_unmanaged_sync_app_for_tenant_restricted: Some(true),
+            idle_session_sign_out_enabled: Some(true),
+        }),
     }
 }
 

@@ -32,6 +32,7 @@ const SOURCE: &str = "Microsoft Graph";
 
 pub use super::constants::{
     BACKUP_CONFIGURATION, BACKUP_CONTROL, BACKUP_RESTORE, DEVICES, M365_BACKUP_LICENCE,
+    SHAREPOINT_ONLINE_LICENCE, SHAREPOINT_SETTINGS_URL, SHAREPOINT_TENANT_SETTINGS,
 };
 pub use super::essential_eight::{
     BACKUP_ROLE_ASSIGNMENT_CONTROLS, CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
@@ -41,6 +42,11 @@ pub use super::essential_eight::{
     ESSENTIAL_EIGHT_RULES, EssentialEightSettings, HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES,
     M365_BACKUP_POLICIES, M365_BACKUP_RESTORE_SESSIONS, PARAMETER_INPUTS, PARAMETERS,
     results as essential_eight_results,
+};
+pub use super::m365::{
+    CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING, M365_CATALOG, M365_JUDGES, M365_PARAMETER_INPUTS,
+    M365_PARAMETERS, M365_RULES, M365_SHAREPOINT_EXTERNAL_SHARING, M365Settings,
+    results as m365_results,
 };
 
 pub const ROLE_MANAGEMENT: &str = "RoleManagement.Read.Directory";
@@ -74,7 +80,7 @@ pub struct Permission {
     pub licence: Option<&'static str>,
 }
 
-pub const PERMISSIONS: [Permission; 10] = [
+pub const PERMISSIONS: [Permission; 11] = [
     Permission {
         permission: ROLE_MANAGEMENT,
         unlocks: "Active directory role assignments and role names",
@@ -125,26 +131,34 @@ pub const PERMISSIONS: [Permission; 10] = [
         unlocks: "Microsoft 365 Backup restore sessions and artifact outcomes",
         licence: Some(M365_BACKUP_LICENCE),
     },
+    Permission {
+        permission: SHAREPOINT_TENANT_SETTINGS,
+        unlocks: "SharePoint and OneDrive tenant external sharing capability, domain restrictions, and legacy protocol settings",
+        licence: Some(SHAREPOINT_ONLINE_LICENCE),
+    },
 ];
 
-/// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight rules.
-pub const RULES: [RuleIdentity; 6] = [
+/// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight
+/// rules and the shipped Microsoft 365 rules.
+pub const RULES: [RuleIdentity; 7] = [
     RULE,
     BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     DEVICE_OS_VERSION_INVENTORY,
     DEVICE_OS_RELEASE_CURRENCY,
     M365_BACKUP_POLICIES,
     M365_BACKUP_RESTORE_SESSIONS,
+    M365_SHAREPOINT_EXTERNAL_SHARING,
 ];
 
 /// Every shipped Microsoft Entra ID catalog entry.
-pub const CATALOG_ALL: [CatalogRule; 6] = [
+pub const CATALOG_ALL: [CatalogRule; 7] = [
     CATALOG,
     CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     CATALOG_DEVICE_OS_VERSION_INVENTORY,
     CATALOG_DEVICE_OS_RELEASE_CURRENCY,
     CATALOG_M365_BACKUP_POLICIES,
     CATALOG_M365_BACKUP_RESTORE_SESSIONS,
+    CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING,
 ];
 
 pub const RULE: RuleIdentity = RuleIdentity {

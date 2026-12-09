@@ -86,6 +86,8 @@ fn is_permission_or_licence_refusal_code(code: &str) -> bool {
         "Request_ResourceAccessDenied",
         "BackupRestoreForbidden",
         "TenantNotEnabledForBackupRestore",
+        "LicenseRequired",
+        "TenantNotProvisioned",
         "NotAllowed",
     ]
     .iter()
@@ -248,4 +250,134 @@ pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
         }
     }
     listing
+}
+
+#[cfg(test)]
+mod tests {
+    use reqwest::StatusCode;
+    use serde_json::json;
+
+    use super::{SourceError, classify, classify_response};
+    use crate::connector_contract::CoverageReason;
+
+    #[test]
+    fn forbidden_classifies_as_refused_unless_token_or_rate_limit_code() {
+        assert_eq!(classify(StatusCode::FORBIDDEN), SourceError::Refused);
+        for code in [
+            "AccessDenied",
+            "Authorization_RequestDenied",
+            "ErrorAccessDenied",
+            "LicenseRequired",
+            "TenantNotProvisioned",
+        ] {
+            let body = json!({ "error": { "code": code } });
+            assert_eq!(
+                classify_response(StatusCode::FORBIDDEN, Some(&body)),
+                SourceError::Refused,
+                "403 {code}"
+            );
+        }
+        let expired = json!({ "error": { "code": "InvalidAuthenticationToken" } });
+        assert_eq!(
+            classify_response(StatusCode::FORBIDDEN, Some(&expired)),
+            SourceError::Unauthorized
+        );
+    }
+
+    #[test]
+    fn not_found_distinguishes_resource_not_found_licence_refusal_and_unknown_codes() {
+        assert_eq!(classify(StatusCode::NOT_FOUND), SourceError::NotFound);
+        for code in [
+            "Request_ResourceNotFound",
+            "ResourceNotFound",
+            "ItemNotFound",
+            "NotFound",
+        ] {
+            let body = json!({ "error": { "code": code } });
+            assert_eq!(
+                classify_response(StatusCode::NOT_FOUND, Some(&body)),
+                SourceError::NotFound,
+                "404 {code}"
+            );
+        }
+        for code in [
+            "LicenseRequired",
+            "licenserequired",
+            "TenantNotProvisioned",
+            "tenantnotprovisioned",
+            "AadPremiumLicenseRequired",
+            "TenantNotEnabledForBackupRestore",
+        ] {
+            let body = json!({ "error": { "code": code } });
+            assert_eq!(
+                classify_response(StatusCode::NOT_FOUND, Some(&body)),
+                SourceError::Refused,
+                "404 {code}"
+            );
+        }
+        let empty_code = json!({ "error": { "code": "   " } });
+        assert_eq!(
+            classify_response(StatusCode::NOT_FOUND, Some(&empty_code)),
+            SourceError::NotFound
+        );
+        let unknown = json!({ "error": { "code": "UnexpectedServiceFailure" } });
+        assert_eq!(
+            classify_response(StatusCode::NOT_FOUND, Some(&unknown)),
+            SourceError::Unavailable
+        );
+    }
+
+    #[test]
+    fn unauthorized_is_never_classified_as_missing_permission() {
+        assert_eq!(classify(StatusCode::UNAUTHORIZED), SourceError::Unauthorized);
+        for code in [
+            "InvalidAuthenticationToken",
+            "ExpiredAuthenticationToken",
+            "TokenExpired",
+            "LifetimeValidationFailed",
+        ] {
+            let body = json!({ "error": { "code": code } });
+            assert_eq!(
+                classify_response(StatusCode::UNAUTHORIZED, Some(&body)),
+                SourceError::Unauthorized,
+                "401 {code}"
+            );
+        }
+        assert_eq!(
+            SourceError::Unauthorized.reason(),
+            CoverageReason::SourceUnavailable
+        );
+        assert_ne!(
+            SourceError::Unauthorized.reason(),
+            CoverageReason::MissingPermission
+        );
+    }
+
+    #[test]
+    fn rate_limited_and_server_errors_classify_deterministically() {
+        assert_eq!(
+            classify(StatusCode::TOO_MANY_REQUESTS),
+            SourceError::RateLimited
+        );
+        assert_eq!(
+            SourceError::RateLimited.reason(),
+            CoverageReason::RateLimit
+        );
+        for code in ["TooManyRequests", "ActivityLimitReached"] {
+            let body = json!({ "error": { "code": code } });
+            assert_eq!(
+                classify_response(StatusCode::SERVICE_UNAVAILABLE, Some(&body)),
+                SourceError::RateLimited,
+                "rate limit code {code}"
+            );
+        }
+        assert_eq!(
+            classify(StatusCode::INTERNAL_SERVER_ERROR),
+            SourceError::Unavailable
+        );
+        assert_eq!(
+            classify(StatusCode::SERVICE_UNAVAILABLE),
+            SourceError::Unavailable
+        );
+    }
 }

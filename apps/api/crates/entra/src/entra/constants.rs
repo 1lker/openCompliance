@@ -31,6 +31,23 @@ pub const BACKUP_RESTORE: &str = "BackupRestore-Restore.Read.All";
 pub const M365_BACKUP_LICENCE: &str =
     "Microsoft 365 Backup Storage and a registered Backup Controller app";
 
+/// Application permission required to read tenant-wide SharePoint and OneDrive settings
+/// (`GET /v1.0/admin/sharepoint/settings`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/sharepointsettings-get?view=graph-rest-1.0>
+pub const SHAREPOINT_TENANT_SETTINGS: &str = "SharePointTenantSettings.Read.All";
+
+/// Licence requirement for Microsoft Graph `GET /v1.0/admin/sharepoint/settings`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/sharepointsettings?view=graph-rest-1.0>
+pub const SHAREPOINT_ONLINE_LICENCE: &str = "Microsoft 365 plan with SharePoint Online";
+
+/// Microsoft Graph v1.0 endpoint returning tenant-wide SharePoint and OneDrive sharing and
+/// security settings (`GET` only).
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/sharepointsettings-get?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/graph/api/resources/sharepointsettings?view=graph-rest-1.0>
+pub const SHAREPOINT_SETTINGS_URL: &str =
+    "https://graph.microsoft.com/v1.0/admin/sharepoint/settings";
+
 /// ISM-1407 ("Use latest or previous operating system release") and ISM-1501 ("Replace
 /// vendor-unsupported operating systems") state no number of days for `approximateLastSignInDateTime`
 /// to distinguish active from stale Microsoft Entra directory devices. Left unset so the test

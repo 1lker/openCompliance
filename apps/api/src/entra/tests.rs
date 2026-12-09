@@ -20,7 +20,9 @@ use crate::{
         Config, Credentials,
         collect::{
             BackupProtectionPolicy, BackupRestoreSession, BackupServiceStatus, BackupWorkload,
-            Device, Held, Holding, PrincipalKind, Read, Registration, Scope, Snapshot, User,
+            Device, Held, Holding, PrincipalKind, Read, Registration, Scope,
+            SharePointDomainRestrictionMode, SharePointSharingCapability, SharePointTenantSettings,
+            Snapshot, User,
         },
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
         rules as entra_rules, run, schedule,
@@ -218,6 +220,17 @@ fn compliant() -> Snapshot {
             failed_artifacts: Some(0),
             artifact_count_corrupt: false,
         }]),
+        sharepoint_settings: observed(SharePointTenantSettings {
+            sharing_capability: SharePointSharingCapability::ExistingExternalUserSharingOnly,
+            sharing_domain_restriction_mode: Some(SharePointDomainRestrictionMode::AllowList),
+            sharing_allowed_domain_list: vec!["partner.example".into()],
+            sharing_blocked_domain_list: Vec::new(),
+            is_legacy_auth_protocols_enabled: Some(false),
+            is_resharing_by_external_users_enabled: Some(false),
+            is_require_accepting_user_to_match_invited_user_enabled: Some(true),
+            is_unmanaged_sync_app_for_tenant_restricted: Some(true),
+            idle_session_sign_out_enabled: Some(true),
+        }),
     }
 }
 
@@ -469,6 +482,18 @@ mod microsoft {
                 429,
                 json!({ "error": { "code": "TooManyRequests" } }).to_string(),
             );
+        } else if method == "GET" && path == graph("admin/sharepoint/settings") {
+            json!({
+                "sharingCapability": "existingExternalUserSharingOnly",
+                "sharingDomainRestrictionMode": "allowList",
+                "sharingAllowedDomainList": ["partner.example"],
+                "sharingBlockedDomainList": [],
+                "isLegacyAuthProtocolsEnabled": false,
+                "isResharingByExternalUsersEnabled": false,
+                "isRequireAcceptingUserToMatchInvitedUserEnabled": true,
+                "isUnmanagedSyncAppForTenantRestricted": true,
+                "idleSessionSignOut": { "isEnabled": true }
+            })
         } else {
             return (
                 404,
@@ -712,6 +737,16 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             .to_ascii_lowercase()
             .contains("prefer: include-unknown-enum-members")
     }));
+    let sharepoint_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/admin/sharepoint/settings"))
+        .collect();
+    assert_eq!(sharepoint_requests.len(), 2);
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.starts_with("POST /v1.0/"))
+    );
 
     // Nothing secret is in a log line, a response or a stored record.
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -1156,4 +1191,99 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
             rule.id
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn m365_sharepoint_sharing_check_records_with_workspace_settings_and_replays_offline() {
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+    let (pool, state) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let settings = settings_for(&workspace);
+
+    let mut tx = pool.begin().await.unwrap();
+    let m365_rule = entra_rules::M365_PARAMETERS[0];
+    for (param_idx, label) in [(0, "Authenticated-Guests-Only"), (1, "Allow-List"), (2, "TRUE")] {
+        test_settings::change(
+            &mut tx,
+            &workspace,
+            m365_rule.rule_id,
+            &m365_rule.parameters[param_idx],
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: label.into(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+    let resolved_e8 = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace)
+        .await
+        .unwrap();
+    let resolved_m365 = entra_rules::M365Settings::resolve(&mut tx, &workspace)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let claim = requested(&pool, &settings).await;
+    let run_results = run::results_of_all(&compliant(), &settings, &resolved_e8, &resolved_m365);
+    assert_eq!(run_results.additional.len(), 6);
+    let summary = run::record_run_all(&pool, &settings, &claim, &run_results, None)
+        .await
+        .unwrap();
+    assert!(summary.complete());
+
+    let records: Vec<(String, String)> = sqlx::query_as(
+        "SELECT rule_id, check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = $2 ORDER BY rule_id",
+    )
+    .bind(&workspace)
+    .bind(Provider::Entra.as_str())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(records.len(), 7, "{records:?}");
+
+    let (_, check_id) = records
+        .iter()
+        .find(|(rule_id, _)| rule_id == entra_rules::M365_SHAREPOINT_EXTERNAL_SHARING.id)
+        .expect("missing recorded SharePoint external sharing check");
+    let payload: crate::checks::export::ExportRequest =
+        serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+    let exported = serving(
+        &state.access,
+        Method::POST,
+        "/checks/{id}/connector-record",
+        crate::connector_record::export(
+            State(state.clone()),
+            axum::extract::Path(check_id.clone()),
+            operator.clone(),
+            Ok(Json(payload)),
+        ),
+    )
+    .await
+    .map_err(|err| err.status())
+    .unwrap();
+    assert_eq!(exported.status(), StatusCode::OK);
+    let digest = exported.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let verified = crate::connector_contract::portable::verify_judged(
+        &bytes[..],
+        &digest,
+        crate::test_catalog::replayable_rules(),
+        &crate::test_catalog::replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified.check_id, *check_id);
+    assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
 }

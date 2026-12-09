@@ -8,7 +8,7 @@ use super::{
     Config,
     auth::{self, AuthError},
     collect::{self, Read, Snapshot},
-    rules::{self, EssentialEightSettings, Evidence},
+    rules::{self, EssentialEightSettings, Evidence, M365Settings},
     schedule::{self, Claim, Renewal},
     source::{Fetch, Graph, SourceError},
 };
@@ -78,7 +78,8 @@ pub struct Lease<'a> {
 }
 
 /// All checks produced by one Microsoft Entra ID run: the primary Administrator MFA check
-/// (whose evidence sits on `entra_runs`) plus the five Essential Eight checks.
+/// (whose evidence sits on `entra_runs`) plus the additional Essential Eight and Microsoft 365
+/// checks.
 pub struct RunResults {
     pub primary: (CheckResult, Evidence),
     pub additional: Vec<CheckResult>,
@@ -123,13 +124,61 @@ pub async fn collect_all(
     })
 }
 
+/// Collects one tenant snapshot (renewing the run lease between core Entra/Essential Eight reads
+/// and optional Microsoft 365 reads) and evaluates Administrator MFA, all five Essential Eight
+/// rules, and all shipped Microsoft 365 rules using resolved workspace test settings.
+pub async fn collect_all_with_m365(
+    fetch: &impl Fetch,
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    lease: Option<Lease<'_>>,
+) -> Result<RunResults, RunError> {
+    let started_at = Utc::now();
+    let mut snapshot = collect::snapshot_core(fetch, config).await;
+    let mut disconnected = false;
+    if let Some(lease) = lease {
+        match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+            Renewal::Renewed => {}
+            Renewal::Disconnected => disconnected = true,
+            Renewal::Closed => return Err(RunError::Closed),
+        }
+    }
+    if !disconnected {
+        collect::populate_m365(fetch, &mut snapshot).await;
+    }
+    let finished_at = Utc::now();
+    let primary = rules::result(&snapshot, config, started_at, finished_at);
+    let additional =
+        rules::essential_eight_results(&snapshot, config, settings, started_at, finished_at)
+            .into_iter()
+            .chain(rules::m365_results(
+                &snapshot,
+                config,
+                m365_settings,
+                started_at,
+                finished_at,
+            ))
+            .collect();
+    if !disconnected && let Some(lease) = lease {
+        match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
+            Renewal::Renewed | Renewal::Disconnected => {}
+            Renewal::Closed => return Err(RunError::Closed),
+        }
+    }
+    Ok(RunResults {
+        primary,
+        additional,
+    })
+}
+
 /// The check and evidence of an already read snapshot of the tenant.
 pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence) {
     let now = Utc::now();
     rules::result(snapshot, config, now, now)
 }
 
-/// All six checks of an already read snapshot of the tenant.
+/// All six legacy checks (Administrator MFA + five Essential Eight) of an already read snapshot.
 pub fn results_of(
     snapshot: &Snapshot,
     config: &Config,
@@ -140,6 +189,24 @@ pub fn results_of(
         primary: rules::result(snapshot, config, now, now),
         additional: rules::essential_eight_results(snapshot, config, settings, now, now)
             .into_iter()
+            .collect(),
+    }
+}
+
+/// All shipped Entra ID checks (Administrator MFA, five Essential Eight, and Microsoft 365 rules)
+/// of an already read snapshot of the tenant.
+pub fn results_of_all(
+    snapshot: &Snapshot,
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+) -> RunResults {
+    let now = Utc::now();
+    RunResults {
+        primary: rules::result(snapshot, config, now, now),
+        additional: rules::essential_eight_results(snapshot, config, settings, now, now)
+            .into_iter()
+            .chain(rules::m365_results(snapshot, config, m365_settings, now, now))
             .collect(),
     }
 }
@@ -175,6 +242,7 @@ fn unread_snapshot(config: &Config, error: AuthError, now: chrono::DateTime<Utc>
         backup_service: failed_read(error, now),
         backup_policies: failed_read(error, now),
         backup_restore_sessions: failed_read(error, now),
+        sharepoint_settings: failed_read(error, now),
     }
 }
 
@@ -188,7 +256,7 @@ pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
     rules::result(&snapshot, config, now, now)
 }
 
-/// All six checks of a run whose token could not be had.
+/// All six legacy checks of a run whose token could not be had.
 pub fn unread_all(
     config: &Config,
     settings: &EssentialEightSettings,
@@ -200,6 +268,25 @@ pub fn unread_all(
         primary: rules::result(&snapshot, config, now, now),
         additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
             .into_iter()
+            .collect(),
+    }
+}
+
+/// All shipped Entra ID checks (including Microsoft 365 rules) of a run whose token could not be
+/// had.
+pub fn unread_all_with_m365(
+    config: &Config,
+    settings: &EssentialEightSettings,
+    m365_settings: &M365Settings,
+    error: AuthError,
+) -> RunResults {
+    let now = Utc::now();
+    let snapshot = unread_snapshot(config, error, now);
+    RunResults {
+        primary: rules::result(&snapshot, config, now, now),
+        additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
+            .into_iter()
+            .chain(rules::m365_results(&snapshot, config, m365_settings, now, now))
             .collect(),
     }
 }
@@ -221,21 +308,26 @@ pub async fn execute(
 ) -> Result<Summary, RunError> {
     let mut connection = pool.acquire().await?;
     let settings = EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
+    let m365_settings = M365Settings::resolve(&mut connection, &config.workspace).await?;
     drop(connection);
     let lease = Lease { pool, claim };
     let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
-            collect_all(
+            collect_all_with_m365(
                 &Graph::new(client.clone(), token),
                 config,
                 &settings,
+                &m365_settings,
                 Some(lease),
             )
             .await?,
             None,
         ),
-        Err(error) => (unread_all(config, &settings, error), Some(error)),
+        Err(error) => (
+            unread_all_with_m365(config, &settings, &m365_settings, error),
+            Some(error),
+        ),
     };
     record_run_all(pool, config, claim, &results, sign_in).await
 }

@@ -381,6 +381,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::ESSENTIAL_EIGHT_CATALOG[2],
     entra::ESSENTIAL_EIGHT_CATALOG[3],
     entra::ESSENTIAL_EIGHT_CATALOG[4],
+    entra::M365_CATALOG[0],
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
@@ -661,6 +662,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
+        .chain(entra::M365_PARAMETERS)
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
@@ -690,6 +692,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
         .chain(entra::PARAMETER_INPUTS)
+        .chain(entra::M365_PARAMETER_INPUTS)
         .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .copied()
 }
@@ -719,6 +722,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::HISTORICAL_JUDGES)
         .chain(entra::JUDGES)
         .chain(entra::HISTORICAL_JUDGES)
+        .chain(entra::M365_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
