@@ -5,7 +5,7 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 use open_compliance_google_workspace::portable::digest as sha256_hex;
 use serde_json::json;
 
@@ -3153,4 +3153,236 @@ fn blocking_keys_validates_any_name_started_in_done_to_deployed_and_plain_catalo
             "first sentence must stay plain English without {token}: {first_sentence}"
         );
     }
+}
+
+#[test]
+fn multi_reopen_inside_window_evaluates_every_cycle() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 9, 16, 0, 0).unwrap();
+    let t1_pre = Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap();
+    let reopen1 = Utc.with_ymd_and_hms(2026, 11, 15, 10, 0, 0).unwrap();
+    let t2 = Utc.with_ymd_and_hms(2026, 11, 16, 10, 0, 0).unwrap();
+    let t3 = Utc.with_ymd_and_hms(2026, 11, 17, 10, 0, 0).unwrap();
+    let reopen2 = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+    let t3_5 = Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap();
+    let t4 = Utc.with_ymd_and_hms(2026, 12, 5, 10, 0, 0).unwrap();
+
+    let alice = Actor {
+        id: CREATOR_ID.to_owned(),
+        name: Some("Alice Chen".to_owned()),
+    };
+    let priya = Actor {
+        id: APPROVER_ID.to_owned(),
+        name: Some("Priya Shah".to_owned()),
+    };
+    let bob = Actor {
+        id: "usr-bob-0003".to_owned(),
+        name: Some("Bob Lee".to_owned()),
+    };
+    let settings = default_settings();
+
+    let eval_cycles = |id: &str,
+                       include_t1: bool,
+                       cycle1_approval: Option<Option<Actor>>,
+                       cycle2_approval: Option<Option<Actor>>| {
+        let mut transitions = Vec::new();
+        if include_t1 {
+            transitions.push(StateTransition {
+                created_at: t1_pre,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Done".to_owned()),
+                actor: Some(alice.clone()),
+            });
+            transitions.push(StateTransition {
+                created_at: reopen1,
+                from_state: Some("Done".to_owned()),
+                to_state: Some("In Progress".to_owned()),
+                actor: Some(alice.clone()),
+            });
+        }
+        let t3_from = if cycle1_approval.is_some() {
+            "Approved"
+        } else {
+            "In Progress"
+        };
+        if let Some(actor) = cycle1_approval {
+            transitions.push(StateTransition {
+                created_at: t2,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor,
+            });
+        }
+        transitions.push(StateTransition {
+            created_at: t3,
+            from_state: Some(t3_from.to_owned()),
+            to_state: Some("Done".to_owned()),
+            actor: Some(alice.clone()),
+        });
+        transitions.push(StateTransition {
+            created_at: reopen2,
+            from_state: Some("Done".to_owned()),
+            to_state: Some("In Progress".to_owned()),
+            actor: Some(alice.clone()),
+        });
+        let t4_from = if cycle2_approval.is_some() {
+            "Approved"
+        } else {
+            "In Progress"
+        };
+        if let Some(actor) = cycle2_approval {
+            transitions.push(StateTransition {
+                created_at: t3_5,
+                from_state: Some("In Progress".to_owned()),
+                to_state: Some("Approved".to_owned()),
+                actor,
+            });
+        }
+        transitions.push(StateTransition {
+            created_at: t4,
+            from_state: Some(t4_from.to_owned()),
+            to_state: Some("Done".to_owned()),
+            actor: Some(alice.clone()),
+        });
+
+        let created_at = if include_t1 {
+            t1_pre - ChronoDuration::hours(2)
+        } else {
+            t2 - ChronoDuration::days(1)
+        };
+        let inputs = Inputs {
+            observed_at: now,
+            queried: true,
+            listing_error: None,
+            missing_scopes: Vec::new(),
+            missing_teams: Vec::new(),
+            organization_mismatch: false,
+            tickets: vec![ObservedTicket {
+                issue_id: format!("iss-multi-{id}"),
+                identifier: format!("ENG-{id}"),
+                team_key: "ENG".to_owned(),
+                labels: vec!["change".to_owned()],
+                title: "Multi-reopen change issue".to_owned(),
+                current_state: "Done".to_owned(),
+                created_at: Some(created_at),
+                completed_at: Some(t4),
+                requester: Some(alice.clone()),
+                history: HistoryFetch::Ok { transitions },
+                attachments: AttachmentsFetch::Ok { links: Vec::new() },
+            }],
+        };
+        let receipt = Receipt::new(inputs, &settings);
+        let replayed = receipt.replay().expect("receipt must replay deterministically");
+        assert_eq!(replayed, receipt.assessment);
+        let check = rules::result(
+            "northwind",
+            ORGANIZATION,
+            ORGANIZATION,
+            &receipt.inputs,
+            &receipt.assessment,
+            &settings,
+            now - ChronoDuration::seconds(5),
+        );
+        assert_eq!(
+            verify_portable("northwind", &check),
+            receipt.assessment.outcome
+        );
+        receipt
+    };
+
+    for include_t1 in [false, true] {
+        let tag = if include_t1 { "with-t1" } else { "no-t1" };
+
+        // 1. Multi-reopen inside window -> self-approved second cycle MUST FAIL (SelfApproved).
+        let self_reopen = eval_cycles(
+            &format!("801-{tag}"),
+            include_t1,
+            Some(Some(priya.clone())),
+            Some(Some(alice.clone())),
+        );
+        assert_eq!(self_reopen.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            self_reopen.assessment.tickets[0].standing,
+            TicketStanding::SelfApproved
+        );
+        assert_eq!(self_reopen.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(self_reopen.assessment.tickets[0].approval_at, Some(t3_5));
+        assert_eq!(
+            self_reopen.assessment.tickets[0].approver,
+            Some(alice.clone())
+        );
+
+        // 2. Multi-reopen inside window -> unapproved second cycle MUST FAIL (Unapproved).
+        let unapproved_reopen = eval_cycles(
+            &format!("802-{tag}"),
+            include_t1,
+            Some(Some(priya.clone())),
+            None,
+        );
+        assert_eq!(unapproved_reopen.assessment.outcome, Outcome::Failed);
+        assert_eq!(
+            unapproved_reopen.assessment.tickets[0].standing,
+            TicketStanding::Unapproved
+        );
+        assert_eq!(
+            unapproved_reopen.assessment.tickets[0].implemented_at,
+            Some(t4)
+        );
+        assert_eq!(unapproved_reopen.assessment.tickets[0].approval_at, None);
+
+        // 3. Multi-reopen inside window -> legitimate independent re-approval before second
+        // implementation MUST PASS, reporting the latest cycle's timestamps and approver.
+        let passed_reopen = eval_cycles(
+            &format!("803-{tag}"),
+            include_t1,
+            Some(Some(priya.clone())),
+            Some(Some(bob.clone())),
+        );
+        assert_eq!(passed_reopen.assessment.outcome, Outcome::Passed);
+        assert_eq!(
+            passed_reopen.assessment.tickets[0].standing,
+            TicketStanding::Approved
+        );
+        assert_eq!(passed_reopen.assessment.tickets[0].implemented_at, Some(t4));
+        assert_eq!(passed_reopen.assessment.tickets[0].approval_at, Some(t3_5));
+        assert_eq!(
+            passed_reopen.assessment.tickets[0].approver,
+            Some(bob.clone())
+        );
+    }
+
+    // 4. First-implementation anti-bypass: unapproved T3 -> retroactive independent approval at
+    // T3.5 -> reopen and re-impl at T4 MUST STILL FAIL (ApprovedAfterImplementation).
+    let anti_bypass = eval_cycles("804", false, None, Some(Some(priya.clone())));
+    assert_eq!(anti_bypass.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        anti_bypass.assessment.tickets[0].standing,
+        TicketStanding::ApprovedAfterImplementation
+    );
+    assert_eq!(anti_bypass.assessment.tickets[0].implemented_at, Some(t3));
+    assert_eq!(anti_bypass.assessment.tickets[0].approval_at, Some(t3_5));
+    assert_eq!(anti_bypass.assessment.tickets[0].approver, Some(priya));
+
+    // 5a. Unapproved Cycle 0 + missing-identity Cycle 1 MUST FAIL (Unapproved; Failed > Undecided).
+    let unapproved_then_missing = eval_cycles("805", false, None, Some(None));
+    assert_eq!(unapproved_then_missing.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        unapproved_then_missing.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        unapproved_then_missing.assessment.tickets[0].implemented_at,
+        Some(t3)
+    );
+
+    // 5b. Missing-identity Cycle 0 + unapproved Cycle 1 MUST ALSO FAIL (Unapproved).
+    let missing_then_unapproved = eval_cycles("806", false, Some(None), None);
+    assert_eq!(missing_then_unapproved.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        missing_then_unapproved.assessment.tickets[0].standing,
+        TicketStanding::Unapproved
+    );
+    assert_eq!(
+        missing_then_unapproved.assessment.tickets[0].implemented_at,
+        Some(t4)
+    );
 }

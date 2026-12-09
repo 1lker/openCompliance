@@ -861,27 +861,45 @@ fn is_approval_transition(
     from_state.as_deref() != Some(to_state.as_str())
 }
 
-fn evaluate_linear_approvals(
-    transitions: &[StateTransition],
-    approved_states: &BTreeSet<String>,
-    requester_id: &str,
+struct CycleOutcome {
+    standing: TicketStanding,
+    approver: Option<Actor>,
+    approval_at: Option<DateTime<Utc>>,
     implemented_at: DateTime<Utc>,
-    prior_impl_at: Option<DateTime<Utc>>,
-) -> (TicketStanding, Option<Actor>, Option<DateTime<Utc>>, String) {
-    let all_approval_transitions: Vec<&StateTransition> = transitions
-        .iter()
-        .filter(|transition| is_approval_transition(transition, approved_states))
-        .collect();
-    let approval_transitions: Vec<&StateTransition> = all_approval_transitions
+    reason: String,
+}
+
+fn aggregate_cycle_outcomes(mut outcomes: Vec<CycleOutcome>) -> CycleOutcome {
+    for target in [
+        TicketStanding::SelfApproved,
+        TicketStanding::Unapproved,
+        TicketStanding::ApprovedAfterImplementation,
+        TicketStanding::ApproverIdentityMissing,
+    ] {
+        if let Some(pos) = outcomes.iter().position(|cycle| cycle.standing == target) {
+            return outcomes.swap_remove(pos);
+        }
+    }
+    outcomes
+        .pop()
+        .expect("at least one in-window implementation cycle must be evaluated")
+}
+
+fn evaluate_linear_cycle(
+    all_approval_transitions: &[&StateTransition],
+    requester_id: &str,
+    cycle_impl: DateTime<Utc>,
+    cycle_prior: Option<DateTime<Utc>>,
+    next_impl: Option<DateTime<Utc>>,
+) -> CycleOutcome {
+    let pre_impl: Vec<&StateTransition> = all_approval_transitions
         .iter()
         .copied()
-        .filter(|transition| prior_impl_at.is_none_or(|prior_at| transition.created_at > prior_at))
+        .filter(|transition| {
+            cycle_prior.is_none_or(|prior_at| transition.created_at > prior_at)
+                && transition.created_at <= cycle_impl
+        })
         .collect();
-
-    let (pre_impl, mut post_impl): (Vec<&StateTransition>, Vec<&StateTransition>) =
-        approval_transitions
-            .into_iter()
-            .partition(|transition| transition.created_at <= implemented_at);
 
     // 1. Judge the latest pre-implementation approval transition(s), failing closed on ties.
     if !pre_impl.is_empty() {
@@ -898,26 +916,28 @@ fn evaluate_linear_approvals(
             .collect();
         self_actors.sort_by(|a, b| a.id.cmp(&b.id));
         if let Some(&actor) = self_actors.first() {
-            return (
-                TicketStanding::SelfApproved,
-                Some(actor.clone()),
-                Some(latest_at),
-                "Self-approved by the issue creator before implementation; an independent approver is required."
+            return CycleOutcome {
+                standing: TicketStanding::SelfApproved,
+                approver: Some(actor.clone()),
+                approval_at: Some(latest_at),
+                implemented_at: cycle_impl,
+                reason: "Self-approved by the issue creator before implementation; an independent approver is required."
                     .to_owned(),
-            );
+            };
         }
 
         if latest
             .iter()
             .any(|transition| actor_id(transition.actor.as_ref()).is_none())
         {
-            return (
-                TicketStanding::ApproverIdentityMissing,
-                None,
-                None,
-                "The latest pre-implementation transition into an approved Linear workflow state lacked an actor identity."
+            return CycleOutcome {
+                standing: TicketStanding::ApproverIdentityMissing,
+                approver: None,
+                approval_at: None,
+                implemented_at: cycle_impl,
+                reason: "The latest pre-implementation transition into an approved Linear workflow state lacked an actor identity."
                     .to_owned(),
-            );
+            };
         }
 
         let mut independent: Vec<&Actor> = latest
@@ -927,16 +947,31 @@ fn evaluate_linear_approvals(
             .collect();
         independent.sort_by(|a, b| a.id.cmp(&b.id));
         let actor = independent[0];
-        return (
-            TicketStanding::Approved,
-            Some(actor.clone()),
-            Some(latest_at),
-            "Transitioned into an approved Linear workflow state by someone other than the creator before implementation."
+        return CycleOutcome {
+            standing: TicketStanding::Approved,
+            approver: Some(actor.clone()),
+            approval_at: Some(latest_at),
+            implemented_at: cycle_impl,
+            reason: "Transitioned into an approved Linear workflow state by someone other than the creator before implementation."
                 .to_owned(),
-        );
+        };
     }
 
-    // 2. Approved only after implementation (self-approved vs independent).
+    // 2. Approved only after implementation (self-approved vs independent). On non-final cycles,
+    // require a known actor so a missing-identity transition for the next cycle leaves an
+    // unapproved earlier cycle classified as Unapproved.
+    let mut post_impl: Vec<&StateTransition> = all_approval_transitions
+        .iter()
+        .copied()
+        .filter(|transition| {
+            transition.created_at > cycle_impl
+                && next_impl.is_none_or(|next_at| {
+                    transition.created_at <= next_at
+                        && actor_id(transition.actor.as_ref()).is_some()
+                })
+        })
+        .collect();
+
     if !post_impl.is_empty() {
         post_impl.sort_by_key(|transition| transition.created_at);
         let mut known_actors: Vec<(DateTime<Utc>, &Actor)> = post_impl
@@ -956,13 +991,14 @@ fn evaluate_linear_approvals(
                 .all(|(_, actor)| actor.id.trim() == requester_id);
         if all_self {
             let (created_at, actor) = known_actors[0];
-            return (
-                TicketStanding::SelfApproved,
-                Some(actor.clone()),
-                Some(created_at),
-                "Self-approved by the issue creator after implementation; independent pre-implementation approval is required."
+            return CycleOutcome {
+                standing: TicketStanding::SelfApproved,
+                approver: Some(actor.clone()),
+                approval_at: Some(created_at),
+                implemented_at: cycle_impl,
+                reason: "Self-approved by the issue creator after implementation; independent pre-implementation approval is required."
                     .to_owned(),
-            );
+            };
         }
         let independent_after = known_actors
             .into_iter()
@@ -971,24 +1007,58 @@ fn evaluate_linear_approvals(
             Some((at, actor)) => (at, Some(actor.clone())),
             None => (post_impl[0].created_at, None),
         };
-        return (
-            TicketStanding::ApprovedAfterImplementation,
-            actor,
-            Some(created_at),
-            "Transitioned into an approved Linear workflow state only after reaching an implemented state."
+        return CycleOutcome {
+            standing: TicketStanding::ApprovedAfterImplementation,
+            approver: actor,
+            approval_at: Some(created_at),
+            implemented_at: cycle_impl,
+            reason: "Transitioned into an approved Linear workflow state only after reaching an implemented state."
                 .to_owned(),
-        );
+        };
     }
 
     // 3. Unapproved: complete history with zero valid transitions into approved_states.
-    let reason = if prior_impl_at.is_some() && !all_approval_transitions.is_empty() {
+    let reason = if cycle_prior.is_some() && !all_approval_transitions.is_empty() {
         "No transition into an approved Linear workflow state was recorded after the previous implementation before re-implementation."
             .to_owned()
     } else {
         "No transition into an approved Linear workflow state was recorded before implementation."
             .to_owned()
     };
-    (TicketStanding::Unapproved, None, None, reason)
+    CycleOutcome {
+        standing: TicketStanding::Unapproved,
+        approver: None,
+        approval_at: None,
+        implemented_at: cycle_impl,
+        reason,
+    }
+}
+
+fn evaluate_linear_cycles(
+    transitions: &[StateTransition],
+    approved_states: &BTreeSet<String>,
+    requester_id: &str,
+    entries: &[DateTime<Utc>],
+    first_in_window_idx: usize,
+) -> CycleOutcome {
+    let all_approval_transitions: Vec<&StateTransition> = transitions
+        .iter()
+        .filter(|transition| is_approval_transition(transition, approved_states))
+        .collect();
+    let outcomes: Vec<CycleOutcome> = (first_in_window_idx..entries.len())
+        .map(|idx| {
+            let cycle_prior = idx.checked_sub(1).map(|prev| entries[prev]);
+            let next_impl = entries.get(idx + 1).copied();
+            evaluate_linear_cycle(
+                &all_approval_transitions,
+                requester_id,
+                entries[idx],
+                cycle_prior,
+                next_impl,
+            )
+        })
+        .collect();
+    aggregate_cycle_outcomes(outcomes)
 }
 
 fn history_error_reason(error: SourceError) -> String {
@@ -1285,14 +1355,10 @@ fn evaluate_checked(
             continue;
         }
 
-        let Some(implemented_at) = entries.iter().copied().find(|&ts| ts >= window_start) else {
+        let Some(first_in_window_idx) = entries.iter().position(|&ts| ts >= window_start) else {
             continue;
         };
-        let prior_impl_at = entries
-            .iter()
-            .copied()
-            .filter(|&ts| ts < window_start)
-            .max();
+        let default_implemented_at = entries[first_in_window_idx];
         if let Some(att_error) = attachments_error {
             coverage = coverage.and(true, coverage_reason(att_error));
         }
@@ -1311,7 +1377,7 @@ fn evaluate_checked(
                 requester: ticket.requester.clone(),
                 approver: None,
                 approval_at: None,
-                implemented_at: Some(implemented_at),
+                implemented_at: Some(default_implemented_at),
                 transitions,
                 linked_pull_requests,
                 standing: TicketStanding::MissingRequester,
@@ -1321,12 +1387,18 @@ fn evaluate_checked(
             continue;
         };
 
-        let (standing, approver, approval_at, reason) = evaluate_linear_approvals(
+        let CycleOutcome {
+            standing,
+            approver,
+            approval_at,
+            implemented_at,
+            reason,
+        } = evaluate_linear_cycles(
             &transitions,
             &approved_set,
             requester_id,
-            implemented_at,
-            prior_impl_at,
+            &entries,
+            first_in_window_idx,
         );
 
         match standing {
