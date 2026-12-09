@@ -260,7 +260,13 @@ pub async fn observe(
     roster: Option<&Recorded>,
     deadline: tokio::time::Instant,
 ) -> Collected {
-    observe_latest(config, settings, hr_roster::LatestRef::from(roster), deadline).await
+    observe_latest(
+        config,
+        settings,
+        hr_roster::LatestRef::from(roster),
+        deadline,
+    )
+    .await
 }
 
 /// Same as [`observe`], accepting [`hr_roster::LatestRef`] so multi-HR conflicts fail closed.

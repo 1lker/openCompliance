@@ -678,7 +678,10 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
     };
     let google_three =
         google_directory::leavers_result(&run, &failing_reading, &conflict_three, &settings);
-    assert_eq!(google_three.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        google_three.outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
     assert_eq!(
         google_three.collection().coverage.reasons(),
         &[CoverageReason::SourceUnavailable]

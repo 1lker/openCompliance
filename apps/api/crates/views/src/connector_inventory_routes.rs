@@ -1259,10 +1259,11 @@ async fn set_connected(
     {
         return Err(errors::not_found());
     }
-    let unconfigured_hr = matches!(
-        provider,
-        Provider::Rippling | Provider::Bamboohr | Provider::Deel
-    ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
+    let unconfigured_hr =
+        matches!(
+            provider,
+            Provider::Rippling | Provider::Bamboohr | Provider::Deel
+        ) && !is_hr_configured(provider, &member.workspace_id, &rippling, &platforms);
     if connected && unconfigured_hr {
         return Err(errors::not_found());
     }

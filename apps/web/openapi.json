@@ -82912,6 +82912,13 @@
               }
             ]
           },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            },
+            "description": "Conflicting active HR providers when two or more non-disconnected HR sources had rosters."
+          },
           "insightsError": {
             "oneOf": [
               {
@@ -87832,6 +87839,12 @@
                 "$ref": "#/components/schemas/HrRoster"
               }
             ]
+          },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            }
           },
           "hrRosterProvider": {
             "oneOf": [
@@ -98594,6 +98607,12 @@
                 "$ref": "#/components/schemas/HrRoster"
               }
             ]
+          },
+          "hrRosterConflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProvider"
+            }
           },
           "hrRosterProvider": {
             "oneOf": [

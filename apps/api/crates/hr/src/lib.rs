@@ -127,7 +127,10 @@ mod tests {
         for single in [
             vec![
                 ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
-                ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", "/run/secrets/rippling"),
+                (
+                    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                    "/run/secrets/rippling",
+                ),
             ],
             vec![
                 ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
@@ -148,7 +151,10 @@ mod tests {
             true,
             lookup(&[
                 ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "ws-a"),
-                ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", "/run/secrets/rippling"),
+                (
+                    "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                    "/run/secrets/rippling",
+                ),
                 ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "ws-b"),
                 ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
                 ("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE", "/run/secrets/bhr"),
@@ -168,7 +174,10 @@ mod tests {
             (
                 &[
                     ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
-                    ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", "/run/secrets/rippling"),
+                    (
+                        "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                        "/run/secrets/rippling",
+                    ),
                     ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE", "/run/secrets/bhr"),
@@ -178,7 +187,10 @@ mod tests {
             (
                 &[
                     ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
-                    ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", "/run/secrets/rippling"),
+                    (
+                        "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                        "/run/secrets/rippling",
+                    ),
                     ("OPEN_COMPLIANCE_DEEL_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_DEEL_TOKEN_FILE", "/run/secrets/deel"),
                 ],
@@ -197,7 +209,10 @@ mod tests {
             (
                 &[
                     ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
-                    ("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE", "/run/secrets/rippling"),
+                    (
+                        "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+                        "/run/secrets/rippling",
+                    ),
                     ("OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN", "northwind"),
                     ("OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE", "/run/secrets/bhr"),

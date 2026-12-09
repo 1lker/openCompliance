@@ -2022,7 +2022,7 @@ fn heroku_render_digitalocean_and_mongodb_atlas_offline_checks_validate_secret_f
 
 #[test]
 fn offline_check_marks_same_workspace_hr_connector_conflicts_invalid_and_allows_distinct_workspaces()
-{
+ {
     let provider = TcpListener::bind("127.0.0.1:0").unwrap();
     let issuer = format!("http://{}/fixture", provider.local_addr().unwrap());
     let store = tempfile::tempdir().unwrap();

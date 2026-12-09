@@ -1728,7 +1728,10 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         .iter()
         .position(|result| result.collection().rule.id == ACCOUNTS_LINKED_TO_PEOPLE.id)
         .unwrap();
-    assert_eq!(replayed[accounts_idx].outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        replayed[accounts_idx].outcome,
+        Outcome::InsufficientEvidence
+    );
 }
 
 // ============================================================================

@@ -1448,8 +1448,8 @@ pub fn result<'a>(
         .filter_map(|(key, label, source)| source.err().map(|gap| (*key, *label, gap)))
         .collect();
 
-    let roster_ready =
-        single_roster.filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
+    let roster_ready = single_roster
+        .filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
 
     // If any GitHub listing failed, return insufficient evidence naming the exact gap(s)
     // (including missing-permission-members when Members read is not accepted).

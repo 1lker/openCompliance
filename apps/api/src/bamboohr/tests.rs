@@ -771,7 +771,11 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         render_linked.outcome(),
         ContractOutcome::InsufficientEvidence
     );
-    assert!(render_linked.description().contains("BambooHR and Rippling"));
+    assert!(
+        render_linked
+            .description()
+            .contains("BambooHR and Rippling")
+    );
     assert!(render_linked.description().contains("Disconnect"));
 
     // 5. Clear the ghost Rippling row from the screen through the real HTTP connector inventory
@@ -791,10 +795,8 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         .await
         .unwrap();
     assert_eq!(inv_get.status(), StatusCode::OK);
-    let inv_body: Value = serde_json::from_slice(
-        &to_bytes(inv_get.into_body(), usize::MAX).await.unwrap(),
-    )
-    .unwrap();
+    let inv_body: Value =
+        serde_json::from_slice(&to_bytes(inv_get.into_body(), usize::MAX).await.unwrap()).unwrap();
     let connectors = inv_body["connectors"].as_array().unwrap();
     let ghost_rippling = connectors
         .iter()
@@ -883,10 +885,9 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         .await
         .unwrap();
     assert_eq!(inv_after.status(), StatusCode::OK);
-    let inv_after_body: Value = serde_json::from_slice(
-        &to_bytes(inv_after.into_body(), usize::MAX).await.unwrap(),
-    )
-    .unwrap();
+    let inv_after_body: Value =
+        serde_json::from_slice(&to_bytes(inv_after.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
     assert!(
         !inv_after_body["connectors"]
             .as_array()
@@ -944,7 +945,11 @@ async fn multi_provider_hr_roster_fails_closed_until_ghost_provider_is_disconnec
         now,
     );
     assert_eq!(gh_passed.outcome(), ContractOutcome::Passed);
-    assert!(serde_json::to_string(&gh_passed).unwrap().contains("BambooHR"));
+    assert!(
+        serde_json::to_string(&gh_passed)
+            .unwrap()
+            .contains("BambooHR")
+    );
 
     // 7. Disconnecting BambooHR leaves no active HR source (never resurrects disconnected Rippling).
     disconnect_in_inventory(&pool, &workspace, Provider::Bamboohr).await;

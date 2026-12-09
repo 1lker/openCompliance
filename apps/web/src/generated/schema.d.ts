@@ -16528,6 +16528,8 @@ export interface components {
             administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
             administratorsError: null | components["schemas"]["JumpcloudSourceError"];
             hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            /** @description Conflicting active HR providers when two or more non-disconnected HR sources had rosters. */
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             insightsError: null | components["schemas"]["JumpcloudSourceError"];
             /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
             insightsEventCount: number | null;
@@ -17802,6 +17804,7 @@ export interface components {
             groups?: components["schemas"]["MongodbAtlasGroupData"][];
             groupsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
             mfaEvents?: components["schemas"]["MongodbAtlasActivityEvent"][];
             mfaEventsError?: null | components["schemas"]["MongodbAtlasSourceError"];
@@ -20759,6 +20762,7 @@ export interface components {
             /** @description Stored Render owner ID expected by this connection (never substituted with another owner). */
             expectedOwnerId?: string | null;
             hrRoster?: null | components["schemas"]["HrRoster"];
+            hrRosterConflicts?: components["schemas"]["ConnectorProvider"][];
             hrRosterProvider?: null | components["schemas"]["ConnectorProvider"];
             keyValue?: components["schemas"]["RenderKeyValueInstance"][];
             keyValueError?: null | components["schemas"]["RenderSourceError"];

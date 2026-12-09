@@ -1337,7 +1337,9 @@ async fn bamboohr_and_deel_metrics_report_schedule_lag_complete_runs_failures_an
         assert_eq!(
             metric(
                 &parsed,
-                &format!("open_compliance_connector_failed_runs_total{{connector=\"{connector}\"}}")
+                &format!(
+                    "open_compliance_connector_failed_runs_total{{connector=\"{connector}\"}}"
+                )
             ),
             1.0,
             "{connector} failed runs"

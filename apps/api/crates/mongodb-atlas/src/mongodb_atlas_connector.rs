@@ -678,14 +678,7 @@ pub(crate) async fn observe_with_secret(
         None => hr_roster::Latest::None,
     };
     observe_with_secret_latest(
-        config,
-        org_id,
-        org_name,
-        client_id,
-        secret,
-        parameters,
-        latest,
-        deadline,
+        config, org_id, org_name, client_id, secret, parameters, latest, deadline,
     )
     .await
 }

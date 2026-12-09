@@ -1014,8 +1014,7 @@ async fn rippling_disconnects_and_reconnects_on_the_connectors_screen() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let other_workspace = access::random_token().unwrap();
-    let other_operator =
-        sign_in(&pool, &elsewhere, &other_workspace, "alex", Role::Operator).await;
+    let other_operator = sign_in(&pool, &elsewhere, &other_workspace, "alex", Role::Operator).await;
     let (status, _) = post(
         &elsewhere,
         "/api/connectors/inventory/rippling/disconnect",

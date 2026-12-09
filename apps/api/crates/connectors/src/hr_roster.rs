@@ -332,10 +332,7 @@ pub async fn record(
 /// `connector_inventory`. Returns [`Latest::None`] before any active HR connector recorded one,
 /// [`Latest::One`] when exactly one active HR provider has a roster, and [`Latest::Multiple`]
 /// (fail-closed) whenever two or more active HR providers have rows in `hr_rosters`.
-pub async fn latest(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Latest, sqlx::Error> {
+pub async fn latest(connection: &mut PgConnection, workspace: &str) -> Result<Latest, sqlx::Error> {
     let rows = sqlx::query_as::<_, (String, Json<Roster>)>(
         "SELECT provider, roster
          FROM hr_rosters

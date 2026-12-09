@@ -2484,7 +2484,12 @@ async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
     }
 
     // ?recordType=connector includes all four BambooHR and Deel events.
-    let (status, body) = get(&app, &format!("{ACTIVITY}?recordType=connector"), Some(&owner)).await;
+    let (status, body) = get(
+        &app,
+        &format!("{ACTIVITY}?recordType=connector"),
+        Some(&owner),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let connector_kinds: Vec<&str> = body["events"]
         .as_array()
@@ -2521,7 +2526,10 @@ async fn bamboohr_and_deel_activity_kinds_filter_search_and_export_cleanly() {
             .map(|item| item["kind"].as_str().unwrap())
             .collect();
         for kind in expected {
-            assert!(matched.contains(&kind), "q={query} missed {kind}: {matched:?}");
+            assert!(
+                matched.contains(&kind),
+                "q={query} missed {kind}: {matched:?}"
+            );
         }
     }
 

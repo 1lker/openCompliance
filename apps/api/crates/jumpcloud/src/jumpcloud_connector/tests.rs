@@ -3645,10 +3645,9 @@ fn jumpcloud_leavers_multiple_hr_sources_fail_closed_and_preserve_legacy_receipt
         [CoverageReason::SourceUnavailable]
     );
     assert!(
-        leavers
-            .observations()
-            .iter()
-            .any(|obs| obs.detail.contains("BambooHR and Deel") && obs.detail.contains("Disconnect"))
+        leavers.observations().iter().any(
+            |obs| obs.detail.contains("BambooHR and Deel") && obs.detail.contains("Disconnect")
+        )
     );
     assert_offline_replay_matches(&conflict_inputs);
 }

@@ -1483,8 +1483,7 @@ pub async fn run(
                 (Coverage::complete(), judged, findings)
             }
             Err(err) => {
-                let (judged, findings) =
-                    rules::build_judged_users_linked(false, None, &[], &hr);
+                let (judged, findings) = rules::build_judged_users_linked(false, None, &[], &hr);
                 (
                     note_source_error(err, &mut health_issues, &mut all_complete),
                     judged,

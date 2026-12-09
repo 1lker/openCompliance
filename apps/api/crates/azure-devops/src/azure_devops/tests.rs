@@ -1662,7 +1662,8 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
     // Legacy JudgedUsersLinked JSON without `hrConflictingProviders` still deserializes and replays.
     let mut legacy_json = serde_json::to_value(&judged_no_hr).unwrap();
     assert!(legacy_json.get("hrConflictingProviders").is_none());
-    let restored_legacy: rules::JudgedUsersLinked = serde_json::from_value(legacy_json.clone()).unwrap();
+    let restored_legacy: rules::JudgedUsersLinked =
+        serde_json::from_value(legacy_json.clone()).unwrap();
     assert!(restored_legacy.hr_conflicting_providers.is_empty());
     assert_eq!(
         rules::evaluate_users_linked(&restored_legacy, &service_settings)
