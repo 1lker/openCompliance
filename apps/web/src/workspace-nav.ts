@@ -88,7 +88,7 @@ export function startHref(access: WorkspaceAccess): string {
   return views[roleStartView(access)].href;
 }
 
-/** An operator starts on Home at `/`; every other role keeps the overview of recorded checks there. */
+/** An operator starts on Home at `/`; the public demo keeps the overview of recorded checks there. */
 const OPERATOR_HOME_LABEL = "Home";
 
 /** A view's navigation label and page title for the signed-in member. */
@@ -235,7 +235,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "vulnerabilities",
     "trust-center",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "internal-audits", "incidents", "vendors", "changes", "tests", "data-subject-requests", "vulnerabilities"],
+  reviewer: ["my-work", "evidence", "engagements", "internal-audits", "incidents", "vendors", "changes", "tests", "data-subject-requests", "vulnerabilities"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies", "changes"],
 };

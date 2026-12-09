@@ -284,7 +284,12 @@ export function useWorkspaceSession() {
 
   // The home path shows the overview; a role that cannot see it is sent on to its start screen.
   const startView = access ? roleStartView(access) : undefined;
-  const needsStartRedirect = startView !== undefined && search === "" && isRoleRestricted(access, "overview");
+  const needsStartRedirect =
+    startView !== undefined
+    && view === "overview"
+    && isRoleRestricted(access, "overview")
+    && state.kind !== "loading"
+    && verifiedNavRevision === navRevision;
   useEffect(() => {
     if (needsStartRedirect && startView) {
       onNavigateSearch(viewSearchForLocation(viewPaths[startView], ""), { replace: true });

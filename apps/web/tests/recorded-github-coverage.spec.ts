@@ -257,8 +257,24 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await workspace(page, () => access);
   let reads = 0;
   await page.route(path, (route) => { reads += 1; return route.abort(); });
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access,
+      asOf: "2026-12-03T09:00:00Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   access = { ...actor, workspaceId: "demo" };
   await page.goto("/");

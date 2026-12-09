@@ -21,7 +21,10 @@ export async function readEvidence(
   let page = held;
   if (!page) {
     try {
-      page = await loadCheckPage({ cursor: route.cursor }, signal);
+      page = await loadCheckPage(
+        { cursor: route.cursor, results: route.result ? [route.result] : undefined },
+        signal,
+      );
     } catch (failure) {
       if (route.cursor && failure instanceof ApiError && failure.status === 400) return { kind: "invalid_cursor" };
       throw failure;

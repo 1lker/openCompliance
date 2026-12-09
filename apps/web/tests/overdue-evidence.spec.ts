@@ -306,8 +306,24 @@ test("keeps overdue requests and exact Controls detail private to workspace oper
   await page.route(readiness, (route) => { calls += 1; return route.abort(); });
   await page.route(exactControl, (route) => { calls += 1; return route.abort(); });
   await page.route(exactRequest, (route) => { calls += 1; return route.abort(); });
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access,
+      asOf: "2026-12-10T09:00:00Z",
+      dueSoonDays: 7,
+      asked: ["engagement"],
+      groups: {
+        overdue: { total: 0, items: [], nextCursor: null },
+        dueSoon: { total: 0, items: [], nextCursor: null },
+        upcoming: { total: 0, items: [], nextCursor: null },
+        waiting: { total: 0, items: [], nextCursor: null },
+        noDate: { total: 0, items: [], nextCursor: null },
+      },
+    },
+  }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   for (const role of ["reviewer", "tester"] as const) {
     access = { ...actor, role };
