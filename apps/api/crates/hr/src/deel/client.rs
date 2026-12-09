@@ -421,6 +421,9 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
 
         let top_work_email = decode_work_email_from_emails(obj, &mut redacted)?;
         let top_start_date = optional_date(obj, "start_date", "start_date", &mut redacted)?;
+        let employments = decode_employments(obj, &mut presence, &mut redacted)?;
+        let has_non_ended = employments.iter().any(|emp| !emp.is_ended());
+        let all_employments_ended = !employments.is_empty() && !has_non_ended;
 
         // Check all 5 top-level termination/completion date fields so any sentinel or invalid date
         // is caught regardless of priority order.
@@ -445,16 +448,17 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
         let end_4 = optional_date(obj, "termination_last_day", "end_date", &mut redacted)?;
         let end_5 = optional_date(obj, "completion_date", "end_date", &mut redacted)?;
         let top_termination_date = end_1.or(end_2).or(end_3).or(end_4);
-        // `completion_date` is a contract's scheduled end date, not a leaver end date for an
-        // active or not-started person.
-        let top_end_date = if matches!(resolved_status, Status::Active | Status::NotStarted) {
-            top_termination_date
-        } else {
-            top_termination_date.or(end_5)
+        // `completion_date` is a contract's scheduled end date, not a leaver end date unless the
+        // person is a leaver or has an unrecognized status with every employment ended. An
+        // unrecognized status with any non-ended employment (such as `is_ended: false`) never
+        // produces a leaver `end_date`.
+        let top_end_date = match resolved_status {
+            Status::Leaver => top_termination_date.or(end_5),
+            Status::Active | Status::NotStarted => top_termination_date,
+            Status::Other if has_non_ended => None,
+            Status::Other if all_employments_ended => top_termination_date.or(end_5),
+            Status::Other => top_termination_date,
         };
-
-        let employments = decode_employments(obj, &mut presence, &mut redacted)?;
-        let has_non_ended = employments.iter().any(|emp| !emp.is_ended());
 
         let work_email = top_work_email
             .or_else(|| {
@@ -482,9 +486,7 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
         // or scheduled employment end dates, and an explicit `is_ended: false` is authoritative.
         let end_date = top_end_date.or_else(|| {
             let allow_employment_end = resolved_status == Status::Leaver
-                || (!matches!(resolved_status, Status::Active | Status::NotStarted)
-                    && !employments.is_empty()
-                    && !has_non_ended);
+                || (resolved_status == Status::Other && all_employments_ended);
             if !allow_employment_end {
                 return None;
             }

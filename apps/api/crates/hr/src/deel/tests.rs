@@ -1704,3 +1704,112 @@ async fn employments_is_ended_flag_is_authoritative_and_validates_type() {
         Outcome::InsufficientEvidence
     );
 }
+
+#[tokio::test]
+async fn other_status_non_ended_employment_keeps_completion_date_out_of_leavers() {
+    let fake = FakeDeel::start().await;
+    fake.clear();
+    fake.set(
+        0,
+        vec![Page::ok(envelope(
+            vec![
+                // Unrecognized status (`sabbatical`) fixed-term worker with top-level
+                // completion_date and explicit employments[].is_ended: false -> never a leaver.
+                json!({
+                    "id": ANA,
+                    "hiring_status": "sabbatical",
+                    "start_date": "2025-01-15",
+                    "completion_date": "2026-06-30T00:00:00.000Z",
+                    "emails": [{ "type": "work", "value": "ana@northwind.example" }],
+                    "employments": [
+                        {
+                            "is_ended": false,
+                            "start_date": "2025-01-15",
+                            "completion_date": "2026-06-30T00:00:00.000Z"
+                        }
+                    ]
+                }),
+                // Unrecognized status with a mix of ended and non-ended employments plus stale
+                // top-level termination/completion dates -> non-ended employment still wins.
+                json!({
+                    "id": BEN,
+                    "hiring_status": "sabbatical",
+                    "start_date": "2024-01-10",
+                    "termination_last_day": "2025-03-01",
+                    "completion_date": "2026-06-30T00:00:00.000Z",
+                    "emails": [{ "type": "work", "value": "ben@northwind.example" }],
+                    "employments": [
+                        {
+                            "is_ended": true,
+                            "start_date": "2024-01-10",
+                            "termination_last_day": "2025-03-01"
+                        },
+                        {
+                            "is_ended": false,
+                            "start_date": "2025-09-01",
+                            "completion_date": "2026-06-30T00:00:00.000Z"
+                        }
+                    ]
+                }),
+                // Unrecognized status with empty employments and top-level completion_date ->
+                // completion_date is NOT promoted without ended employments.
+                json!({
+                    "id": CLEO,
+                    "hiring_status": "custom_empty",
+                    "start_date": "2025-02-01",
+                    "completion_date": "2026-05-15T00:00:00.000Z",
+                    "emails": [{ "type": "work", "value": "cleo@northwind.example" }],
+                    "employments": []
+                }),
+                // Unrecognized status where every employment has ended -> top-level
+                // completion_date IS promoted into end_date.
+                json!({
+                    "id": DAN,
+                    "hiring_status": "custom_ended",
+                    "start_date": "2024-06-01",
+                    "completion_date": "2026-04-30T00:00:00.000Z",
+                    "emails": [{ "type": "work", "value": "dan@northwind.example" }],
+                    "employments": [
+                        {
+                            "is_ended": true,
+                            "start_date": "2024-06-01"
+                        }
+                    ]
+                }),
+            ],
+            0,
+            4,
+            4,
+        ))],
+    );
+
+    let collected = collect(&fake).await;
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
+    let roster = rules::roster(&collected.receipt.inputs);
+    assert!(roster.complete);
+
+    let ana = roster.people.iter().find(|p| p.id == ANA).unwrap();
+    assert_eq!(ana.status, Status::Other);
+    assert_eq!(ana.end_date, None);
+
+    let ben = roster.people.iter().find(|p| p.id == BEN).unwrap();
+    assert_eq!(ben.status, Status::Other);
+    assert_eq!(ben.end_date, None);
+
+    let cleo = roster.people.iter().find(|p| p.id == CLEO).unwrap();
+    assert_eq!(cleo.status, Status::Other);
+    assert_eq!(cleo.end_date, None);
+
+    let dan = roster.people.iter().find(|p| p.id == DAN).unwrap();
+    assert_eq!(dan.status, Status::Other);
+    assert_eq!(dan.end_date, NaiveDate::from_ymd_opt(2026, 4, 30));
+
+    let window = roster
+        .joiners_and_leavers(
+            NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+        )
+        .unwrap();
+    let leaver_ids: Vec<&str> = window.leavers.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(leaver_ids, [DAN]);
+}
