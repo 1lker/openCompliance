@@ -6582,7 +6582,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer | tester"
       }
     },
     "/api/checks/{id}": {
@@ -6652,7 +6652,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer | tester"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer | tester"
       }
     },
     "/api/checks/{id}/bundle": {
@@ -7261,7 +7261,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -7462,7 +7462,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
@@ -7562,7 +7562,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/exceptions/{exception_id}/decision": {
@@ -7956,7 +7956,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/review/disposition": {
@@ -8493,7 +8493,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:assigned_work | reviewer"
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
       }
     },
     "/api/checks/{id}/review/revisions/{digest}/control-links": {
@@ -41046,7 +41046,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -41442,7 +41442,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/comparison": {
@@ -41542,7 +41542,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/controls": {
@@ -41633,7 +41633,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -41945,7 +41945,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds": {
@@ -42189,7 +42189,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds/{round_id}/export": {
@@ -42293,7 +42293,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients": {
@@ -43154,7 +43154,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -43364,7 +43364,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -43584,7 +43584,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/publish": {
@@ -43956,7 +43956,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/roster/export": {
@@ -44090,7 +44090,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/submit": {
@@ -44333,7 +44333,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/policy-audience/exclusions": {
@@ -45412,7 +45412,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 retained risks in the active operator workspace, newest first",
+            "description": "Up to 30 retained risks readable by the active member, newest first (all workspace risks with program management; owned risks and risks with acceptance proposals with approval; owned risks for other internal members)",
             "content": {
               "application/json": {
                 "schema": {
@@ -45442,7 +45442,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -45472,7 +45472,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -46093,6 +46093,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks"
+        ],
+        "operationId": "readProgramRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest revision of one retained risk readable by the active member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Program risk could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
     "/api/program/risks/{id}/acceptances": {
       "post": {
         "tags": [
@@ -46687,7 +46769,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Role not allowed; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -46717,7 +46799,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -47029,7 +47111,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       },
       "post": {
         "tags": [
@@ -54041,7 +54123,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -54283,7 +54365,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vendors/{id}/approval": {
@@ -54811,7 +54893,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -61428,7 +61510,7 @@
             "items": {
               "$ref": "#/components/schemas/SelectedRisk"
             },
-            "description": "Risks at the revision pinned when each was added, with their acceptance, by risk ID."
+            "description": "Risks at the revision pinned when each was added, with their independent acceptance and\nowner residual-risk acceptance, by risk ID."
           },
           "selections": {
             "type": "array",
@@ -89000,7 +89082,7 @@
             "items": {
               "$ref": "#/components/schemas/SelectedRisk"
             },
-            "description": "Selected risks at their pinned revisions with their acceptance: proposer, reason code,\nrationale and review date, and once decided the approver and whether they approved it\nwithout an independent approver. People are named without their membership status."
+            "description": "Selected risks at their pinned revisions with their independent acceptance (proposer, reason\ncode, rationale, review date, and once decided the approver and whether they approved it\nwithout an independent approver) and the risk owner's residual-risk acceptance for that\npinned revision (who accepted it and when). People are named without their membership\nstatus."
           },
           "statementReceiptLinks": {
             "type": "array",
@@ -112137,7 +112219,8 @@
           "administrator",
           "compliance_manager",
           "control_owner",
-          "contributor"
+          "contributor",
+          "approver"
         ]
       },
       "PreviewCsvImportRequest": {
@@ -125178,7 +125261,7 @@
       },
       "SelectedRisk": {
         "type": "object",
-        "description": "A selected risk at its pinned revision, with the newest acceptance of that revision or an\nearlier one.",
+        "description": "A selected risk at its pinned revision, with the newest independent acceptance of that revision\nor an earlier one and the risk owner's residual-risk acceptance for that pinned revision.",
         "required": [
           "id",
           "title",
@@ -125189,7 +125272,8 @@
           "likelihood",
           "impact",
           "treatment",
-          "acceptance"
+          "acceptance",
+          "ownerAcceptance"
         ],
         "properties": {
           "acceptance": {
@@ -125227,6 +125311,17 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskOwnerAcceptance",
+                "description": "The risk owner's acceptance of this pinned revision's residual risk (ISO/IEC 27001:2022\n6.1.3 f); null until accepted by the risk owner."
+              }
+            ]
           },
           "ownerMemberId": {
             "type": "string"
@@ -133299,6 +133394,7 @@
           "verify_fix",
           "decide_risk_acceptance",
           "review_risk_acceptance",
+          "accept_residual_risk",
           "open_management_review",
           "open_internal_audit",
           "open_corrective_action",
@@ -133496,6 +133592,7 @@
           "connector_attention",
           "risk_acceptance_decision",
           "risk_acceptance_review",
+          "risk_owner_acceptance",
           "management_review",
           "internal_audit",
           "corrective_action",
