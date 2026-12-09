@@ -10,6 +10,7 @@ import { notifications } from "./support/toast";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
+type CorrectFirstDay = components["schemas"]["CorrectScopeFirstDay"];
 type Attach = components["schemas"]["AttachScopeEntry"];
 type Assignment = components["schemas"]["ScopeAssignment"];
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
@@ -978,4 +979,166 @@ test("assigning a scope entry searches past the first page on the server and kee
     expectedRevision: control.revision,
     scopeEntryId: target.id,
   }]);
+});
+
+test("corrects a scope entry's first in-scope day with a required reason, retries canonically, and keeps correction history", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  let singleEntry: Entry = { ...environment, inScopeFrom: "2026-12-01" };
+  let singlePeriod = {
+    id: "7", inScopeFrom: "2026-12-01", enteredAt: environment.createdAt,
+    enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+    entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+  let singleCorrections: Array<{
+    id: string; periodId: string; previousInScopeFrom: string; inScopeFrom: string; reason: string;
+    correctedAt: string; correctedByMemberId: string; correctedBy: ReturnType<typeof person>;
+  }> = [];
+
+  const multiEntry: Entry = {
+    ...system, id: "25", name: "Warehouse", description: "Regional warehouse.",
+    status: "active", latestPeriodId: "12", inScopeFrom: "2026-10-01", retiredOn: null,
+  };
+  const multiFirstPeriod = {
+    id: "5", inScopeFrom: "2026-06-01", enteredAt: "2026-06-01T09:00:00Z",
+    enteredByMemberId: environment.createdByMemberId, enteredBy: environment.createdBy,
+    entryReason: null, retiredOn: "2026-06-01", retiredAt: "2026-06-01T12:00:00Z",
+    retiredByMemberId: environment.createdByMemberId, retiredBy: environment.createdBy, retirementReason: "Paused.",
+  };
+  const multiSecondPeriod = {
+    id: "12", inScopeFrom: "2026-10-01", enteredAt: "2026-10-01T09:00:00Z",
+    enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"),
+    entryReason: "Reopened.", retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+  };
+
+  const singleWrites: CorrectFirstDay[] = [];
+  const multiWrites: CorrectFirstDay[] = [];
+
+  await page.route(scopePath, (route) => route.fulfill({ json: {
+    access: operator, entries: [multiEntry, singleEntry], nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: {
+    access: operator, entry: singleEntry, periods: [singlePeriod],
+    firstPeriod: singlePeriod, firstDayCorrections: singleCorrections,
+  } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: singleEntry.name, description: singleEntry.description,
+      revisedAt: singleEntry.revisedAt, revisedByMemberId: singleEntry.revisedByMemberId, revisedBy: singleEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/22/first-day", (route) => {
+    const body: CorrectFirstDay = route.request().postDataJSON();
+    singleWrites.push(body);
+    if (singleWrites.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    const previous = singlePeriod.inScopeFrom;
+    singleEntry = { ...singleEntry, inScopeFrom: body.inScopeFrom };
+    singlePeriod = { ...singlePeriod, inScopeFrom: body.inScopeFrom };
+    singleCorrections = [{
+      id: "91", periodId: body.periodId, previousInScopeFrom: previous, inScopeFrom: body.inScopeFrom,
+      reason: body.reason, correctedAt: "2026-12-08T14:00:00Z",
+      correctedByMemberId: body.memberId, correctedBy: person(body.memberId, "Priya Shah"),
+    }, ...singleCorrections];
+    return route.fulfill({ status: 201, json: { access: operator, entry: singleEntry } });
+  });
+
+  await page.route("**/api/program/scope/25", (route) => route.fulfill({ json: {
+    access: operator, entry: multiEntry, periods: [multiSecondPeriod, multiFirstPeriod],
+    firstPeriod: multiFirstPeriod, firstDayCorrections: [],
+  } }));
+  await page.route("**/api/program/scope/25/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: multiEntry.name, description: multiEntry.description,
+      revisedAt: multiEntry.revisedAt, revisedByMemberId: multiEntry.revisedByMemberId, revisedBy: multiEntry.revisedBy,
+    }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/program/scope/25/first-day", (route) => {
+    const body: CorrectFirstDay = route.request().postDataJSON();
+    multiWrites.push(body);
+    return route.fulfill({ status: 409, json: { error: "period_changed" } });
+  });
+
+  await page.goto("/program-scope?entry=22");
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "First-day corrections" })).toHaveCount(0);
+
+  // Open correction dialog from More actions.
+  await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel(/First day in scope/)).toHaveValue("2026-12-01");
+
+  // Unchanged date and blank reason are caught inline before posting.
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(singleWrites).toHaveLength(0);
+  await expect(dialog.getByText("Choose a different day from the current first day in scope.")).toBeVisible();
+  await expect(dialog.getByText("Enter the reason for correcting the first day in scope.")).toBeVisible();
+
+  // Fill earlier day + trimmed reason; retry after 503 preserves exact requestId.
+  await dialog.getByLabel(/First day in scope/).fill("2025-01-01");
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("  Recorded after FY25 audit period started.  ");
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(notifications(page).getByText("First day in scope updated to 1 Jan 2025.")).toBeVisible();
+  expect(singleWrites).toHaveLength(2);
+  expect(singleWrites[0]).toEqual({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    periodId: "7",
+    expectedInScopeFrom: "2026-12-01",
+    inScopeFrom: "2025-01-01",
+    reason: "Recorded after FY25 audit period started.",
+  });
+  expect(singleWrites[1]).toEqual(singleWrites[0]);
+
+  // Peek updates in place and shows the First-day corrections history block with actor name and reason.
+  await expect(peek.locator('time[datetime="2025-01-01"]').first()).toBeVisible();
+  const correctionsList = peek.getByRole("list", { name: "First-day corrections", exact: true });
+  await expect(correctionsList).toBeVisible();
+  await expect(correctionsList.locator('time[datetime="2026-12-01"]')).toHaveCount(1);
+  await expect(correctionsList.locator('time[datetime="2025-01-01"]')).toHaveCount(1);
+  await expect(correctionsList).toContainText("Corrected by Priya Shah");
+  await expect(correctionsList).not.toContainText(operator.memberId);
+  await expect(correctionsList).toContainText("Recorded after FY25 audit period started.");
+
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  // On a multi-period entry, the dialog targets firstPeriod (period 5, retired 2026-06-01), enforces
+  // the retirement upper bound inline, and surfaces a 409 period_changed conflict clearly.
+  await page.goto("/program-scope?entry=25");
+  const multiPeek = page.getByRole("dialog", { name: multiEntry.name, exact: true });
+  await expect(multiPeek).toBeVisible();
+  await multiPeek.getByRole("button", { name: `More actions for ${multiEntry.name}` }).click();
+  await page.getByRole("menuitem", { name: "Correct first day in scope", exact: true }).click();
+  const multiDialog = page.getByRole("dialog", { name: "Correct first day in scope" });
+  await expect(multiDialog.getByLabel(/First day in scope/)).toHaveValue("2026-06-01");
+  await multiDialog.getByLabel(/First day in scope/).fill("2026-06-02");
+  await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Moved past retirement.");
+  await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(multiWrites).toHaveLength(0);
+  await expect(multiDialog.getByText("Choose a day on or before the first period's retirement day.")).toBeVisible();
+
+  await multiDialog.getByLabel(/First day in scope/).fill("2026-01-01");
+  await multiDialog.getByRole("textbox", { name: /^Reason/ }).fill("Operating since January.");
+  await multiDialog.getByRole("button", { name: "Save correction", exact: true }).click();
+  expect(multiWrites).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    periodId: "5",
+    expectedInScopeFrom: "2026-06-01",
+    inScopeFrom: "2026-01-01",
+    reason: "Operating since January.",
+  }]);
+  await expect(multiDialog.getByRole("alert").filter({ hasText: /The record changed since you opened it/ })).toBeVisible();
 });

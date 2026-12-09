@@ -67,6 +67,7 @@ pub enum ActivityRecordType {
     Engagement,
     Finding,
     Statement,
+    ScopeEntry,
     Risk,
     Incident,
     Vulnerability,
@@ -96,6 +97,7 @@ impl ActivityRecordType {
             "engagement" => Some(Self::Engagement),
             "finding" => Some(Self::Finding),
             "statement" => Some(Self::Statement),
+            "scope_entry" => Some(Self::ScopeEntry),
             "risk" => Some(Self::Risk),
             "incident" => Some(Self::Incident),
             "vulnerability" => Some(Self::Vulnerability),
@@ -126,6 +128,7 @@ impl ActivityRecordType {
             Self::Engagement => "engagement",
             Self::Finding => "finding",
             Self::Statement => "statement",
+            Self::ScopeEntry => "scope_entry",
             Self::Risk => "risk",
             Self::Incident => "incident",
             Self::Vulnerability => "vulnerability",
@@ -155,6 +158,7 @@ impl ActivityRecordType {
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
             Self::Statement => "a.applicability_statement_id IS NOT NULL",
+            Self::ScopeEntry => "a.scope_entry_id IS NOT NULL",
             Self::Risk => "a.risk_id IS NOT NULL",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
@@ -517,6 +521,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.policy_id::text",
     "a.document_id::text",
     "a.applicability_statement_id::text",
+    "a.scope_entry_id::text",
     "a.risk_id::text",
     "a.incident_id::text",
     "a.vulnerability_id::text",
@@ -532,6 +537,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "policy_revision.title",
     "COALESCE(tc_doc.public_title, document.title)",
     "statement.title",
+    "scope_entry.name",
     "engagement.title",
     "custom_rule.title",
     "api_token.name",
@@ -552,6 +558,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "a.sign_in_throttle_source",
     "COALESCE(change.reason, assurance_change.reason)",
     "due_change.reason",
+    "scope_correction.reason",
     "COALESCE(google_account.primary_email, roster_decision.user_id)",
     "roster_decision.reason",
     "restore_drill.notes",
@@ -583,6 +590,10 @@ fn push_record_id_predicate<'a>(
         }
         (ActivityRecordType::Statement, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.applicability_statement_id = ");
+            qb.push_bind(*v);
+        }
+        (ActivityRecordType::ScopeEntry, RecordIdFilter::BigInt(v)) => {
+            qb.push(" AND a.scope_entry_id = ");
             qb.push_bind(*v);
         }
         (ActivityRecordType::Risk, RecordIdFilter::BigInt(v)) => {
@@ -662,6 +673,7 @@ fn parse_record_id(record_type: ActivityRecordType, raw: &str) -> Result<RecordI
         | ActivityRecordType::Policy
         | ActivityRecordType::Document
         | ActivityRecordType::Statement
+        | ActivityRecordType::ScopeEntry
         | ActivityRecordType::Risk
         | ActivityRecordType::Incident
         | ActivityRecordType::Vulnerability
