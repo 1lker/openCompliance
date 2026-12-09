@@ -362,3 +362,53 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
   await expect(search).toHaveValue(expected);
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
 });
+
+test("renders upcoming review dates plain with a clock and no darker than Due soon in light and dark mode", async ({ page }) => {
+  await mockSession(page);
+  const upcomingControl: Control = {
+    ...baseControl,
+    id: "16",
+    title: "Annual disaster recovery drill",
+    nextReviewOn: "2027-03-01",
+    reviewDueOn: "2027-03-01",
+    reviewState: "upcoming",
+  };
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
+      json: { access: operator, controls: [dueSoonControl, upcomingControl], nextBefore: null, hasMore: false, owners },
+    });
+  });
+
+  await page.goto("/controls");
+  const colorsByMode: Record<"light" | "dark", string> = { light: "", dark: "" };
+  for (const mode of ["light", "dark"] as const) {
+    if (mode === "dark") {
+      await page.evaluate(() => {
+        window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
+      });
+      await page.reload();
+    }
+    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+
+    const table = page.getByRole("table", { name: "Control definitions" });
+    const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
+    const dueSoonTime = row(dueSoonControl.title).locator('[data-status-form="plain"]').filter({
+      has: page.locator('time[datetime="2026-12-12"]'),
+    });
+    const upcomingTime = row(upcomingControl.title).locator('[data-status-form="plain"]').filter({
+      has: page.locator('time[datetime="2027-03-01"]'),
+    });
+
+    await expect(dueSoonTime.locator("svg"), mode).toHaveCount(1);
+    await expect(upcomingTime.locator("svg"), mode).toHaveCount(1);
+
+    const [dueSoonColor, upcomingColor] = await Promise.all([
+      dueSoonTime.locator("time").evaluate((el) => getComputedStyle(el).color),
+      upcomingTime.locator("time").evaluate((el) => getComputedStyle(el).color),
+    ]);
+    expect(upcomingColor, mode).toBe(dueSoonColor);
+    colorsByMode[mode] = upcomingColor;
+  }
+  expect(colorsByMode.dark).not.toBe(colorsByMode.light);
+});
