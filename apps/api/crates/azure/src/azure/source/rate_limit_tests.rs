@@ -1,7 +1,10 @@
 use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpListener as StdTcpListener,
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        mpsc,
     },
     time::Duration,
 };
@@ -44,7 +47,7 @@ const USER_3: &str = "cccc3333-3333-4333-8333-333333333333";
 #[derive(Clone)]
 struct ScriptedResponse {
     status: AxumStatusCode,
-    retry_after: Option<String>,
+    retry_after: Option<axum_header::HeaderValue>,
     delay: Option<Duration>,
     body: Value,
 }
@@ -62,7 +65,7 @@ impl ScriptedResponse {
     fn too_many_requests(retry_after: Option<&str>) -> Self {
         Self {
             status: AxumStatusCode::TOO_MANY_REQUESTS,
-            retry_after: retry_after.map(str::to_owned),
+            retry_after: retry_after.map(|val| val.parse().unwrap()),
             delay: None,
             body: json!({ "error": { "code": "TooManyRequests" } }),
         }
@@ -141,7 +144,7 @@ async fn handle_scripted(
     if let Some(value) = scripted.retry_after {
         response
             .headers_mut()
-            .insert(axum_header::RETRY_AFTER, value.parse().unwrap());
+            .insert(axum_header::RETRY_AFTER, value);
     }
     response
 }
@@ -237,7 +240,8 @@ fn retry_after_parses_delay_seconds_http_dates_overflow_and_invalid() {
         Some(Duration::ZERO)
     );
 
-    // Obsolete RFC 850 (future and 50-year sliding window resolving 94 -> 1994, not 2094)
+    // Obsolete RFC 850: 50-year sliding window resolves years before validating leap days and
+    // weekdays, handling 2070..=2076, past years, invalid weekdays, and century rollover.
     assert_eq!(
         retry_after("Tuesday, 08-Dec-26 10:00:15 GMT", fixed_now),
         Some(Duration::from_secs(15))
@@ -245,6 +249,31 @@ fn retry_after_parses_delay_seconds_http_dates_overflow_and_invalid() {
     assert_eq!(
         retry_after("Sunday, 06-Nov-94 08:49:37 GMT", fixed_now),
         Some(Duration::ZERO)
+    );
+    let rfc850_2070 = retry_after("Monday, 08-Dec-70 10:00:00 GMT", fixed_now);
+    assert!(
+        rfc850_2070.is_some_and(|wait| wait > Duration::from_secs(40 * 365 * 86_400)),
+        "expected 2070-12-08 (~44 years ahead), got {rfc850_2070:?}"
+    );
+    let rfc850_leap_2076 = retry_after("Saturday, 29-Feb-76 10:00:00 GMT", fixed_now);
+    assert!(
+        rfc850_leap_2076.is_some_and(|wait| wait > Duration::from_secs(49 * 365 * 86_400)),
+        "expected 2076-02-29 (~49.2 years ahead), got {rfc850_leap_2076:?}"
+    );
+    assert_eq!(
+        retry_after("Tuesday, 08-Dec-70 10:00:00 GMT", fixed_now),
+        None
+    );
+    assert_eq!(
+        retry_after("Thursday, 08-Dec-77 10:00:00 GMT", fixed_now),
+        Some(Duration::ZERO)
+    );
+    let end_2099 = DateTime::parse_from_rfc3339("2099-12-31T23:59:55Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        retry_after("Friday, 01-Jan-00 00:00:05 GMT", end_2099),
+        Some(Duration::from_secs(10))
     );
 
     // Invalid headers
@@ -292,10 +321,7 @@ fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
         "Request_ResourceAccessDenied",
     ] {
         assert_eq!(
-            classify_graph(
-                StatusCode::FORBIDDEN,
-                &json!({ "error": { "code": code } })
-            ),
+            classify_graph(StatusCode::FORBIDDEN, &json!({ "error": { "code": code } })),
             SourceError::PermissionDenied,
             "403 {code}"
         );
@@ -383,6 +409,30 @@ fn resolve_url_preserves_host_isolation_in_production_and_test_overrides() {
         resolve_url("/subscriptions/s1", RESOURCE_MANAGER, Some("")),
         Err(SourceError::Unavailable)
     );
+    assert_eq!(
+        resolve_url(
+            "https://management.azure.com.evil.com/subscriptions/s1",
+            RESOURCE_MANAGER,
+            None
+        ),
+        Err(SourceError::Unavailable)
+    );
+    assert_eq!(
+        resolve_url(
+            "https://graph.microsoft.com/v1.0.evil.com/users",
+            GRAPH,
+            None
+        ),
+        Err(SourceError::Unavailable)
+    );
+    assert_eq!(
+        resolve_url(
+            "https://graph.microsoft.com/v1.0@evil.com/users",
+            GRAPH,
+            None
+        ),
+        Err(SourceError::Unavailable)
+    );
 }
 
 #[tokio::test]
@@ -462,8 +512,8 @@ async fn arm_get_honours_positive_retry_after_and_rejects_wait_past_deadline() {
 
 #[tokio::test]
 async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadline() {
-    // Use +2s so second-granularity IMF-fixdate truncation stays > 1s in the future at any
-    // sub-second offset, comfortably inside the 5s deadline.
+    // Use +2s inside a generous 10s deadline so second-granularity IMF-fixdate truncation stays
+    // > 1s in the future at any sub-second offset even under CI scheduler jitter.
     let future_date = (Utc::now() + ChronoDuration::seconds(2))
         .format("%a, %d %b %Y %H:%M:%S GMT")
         .to_string();
@@ -480,8 +530,11 @@ async fn graph_get_honours_future_http_date_retry_after_and_rejects_past_deadlin
     )
     .with_graph_origin(&server.origin)
     .with_backoff_unit(Duration::from_millis(5))
-    .with_deadline(Instant::now() + Duration::from_secs(5));
-    let body = arm.get_graph(collect::graph_user_url(USER_1)).await.unwrap();
+    .with_deadline(Instant::now() + Duration::from_secs(10));
+    let body = arm
+        .get_graph(collect::graph_user_url(USER_1))
+        .await
+        .unwrap();
     let elapsed = started.elapsed();
     assert_eq!(body["id"], USER_1);
     assert_eq!(server.hit_count(), 2);
@@ -552,6 +605,32 @@ async fn zero_past_and_invalid_retry_after_fall_back_to_backoff_unit() {
             "expected Retry-After={header_val:?} to fall back to 15ms backoff_unit, elapsed={elapsed:?}"
         );
     }
+
+    // Non-UTF8 Retry-After header bytes also fall back cleanly to backoff_unit.
+    let non_utf8 = axum_header::HeaderValue::from_bytes(b"\xff\xfe").unwrap();
+    let server = start_scripted_server(vec![
+        ScriptedResponse {
+            status: AxumStatusCode::TOO_MANY_REQUESTS,
+            retry_after: Some(non_utf8),
+            delay: None,
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        },
+        ScriptedResponse::ok(json!({ "ok": true })),
+    ])
+    .await;
+    let started = Instant::now();
+    let arm = Arm::new(test_client(), "arm-tok".to_owned())
+        .with_arm_origin(&server.origin)
+        .with_backoff_unit(Duration::from_millis(15))
+        .with_deadline(Instant::now() + Duration::from_secs(5));
+    let body = arm.get(arm_sub_url()).await.unwrap();
+    let elapsed = started.elapsed();
+    assert_eq!(body, json!({ "ok": true }));
+    assert_eq!(server.hit_count(), 2);
+    assert!(
+        elapsed >= Duration::from_millis(10),
+        "expected non-UTF8 Retry-After to fall back to 15ms backoff_unit, elapsed={elapsed:?}"
+    );
 }
 
 #[tokio::test]
@@ -580,7 +659,9 @@ async fn resource_graph_post_retries_429_and_stops_when_retry_after_exceeds_dead
         assert_eq!(req.method, "POST");
         assert_eq!(
             req.path_and_query,
-            format!("/providers/Microsoft.ResourceGraph/resources?api-version={RESOURCE_GRAPH_API}")
+            format!(
+                "/providers/Microsoft.ResourceGraph/resources?api-version={RESOURCE_GRAPH_API}"
+            )
         );
         assert_eq!(req.authorization.as_deref(), Some("Bearer arm-tok"));
         let parsed: Value = serde_json::from_str(&req.body).unwrap();
@@ -621,7 +702,10 @@ async fn graph_get_retries_429_without_retry_after_and_isolates_host_before_toke
     .with_graph_origin(&server.origin)
     .with_backoff_unit(Duration::from_millis(5))
     .with_deadline(Instant::now() + Duration::from_secs(5));
-    let body = arm.get_graph(collect::graph_user_url(USER_2)).await.unwrap();
+    let body = arm
+        .get_graph(collect::graph_user_url(USER_2))
+        .await
+        .unwrap();
     assert_eq!(body, json!({ "id": USER_2 }));
     assert_eq!(server.hit_count(), 2);
 
@@ -630,13 +714,9 @@ async fn graph_get_retries_429_without_retry_after_and_isolates_host_before_toke
     let expired = Instant::now()
         .checked_sub(Duration::from_millis(1))
         .unwrap_or_else(Instant::now);
-    let refused_arm = Arm::with_graph(
-        test_client(),
-        "arm-tok".to_owned(),
-        Err(AuthError::Refused),
-    )
-    .with_graph_origin(&server.origin)
-    .with_deadline(expired);
+    let refused_arm = Arm::with_graph(test_client(), "arm-tok".to_owned(), Err(AuthError::Refused))
+        .with_graph_origin(&server.origin)
+        .with_deadline(expired);
     assert_eq!(
         refused_arm.get_graph(arm_sub_url()).await,
         Err(SourceError::Unavailable)
@@ -697,6 +777,114 @@ async fn renew_deadline_extends_elapsed_arm_deadline() {
     let body = arm.get(arm_sub_url()).await.unwrap();
     assert_eq!(body, json!({ "value": [] }));
     assert_eq!(server.hit_count(), 1);
+}
+
+fn read_http_headers(stream: &mut std::net::TcpStream) {
+    let mut reader = BufReader::new(stream);
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).unwrap_or(0);
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+    }
+}
+
+fn spawn_raw_http_once(reply: &'static str) -> (String, std::thread::JoinHandle<()>) {
+    let listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        read_http_headers(&mut stream);
+        let _ = stream.write_all(reply.as_bytes());
+        let _ = stream.flush();
+    });
+    (format!("http://{addr}"), handle)
+}
+
+#[tokio::test]
+async fn truncated_graph_error_bodies_return_unavailable_and_slow_body_preserves_rate_limited() {
+    let reply_403 = concat!(
+        "HTTP/1.1 403 Forbidden\r\n",
+        "Content-Type: application/json\r\n",
+        "Content-Length: 100\r\n",
+        "Connection: close\r\n\r\n",
+        "{\"error\":{\"code\":\"InvalidAuthenticationToken\""
+    );
+    let (origin, handle) = spawn_raw_http_once(reply_403);
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let err = arm.get_graph(collect::graph_user_url(USER_1)).await;
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::Unavailable));
+
+    let reply_404 = concat!(
+        "HTTP/1.1 404 Not Found\r\n",
+        "Content-Type: application/json\r\n",
+        "Content-Length: 100\r\n",
+        "Connection: close\r\n\r\n",
+        "{\"error\":{\"code\":\"Authorization_RequestDenied\""
+    );
+    let (origin, handle) = spawn_raw_http_once(reply_404);
+    let arm = Arm::with_graph(
+        test_client(),
+        "arm-tok".to_owned(),
+        Ok("graph-tok".to_owned()),
+    )
+    .with_graph_origin(&origin)
+    .with_deadline(Instant::now() + Duration::from_secs(5));
+    let err = arm.get_graph(collect::graph_user_url(USER_1)).await;
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::Unavailable));
+
+    // 429 followed by headers arriving immediately but body stalling past deadline still
+    // returns RateLimited rather than Unavailable.
+    let listener = StdTcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    let handle = std::thread::spawn(move || {
+        let (mut first, _) = listener.accept().unwrap();
+        let _ = first.set_read_timeout(Some(Duration::from_secs(5)));
+        read_http_headers(&mut first);
+        let reply_429 = concat!(
+            "HTTP/1.1 429 Too Many Requests\r\n",
+            "Content-Type: application/json\r\n",
+            "Content-Length: 2\r\n",
+            "Connection: close\r\n\r\n",
+            "{}"
+        );
+        let _ = first.write_all(reply_429.as_bytes());
+        let _ = first.flush();
+        drop(first);
+
+        let (mut second, _) = listener.accept().unwrap();
+        let _ = second.set_read_timeout(Some(Duration::from_secs(5)));
+        read_http_headers(&mut second);
+        let partial_200 = concat!(
+            "HTTP/1.1 200 OK\r\n",
+            "Content-Type: application/json\r\n",
+            "Content-Length: 100\r\n",
+            "Connection: close\r\n\r\n",
+            "{\"partial\":"
+        );
+        let _ = second.write_all(partial_200.as_bytes());
+        let _ = second.flush();
+        let _ = done_rx.recv_timeout(Duration::from_secs(3));
+    });
+    let arm = Arm::new(test_client(), "arm-tok".to_owned())
+        .with_arm_origin(&origin)
+        .with_backoff_unit(Duration::from_millis(5))
+        .with_deadline(Instant::now() + Duration::from_millis(400));
+    let err = arm.get(arm_sub_url()).await;
+    drop(done_tx);
+    handle.join().unwrap();
+    assert_eq!(err, Err(SourceError::RateLimited));
 }
 
 #[derive(Clone)]

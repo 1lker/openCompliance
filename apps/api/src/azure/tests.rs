@@ -521,10 +521,7 @@ fn compliant() -> Recorded {
             "accountEnabled": true
         })),
     );
-    recorded.set_graph_user(
-        collect::graph_users_probe_url(),
-        Ok(json!({ "value": [] })),
-    );
+    recorded.set_graph_user(collect::graph_users_probe_url(), Ok(json!({ "value": [] })));
     recorded.list(
         "Microsoft.RecoveryServices/vaults",
         collect::RECOVERY_SERVICES_API,
@@ -1463,6 +1460,15 @@ async fn verify_checks_graph_user_read_all_consent_present_and_missing() {
         [collect::graph_users_probe_url()]
     );
 
+    // Non-empty Graph "value" array also confirms consent.
+    recorded.set_graph_user(
+        collect::graph_users_probe_url(),
+        Ok(json!({ "value": [{ "id": OWNER_USER }] })),
+    );
+    let report = verify_checks_with(&recorded, &config(parameters())).await;
+    assert_eq!(report.graph_consent, Some(GraphConsent::Granted));
+    assert!(report.subscriptions[0].complete());
+
     // Consent missing: Graph 403 PermissionDenied -> names User.Read.All & Degraded(MissingPermission).
     recorded.set_graph_user(
         collect::graph_users_probe_url(),
@@ -1509,6 +1515,28 @@ async fn verify_checks_graph_user_read_all_consent_present_and_missing() {
             reason: Some(CoverageReason::MissingPermission),
         }
     );
+
+    // ARM permissions unreadable paired with missing Graph consent keeps permissionsRead=false
+    // while still naming User.Read.All in missingPermissions.
+    recorded.set(
+        collect::permissions_url(SUBSCRIPTION),
+        Err(SourceError::Unavailable),
+    );
+    let report = verify_checks_with(&recorded, &config(parameters())).await;
+    assert_eq!(report.graph_consent, Some(GraphConsent::Missing));
+    assert!(!report.subscriptions[0].complete());
+    assert!(!report.subscriptions[0].permissions_read());
+    assert_eq!(
+        report.subscriptions[0].missing_permissions(),
+        [rules::GRAPH_USER_READ_ALL]
+    );
+    assert_eq!(
+        verified_health(&report.subscriptions),
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
 }
 
 #[tokio::test]
@@ -1522,6 +1550,10 @@ async fn verify_does_not_classify_graph_credential_rate_limit_or_unavailable_as_
         (Err(SourceError::RateLimited), GraphConsent::RateLimited),
         (Err(SourceError::Unavailable), GraphConsent::Unavailable),
         (Ok(json!({ "unexpected": true })), GraphConsent::Unavailable),
+        (Ok(json!({})), GraphConsent::Unavailable),
+        (Ok(json!({ "value": null })), GraphConsent::Unavailable),
+        (Ok(json!({ "value": {} })), GraphConsent::Unavailable),
+        (Ok(json!([])), GraphConsent::Unavailable),
     ] {
         let mut recorded = compliant();
         recorded.set(
@@ -1581,8 +1613,7 @@ async fn verify_does_not_classify_graph_credential_rate_limit_or_unavailable_as_
 }
 
 #[tokio::test]
-async fn verify_skips_graph_consent_probe_when_no_subscription_is_readable_and_probes_once_for_many()
-{
+async fn verify_skips_graph_probe_when_no_sub_is_readable_and_probes_once() {
     for (state, tenant, expected_access) in [
         ("Enabled", OTHER_TENANT, SubscriptionAccess::OtherTenant),
         ("Disabled", TENANT, SubscriptionAccess::NotEnabled),

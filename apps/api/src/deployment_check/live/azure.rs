@@ -130,8 +130,12 @@ pub(super) async fn subscriptions(fetch: &impl Fetch, config: &Config) -> Probe 
             .iter()
             .any(|permission| permission != rules::GRAPH_USER_READ_ALL)
     });
+    let arm_unread = report
+        .subscriptions
+        .iter()
+        .any(|c| c.access() == SubscriptionAccess::Readable && !c.permissions_read());
     if report.graph_consent == Some(GraphConsent::Missing) {
-        if arm_missing {
+        if arm_missing || arm_unread {
             return Probe::failed(
                 id,
                 "permission_missing",
@@ -279,7 +283,8 @@ mod tests {
         }
 
         fn set_graph_probe(&mut self, response: Result<Value, SourceError>) {
-            self.graph.insert(collect::graph_users_probe_url(), response);
+            self.graph
+                .insert(collect::graph_users_probe_url(), response);
         }
 
         fn graph_call_count(&self) -> usize {
@@ -375,8 +380,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn subscriptions_fails_when_not_enabled_subscription_is_paired_with_missing_graph_consent()
-    {
+    async fn subscriptions_fails_when_not_enabled_is_paired_with_missing_graph_consent() {
         let mut fetch = FakeFetch::new();
         fetch.set_subscription(SUB_A, "Disabled");
         fetch.set_subscription(SUB_B, "Enabled");
@@ -424,7 +428,10 @@ mod tests {
     #[tokio::test]
     async fn subscriptions_distinguishes_graph_credential_rate_limit_and_unreachable_errors() {
         for (response, expected_code) in [
-            (Err(SourceError::CredentialExpired), "graph_credential_rejected"),
+            (
+                Err(SourceError::CredentialExpired),
+                "graph_credential_rejected",
+            ),
             (Err(SourceError::RateLimited), "graph_rate_limited"),
             (Err(SourceError::Unavailable), "graph_unreachable"),
             (Ok(json!({ "unexpected": true })), "graph_unreachable"),
@@ -472,5 +479,26 @@ mod tests {
         let probe = subscriptions(&fetch, &config(&[SUB_A])).await;
         assert_eq!(probe.status, Status::Failed);
         assert_eq!(probe.code, "permission_missing");
+    }
+
+    #[tokio::test]
+    async fn subscriptions_fails_permission_missing_when_arm_unread_and_graph_missing() {
+        for arm_error in [SourceError::Unavailable, SourceError::PermissionDenied] {
+            let mut fetch = FakeFetch::new();
+            fetch.set_subscription(SUB_A, "Enabled");
+            fetch.set_arm_permissions(SUB_A, Err(arm_error));
+            fetch.set_graph_probe(Err(SourceError::PermissionDenied));
+
+            let probe = subscriptions(&fetch, &config(&[SUB_A])).await;
+            assert_eq!(probe.status, Status::Failed);
+            assert_eq!(probe.code, "permission_missing");
+            let hint = probe.hint.expect("permission_missing hint");
+            assert!(hint.contains("Reader"), "hint: {hint}");
+            assert!(
+                hint.contains(rules::GRAPH_USER_READ_ALL),
+                "hint must name {}; got {hint:?}",
+                rules::GRAPH_USER_READ_ALL
+            );
+        }
     }
 }

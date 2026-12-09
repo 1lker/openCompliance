@@ -9,7 +9,10 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{
+    DateTime, Datelike, NaiveDateTime, Utc,
+    format::{Parsed, StrftimeItems},
+};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
@@ -269,7 +272,11 @@ pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
         return None;
     }
     if value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Some(value.parse::<u64>().map_or(Duration::MAX, Duration::from_secs));
+        return Some(
+            value
+                .parse::<u64>()
+                .map_or(Duration::MAX, Duration::from_secs),
+        );
     }
     let at = http_date(value, now)?;
     Some((at - now).to_std().unwrap_or(Duration::ZERO))
@@ -282,15 +289,25 @@ fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
         return Some(at.and_utc());
     }
-    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let items = StrftimeItems::new("%A, %d-%b-%y %H:%M:%S GMT");
+    let mut parsed = Parsed::new();
+    chrono::format::parse(&mut parsed, value, items).ok()?;
+    let yy = parsed.year_mod_100?;
     let mut year = now
         .year()
         .checked_sub(now.year().rem_euclid(100))?
-        .checked_add(at.year().rem_euclid(100))?;
+        .checked_add(yy)?;
     if year > now.year().saturating_add(50) {
         year = year.checked_sub(100)?;
+    } else if year < now.year().saturating_sub(49) {
+        year = year.checked_add(100)?;
     }
-    at.with_year(year).map(|dt| dt.and_utc())
+    parsed.year = Some(year);
+    parsed.year_div_100 = None;
+    parsed.year_mod_100 = None;
+    let date = parsed.to_naive_date().ok()?;
+    let time = parsed.to_naive_time().ok()?;
+    Some(date.and_time(time).and_utc())
 }
 
 /// Validates that `url` targets `prod_origin` (enforcing exact host isolation in production),
@@ -445,8 +462,9 @@ impl Arm {
                 retries += 1;
                 continue;
             }
-            let body = match tokio::time::timeout_at(deadline, response.json::<Value>()).await {
-                Ok(parsed) => parsed.unwrap_or(Value::Null),
+            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                Ok(Ok(bytes)) => bytes,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
                 Err(_) => {
                     return Err(if rate_limited {
                         SourceError::RateLimited
@@ -455,6 +473,7 @@ impl Arm {
                     });
                 }
             };
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             if !status.is_success() {
                 return Err(classify_error(status, &body));
             }
