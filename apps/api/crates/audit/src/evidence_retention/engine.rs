@@ -14,9 +14,9 @@
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`.
 //!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
-//!     `github_remediation_store::assign(CR)`, `github_store`/`github_window_store(CR)`,
-//!     `audit_engagement::{create,added_evidence}(CR, UD)`, `change_records(UD)`,
-//!     `platform_migration::execute(UD)`.
+//!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
+//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
+//!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
 //!   - `X`: `rules::update_rule(class)`.
@@ -29,8 +29,10 @@
 //!   (matching Rust `str::cmp` across all PostgreSQL locales):
 //!   - `CR.0`: `checks` — `(id COLLATE "C" ASC)`
 //!   - `CR.1`: `github_change_captures` — `(check_id COLLATE "C" ASC)`
-//!   - `CR.2`: `remediation_tasks` (`source_kind = 'connector_check' AND verified_at IS NULL`) — `(id ASC)`
-//!     *(row-disjoint from `retest.rs`'s verified `github_scheduled_check` rows)*
+//!   - `CR.2`: `remediation_tasks` (every row regardless of `source_kind`, including the
+//!     `github_remediations` view) — `(id ASC)`, always acquired strictly after `CR.0` (`checks`,
+//!     `id COLLATE "C" ASC`) across retention/DSR, `remediation_tasks::store::open`,
+//!     `github_remediation_store::{assign,verify}`, and `check_review::exceptions::retest::link`
 //!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
 //!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
 //!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`

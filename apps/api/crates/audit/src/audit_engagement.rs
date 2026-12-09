@@ -963,43 +963,15 @@ pub async fn create(
             }
         }
     }
-    if !direct_check_ids.is_empty()
-        || statement_id.is_some()
-        || !nonconformity_ids.is_empty()
-        || github_run_id.is_some()
-    {
-        sqlx::query(
-            "SELECT c.id
-             FROM checks c
-             WHERE c.workspace_id = $1
-               AND (
-                   c.id = ANY($2::text[])
-                   OR ($3::bigint IS NOT NULL AND c.id IN (
-                       SELECT asrl.check_id FROM applicability_statement_receipt_links asrl
-                       WHERE asrl.workspace_id = $1 AND asrl.statement_id = $3
-                   ))
-                   OR (cardinality($4::bigint[]) > 0 AND c.id IN (
-                       SELECT nc.check_id FROM nonconformities nc
-                       WHERE nc.workspace_id = $1 AND nc.id = ANY($4) AND nc.check_id IS NOT NULL
-                   ))
-                   OR ($5::bigint IS NOT NULL AND c.id IN (
-                       SELECT unnest(gcr.check_ids) FROM github_collection_runs gcr
-                       WHERE gcr.workspace_id = $1 AND gcr.id = $5 AND gcr.captured <= $6
-                   ))
-               )
-             ORDER BY c.id COLLATE \"C\" ASC
-             FOR SHARE OF c",
-        )
-        .bind(&member.workspace_id)
-        .bind(&direct_check_ids)
-        .bind(statement_id)
-        .bind(&nonconformity_ids)
-        .bind(github_run_id)
-        .bind(MAX_SELECTIONS as i64)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
+    prelock_checks_for_share(
+        &mut tx,
+        &member.workspace_id,
+        &direct_check_ids,
+        statement_id,
+        &nonconformity_ids,
+        github_run_id,
+    )
+    .await?;
     if let Some(run_id) = github_run_id {
         sqlx::query(
             "SELECT g.check_id
@@ -1967,6 +1939,57 @@ async fn attach(
     if inserted.rows_affected() != 1 {
         return Err(selection_unavailable());
     }
+    Ok(())
+}
+
+/// Locks every check row referenced by engagement creation or period preview once in canonical
+/// `CR.0` (`id COLLATE "C" ASC`) order before caller-ordered `pin_check` calls run.
+async fn prelock_checks_for_share(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace_id: &str,
+    direct_check_ids: &[String],
+    statement_id: Option<i64>,
+    nonconformity_ids: &[i64],
+    github_run_id: Option<i64>,
+) -> Result<(), AppError> {
+    if direct_check_ids.is_empty()
+        && statement_id.is_none()
+        && nonconformity_ids.is_empty()
+        && github_run_id.is_none()
+    {
+        return Ok(());
+    }
+    sqlx::query(
+        "SELECT c.id
+         FROM checks c
+         WHERE c.workspace_id = $1
+           AND (
+               c.id = ANY($2::text[])
+               OR ($3::bigint IS NOT NULL AND c.id IN (
+                   SELECT asrl.check_id FROM applicability_statement_receipt_links asrl
+                   WHERE asrl.workspace_id = $1 AND asrl.statement_id = $3
+               ))
+               OR (cardinality($4::bigint[]) > 0 AND c.id IN (
+                   SELECT nc.check_id FROM nonconformities nc
+                   WHERE nc.workspace_id = $1 AND nc.id = ANY($4) AND nc.check_id IS NOT NULL
+               ))
+               OR ($5::bigint IS NOT NULL AND c.id IN (
+                   SELECT unnest(gcr.check_ids) FROM github_collection_runs gcr
+                   WHERE gcr.workspace_id = $1 AND gcr.id = $5 AND gcr.captured <= $6
+               ))
+           )
+         ORDER BY c.id COLLATE \"C\" ASC
+         FOR SHARE OF c",
+    )
+    .bind(workspace_id)
+    .bind(direct_check_ids)
+    .bind(statement_id)
+    .bind(nonconformity_ids)
+    .bind(github_run_id)
+    .bind(MAX_SELECTIONS as i64)
+    .execute(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 

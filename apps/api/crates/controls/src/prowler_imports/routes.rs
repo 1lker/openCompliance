@@ -507,13 +507,17 @@ pub async fn download_source(
         .evidence_store
         .as_ref()
         .ok_or_else(|| AppError::service_unavailable(ErrorCode::ProwlerStorageUnavailable))?;
-    let bytes = evidence_store.read(&source_sha256).await.map_err(|_| {
-        tracing::error!(
-            code = ErrorCode::ProwlerSourceUnavailable.as_str(),
-            "Stored Prowler scan report bytes are missing or changed"
-        );
-        AppError::internal(ErrorCode::ProwlerSourceUnavailable)
-    })?;
+    let bytes = crate::evidence_documents::read_stored_or_tombstoned(
+        &mut *tx,
+        evidence_store,
+        crate::evidence_documents::StoredBlobRow::ProwlerScanImport {
+            workspace_id: &member.workspace_id,
+            scan_id,
+        },
+        &source_sha256,
+        ErrorCode::ProwlerSourceUnavailable,
+    )
+    .await?;
     store::record_source_download_event(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 

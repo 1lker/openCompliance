@@ -221,9 +221,10 @@ pub(crate) async fn assign(
         };
     }
 
-    // Follow the canonical evidence-retention lock order (L2(S, CR) -> checks FOR SHARE)
-    // documented in `open_compliance_audit::evidence_retention::engine` so assignment
-    // serializes cleanly against retention runs and DSR erasure.
+    // Follow the canonical evidence-retention lock order
+    // (L2(S, CR) -> CR.0 checks FOR SHARE -> CR.2 remediation_tasks) documented in
+    // `open_compliance_audit::evidence_retention::engine` so assignment serializes cleanly
+    // against retention runs, DSR erasure, verification, and retest linking.
     sqlx::query(
         "SELECT pg_advisory_xact_lock_shared(
              hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
@@ -432,6 +433,27 @@ impl RunCapture {
     }
 }
 
+pub async fn peek_verified_retest(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: i64,
+    failure_check_id: &str,
+) -> Result<Option<Proof>, Error> {
+    let (run_id, check_id): (Option<i64>, Option<String>) = sqlx::query_as(
+        "SELECT proof_run_id, proof_check_id FROM github_remediations
+         WHERE workspace_id = $1 AND id = $2 AND failure_check_id = $3",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(failure_check_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(run_id
+        .zip(check_id)
+        .map(|(run_id, check_id)| Proof { run_id, check_id }))
+}
+
 pub async fn lock_verified_retest(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
@@ -461,6 +483,43 @@ pub(crate) async fn verify(
     id: i64,
     input: Proof,
 ) -> Result<Task, Error> {
+    // Unlocked lookup of the immutable failure_check_id so missing / cross-workspace tasks
+    // return 404 without waiting on L2(X, CR).
+    let failure_check_id: String = sqlx::query_scalar(
+        "SELECT failure_check_id FROM github_remediations WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+
+    // Follow the canonical evidence-retention lock order
+    // (L2(S, CR) -> CR.0 checks FOR SHARE -> CR.2 remediation_tasks FOR UPDATE) documented in
+    // `open_compliance_audit::evidence_retention::engine`.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+         )",
+    )
+    .bind(workspace)
+    .execute(&mut **tx)
+    .await?;
+
+    // Pre-lock both checks in canonical COLLATE "C" ASC order (CR.0) without failing if fewer
+    // than 2 rows exist, preserving 200 replay, 409 conflict, and 409 invalid proof semantics
+    // once the remediation row (CR.2) is locked below.
+    sqlx::query(
+        "SELECT id FROM checks
+         WHERE workspace_id = $1 AND id = ANY($2::text[])
+         ORDER BY id COLLATE \"C\" ASC
+         FOR SHARE",
+    )
+    .bind(workspace)
+    .bind([failure_check_id.as_str(), input.check_id.as_str()].as_slice())
+    .execute(&mut **tx)
+    .await?;
+
     let verified_at = sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
         "SELECT verified_at FROM github_remediations WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )

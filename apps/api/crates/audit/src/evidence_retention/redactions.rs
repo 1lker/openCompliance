@@ -205,6 +205,7 @@ pub struct CreateCheckRedactionRequest {
 /// Resolved non-tombstoned document derivative ready for reviewer download or handoff export.
 #[derive(Clone, Debug)]
 pub(crate) struct ResolvedDocumentRedaction {
+    pub id: i64,
     pub summary: RedactionSummary,
     pub content_digest: String,
     pub file_name: String,
@@ -335,6 +336,7 @@ struct DownloadRedactionRow {
 
 #[derive(FromRow)]
 struct ResolvedDocRow {
+    redaction_id: i64,
     id: String,
     original_digest: String,
     redacted_digest: String,
@@ -389,7 +391,7 @@ pub(crate) async fn resolve_document_redaction(
 ) -> Result<Option<ResolvedDocumentRedaction>, AppError> {
     let row: Option<ResolvedDocRow> = if let Some(redaction_id) = bound_redaction_id {
         sqlx::query_as(
-            "SELECT id::text AS id, original_digest, redacted_digest,
+            "SELECT id AS redaction_id, id::text AS id, original_digest, redacted_digest,
                     redacted_content_digest, redacted_file_name, redacted_content_type,
                     redacted_size_bytes, redacted_fields, reason, created_at
              FROM evidence_redactions
@@ -409,7 +411,7 @@ pub(crate) async fn resolve_document_redaction(
         .map_err(database_unavailable)?
     } else {
         sqlx::query_as(
-            "SELECT id::text AS id, original_digest, redacted_digest,
+            "SELECT id AS redaction_id, id::text AS id, original_digest, redacted_digest,
                     redacted_content_digest, redacted_file_name, redacted_content_type,
                     redacted_size_bytes, redacted_fields, reason, created_at
              FROM evidence_redactions
@@ -429,6 +431,7 @@ pub(crate) async fn resolve_document_redaction(
         .map_err(database_unavailable)?
     };
     Ok(row.map(|row| ResolvedDocumentRedaction {
+        id: row.redaction_id,
         summary: RedactionSummary {
             id: row.id,
             original_digest: row.original_digest,
@@ -822,42 +825,6 @@ pub async fn create_document_file_redaction(
     ))
 }
 
-/// Reads a document version's stored bytes off-transaction and maps a missing blob to
-/// `409 evidence_tombstoned` when the row was concurrently tombstoned after Phase 1, while
-/// preserving `500 document_unavailable` for live rows whose blob is genuinely absent.
-#[doc(hidden)]
-pub async fn read_stored_or_tombstoned(
-    pool: &sqlx::PgPool,
-    store: &evidence_store::EvidenceStore,
-    workspace_id: &str,
-    document_id: i64,
-    version: i32,
-    content_digest: &str,
-) -> Result<Vec<u8>, AppError> {
-    match evidence_documents::read_stored(store, content_digest).await {
-        Ok(bytes) => Ok(bytes),
-        Err(err) => {
-            let tombstoned: bool = sqlx::query_scalar(
-                "SELECT tombstoned_at IS NOT NULL
-                 FROM evidence_document_versions
-                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
-            )
-            .bind(workspace_id)
-            .bind(document_id)
-            .bind(version)
-            .fetch_optional(pool)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or(false);
-            if tombstoned {
-                return Err(conflict(ErrorCode::EvidenceTombstoned));
-            }
-            Err(err)
-        }
-    }
-}
-
 #[utoipa::path(
     post,
     path = "/api/documents/{id}/versions/{version}/redactions/text",
@@ -951,13 +918,16 @@ pub async fn create_document_text_redaction(
 
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
-    let original_bytes = read_stored_or_tombstoned(
+    let original_bytes = evidence_documents::read_stored_or_tombstoned(
         &state.pool,
         store,
-        &member.workspace_id,
-        document_id,
-        version,
+        evidence_documents::StoredBlobRow::DocumentVersion {
+            workspace_id: &member.workspace_id,
+            document_id,
+            version,
+        },
         &version_meta.content_digest,
+        ErrorCode::DocumentUnavailable,
     )
     .await?;
     let redacted_file_name =
@@ -1166,7 +1136,17 @@ pub async fn download_document_redaction(
     }
 
     let store = evidence_documents::storage(&state)?;
-    let bytes = evidence_documents::read_stored(store, &row.redacted_content_digest).await?;
+    let bytes = evidence_documents::read_stored_or_tombstoned(
+        &mut *tx,
+        store,
+        evidence_documents::StoredBlobRow::DocumentRedaction {
+            workspace_id: &member.workspace_id,
+            redaction_id,
+        },
+        &row.redacted_content_digest,
+        ErrorCode::DocumentUnavailable,
+    )
+    .await?;
     evidence_documents::record_download(&mut tx, &member, document_id, version).await?;
     tx.commit().await.map_err(database_unavailable)?;
 

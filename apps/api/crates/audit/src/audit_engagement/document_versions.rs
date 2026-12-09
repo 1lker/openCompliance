@@ -448,10 +448,17 @@ pub async fn download(
         .await?
         {
             let store = evidence_documents::storage(&state)?;
-            let bytes = store.read(&resolved.content_digest).await.map_err(|_| {
-                tracing::error!("Redacted evidence document bytes are missing or changed");
-                AppError::internal(ErrorCode::DocumentUnavailable)
-            })?;
+            let bytes = evidence_documents::read_stored_or_tombstoned(
+                &mut *tx,
+                store,
+                evidence_documents::StoredBlobRow::DocumentRedaction {
+                    workspace_id: &member.workspace_id,
+                    redaction_id: resolved.id,
+                },
+                &resolved.content_digest,
+                ErrorCode::DocumentUnavailable,
+            )
+            .await?;
             evidence_documents::record_engagement_download(
                 &mut tx,
                 &member,
@@ -498,13 +505,23 @@ pub async fn download(
         )
         .await?
         else {
+            if selected.tombstoned_at.is_some() {
+                return Err(conflict(ErrorCode::EvidenceTombstoned));
+            }
             return Err(conflict(ErrorCode::RedactedDerivativeRequired));
         };
         let store = evidence_documents::storage(&state)?;
-        let bytes = store.read(&resolved.content_digest).await.map_err(|_| {
-            tracing::error!("Redacted evidence document bytes are missing or changed");
-            AppError::internal(ErrorCode::DocumentUnavailable)
-        })?;
+        let bytes = evidence_documents::read_stored_or_tombstoned(
+            &mut *tx,
+            store,
+            evidence_documents::StoredBlobRow::DocumentRedaction {
+                workspace_id: &member.workspace_id,
+                redaction_id: resolved.id,
+            },
+            &resolved.content_digest,
+            ErrorCode::DocumentUnavailable,
+        )
+        .await?;
         evidence_documents::record_engagement_download(
             &mut tx,
             &member,
@@ -549,10 +566,18 @@ async fn serve_original(
 ) -> Result<Response, AppError> {
     let store = evidence_documents::storage(state)?;
     let stored_digest = selected.digest.trim_start_matches("sha256:");
-    let bytes = store.read(stored_digest).await.map_err(|_| {
-        tracing::error!("Selected evidence document bytes are missing or changed");
-        AppError::internal(ErrorCode::DocumentUnavailable)
-    })?;
+    let bytes = evidence_documents::read_stored_or_tombstoned(
+        &mut *tx,
+        store,
+        evidence_documents::StoredBlobRow::DocumentVersion {
+            workspace_id: &member.workspace_id,
+            document_id: document,
+            version,
+        },
+        stored_digest,
+        ErrorCode::DocumentUnavailable,
+    )
+    .await?;
     evidence_documents::record_engagement_download(
         &mut tx,
         &member,

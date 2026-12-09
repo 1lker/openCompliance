@@ -78,8 +78,37 @@ pub async fn link(
         if target.evidence_revision_digest != *digest {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        // The verifier locks the remediation first. Lock both check rows afterwards in canonical
-        // COLLATE "C" ASC order (CR.0 in `open_compliance_audit::evidence_retention::engine`).
+        // Follow the canonical evidence-retention lock order
+        // (L2(S, CR) -> CR.0 checks FOR UPDATE -> CR.2 remediation_tasks FOR SHARE) documented in
+        // `open_compliance_audit::evidence_retention::engine`.
+        let peeked =
+            remediations::peek_verified_retest(&mut tx, &member.workspace_id, remediation_id, &id)
+                .await
+                .map_err(|error| match error {
+                    RemediationError::NotFound => not_found(),
+                    _ => unavailable(),
+                })?
+                .ok_or_else(|| conflict(ErrorCode::RemediationNotVerified))?;
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-lifecycle:' || $1 || ':connector_receipts', 0)
+             )",
+        )
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        let locked: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id COLLATE \"C\" ASC FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind([id.as_str(), peeked.check_id.as_str()].as_slice())
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        if locked.len() != 2 {
+            return Err(not_found());
+        }
         let proof =
             remediations::lock_verified_retest(&mut tx, &member.workspace_id, remediation_id, &id)
                 .await
@@ -88,16 +117,8 @@ pub async fn link(
                     _ => unavailable(),
                 })?
                 .ok_or_else(|| conflict(ErrorCode::RemediationNotVerified))?;
-        let locked: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id COLLATE \"C\" ASC FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind([id.as_str(), proof.check_id.as_str()].as_slice())
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(database_error)?;
-        if locked.len() != 2 {
-            return Err(not_found());
+        if proof.run_id != peeked.run_id || proof.check_id != peeked.check_id {
+            return Err(conflict(ErrorCode::InvalidRetestProof));
         }
         if let Some(saved) = replay(&mut tx, &member, &id, number, remediation_id, &input).await? {
             (StatusCode::OK, saved)

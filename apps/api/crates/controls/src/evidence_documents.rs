@@ -744,7 +744,18 @@ pub async fn download(
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
     let store = storage(&state)?;
-    let bytes = read_stored(store, stored.digest.trim_start_matches(DIGEST_PREFIX)).await?;
+    let bytes = read_stored_or_tombstoned(
+        &mut *tx,
+        store,
+        StoredBlobRow::DocumentVersion {
+            workspace_id: &member.workspace_id,
+            document_id: id,
+            version,
+        },
+        stored.digest.trim_start_matches(DIGEST_PREFIX),
+        ErrorCode::DocumentUnavailable,
+    )
+    .await?;
     record(
         &mut tx,
         &member,
@@ -755,6 +766,95 @@ pub async fn download(
     .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(attachment(&stored.content_type, &stored.file_name, bytes))
+}
+
+/// Target metadata row whose `tombstoned_at` column is re-checked if `EvidenceStore::read` fails,
+/// distinguishing concurrent retention/DSR tombstoning from genuine storage loss.
+#[derive(Clone, Copy, Debug)]
+pub enum StoredBlobRow<'a> {
+    DocumentVersion {
+        workspace_id: &'a str,
+        document_id: i64,
+        version: i32,
+    },
+    DocumentRedaction {
+        workspace_id: &'a str,
+        redaction_id: i64,
+    },
+    ProwlerScanImport {
+        workspace_id: &'a str,
+        scan_id: i64,
+    },
+}
+
+/// Reads stored bytes from `EvidenceStore` without holding a database row lock across disk I/O.
+/// If the read fails, re-checks `tombstoned_at` on the owning row and maps a tombstoned row to
+/// `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
+/// live, missing, or the fallback lookup fails.
+pub async fn read_stored_or_tombstoned<'e, E>(
+    executor: E,
+    store: &EvidenceStore,
+    row: StoredBlobRow<'_>,
+    digest: &str,
+    unavailable_code: ErrorCode,
+) -> Result<Vec<u8>, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    if let Ok(bytes) = store.read(digest).await {
+        return Ok(bytes);
+    }
+    let tombstoned: bool = match row {
+        StoredBlobRow::DocumentVersion {
+            workspace_id,
+            document_id,
+            version,
+        } => sqlx::query_scalar::<_, bool>(
+            "SELECT tombstoned_at IS NOT NULL
+             FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+        )
+        .bind(workspace_id)
+        .bind(document_id)
+        .bind(version)
+        .fetch_optional(executor)
+        .await,
+        StoredBlobRow::DocumentRedaction {
+            workspace_id,
+            redaction_id,
+        } => sqlx::query_scalar::<_, bool>(
+            "SELECT tombstoned_at IS NOT NULL
+             FROM evidence_redactions
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(redaction_id)
+        .fetch_optional(executor)
+        .await,
+        StoredBlobRow::ProwlerScanImport {
+            workspace_id,
+            scan_id,
+        } => sqlx::query_scalar::<_, bool>(
+            "SELECT tombstoned_at IS NOT NULL
+             FROM prowler_scan_imports
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(scan_id)
+        .fetch_optional(executor)
+        .await,
+    }
+    .ok()
+    .flatten()
+    .unwrap_or(false);
+    if tombstoned {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
+    tracing::error!(
+        code = unavailable_code.as_str(),
+        "Stored evidence bytes are missing or changed"
+    );
+    Err(AppError::internal(unavailable_code))
 }
 
 /// The stored bytes for a digest, checked against it on read.
