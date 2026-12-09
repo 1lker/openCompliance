@@ -30,7 +30,14 @@ import {
   withNumber,
   type NamedTarget,
 } from "./eventLabels";
-import { recordLinkFor } from "./recordLinks";
+import {
+  isChangeEventKind,
+  isProcessingActivityEventKind,
+  isProcessingEventKind,
+  isProcessingExportEventKind,
+  recordLinkFor,
+  type ActivityRecordLink,
+} from "./recordLinks";
 import { oktaRosterDecisionLabels, reviewerEventKinds, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
@@ -57,6 +64,25 @@ function numberedIdContent(
     ? <>{label}: <bdi>{value}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
   return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
+}
+
+function numberedIdLink(event: ActivityEvent, field: string, value: string): ActivityRecordLink | null {
+  if (field !== "auditItemId") return null;
+  if (isProcessingActivityEventKind(event.kind)) return recordLinkFor("processing", value, event);
+  if (isProcessingExportEventKind(event.kind)) return recordLinkFor("processing", null, event);
+  return null;
+}
+
+function registerFallbackLink(event: ActivityEvent): { href: string; label: string } | null {
+  if (isChangeEventKind(event.kind)) {
+    const link = recordLinkFor("change", null, event);
+    return link ? { href: link.href, label: "Change records" } : null;
+  }
+  if (isProcessingEventKind(event.kind)) {
+    const link = recordLinkFor("processing", null, event);
+    return link ? { href: link.href, label: "Processing activities" } : null;
+  }
+  return null;
 }
 
 /** Inline phrasing flow for narrow (360 px) rows so multi-detail events stay within the third layer. */
@@ -452,7 +478,17 @@ export function ActivityRecordDetails({
     || event.accessChangeReason !== null
     || event.retentionDueAt !== null;
 
-  if (!hasContent) return <>{empty}</>;
+  if (!hasContent) {
+    const fallbackLink = registerFallbackLink(event);
+    if (fallbackLink) {
+      return (
+        <WrittenText>
+          <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>
+        </WrittenText>
+      );
+    }
+    return <>{empty}</>;
+  }
 
   if (compact) {
     const primaryFacts: CompactFact[] = [];
@@ -620,10 +656,12 @@ export function ActivityRecordDetails({
     const copyableIds: Array<{ field: string; label: string; value: string; missingRecord: boolean }> = [];
     for (const target of ids) {
       if (isNumberedId(target.field, target.value)) {
+        const content = numberedIdContent(target.field, target.label, target.value, target.missingRecord);
+        const link = numberedIdLink(event, target.field, target.value);
         numberedIdFacts.push({
           key: `id-${target.field}`,
-          content: numberedIdContent(target.field, target.label, target.value, target.missingRecord),
-          supporting: true,
+          content: link ? <Link href={link.href} hasUnderline>{content}</Link> : content,
+          supporting: !link,
         });
       } else {
         copyableIds.push(target);
@@ -763,13 +801,22 @@ export function ActivityRecordDetails({
       )}
       {ids.length > 0 && (
         <InlineRow>
-          {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
-            ? (
-              <WrittenText key={field} type="supporting" color="secondary">
-                {numberedIdContent(field, label, value, missingRecord)}
+          {ids.map(({ field, label, value, missingRecord }) => {
+            if (!isNumberedId(field, value)) {
+              return <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />;
+            }
+            const content = numberedIdContent(field, label, value, missingRecord);
+            const link = numberedIdLink(event, field, value);
+            return link ? (
+              <WrittenText key={field}>
+                <Link href={link.href} hasUnderline>{content}</Link>
               </WrittenText>
-            )
-            : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
+            ) : (
+              <WrittenText key={field} type="supporting" color="secondary">
+                {content}
+              </WrittenText>
+            );
+          })}
         </InlineRow>
       )}
       {event.accessEndsOn !== null && (

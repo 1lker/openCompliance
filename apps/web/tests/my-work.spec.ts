@@ -60,6 +60,12 @@ const actions: Record<WorkKind, WorkAction> = {
   setup_evidence: "collect_evidence",
   setup_policy: "publish_policy",
   setup_step: "complete_setup",
+  processing_activity: "open_processing_activity",
+  data_subject_request: "open_data_subject_request",
+  vulnerability: "open_vulnerability",
+  change_record: "open_change_record",
+  security_incident: "open_incident",
+  incident_follow_up: "open_incident_follow_up",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {
