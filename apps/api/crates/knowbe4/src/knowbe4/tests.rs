@@ -2243,25 +2243,24 @@ fn email_fallback_does_not_attribute_conflicting_user_id_enrollments() {
             time_spent: Some(600),
             policy_acknowledged: None,
         };
-    let build_inputs = |roster: Recorded,
-                        users: Vec<KnowBe4User>,
-                        enrollments: Vec<TrainingEnrollment>| Inputs {
-        observed_at,
-        roster: Some(RecordedRoster::from(roster)),
-        account: Some(Account {
-            name: Some("Northwind".to_owned()),
-            account_type: Some("paid".to_owned()),
-            subscription_level: Some("Diamond".to_owned()),
-            number_of_seats: Some(25),
-            domains: vec!["northwind.example".to_owned()],
-        }),
-        users,
-        campaigns: vec![],
-        enrollments,
-        source_error: None,
-        failed_endpoint: None,
-        observed_any: true,
-    };
+    let build_inputs =
+        |roster: Recorded, users: Vec<KnowBe4User>, enrollments: Vec<TrainingEnrollment>| Inputs {
+            observed_at,
+            roster: Some(RecordedRoster::from(roster)),
+            account: Some(Account {
+                name: Some("Northwind".to_owned()),
+                account_type: Some("paid".to_owned()),
+                subscription_level: Some("Diamond".to_owned()),
+                number_of_seats: Some(25),
+                domains: vec!["northwind.example".to_owned()],
+            }),
+            users,
+            campaigns: vec![],
+            enrollments,
+            source_error: None,
+            failed_endpoint: None,
+            observed_any: true,
+        };
     let make_inputs = |enrollments: Vec<TrainingEnrollment>| {
         build_inputs(
             roster.clone(),
