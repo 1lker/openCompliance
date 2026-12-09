@@ -139,9 +139,10 @@ impl RecordedAlertPolicy {
             return false;
         }
         if let Some(recipients) = &self.recipients {
-            let normalized_and_sorted = recipients.iter().all(|email| {
-                !email.is_empty() && *email == email.trim().to_ascii_lowercase()
-            }) && recipients.windows(2).all(|pair| pair[0] < pair[1]);
+            let normalized_and_sorted = recipients
+                .iter()
+                .all(|email| !email.is_empty() && *email == email.trim().to_ascii_lowercase())
+                && recipients.windows(2).all(|pair| pair[0] < pair[1]);
             if !normalized_and_sorted {
                 return false;
             }

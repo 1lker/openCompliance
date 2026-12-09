@@ -281,12 +281,9 @@ pub async fn collect(
     let (decisions, log_streams_settings) = {
         let mut connection = pool.acquire().await?;
         let decisions = roster::read(&mut connection, &config.workspace).await?;
-        let log_streams_settings = test_settings::resolve(
-            &mut connection,
-            &config.workspace,
-            &log_streams::PARAMETERS,
-        )
-        .await?;
+        let log_streams_settings =
+            test_settings::resolve(&mut connection, &config.workspace, &log_streams::PARAMETERS)
+                .await?;
         (decisions, log_streams_settings)
     };
     Ok(observe_with_settings(config, &decisions, &log_streams_settings, deadline).await)

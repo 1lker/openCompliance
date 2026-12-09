@@ -477,10 +477,7 @@ async fn missing_service_account_degrades_only_alert_center_check_and_leaves_exi
     // Only Alert Center degrades cleanly to insufficient_evidence naming missing_permission.
     let (check_id, outcome, record) = setup.latest(ALERT_CENTER_RULE).await;
     assert_eq!(outcome, "insufficient_evidence");
-    assert_eq!(
-        record["coverage"]["reasons"],
-        json!(["missing_permission"])
-    );
+    assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
     let gap_text: String = record["observations"]
         .as_array()
         .unwrap()
@@ -544,7 +541,9 @@ async fn alert_center_triage_pass_fail_empty_severity_errors_replay_rbac_and_iso
                 "PUT",
                 &format!("/api/test-catalog/{ALERT_CENTER_RULE}/settings/min_severity"),
                 &cookie,
-                Some(json!({ "state": "operator", "value": { "kind": "label", "label": "medium" } })),
+                Some(
+                    json!({ "state": "operator", "value": { "kind": "label", "label": "medium" } }),
+                ),
             )
             .await;
         assert_eq!(code, StatusCode::FORBIDDEN, "{role:?}: {body}");
@@ -605,7 +604,14 @@ async fn alert_center_triage_pass_fail_empty_severity_errors_replay_rbac_and_iso
 
     // 4. Cross-workspace operator reads are denied with 404 byte-identical to missing check.
     let foreign_ws = access::random_token().unwrap()[..32].to_owned();
-    let foreign_op = sign_in(&setup.pool, &setup.app, &foreign_ws, "other-op", Role::Operator).await;
+    let foreign_op = sign_in(
+        &setup.pool,
+        &setup.app,
+        &foreign_ws,
+        "other-op",
+        Role::Operator,
+    )
+    .await;
     let foreign_get = setup
         .app
         .clone()
@@ -653,12 +659,14 @@ async fn alert_center_triage_pass_fail_empty_severity_errors_replay_rbac_and_iso
         .app
         .clone()
         .oneshot(
-            Request::post("/api/checks/google-alert-center-triage-0000000000000000/connector-record")
-                .header(header::COOKIE, &foreign_op)
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!({ "workspaceId": foreign_ws }).to_string()))
-                .unwrap(),
+            Request::post(
+                "/api/checks/google-alert-center-triage-0000000000000000/connector-record",
+            )
+            .header(header::COOKIE, &foreign_op)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "workspaceId": foreign_ws }).to_string()))
+            .unwrap(),
         )
         .await
         .unwrap();
@@ -713,7 +721,10 @@ async fn alert_center_triage_pass_fail_empty_severity_errors_replay_rbac_and_iso
     setup.run_scheduled().await;
     let (empty_fail_id, empty_fail_outcome, _) = setup.latest(ALERT_CENTER_RULE).await;
     assert_eq!(empty_fail_outcome, "failed");
-    assert_eq!(setup.replay(&empty_fail_id).await.outcome.as_str(), "failed");
+    assert_eq!(
+        setup.replay(&empty_fail_id).await.outcome.as_str(),
+        "failed"
+    );
 
     setup
         .set_setting(
@@ -725,7 +736,10 @@ async fn alert_center_triage_pass_fail_empty_severity_errors_replay_rbac_and_iso
     setup.run_scheduled().await;
     let (empty_pass_id, empty_pass_outcome, _) = setup.latest(ALERT_CENTER_RULE).await;
     assert_eq!(empty_pass_outcome, "passed");
-    assert_eq!(setup.replay(&empty_pass_id).await.outcome.as_str(), "passed");
+    assert_eq!(
+        setup.replay(&empty_pass_id).await.outcome.as_str(),
+        "passed"
+    );
 
     // 8. HTTP 403, HTTP 503 beyond retry budget, and truncated nextPageToken -> insufficient_evidence.
     for (mode, expected_reason) in [

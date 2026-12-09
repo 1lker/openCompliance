@@ -941,14 +941,8 @@ async fn log_streaming_check_settings_replay_rbac_and_workspace_isolation() {
     let config = Config::fixture(&workspace, fake.origin.clone(), key);
     let deployment = app(&pool, None).layer(Extension(config));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
-    let other_operator = sign_in(
-        &pool,
-        &deployment,
-        &other_workspace,
-        "omar",
-        Role::Operator,
-    )
-    .await;
+    let other_operator =
+        sign_in(&pool, &deployment, &other_workspace, "omar", Role::Operator).await;
 
     // Run 1: default unset filters -> active Splunk stream passes.
     let (status, _) = post(

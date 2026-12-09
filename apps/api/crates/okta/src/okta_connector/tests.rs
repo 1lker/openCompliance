@@ -1006,7 +1006,12 @@ async fn log_streaming_passes_with_active_stream_replays_offline_and_redacts_sec
         LOG_STREAMS_PAGE_1,
         Page::ok(json!([
             aws_eventbridge_stream_json("lstaws1", "AWS EventBridge SIEM", "ACTIVE"),
-            splunk_stream_json("lstsplunk1", "Splunk Cloud SIEM", "ACTIVE", SPLUNK_HEC_TOKEN),
+            splunk_stream_json(
+                "lstsplunk1",
+                "Splunk Cloud SIEM",
+                "ACTIVE",
+                SPLUNK_HEC_TOKEN
+            ),
         ])),
     );
     let (_dir, key, pem) = private_key();
@@ -1173,7 +1178,11 @@ async fn missing_log_streams_scope_or_403_degrades_only_log_streaming_not_admin_
 
         assert_eq!(collected.failure, None, "{case}");
         assert!(collected.receipt.inputs.missing_scopes.is_empty(), "{case}");
-        assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed, "{case}");
+        assert_eq!(
+            collected.receipt.assessment.outcome,
+            Outcome::Passed,
+            "{case}"
+        );
         assert_eq!(
             collected.receipt.assessment.coverage,
             CoverageState::Complete,
@@ -1182,7 +1191,11 @@ async fn missing_log_streams_scope_or_403_degrades_only_log_streaming_not_admin_
         assert_eq!(collected.health.state, HealthState::Verified, "{case}");
 
         let ls = &collected.log_streams_check;
-        assert_eq!(ls.outcome(), ContractOutcome::InsufficientEvidence, "{case}");
+        assert_eq!(
+            ls.outcome(),
+            ContractOutcome::InsufficientEvidence,
+            "{case}"
+        );
         assert_eq!(
             ls.collection().coverage.reasons(),
             &[CoverageReason::MissingPermission],
@@ -1209,9 +1222,7 @@ async fn missing_log_streams_scope_or_403_degrades_only_log_streaming_not_admin_
     fake.set(
         LOG_STREAMS_PAGE_1,
         Page::ok(json!([aws_eventbridge_stream_json(
-            "lstaws1",
-            "AWS SIEM",
-            "ACTIVE"
+            "lstaws1", "AWS SIEM", "ACTIVE"
         )])),
     );
     let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
@@ -1253,7 +1264,10 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
         )])),
     );
     let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
-    assert_eq!(collected.log_streams_check.outcome(), ContractOutcome::Passed);
+    assert_eq!(
+        collected.log_streams_check.outcome(),
+        ContractOutcome::Passed
+    );
     assert_eq!(fake.hits(LOG_STREAMS_PAGE_1), 1);
     assert_eq!(fake.hits(LOG_STREAMS_PAGE_2), 1);
 
@@ -1263,7 +1277,9 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
     fake.set(
         LOG_STREAMS_PAGE_1,
         Page::ok(json!([aws_eventbridge_stream_json(
-            "lst1", "Active AWS", "ACTIVE"
+            "lst1",
+            "Active AWS",
+            "ACTIVE"
         )]))
         .then(LOG_STREAMS_PAGE_2),
     );
@@ -1287,7 +1303,9 @@ async fn log_streaming_follows_link_pagination_and_fails_closed_on_truncation_or
     fake.set(
         LOG_STREAMS_PAGE_1,
         Page::ok(json!([aws_eventbridge_stream_json(
-            "lst1", "Active AWS", "ACTIVE"
+            "lst1",
+            "Active AWS",
+            "ACTIVE"
         )]))
         .header("link", "<http://[::1>; rel=\"next\""),
     );
@@ -1353,7 +1371,12 @@ async fn log_streaming_honours_rate_limit_reset_and_degrades_only_itself_beyond_
             .header("x-rate-limit-reset", &far_reset.to_string()),
     );
     let short_deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), short_deadline).await;
+    let collected = observe(
+        &config(&fake, key.clone()),
+        &northwind_roster(),
+        short_deadline,
+    )
+    .await;
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(

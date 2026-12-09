@@ -159,7 +159,10 @@ fn passes_when_slas_configured_and_all_in_scope_alerts_within_sla_and_ignores_de
     ]));
     let result = alert_center_result(&run(), &reading, &configured_medium_settings());
     assert_eq!(result.outcome(), Outcome::Passed);
-    assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
     assert!(result.blocking_settings().is_empty());
     assert_eq!(replay(&result), Outcome::Passed);
 
@@ -369,7 +372,16 @@ fn unset_slas_missing_sa_scope_rate_limit_and_pagination_gap_never_pass() {
 #[test]
 fn large_overdue_alert_set_trims_within_export_limit_and_replay_rejects_tampering() {
     let alerts: Vec<Alert> = (0..500)
-        .map(|i| make_alert(&format!("overdue-alert-{i:04}"), 48, 0, "NOT_STARTED", "HIGH", false))
+        .map(|i| {
+            make_alert(
+                &format!("overdue-alert-{i:04}"),
+                48,
+                0,
+                "NOT_STARTED",
+                "HIGH",
+                false,
+            )
+        })
         .collect();
     let result = alert_center_result(
         &run(),

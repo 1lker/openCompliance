@@ -762,7 +762,10 @@ fn enforcement_with_unread_policies_summary_is_capitalized_without_default_count
             summary.detail
         );
         assert!(
-            !summary.detail.to_ascii_lowercase().contains("default polic"),
+            !summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("default polic"),
             "unread policy list must not report a default policy count: {}",
             summary.detail
         );
@@ -821,12 +824,18 @@ fn enforcement_with_both_lists_unread_says_enforcement_could_not_be_judged() {
             summary.detail
         );
         assert!(
-            summary.detail.to_ascii_lowercase().contains("could not be judged"),
+            summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("could not be judged"),
             "summary must say enforcement could not be judged: {}",
             summary.detail
         );
         assert!(
-            !summary.detail.to_ascii_lowercase().contains("default polic"),
+            !summary
+                .detail
+                .to_ascii_lowercase()
+                .contains("default polic"),
             "summary must not report a default policy count: {}",
             summary.detail
         );

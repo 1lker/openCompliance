@@ -407,9 +407,9 @@ fn valid_email_local_part(local: &str) -> bool {
     if local.is_empty() || local.starts_with('.') || local.ends_with('.') || local.contains("..") {
         return false;
     }
-    local.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~.".contains(&byte)
-    })
+    local
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~.".contains(&byte))
 }
 
 /// Whether `raw` is an approved security recipient email (`local@domain`) or domain
@@ -603,8 +603,10 @@ pub fn evaluate(
         } else if issues.contains(&RuleFindingKind::Unreadable) {
             any_unreadable = true;
         }
-        let mut matched_policies: Vec<String> =
-            matched.into_iter().map(|policy| policy.name.clone()).collect();
+        let mut matched_policies: Vec<String> = matched
+            .into_iter()
+            .map(|policy| policy.name.clone())
+            .collect();
         matched_policies.sort();
         matched_policies.dedup();
         assessments.push(RequiredRuleAssessment {

@@ -330,7 +330,10 @@ fn evaluates_all_acceptance_outcomes_for_active_inactive_disabled_recipients_and
     // (1a) Active + Alert Center ENABLED + non-empty recipients, allowlist omitted -> Passed.
     let pass_no_allowlist = evaluate(
         &all,
-        Some(&["Suspicious login".to_owned(), "leaked-password-id".to_owned()]),
+        Some(&[
+            "Suspicious login".to_owned(),
+            "leaked-password-id".to_owned(),
+        ]),
         None,
     );
     assert_eq!(pass_no_allowlist.outcome, Outcome::Passed);
@@ -426,7 +429,11 @@ fn malformed_or_unknown_policy_fields_never_pass() {
         Some("HIGH"),
         Some(vec!["ciso@northwind.example"]),
     ));
-    let res = evaluate(&[unknown_state], Some(&["Suspicious login".to_owned()]), None);
+    let res = evaluate(
+        &[unknown_state],
+        Some(&["Suspicious login".to_owned()]),
+        None,
+    );
     assert_eq!(res.outcome, Outcome::InsufficientEvidence);
     assert_eq!(res.assessments[0].issues, vec![RuleFindingKind::Unreadable]);
 

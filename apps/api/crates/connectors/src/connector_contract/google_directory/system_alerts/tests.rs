@@ -194,7 +194,11 @@ fn fixtures_cover_pass_inactive_disabled_empty_and_allowlist_outcomes_with_evide
         "alertCenterConfig.severity=HIGH",
         "ciso@northwind.example",
     ] {
-        assert!(fact.detail.contains(expected), "{expected}: {}", fact.detail);
+        assert!(
+            fact.detail.contains(expected),
+            "{expected}: {}",
+            fact.detail
+        );
     }
     let summary = pass_open
         .observations()
@@ -259,10 +263,7 @@ fn fixtures_cover_pass_inactive_disabled_empty_and_allowlist_outcomes_with_evide
     let fail_allowlist = system_alert_notifications_result(
         &run(&granted),
         &reading,
-        &settings(
-            Some(&["User suspended"]),
-            Some(&["ciso@northwind.example"]),
-        ),
+        &settings(Some(&["User suspended"]), Some(&["ciso@northwind.example"])),
     );
     assert_eq!(fail_allowlist.outcome(), Outcome::Failed);
     assert_eq!(replay(&fail_allowlist), Outcome::Failed);

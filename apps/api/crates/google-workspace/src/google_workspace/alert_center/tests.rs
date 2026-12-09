@@ -309,11 +309,20 @@ async fn dwd_jwt_assertion_paginates_alerts_and_verifies_exact_scope() {
     // Verify pagination query parameters.
     let queries = seen_queries.lock().unwrap();
     assert_eq!(queries.len(), 3);
-    assert_eq!(queries[0].get("customerId").map(String::as_str), Some("C01abc"));
+    assert_eq!(
+        queries[0].get("customerId").map(String::as_str),
+        Some("C01abc")
+    );
     assert_eq!(queries[0].get("pageSize").map(String::as_str), Some("1"));
     assert!(!queries[0].contains_key("pageToken"));
-    assert_eq!(queries[1].get("pageToken").map(String::as_str), Some("page-2"));
-    assert_eq!(queries[2].get("pageToken").map(String::as_str), Some("page-3"));
+    assert_eq!(
+        queries[1].get("pageToken").map(String::as_str),
+        Some("page-2")
+    );
+    assert_eq!(
+        queries[2].get("pageToken").map(String::as_str),
+        Some("page-3")
+    );
 }
 
 #[tokio::test]
@@ -454,9 +463,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
     let app = Router::new()
         .route(
             "/token",
-            post(async || {
-                Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))
-            }),
+            post(async || Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))),
         )
         .route(
             "/v1beta1/alerts",
@@ -494,9 +501,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
     let app = Router::new()
         .route(
             "/token",
-            post(async || {
-                Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))
-            }),
+            post(async || Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))),
         )
         .route(
             "/v1beta1/alerts",
@@ -532,9 +537,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
     let app = Router::new()
         .route(
             "/token",
-            post(async || {
-                Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))
-            }),
+            post(async || Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))),
         )
         .route(
             "/v1beta1/alerts",
@@ -578,9 +581,7 @@ async fn classifies_dwd_scope_denied_api_disabled_cross_customer_and_truncated_p
     let app = Router::new()
         .route(
             "/token",
-            post(async || {
-                Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))
-            }),
+            post(async || Json(json!({ "access_token": "ya29.valid", "token_type": "Bearer" }))),
         )
         .route(
             "/v1beta1/alerts",

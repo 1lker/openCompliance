@@ -674,9 +674,10 @@ pub fn result(
     let evaluated = evaluate(&judged, settings);
     let coverage = match inputs.error {
         Some(error) => Coverage::interrupted(false, coverage_reason(error)),
-        None if evaluated == Outcome::InsufficientEvidence => {
-            Coverage::interrupted(!inputs.streams.is_empty(), CoverageReason::SourceUnavailable)
-        }
+        None if evaluated == Outcome::InsufficientEvidence => Coverage::interrupted(
+            !inputs.streams.is_empty(),
+            CoverageReason::SourceUnavailable,
+        ),
         None => Coverage::complete(),
     };
     let settled = settle(&coverage, evaluated);

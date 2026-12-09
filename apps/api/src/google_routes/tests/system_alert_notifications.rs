@@ -279,7 +279,10 @@ async fn system_alert_notifications_covers_pass_fail_incomplete_replay_and_catal
         .iter()
         .filter_map(|ctrl| ctrl["entryId"].as_str())
         .collect();
-    assert!(starter_ids.contains(&"incident-response"), "{starter_ids:?}");
+    assert!(
+        starter_ids.contains(&"incident-response"),
+        "{starter_ids:?}"
+    );
     assert!(
         starter_ids.contains(&"logging-and-monitoring"),
         "{starter_ids:?}"
@@ -487,7 +490,11 @@ async fn system_alert_notifications_covers_pass_fail_incomplete_replay_and_catal
         setup.replay(&trunc_check).await.outcome.as_str(),
         "insufficient_evidence"
     );
-    setup.directory.lock().unwrap().system_alert_truncate_next_page = false;
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .system_alert_truncate_next_page = false;
 
     // Missing POLICY_SCOPE at consent -> insufficient_evidence naming POLICY_SCOPE.
     setup.directory.lock().unwrap().consent_scopes =

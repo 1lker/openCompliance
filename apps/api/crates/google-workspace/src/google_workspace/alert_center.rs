@@ -44,10 +44,7 @@ pub const TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 
 /// Documented Google HTTPS OAuth2 token endpoints accepted in production service-account JSON key
 /// files. Any other `token_uri` in a key file is refused to prevent SSRF.
-const ALLOWED_TOKEN_URIS: [&str; 2] = [
-    TOKEN_URI,
-    "https://accounts.google.com/o/oauth2/token",
-];
+const ALLOWED_TOKEN_URIS: [&str; 2] = [TOKEN_URI, "https://accounts.google.com/o/oauth2/token"];
 
 /// Initial exponential backoff wait for Alert Center HTTP 503 quota errors, from Google's Alert
 /// Center API limits guidance:
@@ -544,8 +541,9 @@ impl AlertCenterClient {
         };
         let encoding = EncodingKey::from_rsa_pem(credentials.private_key.as_bytes())
             .map_err(|_| AlertCenterError::Configuration)?;
-        let mut assertion = jsonwebtoken::encode(&Header::new(Algorithm::RS256), &claims, &encoding)
-            .map_err(|_| AlertCenterError::Configuration)?;
+        let mut assertion =
+            jsonwebtoken::encode(&Header::new(Algorithm::RS256), &claims, &encoding)
+                .map_err(|_| AlertCenterError::Configuration)?;
         let response_result = self
             .client
             .post(token_uri)

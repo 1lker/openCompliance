@@ -365,19 +365,19 @@ impl SeverityBucketInputs {
         match status {
             AlertStatus::NotStarted => {
                 self.not_started = self.not_started.checked_add(1)?;
-                self.oldest_not_started_create_time = Some(match self.oldest_not_started_create_time
-                {
-                    Some(existing) if existing <= create_time => existing,
-                    _ => create_time,
-                });
+                self.oldest_not_started_create_time =
+                    Some(match self.oldest_not_started_create_time {
+                        Some(existing) if existing <= create_time => existing,
+                        _ => create_time,
+                    });
             }
             AlertStatus::InProgress => {
                 self.in_progress = self.in_progress.checked_add(1)?;
-                self.oldest_in_progress_create_time = Some(match self.oldest_in_progress_create_time
-                {
-                    Some(existing) if existing <= create_time => existing,
-                    _ => create_time,
-                });
+                self.oldest_in_progress_create_time =
+                    Some(match self.oldest_in_progress_create_time {
+                        Some(existing) if existing <= create_time => existing,
+                        _ => create_time,
+                    });
             }
             AlertStatus::Closed => {
                 self.closed = self.closed.checked_add(1)?;
@@ -972,14 +972,13 @@ pub fn alert_center_result(
         });
     }
 
-    let decision = evaluate_inputs(&inputs, settings, run.finished_at).unwrap_or(
-        EvaluationDecision {
+    let decision =
+        evaluate_inputs(&inputs, settings, run.finished_at).unwrap_or(EvaluationDecision {
             outcome: Outcome::InsufficientEvidence,
             blocking_settings: Vec::new(),
             explicit_empty_insufficient: false,
             unreadable_gap: true,
-        },
-    );
+        });
 
     let cfg = ResolvedConfig::from_settings(settings);
     let mut coverage = Coverage::complete();
@@ -990,9 +989,7 @@ pub fn alert_center_result(
         coverage = coverage.and(true, CoverageReason::SourceUnavailable);
     }
 
-    let active_total = inputs
-        .total_alerts
-        .saturating_sub(inputs.deleted_alerts);
+    let active_total = inputs.total_alerts.saturating_sub(inputs.deleted_alerts);
     let mut observations = vec![obs(
         run,
         "alert-center-summary".to_owned(),
