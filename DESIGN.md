@@ -73,7 +73,7 @@ Public guidance agrees on the split of duties, with one difference we accept on 
 
 ### 1.3 Peek anatomy
 
-One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`.
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6), filling the width below 640 px.
 
 | Region | Content |
 | --- | --- |
@@ -123,14 +123,18 @@ An element that script focuses so a screen reader announces it (a record's title
 
 One component, `FormDrawer`, for every create and edit.
 
-**Width.** Astryx has no width tokens and `Drawer` has no size names: `width` is a number or a CSS length, default `400`. We use Astryx's own two options and nothing else:
+**Width.** Astryx has no width tokens and `Drawer` has no size names: `width` is a number or a CSS length, default `400`. All three side-panel wrappers (`PeekPanel`, `InfoDrawer`, `FormDrawer`) accept `size?: "default" | "wide"` and use these two options and nothing else (no new width value; content that needs more room than `wide` belongs on a page or a tab):
 
 | Size | `width` | Used for |
 | --- | --- | --- |
-| `default` | prop omitted, so the Astryx default applies and follows upgrades | Every peek and every ordinary form |
-| `wide` | `"max(50%, 40rem)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than 40rem | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
+| `wide` | `"max(50%, 40rem)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM` in `src/ui/overlay/widths.ts`) | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
+| `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds the 40. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
+In short:
+- **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
+- **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
+
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40`. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -530,7 +534,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
   | Peek, drawer form | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
 
 - Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
-- **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: only through components. Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
+- **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: Astryx's "Extra rounded" scale (`{ base: 4, multiplier: 1.5 }`) set once in `appearance.tsx`, read through components and `--radius-*` tokens only (see "Motion"). Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
 - Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`), except the documented shell exceptions in `ui/shell.css` (`astryx-app-shell-sidenav`, `astryx-layout-content`, `astryx-mobile-nav-drawer`) until the shell work removes them (`tests/design-language.spec.ts` guards `ui/ui.css` and pins those shell exceptions).
 - The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px.
 
@@ -575,7 +579,7 @@ Squint check: with every border removed, you can still name the groups. Gaps of 
 | **Overview**: Home, My work, Connector coverage | `dashboard` | `Layout height="fill"`. `header`: `PageHeader` in `LayoutHeader hasDivider padding={6}`. `content`: `LayoutContent padding={6}` holding bands separated by `Divider` | Fill | Counts in `TileGrid`; work queue and recent activity as `Rows`, `DividerRows` or `RegisterTable`. `Tile` (`Card`) is used only for count tiles |
 | **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Layout`. `content`: the list. `end`: `ResizeHandle isReversed hasDivider` + `LayoutPanel` reading pane sized by `useResizable` (58% default share clamped to preserve list width) | Fill | Stacks with `Divider` below 1024 px |
 | **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
-| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | Drawer default `400` | Body: `PeekBlock`s at `gap={4}` with dividers; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start", width: 96 }}`) |
+| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | `wide` (default) / `default` (400) | Body: `PeekBlock`s at `gap={4}` with dividers; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start", width: 96 }}`) |
 | **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width={480}`), `InfoDialog` (`width={480}`), `ConfirmDialog` (`AlertDialog`) | `480` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
 
 **Header slot.** Every page type pins its header in `Layout`'s `header` slot so every screen shares one `Page` wrapper.
@@ -603,7 +607,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
 | `Region` | `Heading`, `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
 | `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek" \| "stack"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
-| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?` | Per-screen `Table`, density props, narrow hooks, bespoke current-row plugins/CSS (`.oc-register-table` highlights `aria-current="true"` rows) |
+| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?`, `recentlySavedRowId?`, `onRecentlySavedEnd?` | Per-screen `Table`, density props, narrow hooks, bespoke current-row plugins/CSS (`.oc-register-table` highlights `aria-current="true"` and `data-oc-recently-saved="true"` rows) |
 | `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
 | `layout/ItemLines`, `InlineFacts`, `InlineRow`, `TokenList` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` / `as?`, `wrap?`, `fill?` | `Fact`, manual metadata lines |
 | `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
@@ -611,10 +615,12 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
 | `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
-| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
-| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
+| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
+| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Heading`, `VStack` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
 | `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Actions`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | Inline forms, form shells |
 | `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width={480}`, `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
+| `overlay/OverlayPresence`, `overlay/useDialogExitTransition`, `overlay/useRestoreOverlayFocus` | Context + `<dialog>` lifecycle hooks | `value`, `children` (node or `(active) => ReactNode`) | Conditional overlay unmounting, blank exit flashes, and premature focus return |
+| `motion/useRecentlySavedRow` | `useState`, `matchMedia` | returns `{ recentlySavedRowId, markSaved, clearSaved }` | Ad-hoc row flash timers |
 | `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
 | `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
@@ -629,7 +635,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
-| `breakpoints.ts`, `shell.css`, `ui.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives | All module CSS, per-screen media queries |
+| `breakpoints.ts`, `shell.css`, `ui.css`, `motion.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives, shared motion & reduced-motion rules | All module CSS, per-screen media queries, ad-hoc animations |
 
 Lint and `tests/layout-guard.spec.ts` enforce the layout, stylesheet, drawer, feedback and inline-`style` guardrails described in section 0.
 
@@ -660,6 +666,76 @@ To verify while building (engineering checks, not product decisions):
 - That the `astryx-badge` theme target accepts the muted token pair for `warning` and `error` in both modes, with measured contrast.
 - That a non-modal `Drawer` over a `Table` leaves the row under the pointer clickable at 1024 px with the default width.
 - `experimental.isFullWidthOnMobile` on each Astryx upgrade.
+
+---
+
+## Motion
+
+Open Compliance uses one motion language and one corner-radius scale, driven directly from Astryx's documented theme options and CSS tokens. No screen invents durations, easing curves, keyframes, or corner radii.
+
+### Theme motion and corner radius
+
+`apps/web/src/appearance.tsx` applies the same `radius`, `motion`, and `components` configuration in `defineTheme` for every accent (`open-compliance-monochrome` and all seven colour accents: `blue`, `violet`, `teal`, `cyan`, `pink`, `orange`, `amber`), extending `neutralTheme`:
+
+- **Corner radius ("Extra rounded"):** Every accent sets Astryx's documented "Extra rounded" scale `radius: { base: 4, multiplier: 1.5 }` (`appRadius`), which resolves the seed radius tokens to:
+
+  | Token | Value |
+  | --- | --- |
+  | `--radius-none` | `0px` |
+  | `--radius-inner` | `6px` |
+  | `--radius-element` | `12px` |
+  | `--radius-container` | `18px` |
+  | `--radius-page` | `42px` |
+  | `--radius-full` | `9999px` |
+
+  No corner radius is set by hand in screens or module CSS. Shared UI stylesheets (`apps/web/src/ui/shell.css`, `apps/web/src/ui/ui.css`) read Astryx radius tokens (`var(--radius-inner)`, `var(--radius-element)`) only, so every button, input, menu, badge, card, drawer, peek, and dialog follows the theme scale.
+
+- **Theme motion settings:** Every accent sets Astryx's documented motion knobs `motion: { tempo: 1, character: "crisp" }` (`appMotion`).
+  - Keeping `tempo: 1` on `neutralTheme` preserves Neutral's documented duration scale (`{ fast: 125, medium: 300, slow: 700, ratio: 0.75 }`): `--duration-fast-min` (`95ms`), `--duration-fast` (`125ms`), `--duration-fast-max` (`165ms`), `--duration-medium-min` (`225ms`), `--duration-medium` (`300ms`), `--duration-medium-max` (`400ms`), `--duration-slow-min` (`525ms`), `--duration-slow` (`700ms`), `--duration-slow-max` (`935ms`), and `--duration-exit` (`var(--duration-fast)`, `125ms`).
+  - `character: "crisp"` sets `--ease-entrance` and `--ease-move` to `cubic-bezier(0, 0, 0.2, 1)` (no overshoot), alongside Astryx's `--ease-standard` (`cubic-bezier(0.24, 1, 0.4, 1)`) and `--ease-exit` (`cubic-bezier(0.3, 0, 0.6, 0.6)`).
+  - Every transition and keyframe in `apps/web/src/ui/motion.css` consumes these Astryx CSS tokens. Where Astryx leaves an option open (such as `motion.character`: `"crisp"` vs `"standard"`), the choice is a product owner decision, never an invented number.
+
+### Overlays
+
+Each kind of overlay has one way in and one way out, the same on every screen:
+
+| Overlay | Shared wrapper | Enter | Exit |
+| --- | --- | --- | --- |
+| **Form drawer** | `FormDrawer` (`src/ui/overlay/FormDrawer.tsx`) | Astryx `Drawer` (`purpose="form"`, `side="end"`, `@starting-style`) | Slide-out `transform` + `::backdrop` `opacity` over `--duration-medium` (`300ms`) / `--ease-standard`; sets `data-oc-drawer-closing="true"` while exiting; nested Discard `ConfirmDialog` stays mounted and toggles `isOpen` |
+| **Peek and info panel** | `PeekPanel`, `InfoDrawer` (`src/ui/overlay/PeekPanel.tsx`, `InfoDrawer.tsx`) | Astryx `Drawer` (`purpose="info"`, `hasScrim={false}`, `side="end"`, `@starting-style`) | Same slide-out `transform` over `--duration-medium` (`300ms`) / `--ease-standard` |
+| **Dialog and alert dialog** | `FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog` (`src/ui/overlay/Dialogs.tsx`) | Astryx `Dialog` / `AlertDialog` native enter animation (`--duration-medium-max` / `--ease-standard`) | `useDialogExitTransition` (`src/ui/overlay/useDialogExitTransition.ts`) holds `renderedOpen = true` and sets `data-oc-dialog-closing="true"` so `motion.css` plays `@keyframes oc-dialog-exit` (panel and `::backdrop` opacity `1 -> 0`) over `--duration-exit` (`125ms`) / `--ease-exit`, then closes on `animationend` (with a computed-duration backstop; closes synchronously under reduced motion) |
+| **Menu** | `DropdownMenu`, `MoreMenu`, `AccountMenu` | Astryx `layerAnimations` (`--duration-fast-max` / `--ease-standard`) | Astryx immediate close |
+| **Toast** | `useActionToast` (`src/ui/feedback.ts`) | Astryx `Toast` / `ToastViewport` (`@starting-style`) | Astryx collapse (`grid-template-rows`, `opacity`, `transform` over `--duration-fast` / `--ease-standard`, finishing on `transitionend`); `afterClosingModals` defers toasts raised while a modal `<dialog>` is exiting until `LayerProvider` restores `ToastViewport` to the page root |
+
+- **Never unmount before exit finishes.** Overlays are never conditionally unmounted when closing. Callers either keep the overlay mounted and toggle `isOpen`, or wrap conditional mounts in `OverlayPresence` (`apps/web/src/ui/overlay/OverlayPresence.tsx`), which keeps the subtree mounted with its last truthy value and `isOpen = false` until the registered `<dialog>` completes its exit, then unmounts cleanly and starts a fresh session on reopen.
+- **No blank exit flash and clean focus return.** All shared overlay wrappers retain their last open title, subtitle, body, and footer during exit via `useRetainedWhileOpen`; `OverlayPresenceReset` isolates nested overlays (such as `FormDrawer`'s discard `ConfirmDialog`) from an enclosing presence; `useRestoreOverlayFocus` (`apps/web/src/ui/overlay/useRestoreOverlayFocus.ts`) waits for the closing `<dialog>`'s `close` / `toggle` event before returning focus to the opener.
+
+### Page changes
+
+Page changes are instant, with no page animation or view transition. `apps/web/src/routes/router.tsx` configures TanStack Router with `defaultPendingMs: 0`, `defaultPendingMinMs: 0`, and no `viewTransition`; `WorkspaceRouteOutlet.tsx` swaps `<Outlet />` directly with no transition wrapper, and `Page.tsx` aligns tab strips with `behavior: "instant"`.
+
+### Skeletons and loading states
+
+Skeletons and loading placeholders do not pulse or shimmer.
+
+- `apps/web/src/appearance.tsx` sets Astryx's `components.skeleton.base.animation = "none"` in `defineTheme` for every accent. Because every entry point (`App.tsx` and `src/ui/gallery/Gallery.tsx`) renders inside `<Theme>` (which syncs `data-astryx-theme` to `<html>`), `@layer astryx-theme` overrides Astryx's `@layer astryx-base` pulse animation across all `PageSkeleton` (`apps/web/src/ui/states/PageSkeleton.tsx`) and standalone `<Skeleton>` (`apps/web/src/ui/pickers/RecordPicker.tsx`) placeholders — including inside top-layer overlays — with no `.astryx-*` CSS selectors.
+- `StatusDot` never pulses, and no custom loading `@keyframes` exist under `apps/web/src/`. `Spinner` is restricted to busy buttons and unknown-size regions (§4.5) and stops under `prefers-reduced-motion: reduce`.
+
+### Saved or added rows
+
+A register row that was just saved or added gets one brief highlight after the form drawer closes:
+
+- `useRecentlySavedRow` (`apps/web/src/ui/motion/useRecentlySavedRow.ts`) tracks the saved row ID (`markSaved` / `clearSaved`) and passes `recentlySavedRowId` and `onRecentlySavedEnd` to `RegisterTable` (`apps/web/src/ui/layout/RegisterTable.tsx`), whose `ocRecentlySaved` plugin sets `data-oc-recently-saved="true"` on the matching `<tbody> <tr>` and clears it on `animationend`.
+- `apps/web/src/ui/motion.css` plays `@keyframes oc-row-saved-highlight` once (`1`), fading from `var(--color-accent-muted)` over Astryx's `var(--duration-slow)` (`700ms`) and `var(--ease-standard)`. Omitting the `to` stop lets ordinary rows settle to transparent and peek-open (`aria-current="true"`) rows settle cleanly into `--oc-row-current-bg`.
+- Under `prefers-reduced-motion: reduce`, `useRecentlySavedRow` skips marking the row and `motion.css` disables the animation.
+
+### Reduced motion
+
+`prefers-reduced-motion: reduce` turns all motion off:
+
+- `apps/web/src/ui/motion.css` (imported once in `apps/web/src/main.tsx`) sets `animation-name: none !important`, `animation-duration: 0ms !important`, `animation-delay: 0ms !important`, `animation-iteration-count: 1 !important`, `transition-duration: 0ms !important`, `transition-delay: 0ms !important`, and `scroll-behavior: auto !important` across `*, *::before, *::after, ::backdrop`, stopping every transition, dialog or row animation, `Spinner` rotation, and coarse-pointer fade.
+- Because Astryx's `Drawer` (`dialog[data-side]`) and `ToastViewport` (`[data-toast-id]`) rely on `transitionend` to complete closing and unmounting, `motion.css` keeps Astryx's own sub-frame `transition-duration: 0.01ms !important` on those two hosts only so dismissal still finishes cleanly with no visible motion.
+- Programmatic motion also honours `prefers-reduced-motion: reduce`: `useDialogExitTransition` closes synchronously, `useRecentlySavedRow` skips marking rows, and `apps/web/src/prowler-scans/ProwlerScanRecordPage.tsx` switches `scrollIntoView` to `"instant"`.
 
 ---
 
