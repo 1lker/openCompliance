@@ -10,6 +10,7 @@ import { useActionToast } from "../ui/feedback";
 import { Page, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import ClausesSection from "./ClausesSection";
 import GapsSection from "./GapsSection";
 import OverviewSection from "./OverviewSection";
@@ -44,7 +45,7 @@ export default function Iso27001IsmsWorkspace({
 }: {
   access: WorkspaceAccess;
   search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -88,7 +89,7 @@ export default function Iso27001IsmsWorkspace({
         gapKind: section === "gaps" ? merged.gapKind : null,
         engagementId: merged.engagementId,
       };
-      onNavigateSearch(buildIso27001Search(cleaned), { replace });
+      onNavigateSearch(buildIso27001Search(cleaned), { replace, settled: true });
     },
     [onNavigateSearch, route],
   );
