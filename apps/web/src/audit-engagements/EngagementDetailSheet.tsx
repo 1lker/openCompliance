@@ -384,7 +384,6 @@ export function EngagementDetailSheet({
   const engagementNonconformities = useEveryGovernanceRecord(
     governanceKeys.engagementNonconformities(access, engagementId),
     readEngagementNonconformities,
-    onAuthFailure,
     access.role === "operator" && hasExceptionDispositions,
   );
   const nonconformitiesByFeedbackId = useMemo(() => {
