@@ -1352,3 +1352,22 @@ pub(crate) fn retro_approval(
         reason: "Reviewed emergency hotfix post-incident".to_owned(),
     }
 }
+
+/// Test helper exposing `store::sync_workspace_identities` to integration tests in
+/// `open-compliance-api`.
+pub async fn sync_workspace_identities_for_test(
+    conn: &mut sqlx::PgConnection,
+    workspace: &str,
+    identities: &[(String, Option<String>, Option<String>)],
+    complete: bool,
+) -> Result<(), sqlx::Error> {
+    super::store::sync_workspace_identities(conn, workspace, identities, complete).await
+}
+
+/// Test helper exposing `store::purge_target_data` to integration tests in `open-compliance-api`.
+pub async fn purge_target_data_for_test(
+    conn: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    super::store::purge_target_data(conn, workspace).await
+}

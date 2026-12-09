@@ -65,7 +65,7 @@ pub fn reviewer_sampled_sql(param: &str) -> String {
 /// SQL predicate matching whether linked evidence document row `ev_alias` is visible to the
 /// reviewer bound at `reviewer_param`: the exact `(document_id, document_version)` is actively
 /// selected (not withdrawn) in an open audit engagement that both has that reviewer on its active
-/// team and has sampled the change record.
+/// team and has sampled the change record, and (when restricted) has an active redacted derivative.
 pub fn reviewer_document_visible_sql(ev_alias: &str, reviewer_param: &str) -> String {
     format!(
         "EXISTS (
@@ -88,6 +88,19 @@ pub fn reviewer_document_visible_sql(ev_alias: &str, reviewer_param: &str) -> St
                       BETWEEN engagement.access_starts_on AND engagement.access_ends_on)
               AND reviewer.member_id = {reviewer_param}
               AND reviewer.removed_at IS NULL
+              AND (
+                  NOT ('document_versions' = ANY(engagement.restricted_export_classes)
+                       OR selected.redaction_id IS NOT NULL)
+                  OR EXISTS (
+                      SELECT 1 FROM evidence_redactions red
+                      WHERE red.workspace_id = selected.workspace_id
+                        AND red.target_kind = 'document_version'
+                        AND red.document_id = selected.document_id
+                        AND red.document_version = selected.document_version
+                        AND red.tombstoned_at IS NULL
+                        AND (selected.redaction_id IS NULL OR red.id = selected.redaction_id)
+                  )
+              )
         )"
     )
 }
@@ -406,11 +419,65 @@ pub async fn fetch_evidence_documents(
         .map_err(database_unavailable)?,
         ViewerScope::Reviewer(reviewer_id) => {
             sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
-                "{EVIDENCE_DOCUMENT_SELECT}
-             WHERE l.workspace_id = $1 AND l.change_id = $2
-               AND {}
-             ORDER BY l.document_id ASC",
-                reviewer_document_visible_sql("l", "$3")
+                concat!(
+                    "SELECT
+                        l.document_id::text AS document_id,
+                        d.title,
+                        d.classification::text AS classification,
+                        COALESCE(red_meta.redacted_file_name, v.file_name) AS file_name,
+                        l.document_version AS version,
+                        COALESCE(red_meta.redacted_digest, 'sha256:' || v.content_digest) AS digest,
+                        l.linked_at,
+                        ",
+                    person_sql!("l.workspace_id", "l.linked_by_member_id"),
+                    " AS linked_by
+                     FROM change_record_evidence_documents l
+                     JOIN evidence_documents d
+                       ON (d.workspace_id, d.id) = (l.workspace_id, l.document_id)
+                     JOIN evidence_document_versions v
+                       ON (v.workspace_id, v.document_id, v.version)
+                        = (l.workspace_id, l.document_id, l.document_version)
+                     LEFT JOIN LATERAL (
+                         SELECT red.redacted_file_name, red.redacted_digest
+                         FROM audit_engagement_changes sampled
+                         JOIN audit_engagements engagement
+                           ON (engagement.workspace_id, engagement.id)
+                            = (sampled.workspace_id, sampled.engagement_id)
+                         JOIN audit_engagement_reviewers reviewer
+                           ON (reviewer.workspace_id, reviewer.engagement_id)
+                            = (engagement.workspace_id, engagement.id)
+                         JOIN audit_engagement_document_versions selected
+                           ON (selected.workspace_id, selected.engagement_id)
+                            = (engagement.workspace_id, engagement.id)
+                         JOIN evidence_redactions red
+                           ON red.workspace_id = selected.workspace_id
+                          AND red.target_kind = 'document_version'
+                          AND red.document_id = selected.document_id
+                          AND red.document_version = selected.document_version
+                          AND red.tombstoned_at IS NULL
+                          AND (selected.redaction_id IS NULL OR red.id = selected.redaction_id)
+                         WHERE (sampled.workspace_id, sampled.change_id) = (l.workspace_id, l.change_id)
+                           AND (selected.document_id, selected.document_version)
+                               = (l.document_id, l.document_version)
+                           AND selected.withdrawn_at IS NULL
+                           AND engagement.revoked_at IS NULL
+                           AND engagement.completed_at IS NULL
+                           AND engagement.released_at IS NOT NULL
+                           AND (engagement.access_starts_on IS NULL
+                                OR (statement_timestamp() AT TIME ZONE 'UTC')::date
+                                   BETWEEN engagement.access_starts_on AND engagement.access_ends_on)
+                           AND reviewer.member_id = $3
+                           AND reviewer.removed_at IS NULL
+                           AND ('document_versions' = ANY(engagement.restricted_export_classes)
+                                OR selected.redaction_id IS NOT NULL)
+                         ORDER BY red.id DESC
+                         LIMIT 1
+                     ) red_meta ON TRUE
+                     WHERE l.workspace_id = $1 AND l.change_id = $2
+                       AND {visible}
+                     ORDER BY l.document_id ASC"
+                ),
+                visible = reviewer_document_visible_sql("l", "$3"),
             ))
             .bind(&member.workspace_id)
             .bind(change_id)
@@ -532,8 +599,9 @@ pub async fn require_system_in_workspace(
     Ok(())
 }
 
-/// Resolves each evidence document ID to its latest version in the workspace, refusing any missing
-/// or cross-workspace document with `422 unknown_evidence_document`.
+/// Resolves each evidence document ID to its latest version in the workspace, locking the target
+/// versions `FOR SHARE`, refusing tombstoned versions with `409 evidence_tombstoned`, and refusing
+/// any missing or cross-workspace document with `422 unknown_evidence_document`.
 pub async fn resolve_evidence_documents(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -542,21 +610,44 @@ pub async fn resolve_evidence_documents(
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let resolved = sqlx::query_as::<_, (i64, i32)>(
-        "SELECT v.document_id, max(v.version) AS version
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':uploaded_documents', 0)
+         )",
+    )
+    .bind(workspace_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    let resolved = sqlx::query_as::<_, (i64, i32, bool)>(
+        "SELECT v.document_id, v.version, v.tombstoned_at IS NOT NULL AS tombstoned
          FROM evidence_document_versions v
-         WHERE v.workspace_id = $1 AND v.document_id = ANY($2)
-         GROUP BY v.document_id",
+         WHERE v.workspace_id = $1
+           AND v.document_id = ANY($2)
+           AND NOT EXISTS (
+               SELECT 1 FROM evidence_document_versions newer
+               WHERE newer.workspace_id = v.workspace_id
+                 AND newer.document_id = v.document_id
+                 AND newer.version > v.version
+           )
+         ORDER BY v.document_id ASC, v.version ASC
+         FOR SHARE OF v",
     )
     .bind(workspace_id)
     .bind(document_ids)
     .fetch_all(connection)
     .await
     .map_err(database_unavailable)?;
+    if resolved.iter().any(|(_, _, tombstoned)| *tombstoned) {
+        return Err(conflict(ErrorCode::EvidenceTombstoned));
+    }
     if resolved.len() != document_ids.len() {
         return Err(unprocessable(ErrorCode::UnknownEvidenceDocument));
     }
-    Ok(resolved)
+    Ok(resolved
+        .into_iter()
+        .map(|(doc_id, version, _)| (doc_id, version))
+        .collect())
 }
 
 #[allow(clippy::too_many_arguments)]

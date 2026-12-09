@@ -201,12 +201,16 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
         .fetch_one(&mut *verifying)
         .await
         .unwrap();
-    sqlx::query("SELECT 1 FROM github_remediations WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
-        .bind(&workspace)
-        .bind(task_id.parse::<i64>().unwrap())
-        .fetch_one(&mut *verifying)
-        .await
-        .unwrap();
+    let locked = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2)
+         ORDER BY id COLLATE \"C\" ASC FOR UPDATE",
+    )
+    .bind(&workspace)
+    .bind([failed.as_str(), passed.as_str()].as_slice())
+    .fetch_all(&mut *verifying)
+    .await
+    .unwrap();
+    assert_eq!(locked.len(), 2);
     let waiting = tokio::spawn({
         let (app, link, operator, input) =
             (app.clone(), link.clone(), operator.clone(), input.clone());
@@ -216,7 +220,7 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
         loop {
             let blocked: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
-                   AND query LIKE '%github_remediations%' AND $1=ANY(pg_blocking_pids(pid)))",
+                   AND query LIKE '%FROM checks%' AND $1=ANY(pg_blocking_pids(pid)))",
             )
             .bind(verifier_pid)
             .fetch_one(&pool)
@@ -225,20 +229,19 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
             if blocked {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("retest link should wait on the locked proof task");
-    let locked = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE NOWAIT",
+    .expect("retest link should wait on the locked checks before locking the proof task");
+    sqlx::query(
+        "SELECT 1 FROM github_remediations WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT",
     )
     .bind(&workspace)
-    .bind([failed.as_str(), passed.as_str()].as_slice())
-    .fetch_all(&mut *verifying)
+    .bind(task_id.parse::<i64>().unwrap())
+    .fetch_one(&mut *verifying)
     .await
     .unwrap();
-    assert_eq!(locked.len(), 2);
     verifying.commit().await.unwrap();
     let (status, linked) = tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
         .await

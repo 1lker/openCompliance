@@ -816,6 +816,8 @@ fn earlier_upload(bytes: &[u8]) -> Upload {
         uploaded_by: person("operator"),
         uploaded_at: Utc::now(),
         uploaded_through: None,
+        retention_due_at: None,
+        tombstoned_at: None,
     };
     Upload {
         document: Document {

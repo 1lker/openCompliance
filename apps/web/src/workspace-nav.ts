@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, InternalAuditsIcon, Iso27001IsmsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, EvidenceRetentionIcon, FrameworksIcon, InternalAuditsIcon, Iso27001IsmsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, ProwlerScansIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon, VulnerabilitiesIcon } from "./nav-icons";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
@@ -17,6 +17,7 @@ export const views = {
   "my-work": { label: "My work", href: workspaceHref("my-work") },
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
+  "evidence-retention": { label: "Evidence retention", href: workspaceHref("evidence-retention") },
   "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
   "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
   slack: { label: "Slack", href: workspaceHref("slack") },
@@ -103,6 +104,7 @@ export type View = ViewKey | "github";
  */
 const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from connected sources, documents and requests.",
+  "evidence-retention": "Retention schedules by evidence class, deletion previews, legal holds and verifiable tombstones.",
   controls: "The controls you operate, with their owners, evidence and review dates.",
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
   changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
@@ -173,6 +175,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "my-work",
     "overview",
     "evidence",
+    "evidence-retention",
     "google-workspace",
     "google-cloud",
     "slack",
@@ -253,7 +256,7 @@ export const workflowNavGroups = [
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "connectors", "connector-coverage", "tests", "prowler-scans"],
+    items: ["overview", "evidence", "evidence-retention", "connectors", "connector-coverage", "tests", "prowler-scans"],
   },
   {
     id: "controls",
@@ -289,6 +292,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
+  "evidence-retention": EvidenceRetentionIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",

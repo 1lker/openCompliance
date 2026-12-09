@@ -23,7 +23,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { engagementHref } from "./helpers";
+import { buildHandoffRecordTitles, engagementHref } from "./helpers";
 import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
 
@@ -280,6 +280,8 @@ export function EngagementPeek({
       <HandoffExportPanel
         access={access}
         engagementId={peekId}
+        restrictedExportClasses={engagement?.restrictedExportClasses}
+        recordTitles={detail ? buildHandoffRecordTitles(detail.selections, detail.documentVersions ?? []) : undefined}
         isOpen={exporting}
         onClose={() => setExporting(false)}
         onMissing={() => {

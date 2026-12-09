@@ -174,6 +174,12 @@ pub async fn list(
              LEFT JOIN check_exception_decisions d
                ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
              WHERE p.workspace_id=$1
+               AND EXISTS (
+                   SELECT 1 FROM review_evidence_receipts receipt
+                   WHERE (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
+                         (p.workspace_id,p.check_id,p.evidence_revision_digest)
+                     AND receipt.tombstoned_at IS NULL
+               )
          ), page AS (
              SELECT * FROM classified WHERE {scope}
                AND ($2::timestamptz IS NULL OR (expires_at,id,check_id COLLATE \"C\") > ($2,$3::bigint,$4::text))
@@ -207,7 +213,8 @@ pub async fn list(
                 FROM page
                 JOIN review_evidence_receipts receipt
                   ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
-                     (page.workspace_id,page.check_id,page.evidence_revision_digest)), '[]'::jsonb) AS exceptions",
+                     (page.workspace_id,page.check_id,page.evidence_revision_digest)
+                 AND receipt.tombstoned_at IS NULL), '[]'::jsonb) AS exceptions",
         owner = person_json("page.workspace_id", "page.owner_member_id"),
     ))
     .bind(&member.workspace_id)
