@@ -50,14 +50,14 @@ function SkeletonRows({ count }: { count: number }) {
 const FILTER_BAR_WIDTHS = ["7rem", "7rem", "9.5rem", "6.5rem", "8rem"] as const;
 
 /** Companion placeholder for a register's FilterBar (DESIGN.md §4.9). */
-function RegisterFilterSkeleton({ filters }: { filters: number }) {
+function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSearch: boolean }) {
   const narrow = useIsNarrow();
   const count = Math.max(0, filters);
   if (narrow) {
     return (
       <VStack gap={3} aria-hidden="true">
         <VStack gap={2}>
-          {Array.from({ length: count + 1 }, (_, index) => (
+          {Array.from({ length: count + (hasSearch ? 1 : 0) }, (_, index) => (
             <Bar key={index} height={11} />
           ))}
         </VStack>
@@ -68,7 +68,7 @@ function RegisterFilterSkeleton({ filters }: { filters: number }) {
   return (
     <HStack gap={3} wrap="wrap" vAlign="center" justify="between" aria-hidden="true">
       <HStack gap={3} wrap="wrap" vAlign="center">
-        <Skeleton width="min(100%, 16.5rem)" height="var(--size-element-md)" radius={1} />
+        {hasSearch && <Skeleton width="min(100%, 16.5rem)" height="var(--size-element-md)" radius={1} />}
         {Array.from({ length: count }, (_, index) => (
           <Skeleton
             key={index}
@@ -306,13 +306,17 @@ export function PageSkeleton({
   kind,
   label,
   rows = 5,
-  filters = 3,
+  filters,
+  hasSearch = true,
   hideHeader = false,
 }: {
   kind: PageSkeletonKind;
   label: string;
   rows?: number;
+  /** How many controls follow the search in the register's header `FilterBar`; leave it out for a register that has none there. */
   filters?: number;
+  /** Whether that `FilterBar` starts with a search field. */
+  hasSearch?: boolean;
   hideHeader?: boolean;
 }) {
   const insidePage = useIsInsidePage();
@@ -341,7 +345,7 @@ export function PageSkeleton({
   return (
     <Page
       type={pageType}
-      toolbar={kind === "register" ? <RegisterFilterSkeleton filters={filters} /> : undefined}
+      toolbar={kind === "register" && filters !== undefined ? <RegisterFilterSkeleton filters={filters} hasSearch={hasSearch} /> : undefined}
       hideHeader={hideHeader}
     >
       {body}

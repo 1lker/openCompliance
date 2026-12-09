@@ -352,6 +352,52 @@ test(
   },
 );
 
+test(
+  "Policies and Frameworks load without a filter-row placeholder in the header, as they settle without one",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    await mockSession(page);
+    await mockReadiness(page, operator);
+    const policiesRequested = deferred();
+    const policiesRelease = deferred();
+    const packsRequested = deferred();
+    const packsRelease = deferred();
+    await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+      policiesRequested.resolve();
+      await policiesRelease.promise;
+      return route.fulfill({ json: { access: operator, policies: [samplePolicy], nextBefore: null } });
+    });
+    await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+      route.fulfill({ json: { access: operator, required: [], nextAfter: null } }));
+    await page.route(/\/api\/framework-packs(?:\?|$)/, async (route) => {
+      packsRequested.resolve();
+      await packsRelease.promise;
+      return route.fulfill({ json: { access: operator, packs: [samplePack], nextBefore: null } });
+    });
+
+    const main = page.getByRole("main");
+    const headerPlaceholder = main.locator(
+      'xpath=.//div[@aria-hidden="true" and not(ancestor-or-self::*[@aria-busy="true"])]',
+    );
+
+    await page.goto("/policies");
+    await policiesRequested.promise;
+    await expect(main.getByRole("status", { name: "Loading policies" })).toBeAttached();
+    await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
+    await expect(headerPlaceholder).toHaveCount(0);
+    policiesRelease.resolve();
+    await expect(main.getByRole("table", { name: "Policies" })).toBeVisible();
+
+    await page.goto("/frameworks");
+    await packsRequested.promise;
+    await expect(main.getByRole("status", { name: "Loading frameworks" })).toBeAttached();
+    await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
+    await expect(headerPlaceholder).toHaveCount(0);
+    packsRelease.resolve();
+    await expect(page.getByText(samplePack.name)).toBeVisible();
+  },
+);
+
 test("Policies loading blocks render visibly before settling", async ({ page }) => {
   await mockSession(page);
   const policiesRequested = deferred();
