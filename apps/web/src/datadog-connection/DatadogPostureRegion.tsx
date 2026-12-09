@@ -319,9 +319,22 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
 export default function DatadogPostureRegion({ connection }: {
   connection: DatadogConnection;
 }) {
-  const { parameters, latestRun: run } = connection;
+  const { latestRun: run } = connection;
   const assessment = run && run.failure === null ? run.assessment : null;
   const completeRead = assessment !== null && hasCompleteCollection(assessment);
+  const grantedByPermission = new Map(
+    connection.permissions.map((item) => [item.permission, item.granted] as const),
+  );
+  const hasPaginationGap = assessment !== null && assessment.coverageReasons.includes("pagination_gap");
+  const indexesReadable = assessment !== null && grantedByPermission.get("logs_read_config") === true;
+  const archivesReadable = assessment !== null && grantedByPermission.get("logs_read_archives") === true;
+  const securityRulesReadable = assessment !== null
+    && grantedByPermission.get("security_monitoring_rules_read") === true
+    && (!hasPaginationGap || assessment.enabledSecurityRules > 0);
+  const monitorsReadable = assessment !== null
+    && grantedByPermission.get("monitors_read") === true
+    && (!hasPaginationGap || assessment.activeMonitorsTotal > 0);
+  const anyEndpointReadable = indexesReadable || archivesReadable || securityRulesReadable || monitorsReadable;
   const hasPartialObservations = assessment !== null && (
     assessment.indexes.length > 0
     || assessment.archives.length > 0
@@ -329,22 +342,29 @@ export default function DatadogPostureRegion({ connection }: {
     || assessment.sourcesWithoutRetention.length > 0
     || assessment.sourcesWithoutArchive.length > 0
   );
-  const showDetails = completeRead || hasPartialObservations;
+  const showDetails = completeRead || anyEndpointReadable || hasPartialObservations;
 
-  const missingSet = new Set([
-    ...connection.permissions.filter((item) => item.granted === false).map((item) => item.permission),
-    ...(assessment?.missingPermissions ?? []),
-  ]);
-
-  const indexRetentionSummary = assessment
-    ? (assessment.requiredRetentionDays !== null
+  const indexRetentionSummary = !assessment || !indexesReadable
+    ? "Not read"
+    : assessment.requiredRetentionDays !== null
       ? `${assessment.indexesMeetingRetention} of ${assessment.indexesTotal} meeting retention`
-      : countLabel(assessment.indexesTotal, "index observed", "indexes observed"))
-    : null;
+      : countLabel(assessment.indexesTotal, "index observed", "indexes observed");
 
   const archiveCountTotal = assessment
     ? assessment.workingArchives + assessment.failingArchives + assessment.unknownArchives
     : 0;
+
+  const archiveSummary = !assessment || !archivesReadable
+    ? "Not read"
+    : archiveCountTotal === 0
+      ? "None configured"
+      : `${assessment.workingArchives} of ${archiveCountTotal} working`;
+
+  const detectionSummary = !assessment || (!securityRulesReadable && !monitorsReadable)
+    ? "Not read"
+    : securityRulesReadable && monitorsReadable
+      ? countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")
+      : `${countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")} (partial)`;
 
   return (
     <Region
@@ -352,26 +372,13 @@ export default function DatadogPostureRegion({ connection }: {
       description="Log index retention, archive destinations, and active detection rules observed from Datadog in the latest run."
       actions={<Link href={testHref(DATADOG_RULE_ID)} hasUnderline>Test settings</Link>}
     >
-      <Facts placement="page" aria-label="Observed log posture summary">
-        <MetadataListItem label="Required retention">
-          {retentionDaysText(parameters.minLogRetentionDays)}
-        </MetadataListItem>
-        {completeRead && assessment && (
+      {showDetails && assessment && (
+        <Facts placement="page" aria-label="Observed log posture summary">
           <MetadataListItem label="Log indexes">{indexRetentionSummary}</MetadataListItem>
-        )}
-        {completeRead && assessment && (
-          <MetadataListItem label="Working archives">
-            {archiveCountTotal === 0
-              ? "None configured"
-              : `${assessment.workingArchives} of ${archiveCountTotal} working`}
-          </MetadataListItem>
-        )}
-        {completeRead && assessment && (
-          <MetadataListItem label="Active detection rules">
-            {countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")}
-          </MetadataListItem>
-        )}
-      </Facts>
+          <MetadataListItem label="Working archives">{archiveSummary}</MetadataListItem>
+          <MetadataListItem label="Active detection rules">{detectionSummary}</MetadataListItem>
+        </Facts>
+      )}
 
       {!showDetails || !assessment ? (
         <Text color="secondary">{notEvaluatedReason(connection)}</Text>
@@ -387,10 +394,10 @@ export default function DatadogPostureRegion({ connection }: {
           >
             {assessment.indexes.length > 0 ? (
               <LogIndexesTable indexes={assessment.indexes} />
-            ) : completeRead && !missingSet.has("logs_read_config") ? (
-              <Text color="secondary">No Datadog log indexes were returned in the latest run.</Text>
-            ) : (
+            ) : !indexesReadable ? (
               <Text color="secondary">Log indexes could not be read in the latest run.</Text>
+            ) : (
+              <Text color="secondary">No Datadog log indexes were returned by the latest run.</Text>
             )}
           </Region>
 
@@ -404,33 +411,31 @@ export default function DatadogPostureRegion({ connection }: {
           >
             {assessment.archives.length > 0 ? (
               <LogArchivesTable archives={assessment.archives} />
-            ) : completeRead && !missingSet.has("logs_read_archives") ? (
-              <Text color="secondary">No Datadog log archives are configured.</Text>
-            ) : (
+            ) : !archivesReadable ? (
               <Text color="secondary">Log archives could not be read in the latest run.</Text>
+            ) : (
+              <Text color="secondary">No Datadog log archives are configured.</Text>
             )}
           </Region>
 
           <Region
             level={3}
             title="Detection rules and log monitors"
-            meta={completeRead
+            meta={securityRulesReadable && monitorsReadable
               ? countLabel(assessment.enabledDetectionRulesTotal, "active rule", "active rules")
               : undefined}
             description="Enabled Cloud SIEM security detection rules and active log, audit, or SIEM alert monitors."
           >
-            {(completeRead || assessment.detectionRules.length > 0) && (
+            {(securityRulesReadable || monitorsReadable || assessment.detectionRules.length > 0) && (
               <Facts placement="page" aria-label="Detection rule breakdown">
                 <MetadataListItem label="Cloud SIEM rules">
-                  {missingSet.has("security_monitoring_rules_read") || assessment.coverageReasons.includes("out_of_licence")
-                    ? "Not read"
-                    : `${assessment.enabledSecurityRules} enabled`}
+                  {securityRulesReadable ? `${assessment.enabledSecurityRules} enabled` : "Not read"}
                 </MetadataListItem>
                 <MetadataListItem label="Log alert monitors">
-                  {missingSet.has("monitors_read") ? "Not read" : `${assessment.activeLogMonitors} active`}
+                  {monitorsReadable ? `${assessment.activeLogMonitors} active` : "Not read"}
                 </MetadataListItem>
                 <MetadataListItem label="All active monitors">
-                  {missingSet.has("monitors_read") ? "Not read" : String(assessment.activeMonitorsTotal)}
+                  {monitorsReadable ? String(assessment.activeMonitorsTotal) : "Not read"}
                 </MetadataListItem>
                 <MetadataListItem label="Severities">
                   {severitySummary(assessment.severityCounts)}
@@ -439,13 +444,16 @@ export default function DatadogPostureRegion({ connection }: {
             )}
             {assessment.detectionRules.length > 0 ? (
               <DetectionRulesTable rules={assessment.detectionRules} />
-            ) : completeRead
-              && !missingSet.has("security_monitoring_rules_read")
-              && !missingSet.has("monitors_read") ? (
-                <Text color="secondary">No enabled Cloud SIEM detection rules or active log monitors were found.</Text>
-              ) : (
-                <Text color="secondary">Detection rules or monitors could not be read completely in the latest run.</Text>
-              )}
+            ) : !securityRulesReadable && !monitorsReadable ? (
+              <Text color="secondary">Detection rules and monitors could not be read in the latest run.</Text>
+            ) : !securityRulesReadable || !monitorsReadable ? (
+              <Text color="secondary">
+                No enabled detection rules were read from the available endpoint; another detection endpoint could not
+                be read in the latest run.
+              </Text>
+            ) : (
+              <Text color="secondary">No enabled Cloud SIEM detection rules or active log monitors were found.</Text>
+            )}
           </Region>
 
           {(assessment.sourcesWithoutRetention.length > 0 || assessment.sourcesWithoutArchive.length > 0) && (

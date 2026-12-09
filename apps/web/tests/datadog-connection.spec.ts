@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DatadogConnection } from "../src/datadog-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -42,11 +42,20 @@ const defaultPermissions: DatadogConnection["permissions"] = [
   },
 ];
 
-function grantedPermissions(denied: ReadonlySet<string> = new Set()): DatadogConnection["permissions"] {
+function grantedPermissions(
+  denied: ReadonlySet<string> = new Set(),
+  unchecked: ReadonlySet<string> = new Set(),
+): DatadogConnection["permissions"] {
   return defaultPermissions.map((item) => ({
     ...item,
-    granted: denied.has(item.permission) ? false : true,
+    granted: denied.has(item.permission) ? false : unchecked.has(item.permission) ? null : true,
   }));
+}
+
+function factValue(container: Locator, label: string): Locator {
+  return container
+    .locator("dt", { hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
 }
 
 function baseConnection(overrides: Partial<DatadogConnection> = {}): DatadogConnection {
@@ -292,6 +301,7 @@ test("renders connected pass state with site, retention, tests, indexes, archive
   // Observed log posture: indexes (Standard, Flex Logs, effective), archives, detection rules & severity breakdown.
   const postureRegion = page.getByRole("region", { name: "Observed log posture" });
   await expect(postureRegion.getByRole("link", { name: "Test settings" })).toHaveAttribute("href", ruleHref);
+  await expect(postureRegion.locator("dt", { hasText: /^Required retention$/ })).toHaveCount(0);
 
   const indexesTable = page.getByRole("table", { name: "Datadog log indexes" });
   const mainIndexRow = indexesTable.getByRole("row").filter({ hasText: "main" });
@@ -630,6 +640,7 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
   // 3. Out-of-licence banner surfaces unlicensed Datadog product cleanly (e.g. Cloud SIEM 404 while monitors succeeded).
   state = passingConnection({
     health: "degraded",
+    permissions: grantedPermissions(new Set(), new Set(["security_monitoring_rules_read"])),
     latestRun: {
       ...passingConnection().latestRun!,
       outcome: "insufficient_evidence",
@@ -657,8 +668,69 @@ test("surfaces unset retention setting link, missing permission, out_of_licence,
   await page.reload();
   const licenceBanner = pageMainStatuses(page).first();
   await expect(licenceBanner).toContainText(/Cloud SIEM|Log Management/i);
-  await expect(page.locator('[aria-label="Detection rule breakdown"]')).toContainText("Not read");
-  await expect(page.locator('[aria-label="Detection rule breakdown"]')).toContainText("1 active");
+  const licenceBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(licenceBreakdown, "Cloud SIEM rules")).toHaveText("Not read");
+  await expect(factValue(licenceBreakdown, "Log alert monitors")).toHaveText("1 active");
+
+  // 3b. Per-endpoint readability on partial runs: unreadable indexes/monitors show "could not be read" / "Not read"
+  // while readable archives (empty) and readable Cloud SIEM rules keep their true observed counts.
+  state = passingConnection({
+    health: "degraded",
+    permissions: grantedPermissions(new Set(), new Set(["logs_read_config", "monitors_read"])),
+    latestRun: {
+      ...passingConnection().latestRun!,
+      outcome: "insufficient_evidence",
+      assessment: {
+        ...passingConnection().latestRun!.assessment,
+        outcome: "insufficient_evidence",
+        coverage: "partial",
+        coverageReasons: ["out_of_licence", "source_unavailable"],
+        indexesTotal: 0,
+        indexesMeetingRetention: 0,
+        indexesShortRetention: 0,
+        indexesWithoutRetention: 0,
+        indexes: [],
+        workingArchives: 0,
+        failingArchives: 0,
+        unknownArchives: 0,
+        archives: [],
+        enabledSecurityRules: 1,
+        activeLogMonitors: 0,
+        activeMonitorsTotal: 0,
+        enabledDetectionRulesTotal: 1,
+        severityCounts: {
+          critical: 1,
+          high: 0,
+          medium: 0,
+          low: 0,
+          info: 0,
+          other: 0,
+        },
+        detectionRules: [
+          {
+            id: "sec-1",
+            name: "Unauthorized IAM modification",
+            ruleType: "log_detection",
+            source: "security_monitoring",
+            highestSeverity: "critical",
+            severities: ["critical"],
+          },
+        ],
+        sourcesWithoutRetention: [],
+        sourcesWithoutArchive: [],
+      },
+    },
+  });
+  await page.reload();
+  const partialIndexes = page.getByRole("region", { name: "Log indexes" });
+  await expect(partialIndexes).toContainText("could not be read");
+  const partialArchives = page.getByRole("region", { name: "Log archives" });
+  await expect(partialArchives).toContainText("No Datadog log archives are configured.");
+  await expect(partialArchives).not.toContainText("could not be read");
+  const partialBreakdown = page.locator('[aria-label="Detection rule breakdown"]');
+  await expect(factValue(partialBreakdown, "Cloud SIEM rules")).toHaveText("1 enabled");
+  await expect(factValue(partialBreakdown, "Log alert monitors")).toHaveText("Not read");
+  await expect(factValue(partialBreakdown, "All active monitors")).toHaveText("Not read");
 
   // 4. Credentials refused banner names both server key file settings.
   state = passingConnection({

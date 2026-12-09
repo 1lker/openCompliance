@@ -73,6 +73,11 @@ pub(crate) const SECURITY_RULES_PAGE_SIZE: usize = 100;
 /// (`https://docs.datadoghq.com/api/latest/monitors/get-all-monitors.md`, read 2026-12-08).
 pub(crate) const MONITORS_PAGE_SIZE: usize = 100;
 
+/// Largest integer representable exactly in IEEE 754 double precision (`Number.MAX_SAFE_INTEGER`,
+/// `2^53 - 1`), matching the frontend's `isNonNegativeSafeInteger` decoder in
+/// `apps/web/src/shared/decoders.ts`.
+const MAX_SAFE_JSON_INTEGER: i64 = (1i64 << 53) - 1;
+
 /// Validates an operator-configured `OPEN_COMPLIANCE_DATADOG_SITE` value against the nine official
 /// Datadog site parameters and returns `(canonical_site, site_label, api_origin)`.
 ///
@@ -465,6 +470,16 @@ fn extract_severities(
             .then_with(|| a.cmp(b))
     });
     unique
+}
+
+fn parse_retention_days(raw: Option<i64>) -> Result<Option<u64>, SourceError> {
+    match raw {
+        None => Ok(None),
+        Some(days) if !(0..=MAX_SAFE_JSON_INTEGER).contains(&days) => {
+            Err(SourceError::InvalidResponse)
+        }
+        Some(days) => Ok(Some(days.unsigned_abs())),
+    }
 }
 
 fn parse_archive_state(raw: Option<&str>) -> ArchiveState {
@@ -924,33 +939,26 @@ impl Datadog {
             };
         };
         let mut items = Vec::with_capacity(raw_indexes.len());
+        let mut seen_names = HashSet::with_capacity(raw_indexes.len());
         for raw in raw_indexes {
             let name = raw.name.trim();
-            if name.is_empty() {
+            if name.is_empty() || !seen_names.insert(name.to_owned()) {
                 return Listing {
                     items: Vec::new(),
                     error: Some(SourceError::InvalidResponse),
                 };
             }
-            let standard = match raw.num_retention_days {
-                Some(days) if days < 0 => {
-                    return Listing {
-                        items: Vec::new(),
-                        error: Some(SourceError::InvalidResponse),
-                    };
-                }
-                Some(days) => Some(days.unsigned_abs()),
-                None => None,
+            let Ok(standard) = parse_retention_days(raw.num_retention_days) else {
+                return Listing {
+                    items: Vec::new(),
+                    error: Some(SourceError::InvalidResponse),
+                };
             };
-            let flex = match raw.num_flex_logs_retention_days {
-                Some(days) if days < 0 => {
-                    return Listing {
-                        items: Vec::new(),
-                        error: Some(SourceError::InvalidResponse),
-                    };
-                }
-                Some(days) => Some(days.unsigned_abs()),
-                None => None,
+            let Ok(flex) = parse_retention_days(raw.num_flex_logs_retention_days) else {
+                return Listing {
+                    items: Vec::new(),
+                    error: Some(SourceError::InvalidResponse),
+                };
             };
             let filter_query = raw
                 .filter
@@ -1004,9 +1012,10 @@ impl Datadog {
             };
         };
         let mut items = Vec::with_capacity(raw_archives.len());
+        let mut seen_ids = HashSet::with_capacity(raw_archives.len());
         for raw in raw_archives {
             let id = raw.id.trim();
-            if id.is_empty() {
+            if id.is_empty() || !seen_ids.insert(id.to_owned()) {
                 return Listing {
                     items: Vec::new(),
                     error: Some(SourceError::InvalidResponse),
@@ -1136,9 +1145,9 @@ impl Datadog {
             let page_len = raw_rules.len();
             for raw in raw_rules {
                 let id = raw.id.trim();
-                if id.is_empty() {
+                if id.is_empty() || !seen_ids.insert(id.to_owned()) {
                     return Listing {
-                        items,
+                        items: if first { Vec::new() } else { items },
                         error: Some(if first {
                             SourceError::InvalidResponse
                         } else {
@@ -1146,13 +1155,6 @@ impl Datadog {
                         }),
                     };
                 }
-                if !first && seen_ids.contains(id) {
-                    return Listing {
-                        items,
-                        error: Some(SourceError::PaginationGap),
-                    };
-                }
-                seen_ids.insert(id.to_owned());
                 let name = raw
                     .name
                     .as_deref()
@@ -1249,13 +1251,16 @@ impl Datadog {
             };
             let page_len = raw_monitors.len();
             for raw in raw_monitors {
-                if !first && seen_ids.contains(&raw.id) {
+                if !seen_ids.insert(raw.id) {
                     return Listing {
-                        items,
-                        error: Some(SourceError::PaginationGap),
+                        items: if first { Vec::new() } else { items },
+                        error: Some(if first {
+                            SourceError::InvalidResponse
+                        } else {
+                            SourceError::PaginationGap
+                        }),
                     };
                 }
-                seen_ids.insert(raw.id);
                 let name = raw
                     .name
                     .as_deref()

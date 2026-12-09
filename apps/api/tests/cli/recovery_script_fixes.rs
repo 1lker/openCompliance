@@ -584,6 +584,7 @@ fn looks_like_secret_var(name: &str) -> bool {
         || name.contains("PRIVATE_KEY")
         || name.contains("SIGNING_KEY")
         || name.contains("API_KEY")
+        || name.contains("APP_KEY")
         || name.contains("TOKEN")
         || name.contains("CREDENTIAL")
         || name.contains("CERTIFICATE")
@@ -666,6 +667,7 @@ fn scan_rust_source_for_secrets(source: &str, out: &mut BTreeSet<String>) {
                         | "CERTIFICATE_FILE"
                         | "PRIVATE_KEY"
                         | "PRIVATE_KEY_FILE"
+                        | "APP_KEY_FILE"
                 ) || lit.ends_with("_SECRET")
                     || lit.ends_with("_SECRET_FILE")
                     || lit.ends_with("_TOKEN")
@@ -674,7 +676,8 @@ fn scan_rust_source_for_secrets(source: &str, out: &mut BTreeSet<String>) {
                     || lit.ends_with("_PRIVATE_KEY_FILE")
                     || lit.ends_with("_PASSWORD_FILE")
                     || lit.ends_with("_CERTIFICATE_FILE")
-                    || lit.ends_with("_CREDENTIALS_FILE");
+                    || lit.ends_with("_CREDENTIALS_FILE")
+                    || lit.ends_with("_APP_KEY_FILE");
                 if is_secret_suffix {
                     let full = format!("{prefix}{lit}");
                     if looks_like_secret_var(&full) {

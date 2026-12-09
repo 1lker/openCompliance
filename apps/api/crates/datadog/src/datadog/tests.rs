@@ -1063,3 +1063,671 @@ async fn unreadable_empty_or_symlink_secret_files_fail_closed_and_never_log_secr
     assert!(!logs.contains(API_KEY), "logs leaked API_KEY");
     assert!(!logs.contains(APP_KEY), "logs leaked APP_KEY");
 }
+
+#[test]
+fn portable_export_caps_large_scoped_archive_queries_and_long_index_names_within_64kib() {
+    let observed_at = DateTime::parse_from_rfc3339("2026-12-09T12:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let settings = settings_with(Some(90));
+
+    // (a) 25 scoped working archives with 4 KiB multi-byte UTF-8 queries fit within 64 KiB and
+    // include the `, and 5 more` truncation suffix.
+    let utf8_pad = "ü".repeat(2_048);
+    let scoped_archives: Vec<LogArchive> = (0..25)
+        .map(|idx| LogArchive {
+            id: format!("arch-{idx:02}"),
+            name: format!("Scoped Archive {idx:02}"),
+            destination_type: "s3".to_owned(),
+            destination_target: "s3://northwind-logs".to_owned(),
+            query: format!("service:svc-{idx:02} {utf8_pad}"),
+            state: ArchiveState::Working,
+        })
+        .collect();
+    let scoped_inputs = Inputs {
+        observed_at,
+        indexes: vec![LogIndex {
+            name: "main".to_owned(),
+            filter_query: Some("*".to_owned()),
+            standard_retention_days: Some(90),
+            flex_retention_days: None,
+            is_rate_limited: false,
+        }],
+        indexes_error: None,
+        archives: scoped_archives,
+        archives_error: None,
+        security_rules: vec![SecurityRule {
+            id: "rule-1".to_owned(),
+            name: "Rule 1".to_owned(),
+            is_enabled: true,
+            is_deleted: false,
+            is_default: true,
+            rule_type: "log_detection".to_owned(),
+            severities: vec!["high".to_owned()],
+        }],
+        security_rules_error: None,
+        monitors: Vec::new(),
+        monitors_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let scoped_receipt = Receipt::new(scoped_inputs, &settings);
+    let scoped_check = result(
+        WORKSPACE,
+        "datadoghq.com",
+        "Datadog (US1)",
+        &scoped_receipt.inputs,
+        &scoped_receipt.assessment,
+        &settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &scoped_check));
+    let archives_obs = scoped_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "log-archives")
+        .unwrap();
+    assert!(
+        archives_obs.detail.contains(", and 5 more"),
+        "{}",
+        archives_obs.detail
+    );
+    assert!(
+        archives_obs.detail.contains("...`"),
+        "{}",
+        archives_obs.detail
+    );
+    assert_eq!(
+        portable_bundle(&scoped_check)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Passed
+    );
+
+    // (b) 20 unretained and unarchived indexes with 4 KiB names fit within 64 KiB and verify.
+    let long_suffix = "a".repeat(4_096);
+    let long_indexes: Vec<LogIndex> = (0..20)
+        .map(|idx| LogIndex {
+            name: format!("idx-{idx:02}-{long_suffix}"),
+            filter_query: Some("*".to_owned()),
+            standard_retention_days: None,
+            flex_retention_days: None,
+            is_rate_limited: false,
+        })
+        .collect();
+    let long_inputs = Inputs {
+        observed_at,
+        indexes: long_indexes,
+        indexes_error: None,
+        archives: Vec::new(),
+        archives_error: None,
+        security_rules: vec![SecurityRule {
+            id: "rule-1".to_owned(),
+            name: "Rule 1".to_owned(),
+            is_enabled: true,
+            is_deleted: false,
+            is_default: true,
+            rule_type: "log_detection".to_owned(),
+            severities: vec!["high".to_owned()],
+        }],
+        security_rules_error: None,
+        monitors: Vec::new(),
+        monitors_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let long_receipt = Receipt::new(long_inputs, &settings);
+    let long_check = result(
+        WORKSPACE,
+        "datadoghq.com",
+        "Datadog (US1)",
+        &long_receipt.inputs,
+        &long_receipt.assessment,
+        &settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &long_check));
+    assert_eq!(
+        portable_bundle(&long_check)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+
+    // (c) Defensive compact-facts fallback guarantees `portable::fits` even when `keeping(0)`
+    // exceeds 64 KiB, preserving judged inputs and offline replay.
+    let wide_target = "t".repeat(29_500);
+    let compact_check = result(
+        WORKSPACE,
+        "datadoghq.com",
+        &wide_target,
+        &long_receipt.inputs,
+        &long_receipt.assessment,
+        &settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &compact_check));
+    let no_ret_obs = compact_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "sources-without-retention")
+        .unwrap();
+    assert!(
+        no_ret_obs
+            .detail
+            .contains("the run's receipt holds the full list"),
+        "{}",
+        no_ret_obs.detail
+    );
+    assert_eq!(
+        portable_bundle(&compact_check)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn duplicate_identifiers_fail_closed_across_all_four_endpoints() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // Duplicate index names (7d failing then 90d passing) must fail closed, never pass.
+    server.serve_passing();
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [
+                log_index("main", Some(7), None, "*"),
+                log_index(" main ", Some(90), None, "*")
+            ]
+        }))],
+    );
+    let dup_idx = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        dup_idx.receipt.inputs.indexes_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert!(dup_idx.receipt.inputs.indexes.is_empty());
+    assert_eq!(
+        dup_idx.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Duplicate archive IDs (FAILING then WORKING) must fail closed, never pass.
+    server.serve_passing();
+    server.set(
+        ARCHIVES_PATH,
+        vec![Page::ok(json!({
+            "data": [
+                log_archive("arch-1", "Broken", "*", "FAILING"),
+                log_archive("arch-1", "Healthy", "*", "WORKING")
+            ]
+        }))],
+    );
+    let dup_arch = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        dup_arch.receipt.inputs.archives_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert!(dup_arch.receipt.inputs.archives.is_empty());
+    assert_eq!(
+        dup_arch.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Page-0 duplicate security rule ID must return InvalidResponse, never pass.
+    server.serve_passing();
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            vec![
+                security_rule("rule-dup", "Disabled", false, false, "log_detection", "low"),
+                security_rule("rule-dup", "Enabled", true, false, "log_detection", "high"),
+            ],
+            Some(2),
+            Some(2),
+        ))],
+    );
+    let dup_rule = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        dup_rule.receipt.inputs.security_rules_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert!(dup_rule.receipt.inputs.security_rules.is_empty());
+    assert_eq!(
+        dup_rule.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Page-0 duplicate monitor ID must return InvalidResponse, never pass.
+    server.serve_passing();
+    let mon_metric = monitor(101, "Metric", "metric alert", Some(3), json!({}));
+    let mon_log = monitor(101, "Log", "log alert", Some(2), json!({}));
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::ok(json!([mon_metric, mon_log]))],
+    );
+    let dup_mon = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        dup_mon.receipt.inputs.monitors_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert!(dup_mon.receipt.inputs.monitors.is_empty());
+    assert_eq!(
+        dup_mon.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn retention_days_enforces_js_safe_integer_bound_and_handles_null_or_zero() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // Large safe JSON integer is accepted.
+    server.serve_passing();
+    let large_safe = 999_999_999_999_999i64;
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [log_index("main", Some(large_safe), None, "*")]
+        }))],
+    );
+    let safe = observe(&config, &settings, deadline()).await;
+    assert_eq!(safe.receipt.inputs.indexes_error, None);
+    assert_eq!(safe.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        safe.receipt.assessment.indexes[0].effective_retention_days,
+        Some(999_999_999_999_999)
+    );
+
+    // `i64::MAX` exceeds JS `Number.MAX_SAFE_INTEGER` and is rejected as InvalidResponse.
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [log_index("main", Some(i64::MAX), None, "*")]
+        }))],
+    );
+    let unsafe_std = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        unsafe_std.receipt.inputs.indexes_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        unsafe_std.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [log_index("main", Some(90), Some(i64::MAX), "*")]
+        }))],
+    );
+    let unsafe_flex = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        unsafe_flex.receipt.inputs.indexes_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(
+        unsafe_flex.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Flex-only retention (`num_retention_days: null`, `num_flex_logs_retention_days: 90`) passes.
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [log_index("main", None, Some(90), "*")]
+        }))],
+    );
+    let flex_only = observe(&config, &settings, deadline()).await;
+    assert_eq!(flex_only.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        flex_only.receipt.assessment.indexes[0].effective_retention_days,
+        Some(90)
+    );
+    assert_eq!(
+        flex_only.receipt.assessment.indexes[0].standing,
+        IndexStanding::MeetsRetention
+    );
+
+    // Zero retention (`num_retention_days: 0`) evaluates as NoRetention and fails.
+    server.set(
+        INDEXES_PATH,
+        vec![Page::ok(json!({
+            "indexes": [log_index("main", Some(0), None, "*")]
+        }))],
+    );
+    let zero_ret = observe(&config, &settings, deadline()).await;
+    assert_eq!(zero_ret.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(zero_ret.receipt.assessment.indexes_without_retention, 1);
+    assert_eq!(
+        zero_ret.receipt.assessment.indexes[0].standing,
+        IndexStanding::NoRetention
+    );
+}
+
+#[tokio::test]
+async fn archive_and_detection_parsing_edge_cases() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture(WORKSPACE, server.origin.clone(), api_file, app_file);
+    let settings = settings_with(Some(90));
+    let deadline = || Instant::now() + Duration::from_secs(5);
+
+    // Archive: `destination: null`, unknown destination type, mixed-case `"working"`, and
+    // `1 WORKING + 1 FAILING` (passes).
+    server.serve_passing();
+    server.set(
+        ARCHIVES_PATH,
+        vec![Page::ok(json!({
+            "data": [
+                {
+                    "id": "arch-null-dest",
+                    "type": "archives",
+                    "attributes": {
+                        "name": "Null Dest Working",
+                        "query": "*",
+                        "state": "working",
+                        "destination": null
+                    }
+                },
+                {
+                    "id": "arch-custom-fail",
+                    "type": "archives",
+                    "attributes": {
+                        "name": "Custom Failing",
+                        "query": "env:prod",
+                        "state": "FAILING",
+                        "destination": {
+                            "type": "custom_vault",
+                            "bucket": "vault-1"
+                        }
+                    }
+                }
+            ]
+        }))],
+    );
+    let mixed_arch = observe(&config, &settings, deadline()).await;
+    assert_eq!(mixed_arch.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(mixed_arch.receipt.assessment.working_archives, 1);
+    assert_eq!(mixed_arch.receipt.assessment.failing_archives, 1);
+    let null_dest = mixed_arch
+        .receipt
+        .assessment
+        .archives
+        .iter()
+        .find(|archive| archive.id == "arch-null-dest")
+        .unwrap();
+    assert_eq!(null_dest.state, ArchiveState::Working);
+    assert_eq!(null_dest.destination_type, "unknown");
+    assert_eq!(null_dest.destination_target, "");
+    let custom_dest = mixed_arch
+        .receipt
+        .assessment
+        .archives
+        .iter()
+        .find(|archive| archive.id == "arch-custom-fail")
+        .unwrap();
+    assert_eq!(custom_dest.destination_type, "custom_vault");
+    assert_eq!(custom_dest.destination_target, "vault-1");
+
+    // `0 WORKING + 1 FAILING + 1 UNKNOWN` must be InsufficientEvidence (never Failed or Passed).
+    server.set(
+        ARCHIVES_PATH,
+        vec![Page::ok(json!({
+            "data": [
+                log_archive("arch-f", "Failing", "*", "FAILING"),
+                log_archive("arch-u", "Unknown", "*", "UNKNOWN")
+            ]
+        }))],
+    );
+    let fail_and_unknown = observe(&config, &settings, deadline()).await;
+    assert_eq!(
+        fail_and_unknown.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(fail_and_unknown.receipt.assessment.working_archives, 0);
+    assert_eq!(fail_and_unknown.receipt.assessment.failing_archives, 1);
+    assert_eq!(fail_and_unknown.receipt.assessment.unknown_archives, 1);
+    let check = result(
+        WORKSPACE,
+        "datadoghq.com",
+        "Datadog (US1)",
+        &fail_and_unknown.receipt.inputs,
+        &fail_and_unknown.receipt.assessment,
+        &settings,
+        fail_and_unknown.started_at,
+    );
+    assert_eq!(
+        portable_bundle(&check)
+            .replay_judged([RULE], &[JUDGE])
+            .unwrap()
+            .outcome,
+        ContractOutcome::InsufficientEvidence
+    );
+
+    // `security_monitoring/rules` with `total_count: 150, total_filtered_count: 100` stops cleanly
+    // after page 0 without requesting page 1.
+    server.serve_passing();
+    let hundred_rules: Vec<Value> = (0..100)
+        .map(|idx| {
+            security_rule(
+                &format!("rule-{idx:03}"),
+                &format!("Rule {idx:03}"),
+                true,
+                false,
+                "log_detection",
+                "medium",
+            )
+        })
+        .collect();
+    let sec_page_1 = "/api/v2/security_monitoring/rules?page%5Bsize%5D=100&page%5Bnumber%5D=1";
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            hundred_rules.clone(),
+            Some(150),
+            Some(100),
+        ))],
+    );
+    server.set(
+        sec_page_1,
+        vec![Page::json_status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "errors": ["should not fetch page 1"] }),
+        )],
+    );
+    let filtered = observe(&config, &settings, deadline()).await;
+    assert_eq!(filtered.receipt.inputs.security_rules_error, None);
+    assert_eq!(filtered.receipt.assessment.enabled_security_rules, 100);
+    assert_eq!(filtered.receipt.assessment.outcome, Outcome::Passed);
+
+    // Omitted `meta.page` on exact 100-item page 0 + empty page 1 finishes cleanly.
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(json!({ "data": hundred_rules }))],
+    );
+    server.set(sec_page_1, vec![Page::ok(json!({ "data": [] }))]);
+    let no_meta = observe(&config, &settings, deadline()).await;
+    assert_eq!(no_meta.receipt.inputs.security_rules_error, None);
+    assert_eq!(no_meta.receipt.assessment.enabled_security_rules, 100);
+
+    // `isEnabled: true, isDeleted: true` is excluded; `thirdPartyCases` severity is extracted.
+    server.set(MONITORS_FIRST_PAGE, vec![Page::ok(json!([]))]);
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(
+            vec![
+                security_rule(
+                    "rule-del",
+                    "Deleted rule",
+                    true,
+                    true,
+                    "log_detection",
+                    "critical",
+                ),
+                json!({
+                    "id": "rule-third-party",
+                    "name": "Third-party rule",
+                    "isEnabled": true,
+                    "isDeleted": false,
+                    "isDefault": false,
+                    "type": "log_detection",
+                    "cases": [],
+                    "thirdPartyCases": [{ "status": "high" }]
+                }),
+            ],
+            Some(2),
+            Some(2),
+        ))],
+    );
+    let third_party = observe(&config, &settings, deadline()).await;
+    assert_eq!(third_party.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(third_party.receipt.assessment.enabled_security_rules, 1);
+    assert_eq!(third_party.receipt.assessment.severity_counts.critical, 0);
+    assert_eq!(third_party.receipt.assessment.severity_counts.high, 1);
+    assert_eq!(
+        third_party.receipt.assessment.detection_rules[0]
+            .highest_severity
+            .as_deref(),
+        Some("high")
+    );
+
+    // Monitor: scoped mute `{"env:prod": null}` remains active, uppercase `"LOG ALERT"` matches,
+    // and non-null `deleted` string or integer values are excluded.
+    server.set(
+        SECURITY_RULES_FIRST_PAGE,
+        vec![Page::ok(security_rules_page(vec![], Some(0), Some(0)))],
+    );
+    let active_scoped = monitor(
+        301,
+        "Scoped mute log alert",
+        "LOG ALERT",
+        Some(2),
+        json!({ "env:prod": null }),
+    );
+    server.set(
+        MONITORS_FIRST_PAGE,
+        vec![Page::ok(json!([
+            active_scoped,
+            {
+                "id": 302,
+                "name": "Deleted string timestamp",
+                "type": "log alert",
+                "overall_state": "OK",
+                "priority": 1,
+                "deleted": "2026-12-01T00:00:00Z",
+                "draft_status": "published",
+                "options": { "silenced": {} }
+            },
+            {
+                "id": 303,
+                "name": "Deleted epoch integer",
+                "type": "log alert",
+                "overall_state": "OK",
+                "priority": 1,
+                "deleted": 1_764_547_200,
+                "draft_status": "published",
+                "options": { "silenced": {} }
+            }
+        ]))],
+    );
+    let mon_edge = observe(&config, &settings, deadline()).await;
+    assert_eq!(mon_edge.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(mon_edge.receipt.assessment.active_log_monitors, 1);
+    assert_eq!(mon_edge.receipt.assessment.active_monitors_total, 1);
+}
+
+#[tokio::test]
+async fn partial_401_and_ratelimit_reset_header_edge_cases() {
+    let server = FakeDatadog::start().await;
+    let (_dir, api_file, app_file) = key_files();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        server.origin.clone(),
+        api_file,
+        app_file,
+        Duration::from_millis(20),
+    );
+    let settings = settings_with(Some(90));
+
+    // HTTP 401 on 1 resource endpoint while 3 return 200 marks health Revoked with empty
+    // missing_permissions.
+    server.serve_passing();
+    server.set(
+        ARCHIVES_PATH,
+        vec![Page::json_status(
+            StatusCode::UNAUTHORIZED,
+            json!({ "errors": ["Invalid Application key"] }),
+        )],
+    );
+    let partial_401 = observe(&config, &settings, Instant::now() + Duration::from_secs(5)).await;
+    assert_eq!(partial_401.failure, None);
+    assert_eq!(partial_401.health.state, HealthState::Revoked);
+    assert_eq!(partial_401.health.reason, None);
+    assert!(partial_401.receipt.assessment.missing_permissions.is_empty());
+    assert_eq!(
+        partial_401.receipt.inputs.archives_error,
+        Some(SourceError::Authentication)
+    );
+    assert_eq!(
+        partial_401.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // `X-RateLimit-Reset: 0` falls back to exponential backoff (does not spin at 0ms) and recovers.
+    server.serve_passing();
+    server.set(
+        INDEXES_PATH,
+        vec![
+            Page::json_status(
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({ "errors": ["Rate limit exceeded"] }),
+            )
+            .header("X-RateLimit-Reset", "0"),
+            Page::ok(json!({
+                "indexes": [log_index("main", Some(90), None, "*")]
+            })),
+        ],
+    );
+    let backoff_start = Instant::now();
+    let zero_reset = observe(&config, &settings, Instant::now() + Duration::from_secs(5)).await;
+    assert_eq!(zero_reset.receipt.assessment.outcome, Outcome::Passed);
+    assert!(
+        backoff_start.elapsed() >= Duration::from_millis(15),
+        "expected exponential backoff fallback on X-RateLimit-Reset: 0"
+    );
+
+    // `X-RateLimit-Reset: 999999` exceeds the run deadline and returns RateLimited immediately.
+    server.serve_passing();
+    let huge_reset_page = Page::json_status(
+        StatusCode::TOO_MANY_REQUESTS,
+        json!({ "errors": ["Rate limit exceeded"] }),
+    )
+    .header("X-RateLimit-Reset", "999999");
+    server.set(INDEXES_PATH, vec![huge_reset_page]);
+    let huge_start = Instant::now();
+    let huge_reset = observe(&config, &settings, Instant::now() + Duration::from_secs(10)).await;
+    assert!(
+        huge_start.elapsed() < Duration::from_secs(2),
+        "must not sleep past deadline on X-RateLimit-Reset: 999999"
+    );
+    assert_eq!(
+        huge_reset.receipt.inputs.indexes_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        huge_reset.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+}

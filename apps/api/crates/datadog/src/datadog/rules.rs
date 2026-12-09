@@ -55,6 +55,10 @@ pub const MIN_LOG_RETENTION_DAYS_PARAMETER: &str = "minLogRetentionDays";
 /// well within `portable::MAX_BYTES` even for large organizations.
 const MAX_SUMMARY_NAMES: usize = 20;
 
+/// Maximum UTF-8 bytes kept from a single source name or archive query interpolated into a summary
+/// observation so bounded lists stay concise and never bloat portable bundles.
+const MAX_SUMMARY_ITEM_BYTES: usize = 160;
+
 pub const RULE: RuleIdentity = RuleIdentity {
     id: RULE_ID,
     version: RULE_VERSION,
@@ -1128,13 +1132,41 @@ fn source_error_detail(endpoint: &str, permission: &str, error: SourceError) -> 
     }
 }
 
-fn bounded_name_list(names: &[String]) -> String {
-    if names.len() <= MAX_SUMMARY_NAMES {
-        return names.join(", ");
+fn truncate_summary_item(value: &str) -> String {
+    if value.len() <= MAX_SUMMARY_ITEM_BYTES {
+        return value.to_owned();
     }
-    let head = names[..MAX_SUMMARY_NAMES].join(", ");
-    let extra = names.len() - MAX_SUMMARY_NAMES;
+    let end = value.floor_char_boundary(MAX_SUMMARY_ITEM_BYTES);
+    format!("{}...", &value[..end])
+}
+
+fn bounded_list<I, S>(items: I, total: usize, backticked: bool) -> String
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let head = items
+        .into_iter()
+        .take(MAX_SUMMARY_NAMES)
+        .map(|item| {
+            let clipped = truncate_summary_item(item.as_ref());
+            if backticked {
+                format!("`{clipped}`")
+            } else {
+                clipped
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    if total <= MAX_SUMMARY_NAMES {
+        return head;
+    }
+    let extra = total - MAX_SUMMARY_NAMES;
     format!("{head}, and {extra} more")
+}
+
+fn bounded_name_list(names: &[String]) -> String {
+    bounded_list(names, names.len(), false)
 }
 
 fn has_catch_all_working_archive(archives: &[ArchiveFinding]) -> bool {
@@ -1236,25 +1268,12 @@ fn detail_observation(item: &DetailItem<'_>, observed_at: DateTime<Utc>) -> Obse
     }
 }
 
-/// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)`,
-/// `.with_settings(...)`, and `.with_blocking_settings(...)`, and binary-searching listed detail
-/// observations so the export always fits within `portable::MAX_BYTES` (64 KiB).
-#[allow(clippy::too_many_arguments)]
-pub fn result(
-    workspace: &str,
-    target_id: &str,
-    target_name: &str,
+fn summary_facts(
     inputs: &Inputs,
     assessment: &Assessment,
-    settings: &Settings,
-    started_at: DateTime<Utc>,
-) -> CheckResult {
-    let finished_at = inputs.observed_at;
-    let parameters = Parameters::from_settings(settings);
-    let (_, judged_inputs) = evaluate(inputs, &parameters);
-    let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
-    let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
-
+    observed_at: DateTime<Utc>,
+    compact: bool,
+) -> Vec<Observation> {
     let indexes_detail = if let Some(error) = inputs.indexes_error {
         source_error_detail(
             "GET /api/v1/logs/config/indexes",
@@ -1286,22 +1305,26 @@ pub fn result(
         )
     } else if assessment.archives.is_empty() {
         "No Datadog log archives are configured.".to_owned()
+    } else if compact {
+        format!(
+            "{} working, {} failing, {} unknown log archive(s) configured; the run's receipt holds each archive and query.",
+            assessment.working_archives, assessment.failing_archives, assessment.unknown_archives
+        )
     } else {
         let mut detail = format!(
             "{} working, {} failing, {} unknown log archive(s) configured.",
             assessment.working_archives, assessment.failing_archives, assessment.unknown_archives
         );
         if assessment.working_archives > 0 && !has_catch_all_working_archive(&assessment.archives) {
-            let queries: Vec<String> = assessment
+            let queries: Vec<&str> = assessment
                 .archives
                 .iter()
                 .filter(|archive| archive.state.is_working())
-                .map(|archive| format!("`{}`", archive.query))
-                .take(MAX_SUMMARY_NAMES)
+                .map(|archive| archive.query.as_str())
                 .collect();
             detail.push_str(&format!(
                 " No working catch-all (`*`) archive was found; working archives use scoped queries: {}.",
-                queries.join(", ")
+                bounded_list(queries.iter().copied(), queries.len(), true)
             ));
         }
         detail
@@ -1353,47 +1376,63 @@ pub fn result(
             label: "Log indexes and retention".to_owned(),
             detail: indexes_detail,
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         },
         Observation {
             key: "log-archives".to_owned(),
             label: "Log archives".to_owned(),
             detail: archives_detail,
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         },
         Observation {
             key: "detection-rules".to_owned(),
             label: "Detection and alerting rules".to_owned(),
             detail: detection_detail,
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         },
     ];
 
     if !assessment.sources_without_retention.is_empty() {
+        let detail = if compact {
+            format!(
+                "{} log source(s) have no retention configured; the run's receipt holds the full list.",
+                assessment.sources_without_retention.len()
+            )
+        } else {
+            format!(
+                "Log sources with no retention configured: {}.",
+                bounded_name_list(&assessment.sources_without_retention)
+            )
+        };
         facts.push(Observation {
             key: "sources-without-retention".to_owned(),
             label: "Sources without retention".to_owned(),
-            detail: format!(
-                "Log sources with no retention configured: {}.",
-                bounded_name_list(&assessment.sources_without_retention)
-            ),
+            detail,
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         });
     }
 
     if !assessment.sources_without_archive.is_empty() {
+        let detail = if compact {
+            format!(
+                "{} log source(s) have no working archive; the run's receipt holds the full list.",
+                assessment.sources_without_archive.len()
+            )
+        } else {
+            format!(
+                "Log sources without a working archive: {}.",
+                bounded_name_list(&assessment.sources_without_archive)
+            )
+        };
         facts.push(Observation {
             key: "sources-without-archive".to_owned(),
             label: "Sources without archive".to_owned(),
-            detail: format!(
-                "Log sources without a working archive: {}.",
-                bounded_name_list(&assessment.sources_without_archive)
-            ),
+            detail,
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         });
     }
 
@@ -1405,7 +1444,7 @@ pub fn result(
                 "Datadog refused an endpoint that requires the {permission} RBAC permission."
             ),
             source: SOURCE.to_owned(),
-            observed_at: finished_at,
+            observed_at,
         });
     }
 
@@ -1417,9 +1456,32 @@ pub fn result(
                 "The operator parameter {name} is not set on this test's Settings page, so the check cannot decide retention compliance."
             ),
             source: "Open Compliance test settings".to_owned(),
-            observed_at: finished_at,
+            observed_at,
         });
     }
+
+    facts
+}
+
+/// Builds the portable [`CheckResult`] for one run, attaching `.with_judged(...)`,
+/// `.with_settings(...)`, and `.with_blocking_settings(...)`, and binary-searching listed detail
+/// observations so the export always fits within `portable::MAX_BYTES` (64 KiB).
+#[allow(clippy::too_many_arguments)]
+pub fn result(
+    workspace: &str,
+    target_id: &str,
+    target_name: &str,
+    inputs: &Inputs,
+    assessment: &Assessment,
+    settings: &Settings,
+    started_at: DateTime<Utc>,
+) -> CheckResult {
+    let finished_at = inputs.observed_at;
+    let parameters = Parameters::from_settings(settings);
+    let (_, judged_inputs) = evaluate(inputs, &parameters);
+    let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
+    let blocking_settings = blocking_setting_keys(&assessment.missing_parameters);
+    let facts = summary_facts(inputs, assessment, finished_at, false);
 
     // Prioritize non-passing items first so binary-search trimming preserves failing findings.
     let mut indexes_ordered: Vec<&IndexFinding> = assessment.indexes.iter().collect();
@@ -1460,25 +1522,7 @@ pub fn result(
         )
     };
 
-    let keeping = |kept: usize| {
-        let mut observations = facts.clone();
-        observations.extend(
-            listed[..kept]
-                .iter()
-                .map(|item| detail_observation(item, finished_at)),
-        );
-        if kept < listed.len() {
-            observations.push(Observation {
-                key: "records-not-listed".to_owned(),
-                label: "Not listed".to_owned(),
-                detail: format!(
-                    "{} more Datadog log indexes, archives, or detection rules are counted above and not listed here; the run's receipt holds each of them.",
-                    listed.len() - kept
-                ),
-                source: SOURCE.to_owned(),
-                observed_at: finished_at,
-            });
-        }
+    let build_check = |observations: Vec<Observation>| {
         CheckResult::new(
             Collection {
                 rule: RULE,
@@ -1510,9 +1554,51 @@ pub fn result(
         .with_blocking_settings(blocking_settings.iter().copied())
     };
 
+    let keeping = |kept: usize| {
+        let mut observations = facts.clone();
+        observations.extend(
+            listed[..kept]
+                .iter()
+                .map(|item| detail_observation(item, finished_at)),
+        );
+        if kept < listed.len() {
+            observations.push(Observation {
+                key: "records-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{} more Datadog log indexes, archives, or detection rules are counted above and not listed here; the run's receipt holds each of them.",
+                    listed.len() - kept
+                ),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        build_check(observations)
+    };
+
     let whole = keeping(listed.len());
-    if listed.is_empty() || portable::fits(workspace, &whole) {
+    if portable::fits(workspace, &whole) {
         return whole;
+    }
+    let base = keeping(0);
+    if !portable::fits(workspace, &base) {
+        let mut compact = summary_facts(inputs, assessment, finished_at, true);
+        if !listed.is_empty() {
+            compact.push(Observation {
+                key: "records-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{} Datadog log indexes, archives, or detection rules are counted above and not listed here; the run's receipt holds each of them.",
+                    listed.len()
+                ),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        return build_check(compact);
+    }
+    if listed.is_empty() {
+        return base;
     }
     let (mut fitting, mut over) = (0, listed.len());
     while over - fitting > 1 {
