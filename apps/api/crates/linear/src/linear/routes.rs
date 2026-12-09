@@ -164,10 +164,9 @@ fn scope_statuses(receipt: &Receipt, failure: Option<Failure>) -> Vec<Scope> {
         .iter()
         .any(|scope| scope == rules::READ_SCOPE);
 
-    scopes[0].granted = if missing_read {
-        Some(false)
-    } else if receipt.inputs.listing_error == Some(SourceError::ScopeDenied)
-        && receipt.inputs.missing_teams.is_empty()
+    scopes[0].granted = if missing_read
+        || (receipt.inputs.listing_error == Some(SourceError::ScopeDenied)
+            && receipt.inputs.missing_teams.is_empty())
     {
         Some(false)
     } else if receipt.inputs.listing_error.is_none()
