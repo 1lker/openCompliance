@@ -501,4 +501,7 @@ fn unpack(reader: impl Read) -> Result<[Vec<u8>; 3], BundleError> {
 }
 
 #[cfg(test)]
+use open_compliance_core::canonical_json::sha256_hex as sha256;
+
+#[cfg(test)]
 mod tests;
