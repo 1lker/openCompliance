@@ -7,10 +7,12 @@ import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
-import { reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
+import { homeDescription } from "./homeDescription";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
+import HomeRecentActivity from "./HomeRecentActivity";
 import OverduePolicyAcknowledgements from "./OverduePolicyAcknowledgements";
 import SetupChecklist from "./SetupChecklist";
 
@@ -38,9 +40,7 @@ export default function OperatorHome({
     <HomeReads>
       <Page
         type="overview"
-        description={isDemoWorkspace
-          ? "Check coverage and recent checks for this workspace."
-          : "What needs attention, program coverage and recent checks."}
+        description={homeDescription({ access, overview })}
         notice={<HomeReadsBanner />}
       >
         {!isDemoWorkspace && (
@@ -50,7 +50,13 @@ export default function OperatorHome({
           <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
         <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
-        {overview && overview.total > 0 && <RecentChecks overview={overview} />}
+        {isDemoWorkspace ? (
+          overview && overview.total > 0 && <RecentChecks overview={overview} />
+        ) : (
+          !lacksViewCapability(access, "activity") && (
+            <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          )
+        )}
         {reachesSection(access, "githubRemediations") && (
           <OverviewRemediationSection
             key={`remediation:${sessionKey}`}
