@@ -1,12 +1,24 @@
 //! Reads Microsoft Graph v1.0 over REST JSON. Every request is a GET: the connector has no way to
 //! send anything else.
 
-use std::{collections::HashSet, convert::Infallible, future::Future};
+use std::{
+    collections::HashSet,
+    convert::Infallible,
+    future::Future,
+    sync::{Mutex, PoisonError},
+    time::Duration,
+};
 
-use reqwest::{StatusCode, Url};
+use chrono::{
+    DateTime, Datelike, NaiveDateTime, Utc,
+    format::{Parsed, StrftimeItems},
+};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
+use reqwest::{StatusCode, Url, header};
 use serde_json::Value;
+use tokio::time::Instant;
 
-use crate::connector_contract::CoverageReason;
+use crate::connector_contract::{CoverageReason, schedule::LEASE_SECONDS};
 
 /// Microsoft Graph v1.0 in the public cloud.
 pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
@@ -47,6 +59,10 @@ impl SourceError {
 /// One GET against Microsoft Graph. Tests replace it with recorded responses.
 pub trait Fetch: Sync {
     fn get(&self, url: String) -> impl Future<Output = Result<Value, SourceError>> + Send;
+
+    /// Extends the client's per-lease request deadline after a lease renewal. Recorded test
+    /// fixtures have no wall-clock deadline and inherit this no-op default.
+    fn renew_deadline(&self) {}
 }
 
 fn graph_error_codes(body: Option<&Value>) -> Vec<&str> {
@@ -200,8 +216,9 @@ pub(crate) fn parse_graph_v1_url(raw: &str) -> Option<Url> {
 }
 
 /// Whether a Microsoft Graph v1.0 request targets a route that uses evolvable enumerations
-/// (`/v1.0/solutions/backupRestore`, `/v1.0/security/alerts_v2`, or
-/// `/v1.0/security/auditLog/queries`, including any sub-resource or pagination link beneath them).
+/// (`/v1.0/solutions/backupRestore`, `/v1.0/security/alerts_v2`,
+/// `/v1.0/security/auditLog/queries`, or `/v1.0/identityProtection/riskDetections`, including any
+/// sub-resource or pagination link beneath them).
 pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
     let Some(parsed) = parse_graph_v1_url(url) else {
         return false;
@@ -214,6 +231,7 @@ pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
         "/solutions/backuprestore",
         "/security/alerts_v2",
         "/security/auditlog/queries",
+        "/identityprotection/riskdetections",
     ]
     .iter()
     .any(|prefix| {
@@ -222,15 +240,111 @@ pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
     })
 }
 
-/// Microsoft Graph with a short-lived bearer token.
+/// Parses an HTTP `Retry-After` header value: delay-seconds or an RFC 9110 HTTP-date
+/// (IMF-fixdate, ANSI C `asctime()`, or obsolete RFC 850 with a 50-year sliding window).
+/// Delay-seconds that overflow `u64` saturate to `Duration::MAX` so deadline checks refuse
+/// them immediately rather than falling back to short backoff. A date at or before `now`
+/// returns `Duration::ZERO`.
+///
+/// References:
+/// - RFC 9110 §10.2.3: <https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3>
+/// - Microsoft Graph throttling: <https://learn.microsoft.com/en-us/graph/throttling>
+/// - Microsoft Graph throttling limits (global ceiling 130,000 req/10s):
+///   <https://learn.microsoft.com/en-us/graph/throttling-limits>
+pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    if value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some(
+            value
+                .parse::<u64>()
+                .map_or(Duration::MAX, Duration::from_secs),
+        );
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    let items = StrftimeItems::new("%A, %d-%b-%y %H:%M:%S GMT");
+    let mut parsed = Parsed::new();
+    chrono::format::parse(&mut parsed, value, items).ok()?;
+    let yy = parsed.year_mod_100?;
+    let mut year = now
+        .year()
+        .checked_sub(now.year().rem_euclid(100))?
+        .checked_add(yy)?;
+    if year > now.year().saturating_add(50) {
+        year = year.checked_sub(100)?;
+    } else if year < now.year().saturating_sub(49) {
+        year = year.checked_add(100)?;
+    }
+    parsed.year = Some(year);
+    parsed.year_div_100 = None;
+    parsed.year_mod_100 = None;
+    let date = parsed.to_naive_date().ok()?;
+    let time = parsed.to_naive_time().ok()?;
+    Some(date.and_time(time).and_utc())
+}
+
+/// Microsoft Graph with a short-lived bearer token, honoring HTTP 429 `Retry-After` within the
+/// run's lease deadline and `BACKOFF_DOUBLINGS` retry bound (following Microsoft Graph throttling
+/// guidance, global ceiling 130,000 req/10s: <https://learn.microsoft.com/en-us/graph/throttling-limits>).
 pub struct Graph {
     client: reqwest::Client,
     token: String,
+    deadline: Mutex<Instant>,
+    graph_origin: Option<String>,
+    backoff_unit: Duration,
 }
 
 impl Graph {
+    /// One lease's run deadline from now, matching the schedule's `LEASE_SECONDS` budget.
+    pub fn run_deadline() -> Instant {
+        Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+    }
+
     pub fn new(client: reqwest::Client, token: String) -> Self {
-        Self { client, token }
+        Self {
+            client,
+            token,
+            deadline: Mutex::new(Self::run_deadline()),
+            graph_origin: None,
+            backoff_unit: BACKOFF_UNIT,
+        }
+    }
+
+    /// Sets the deadline that caps retries and HTTP waits on this client.
+    pub fn with_deadline(self, deadline: Instant) -> Self {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
+        self
+    }
+
+    /// Rewrites validated `https://graph.microsoft.com/v1.0/...` requests to a loopback origin in
+    /// synthetic HTTP tests while keeping strict Graph v1.0 URL validation intact.
+    #[cfg(test)]
+    pub(crate) fn with_graph_origin(mut self, origin: &str) -> Self {
+        self.graph_origin = Some(origin.trim_end_matches('/').to_owned());
+        self
+    }
+
+    /// Overrides the exponential backoff base unit for synthetic HTTP tests.
+    #[cfg(test)]
+    pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
+    }
+
+    fn deadline(&self) -> Instant {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Builds one GET request against Microsoft Graph v1.0, rejecting non-Graph hosts and adding
@@ -239,7 +353,19 @@ impl Graph {
         // A next link names its own host; only Microsoft Graph receives the token.
         let parsed = parse_graph_v1_url(url).ok_or(SourceError::Unavailable)?;
         let add_prefer = needs_unknown_enum_members_header(parsed.as_str());
-        let mut request = self.client.get(parsed).bearer_auth(&self.token);
+        let target = match self.graph_origin.as_deref() {
+            None => parsed,
+            Some("") => return Err(SourceError::Unavailable),
+            Some(origin) => {
+                let mut rewritten = format!("{origin}{}", parsed.path());
+                if let Some(query) = parsed.query() {
+                    rewritten.push('?');
+                    rewritten.push_str(query);
+                }
+                Url::parse(&rewritten).map_err(|_| SourceError::Unavailable)?
+            }
+        };
+        let mut request = self.client.get(target).bearer_auth(&self.token);
         if add_prefer {
             request = request.header("Prefer", PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS);
         }
@@ -249,21 +375,79 @@ impl Graph {
 
 impl Fetch for Graph {
     async fn get(&self, url: String) -> Result<Value, SourceError> {
-        let request = self.build_request(&url)?;
-        let response = self
-            .client
-            .execute(request)
-            .await
-            .map_err(|_| SourceError::Unavailable)?;
-        let status = response.status();
-        if !status.is_success() {
-            let error_body = response.json::<Value>().await.ok();
-            return Err(classify_response(status, error_body.as_ref()));
+        // Enforce strict Graph v1.0 host isolation before checking deadline or sending anything.
+        let _ = parse_graph_v1_url(&url).ok_or(SourceError::Unavailable)?;
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        let deadline = self.deadline();
+        loop {
+            if Instant::now() >= deadline {
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
+            }
+            let request = self.build_request(&url)?;
+            let response = match tokio::time::timeout_at(deadline, self.client.execute(request))
+                .await
+            {
+                Ok(Ok(response)) => response,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+            };
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                rate_limited = true;
+                if retries > BACKOFF_DOUBLINGS {
+                    return Err(SourceError::RateLimited);
+                }
+                let wait = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| retry_after(value, Utc::now()))
+                    .filter(|wait| !wait.is_zero())
+                    .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                drop(response);
+                match Instant::now().checked_add(wait) {
+                    Some(resume) if resume < deadline => {}
+                    _ => return Err(SourceError::RateLimited),
+                }
+                tokio::time::sleep(wait).await;
+                retries += 1;
+                continue;
+            }
+            let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
+                Ok(Ok(bytes)) => bytes,
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => {
+                    return Err(if rate_limited {
+                        SourceError::RateLimited
+                    } else {
+                        SourceError::Unavailable
+                    });
+                }
+            };
+            let body: Option<Value> = serde_json::from_slice(&bytes).ok();
+            if !status.is_success() {
+                return Err(classify_response(status, body.as_ref()));
+            }
+            return match body {
+                Some(body) if body.is_object() => Ok(body),
+                _ => Err(SourceError::Unavailable),
+            };
         }
-        match response.json::<Value>().await {
-            Ok(body) if body.is_object() => Ok(body),
-            _ => Err(SourceError::Unavailable),
-        }
+    }
+
+    fn renew_deadline(&self) {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = Self::run_deadline();
     }
 }
 
@@ -495,7 +679,8 @@ mod tests {
     }
 
     #[test]
-    fn evolvable_enum_header_applies_only_to_backup_alerts_v2_and_audit_log_queries() {
+    fn evolvable_enum_header_applies_only_to_backup_alerts_v2_audit_log_queries_and_risk_detections()
+    {
         for url in [
             format!("{GRAPH}/solutions/backupRestore"),
             format!("{GRAPH}/solutions/backupRestore/protectionPolicies?$skiptoken=next"),
@@ -509,6 +694,9 @@ mod tests {
             ),
             format!("{GRAPH}/security/alerts_V2?$skiptoken=page2"),
             format!("{GRAPH}/security/auditLog/QUERIES"),
+            format!("{GRAPH}/identityProtection/riskDetections?$top=500"),
+            format!("{GRAPH}/identityProtection/riskDetections?$top=1&$select=id"),
+            format!("{GRAPH}/identityProtection/RISKDETECTIONS?$skiptoken=page2"),
         ] {
             assert!(
                 needs_unknown_enum_members_header(&url),
@@ -532,9 +720,12 @@ mod tests {
             format!("{GRAPH}/security/secureScoreControlProfiles"),
             format!("{GRAPH}/security/alerts_v2_other"),
             format!("{GRAPH}/security/auditLog/queriesOther"),
+            format!("{GRAPH}/identityProtection/riskDetectionsOther"),
+            format!("{GRAPH}/identityProtection/riskyUsers"),
             format!("{GRAPH}/users"),
             "https://graph.example.com/v1.0/security/alerts_v2".to_owned(),
             "https://graph.example.com/v1.0/security/auditLog/queries".to_owned(),
+            "https://graph.example.com/v1.0/identityProtection/riskDetections?$top=500".to_owned(),
         ] {
             assert!(
                 !needs_unknown_enum_members_header(&url),
@@ -683,5 +874,213 @@ mod tests {
             ),
             SourceError::Unauthorized
         );
+    }
+
+    #[test]
+    fn retry_after_parses_delay_seconds_http_dates_overflow_and_invalid() {
+        use std::time::Duration;
+
+        use chrono::{DateTime, Utc};
+
+        use super::retry_after;
+
+        let fixed_now = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        assert_eq!(retry_after("0", fixed_now), Some(Duration::ZERO));
+        assert_eq!(retry_after("5", fixed_now), Some(Duration::from_secs(5)));
+        assert_eq!(
+            retry_after("  42 \t", fixed_now),
+            Some(Duration::from_secs(42))
+        );
+        assert_eq!(
+            retry_after("18446744073709551616", fixed_now),
+            Some(Duration::MAX)
+        );
+        assert_eq!(
+            retry_after("Tue, 08 Dec 2026 10:00:07 GMT", fixed_now),
+            Some(Duration::from_secs(7))
+        );
+        assert_eq!(
+            retry_after("Tue, 08 Dec 2026 09:59:00 GMT", fixed_now),
+            Some(Duration::ZERO)
+        );
+        assert_eq!(
+            retry_after("Tue Dec  8 10:00:12 2026", fixed_now),
+            Some(Duration::from_secs(12))
+        );
+        assert_eq!(
+            retry_after("Tuesday, 08-Dec-26 10:00:15 GMT", fixed_now),
+            Some(Duration::from_secs(15))
+        );
+        for invalid in ["", "   ", "-1", "+5", "12.5", "abc"] {
+            assert_eq!(retry_after(invalid, fixed_now), None, "{invalid:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn graph_get_honours_retry_after_and_stops_at_retry_budget_or_deadline() {
+        use std::{
+            sync::{
+                Arc,
+                atomic::{AtomicUsize, Ordering},
+            },
+            time::Duration,
+        };
+
+        use axum::{
+            extract::State,
+            handler::Handler,
+            http::{StatusCode as AxumStatusCode, header as axum_header},
+            response::{IntoResponse, Response},
+        };
+        use open_compliance_google_workspace::BACKOFF_DOUBLINGS;
+        use tokio::{net::TcpListener, time::Instant};
+
+        #[derive(Clone)]
+        struct Scripted {
+            status: AxumStatusCode,
+            retry_after: Option<&'static str>,
+            body: Value,
+        }
+
+        #[derive(Clone)]
+        struct ServerState {
+            responses: Arc<Vec<Scripted>>,
+            hits: Arc<AtomicUsize>,
+        }
+
+        async fn serve_scripted(State(state): State<ServerState>) -> Response {
+            let idx = state.hits.fetch_add(1, Ordering::SeqCst);
+            let item = state
+                .responses
+                .get(idx)
+                .or_else(|| state.responses.last())
+                .cloned()
+                .unwrap();
+            let mut resp = (item.status, axum::Json(item.body)).into_response();
+            if let Some(ra) = item.retry_after {
+                resp.headers_mut()
+                    .insert(axum_header::RETRY_AFTER, ra.parse().unwrap());
+            }
+            resp
+        }
+
+        async fn spawn(
+            responses: Vec<Scripted>,
+        ) -> (String, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}", listener.local_addr().unwrap());
+            let hits = Arc::new(AtomicUsize::new(0));
+            let state = ServerState {
+                responses: Arc::new(responses),
+                hits: hits.clone(),
+            };
+            let app = serve_scripted.with_state(state);
+            let task = tokio::spawn(async move {
+                let _ = axum::serve(listener, app.into_make_service()).await;
+            });
+            (origin, hits, task)
+        }
+
+        let target_url = format!("{GRAPH}/identityProtection/riskDetections?$top=500");
+
+        // 1. 429 with Retry-After: 1 within deadline sleeps >= ~800ms and succeeds on attempt 2.
+        let (origin, hits, task) = spawn(vec![
+            Scripted {
+                status: AxumStatusCode::TOO_MANY_REQUESTS,
+                retry_after: Some("1"),
+                body: json!({ "error": { "code": "TooManyRequests" } }),
+            },
+            Scripted {
+                status: AxumStatusCode::OK,
+                retry_after: None,
+                body: json!({ "value": [{ "id": "rd-1" }] }),
+            },
+        ])
+        .await;
+        let started = Instant::now();
+        let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned())
+            .with_graph_origin(&origin)
+            .with_backoff_unit(Duration::from_millis(5))
+            .with_deadline(Instant::now() + Duration::from_secs(5));
+        let body = graph.get(target_url.clone()).await.unwrap();
+        assert_eq!(body["value"][0]["id"], "rd-1");
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        assert!(
+            started.elapsed() >= Duration::from_millis(800),
+            "expected Retry-After: 1 delay, elapsed {:?}",
+            started.elapsed()
+        );
+        task.abort();
+
+        // 2. Retry-After past deadline stops immediately after 1 attempt with RateLimited.
+        let (origin, hits, task) = spawn(vec![
+            Scripted {
+                status: AxumStatusCode::TOO_MANY_REQUESTS,
+                retry_after: Some("3600"),
+                body: json!({ "error": { "code": "TooManyRequests" } }),
+            },
+            Scripted {
+                status: AxumStatusCode::OK,
+                retry_after: None,
+                body: json!({ "value": [] }),
+            },
+        ])
+        .await;
+        let started = Instant::now();
+        let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned())
+            .with_graph_origin(&origin)
+            .with_backoff_unit(Duration::from_millis(5))
+            .with_deadline(Instant::now() + Duration::from_secs(5));
+        assert_eq!(
+            graph.get(target_url.clone()).await,
+            Err(SourceError::RateLimited)
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        task.abort();
+
+        // 3. Consecutive 429s without Retry-After stop at BACKOFF_DOUBLINGS + 2 attempts.
+        let (origin, hits, task) = spawn(vec![Scripted {
+            status: AxumStatusCode::TOO_MANY_REQUESTS,
+            retry_after: None,
+            body: json!({ "error": { "code": "TooManyRequests" } }),
+        }])
+        .await;
+        let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned())
+            .with_graph_origin(&origin)
+            .with_backoff_unit(Duration::from_millis(5))
+            .with_deadline(Instant::now() + Duration::from_secs(5));
+        assert_eq!(
+            graph.get(target_url.clone()).await,
+            Err(SourceError::RateLimited)
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), BACKOFF_DOUBLINGS as usize + 2);
+        task.abort();
+
+        // 4. renew_deadline extends an expired client deadline.
+        let (origin, hits, task) = spawn(vec![Scripted {
+            status: AxumStatusCode::OK,
+            retry_after: None,
+            body: json!({ "value": [] }),
+        }])
+        .await;
+        let expired = Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap_or_else(Instant::now);
+        let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned())
+            .with_graph_origin(&origin)
+            .with_deadline(expired);
+        assert_eq!(
+            graph.get(target_url.clone()).await,
+            Err(SourceError::Unavailable)
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        graph.renew_deadline();
+        assert_eq!(graph.get(target_url).await.unwrap(), json!({ "value": [] }));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        task.abort();
     }
 }

@@ -14,9 +14,9 @@ use super::{
     Config,
     constants::{
         AUDIT_LOG_QUERIES_BASE_URL, AUDIT_LOG_QUERIES_URL, DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK,
-        HOURS_PER_DAY, M365_AUDIT_WORKLOADS, SECURE_SCORE_CONTROL_PROFILES_URL,
-        SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL, SHAREPOINT_SETTINGS_URL,
-        normalize_audit_log_service,
+        HOURS_PER_DAY, M365_AUDIT_WORKLOADS, RISK_DETECTIONS_PROBE_URL, RISK_DETECTIONS_URL,
+        SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORES_LATEST_URL, SECURITY_ALERTS_V2_URL,
+        SHAREPOINT_SETTINGS_URL, normalize_audit_log_service,
     },
     run::Lease,
     schedule::{Renewal, renew_lease},
@@ -555,6 +555,124 @@ pub struct AuditLogActivityCollection {
     pub records: Vec<AuditLogRecord>,
 }
 
+/// Microsoft Graph `microsoft.graph.riskLevel` values from
+/// `GET /v1.0/identityProtection/riskDetections`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/riskdetection?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RiskLevel {
+    High,
+    Medium,
+    Low,
+    Hidden,
+    None,
+    UnknownFutureValue,
+}
+
+impl RiskLevel {
+    /// Canonical lowercase triage level (`high`, `medium`, `low`), or `None` for `hidden`, `none`,
+    /// or unknown/future values that cannot be ranked against operator SLA thresholds.
+    pub fn canonical_triage_str(self) -> Option<&'static str> {
+        match self {
+            Self::High => Some("high"),
+            Self::Medium => Some("medium"),
+            Self::Low => Some("low"),
+            Self::Hidden | Self::None | Self::UnknownFutureValue => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Hidden => "hidden",
+            Self::None => "none",
+            Self::UnknownFutureValue => "unknownFutureValue",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("high") {
+            Self::High
+        } else if trimmed.eq_ignore_ascii_case("medium") {
+            Self::Medium
+        } else if trimmed.eq_ignore_ascii_case("low") {
+            Self::Low
+        } else if trimmed.eq_ignore_ascii_case("hidden") {
+            Self::Hidden
+        } else if trimmed.eq_ignore_ascii_case("none") {
+            Self::None
+        } else {
+            Self::UnknownFutureValue
+        }
+    }
+}
+
+/// Microsoft Graph `microsoft.graph.riskState` values from
+/// `GET /v1.0/identityProtection/riskDetections`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/riskdetection?view=graph-rest-1.0>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiskState {
+    AtRisk,
+    ConfirmedCompromised,
+    Dismissed,
+    Remediated,
+    ConfirmedSafe,
+    None,
+    UnknownFutureValue,
+}
+
+impl RiskState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AtRisk => "atRisk",
+            Self::ConfirmedCompromised => "confirmedCompromised",
+            Self::Dismissed => "dismissed",
+            Self::Remediated => "remediated",
+            Self::ConfirmedSafe => "confirmedSafe",
+            Self::None => "none",
+            Self::UnknownFutureValue => "unknownFutureValue",
+        }
+    }
+
+    pub fn parse_graph(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("atRisk") {
+            Self::AtRisk
+        } else if trimmed.eq_ignore_ascii_case("confirmedCompromised") {
+            Self::ConfirmedCompromised
+        } else if trimmed.eq_ignore_ascii_case("dismissed") {
+            Self::Dismissed
+        } else if trimmed.eq_ignore_ascii_case("remediated") {
+            Self::Remediated
+        } else if trimmed.eq_ignore_ascii_case("confirmedSafe") {
+            Self::ConfirmedSafe
+        } else if trimmed.eq_ignore_ascii_case("none") {
+            Self::None
+        } else {
+            Self::UnknownFutureValue
+        }
+    }
+}
+
+/// One Microsoft Entra ID Protection risk detection from
+/// `GET /v1.0/identityProtection/riskDetections?$top=500`.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/riskdetection?view=graph-rest-1.0>
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RiskDetection {
+    pub id: String,
+    pub risk_event_type: Option<String>,
+    pub risk_level: Option<RiskLevel>,
+    pub risk_state: Option<RiskState>,
+    pub user_id: Option<String>,
+    pub user_principal_name: Option<String>,
+    pub detected_at: Option<DateTime<Utc>>,
+    pub detected_at_unparseable: bool,
+    pub last_updated_at: Option<DateTime<Utc>>,
+    pub source: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub tenant_id: String,
@@ -597,6 +715,12 @@ pub struct Snapshot {
     pub secure_score_profiles: Read<SecureScoreProfiles>,
     /// Microsoft Purview Unified Audit Log succeeded queries and scanned records (`GET` only).
     pub audit_log_activity: Read<AuditLogActivityCollection>,
+    /// Microsoft Entra ID Protection risk detections
+    /// (`GET /v1.0/identityProtection/riskDetections?$top=500`).
+    pub risk_detections: Read<Vec<RiskDetection>>,
+    /// Risk detections read before a pagination or transport gap on
+    /// `GET /v1.0/identityProtection/riskDetections?$top=500`.
+    pub risk_detections_unfinished: Vec<RiskDetection>,
 }
 
 pub(crate) fn roles_url() -> String {
@@ -686,6 +810,19 @@ pub(crate) fn audit_log_queries_url() -> String {
 /// Source: <https://learn.microsoft.com/en-us/graph/api/security-auditlogquery-list-records?view=graph-rest-1.0>
 pub(crate) fn audit_log_query_records_url(id: &str) -> String {
     format!("{AUDIT_LOG_QUERIES_BASE_URL}/{id}/records")
+}
+
+/// Microsoft Graph v1.0 Entra ID Protection risk detections endpoint (`GET` only, `$top=500`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub fn risk_detections_url() -> String {
+    RISK_DETECTIONS_URL.to_owned()
+}
+
+/// Lightweight Microsoft Graph v1.0 probe verifying `IdentityRiskEvent.Read.All` tenant admin
+/// consent without requesting PII (`userPrincipalName` or `userDisplayName`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub fn risk_detections_probe_url() -> String {
+    RISK_DETECTIONS_PROBE_URL.to_owned()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -1240,6 +1377,55 @@ pub(crate) fn parse_score_millis(value: Option<&Value>) -> (Option<u64>, bool) {
         },
         Some(_) => (None, true),
     }
+}
+
+pub(crate) fn parse_risk_detections(items: &[Value]) -> Result<Vec<RiskDetection>, SourceError> {
+    let mut seen_ids = BTreeSet::new();
+    let mut detections = Vec::with_capacity(items.len());
+    for item in items {
+        if !item.is_object() {
+            return Err(SourceError::Unavailable);
+        }
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        if !seen_ids.insert(id.clone()) {
+            continue;
+        }
+        let risk_event_type = parse_optional_string(item, "riskEventType")?;
+        let risk_level = match item.get("riskLevel") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => Some(RiskLevel::parse_graph(raw)),
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        let risk_state = match item.get("riskState") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(raw)) => Some(RiskState::parse_graph(raw)),
+            Some(_) => return Err(SourceError::Unavailable),
+        };
+        let user_id = parse_optional_string(item, "userId")?;
+        let user_principal_name = parse_optional_string(item, "userPrincipalName")?;
+        let (detected_at, detected_at_unparseable) =
+            parse_optional_timestamp(&item["detectedDateTime"]);
+        let (last_updated_at, _) = parse_optional_timestamp(&item["lastUpdatedDateTime"]);
+        let source = parse_optional_string(item, "source")?;
+        detections.push(RiskDetection {
+            id,
+            risk_event_type,
+            risk_level,
+            risk_state,
+            user_id,
+            user_principal_name,
+            detected_at,
+            detected_at_unparseable,
+            last_updated_at,
+            source,
+        });
+    }
+    Ok(detections)
 }
 
 pub(crate) fn parse_security_alerts(items: &[Value]) -> Result<Vec<SecurityAlert>, SourceError> {
@@ -1902,6 +2088,8 @@ pub(crate) async fn snapshot_core(fetch: &impl Fetch, config: &Config) -> Snapsh
         secure_score: Read::now(Err(SourceError::Unavailable)),
         secure_score_profiles: Read::now(Err(SourceError::Unavailable)),
         audit_log_activity: Read::now(Err(SourceError::Unavailable)),
+        risk_detections: Read::now(Err(SourceError::Unavailable)),
+        risk_detections_unfinished: Vec::new(),
     }
 }
 
@@ -1958,10 +2146,36 @@ pub(crate) async fn populate_m365(
     Ok(())
 }
 
-/// Reads everything the administrator MFA, Essential Eight, and Microsoft 365 rules need for the
-/// configured tenant.
+/// Reads optional Microsoft Entra ID Protection risk detections into an existing tenant snapshot
+/// (strictly `GET /v1.0/identityProtection/riskDetections?$top=500`), renewing both the run lease
+/// and the Graph HTTP deadline across paginated `@odata.nextLink` pages.
+pub(crate) async fn populate_identity_protection(
+    fetch: &impl Fetch,
+    snapshot: &mut Snapshot,
+    lease: Option<(&str, Lease<'_>)>,
+) -> Result<(), PopulateStop> {
+    let listing = list_all_with_lease(fetch, risk_detections_url(), || async {
+        renew_m365_lease(lease).await?;
+        fetch.renew_deadline();
+        Ok(())
+    })
+    .await?;
+    let (risk_detections, risk_detections_unfinished) =
+        match (listing.gap, parse_risk_detections(&listing.items)) {
+            (None, parsed) => (Read::now(parsed), Vec::new()),
+            (Some(error), Ok(read)) => (Read::now(Err(error)), read),
+            (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
+        };
+    snapshot.risk_detections = risk_detections;
+    snapshot.risk_detections_unfinished = risk_detections_unfinished;
+    Ok(())
+}
+
+/// Reads everything the administrator MFA, Essential Eight, Microsoft 365, and Entra ID Protection
+/// rules need for the configured tenant.
 pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let mut snapshot = snapshot_core(fetch, config).await;
     let _ = populate_m365(fetch, &mut snapshot, None, None).await;
+    let _ = populate_identity_protection(fetch, &mut snapshot, None).await;
     snapshot
 }

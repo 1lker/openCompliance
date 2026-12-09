@@ -119,6 +119,42 @@ pub const AUDIT_LOG_QUERIES_URL: &str =
 pub const AUDIT_LOG_QUERIES_BASE_URL: &str =
     "https://graph.microsoft.com/v1.0/security/auditLog/queries";
 
+/// Application permission required to list Microsoft Entra ID Protection risk detections
+/// (`GET /v1.0/identityProtection/riskDetections`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub const IDENTITY_RISK_EVENT_READ: &str = "IdentityRiskEvent.Read.All";
+
+/// Licence requirement for Microsoft Entra ID Protection risk detections (`riskLevel`,
+/// `riskState`, and full Identity Protection detection access).
+/// Sources:
+/// - <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+/// - <https://learn.microsoft.com/en-us/entra/id-protection/overview-identity-protection>
+pub const ENTRA_ID_P2_LICENCE: &str = "Microsoft Entra ID P2";
+
+/// Maximum documented `$top` page size for `GET /v1.0/identityProtection/riskDetections`
+/// (default page size is 20; maximum is 500).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub const RISK_DETECTIONS_MAX_TOP: u16 = 500;
+
+/// Microsoft Graph v1.0 endpoint listing Microsoft Entra ID Protection risk detections (`GET`
+/// only, `$top=500`, paged to the last page via `@odata.nextLink`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub const RISK_DETECTIONS_URL: &str =
+    "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=500";
+
+/// Lightweight Microsoft Graph v1.0 probe verifying `IdentityRiskEvent.Read.All` tenant admin
+/// consent and Entra ID Protection availability without requesting PII (`userPrincipalName` or
+/// `userDisplayName`).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0>
+pub const RISK_DETECTIONS_PROBE_URL: &str =
+    "https://graph.microsoft.com/v1.0/identityProtection/riskDetections?$top=1&$select=id";
+
+/// Published Microsoft Graph global throttling ceiling (requests per 10 seconds per app across
+/// all tenants); individual workloads enforce lower per-tenant limits via HTTP `429` +
+/// `Retry-After`.
+/// Source: <https://learn.microsoft.com/en-us/graph/throttling-limits>
+pub const GRAPH_GLOBAL_THROTTLE_REQUESTS_PER_10S: u32 = 130_000;
+
 /// Canonical Microsoft 365 Purview Unified Audit Log workload keys.
 pub const M365_AUDIT_WORKLOADS: [&str; 4] = ["exchange", "sharepoint", "onedrive", "entra"];
 
@@ -169,6 +205,12 @@ pub const ISM_1511_MIN_RETENTION_DAYS: Option<u16> = None;
 /// exercises") states no universal restore-testing interval in days. Left unset so the test
 /// returns insufficient evidence until configured via test settings.
 pub const ISM_1515_RESTORE_TEST_INTERVAL_DAYS: Option<u16> = None;
+
+/// ISM-1228 ("Cyber security events are analysed in a timely manner to identify cyber security
+/// incidents") states no universal numeric triage SLA in hours. Left unset so the Microsoft Entra
+/// ID Protection risk detections triage rule returns insufficient evidence until configured via
+/// test settings.
+pub const ISM_1228_TRIAGE_SLA_HOURS: Option<u32> = None;
 
 /// Exact days in one calendar week, used when converting ISO 8601 `PnW` durations.
 pub const DAYS_PER_WEEK: u64 = 7;

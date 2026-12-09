@@ -14033,6 +14033,30 @@
       ]
     },
     {
+      "rule": "microsoft-entra-id-risk-detections-triaged",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-risk-detections-triaged"
+      },
+      "review": "Evidences that active Microsoft Entra ID Protection risk detections at or above the operator's configured minimum risk level are triaged within the workspace's configured SLA hours via Microsoft Graph GET /v1.0/identityProtection/riskDetections?$top=500. Provides partial automated evidence for Essential Eight ISM-1228 (timely analysis of cyber security events to identify incidents, ML2/ML3) and SOC 2 CC7.3; covers Entra ID Protection identity risk detections only and does not cover non-Entra event sources or broader SOC investigation procedures.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-intune.antimalware-policy",
       "source": {
         "file": "tests-microsoft-intune.json",

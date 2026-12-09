@@ -21,11 +21,11 @@ use crate::{
         collect::{
             AuditLogActivityCollection, AuditLogQuery, AuditLogRecord, BackupProtectionPolicy,
             BackupRestoreSession, BackupServiceStatus, BackupWorkload, Device,
-            EffectiveControlState, Held, Holding, PrincipalKind, Read, Registration, Scope,
-            SecureScoreControlProfile, SecureScoreControlScore, SecureScoreProfiles,
-            SecureScoreSnapshot, SecurityAlert, SecurityAlertSeverity, SecurityAlertStatus,
-            SharePointDomainRestrictionMode, SharePointSharingCapability, SharePointTenantSettings,
-            Snapshot, User,
+            EffectiveControlState, Held, Holding, PrincipalKind, Read, Registration, RiskDetection,
+            RiskLevel, RiskState, Scope, SecureScoreControlProfile, SecureScoreControlScore,
+            SecureScoreProfiles, SecureScoreSnapshot, SecurityAlert, SecurityAlertSeverity,
+            SecurityAlertStatus, SharePointDomainRestrictionMode, SharePointSharingCapability,
+            SharePointTenantSettings, Snapshot, User,
         },
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
         rules as entra_rules, run, schedule,
@@ -297,6 +297,19 @@ fn compliant() -> Snapshot {
                 },
             ],
         }),
+        risk_detections: observed(vec![RiskDetection {
+            id: "rd-triaged-1".into(),
+            risk_event_type: Some("unfamiliarFeatures".into()),
+            risk_level: Some(RiskLevel::High),
+            risk_state: Some(RiskState::Remediated),
+            user_id: Some(PRIYA.into()),
+            user_principal_name: Some("priya.shah@northwind.example".into()),
+            detected_at: Some(Utc::now() - chrono::Duration::hours(2)),
+            detected_at_unparseable: false,
+            last_updated_at: Some(Utc::now() - chrono::Duration::hours(1)),
+            source: Some("IdentityProtection".into()),
+        }]),
+        risk_detections_unfinished: Vec::new(),
     }
 }
 
@@ -620,6 +633,20 @@ mod microsoft {
                     "createdDateTime": "2026-12-07T12:00:00Z"
                 }]
             })
+        } else if method == "GET" && path == graph("identityProtection/riskDetections") {
+            json!({
+                "value": [{
+                    "id": "rd-mock-1",
+                    "riskEventType": "unfamiliarFeatures",
+                    "riskLevel": "high",
+                    "riskState": "remediated",
+                    "userId": PRIYA,
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "detectedDateTime": "2026-12-07T10:00:00Z",
+                    "lastUpdatedDateTime": "2026-12-07T11:00:00Z",
+                    "source": "IdentityProtection"
+                }]
+            })
         } else {
             return (
                 404,
@@ -671,8 +698,13 @@ mod microsoft {
             line.next().unwrap_or_default(),
         );
         let (status, body) = answer(method, path);
+        let extra_headers = if status == 429 {
+            "Retry-After: 3600\r\n"
+        } else {
+            ""
+        };
         let response = format!(
-            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(response.as_bytes()).await?;
@@ -907,6 +939,17 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         let first_line = request.lines().next().unwrap_or_default();
         !first_line.contains("$filter=")
             && !first_line.contains("$select=")
+            && request
+                .to_ascii_lowercase()
+                .contains("prefer: include-unknown-enum-members")
+    }));
+    let risk_detections_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/identityProtection/riskDetections"))
+        .collect();
+    assert_eq!(risk_detections_requests.len(), 2);
+    assert!(risk_detections_requests.iter().all(|request| {
+        request.starts_with("GET /v1.0/identityProtection/riskDetections?$top=500 ")
             && request
                 .to_ascii_lowercase()
                 .contains("prefer: include-unknown-enum-members")
@@ -2134,4 +2177,296 @@ async fn m365_connector_coverage_reports_uncovered_on_zero_query_truncated_and_p
             "{label}: {audit_test}"
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_detections_settings_enforce_rbac_validation_workspace_isolation_and_replay_offline() {
+    use axum::{body::Body, http::Request};
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    use crate::test_catalog::tests::{app, database, get, post, sign_in};
+
+    const CATALOG_ORIGIN: &str = "http://127.0.0.1:3000";
+
+    async fn put_json(
+        router: &axum::Router,
+        path: &str,
+        cookie: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::put(path)
+                    .header(header::ORIGIN, CATALOG_ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 8 * 1024 * 1024)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    let pool = database().await;
+    let workspace_a = access::random_token().unwrap();
+    let workspace_b = access::random_token().unwrap();
+    let settings_a = settings_for(&workspace_a);
+    let deployment = app(&pool, None).layer(Extension(settings_a.clone()));
+
+    let operator_a = sign_in(&pool, &deployment, &workspace_a, "priya", Role::Operator).await;
+    let reviewer_a = sign_in(&pool, &deployment, &workspace_a, "omar", Role::Reviewer).await;
+    let tester_a = sign_in(&pool, &deployment, &workspace_a, "lena", Role::Tester).await;
+    let participant_a = sign_in(&pool, &deployment, &workspace_a, "ines", Role::Participant).await;
+    let operator_b = sign_in(&pool, &deployment, &workspace_b, "sam", Role::Operator).await;
+
+    let rule_id = entra_rules::RISK_DETECTIONS_TRIAGED.id;
+    let min_path = format!("/api/test-catalog/{rule_id}/settings/min_risk_level");
+    let high_path = format!("/api/test-catalog/{rule_id}/settings/high_risk_sla_hours");
+    let med_path = format!("/api/test-catalog/{rule_id}/settings/medium_risk_sla_hours");
+
+    // 1. RBAC: non-operator roles receive 403 role_not_allowed on test settings writes and Entra read.
+    for refused in [&reviewer_a, &tester_a, &participant_a] {
+        let (code, body) = put_json(
+            &deployment,
+            &min_path,
+            refused,
+            json!({ "state": "operator", "value": { "kind": "label", "label": "high" } }),
+        )
+        .await;
+        assert_eq!(code, crate::route_guard::WRONG_ROLE, "{body}");
+        assert_eq!(body["error"], "role_not_allowed", "{body}");
+
+        let (code, body) = get(&deployment, "/api/connectors/entra", refused).await;
+        assert_eq!(code, crate::route_guard::WRONG_ROLE, "{body}");
+        assert_eq!(body["error"], "role_not_allowed", "{body}");
+    }
+
+    // 2. Validation: invalid / zero / negative / out-of-range settings rejected with 400.
+    for (path, label) in [
+        (&min_path, "critical"),
+        (&min_path, "hidden"),
+        (&high_path, "0"),
+        (&high_path, "-4"),
+        (&high_path, "024"),
+        (&high_path, "4294967296"),
+        (&med_path, "12.5"),
+    ] {
+        let (code, body) = put_json(
+            &deployment,
+            path,
+            &operator_a,
+            json!({ "state": "operator", "value": { "kind": "label", "label": label } }),
+        )
+        .await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "{path} {label}: {body}");
+        assert_eq!(body["error"], "invalid_test_setting", "{body}");
+    }
+
+    // 3. Valid operator settings normalize and persist strictly in workspace A.
+    for (path, label) in [(&min_path, " MEDIUM "), (&high_path, " 4 "), (&med_path, " 24 ")] {
+        let (code, body) = put_json(
+            &deployment,
+            path,
+            &operator_a,
+            json!({ "state": "operator", "value": { "kind": "label", "label": label } }),
+        )
+        .await;
+        assert_eq!(code, StatusCode::OK, "{path} {label}: {body}");
+    }
+
+    let mut tx = pool.begin().await.unwrap();
+    let resolved_e8 = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace_a)
+        .await
+        .unwrap();
+    let resolved_m365 = entra_rules::M365Settings::resolve(&mut tx, &workspace_a)
+        .await
+        .unwrap();
+    let resolved_ip_a = entra_rules::IdentityProtectionSettings::resolve(&mut tx, &workspace_a)
+        .await
+        .unwrap();
+    let resolved_ip_b = entra_rules::IdentityProtectionSettings::resolve(&mut tx, &workspace_b)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(
+        resolved_ip_a
+            .risk_detections_triaged
+            .label("min_risk_level")
+            .as_deref(),
+        Some("medium")
+    );
+    assert_eq!(
+        resolved_ip_a
+            .risk_detections_triaged
+            .label("high_risk_sla_hours")
+            .as_deref(),
+        Some("4")
+    );
+    // Workspace B stays completely isolated (unset).
+    assert_eq!(
+        resolved_ip_b
+            .risk_detections_triaged
+            .label("min_risk_level"),
+        None
+    );
+
+    // 4. Record all 11 Entra checks and verify offline replay + cross-workspace 404 isolation.
+    let claim = requested(&pool, &settings_a).await;
+    let run_results = run::results_of_all_rules(
+        &compliant(),
+        &settings_a,
+        &resolved_e8,
+        &resolved_m365,
+        &resolved_ip_a,
+    );
+    assert_eq!(run_results.additional.len(), 10);
+    let summary = run::record_run_all(&pool, &settings_a, &claim, &run_results, None)
+        .await
+        .unwrap();
+    assert!(summary.complete());
+
+    let risk_check_id: String = sqlx::query_scalar(
+        "SELECT check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = $2 AND rule_id = $3",
+    )
+    .bind(&workspace_a)
+    .bind(Provider::Entra.as_str())
+    .bind(rule_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Workspace B operator cannot export workspace A's check (404).
+    let (foreign_status, _) = post(
+        &deployment,
+        &format!("/api/checks/{risk_check_id}/connector-record"),
+        &operator_b,
+        json!({ "workspaceId": workspace_b }),
+    )
+    .await;
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+
+    // Workspace A operator exports and verifies offline replay exact match.
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/checks/{risk_check_id}/connector-record"))
+                .header(header::ORIGIN, CATALOG_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &operator_a)
+                .body(Body::from(
+                    json!({ "workspaceId": workspace_a }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
+    let verified = crate::connector_contract::portable::verify_judged(
+        &bytes[..],
+        &digest,
+        crate::test_catalog::replayable_rules(),
+        &crate::test_catalog::replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified.check_id, risk_check_id);
+    assert_eq!(
+        verified.outcome,
+        crate::connector_contract::Outcome::Passed
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn risk_detections_403_degrades_only_this_rule_in_coverage_without_degrading_entra_health() {
+    use crate::{
+        entra::source::SourceError,
+        test_catalog::tests::{app, database, get, sign_in},
+    };
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let settings = settings_for(&workspace);
+    let deployment = app(&pool, None).layer(Extension(settings.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let mut refused = compliant();
+    refused.risk_detections = Read {
+        value: Err(SourceError::Refused),
+        observed_at: Utc::now(),
+    };
+    let ip_settings = entra_rules::IdentityProtectionSettings::defaults()
+        .with_risk_detection_slas("high", 24, None, None);
+
+    let claim = requested(&pool, &settings).await;
+    let run_results = run::results_of_all_rules(
+        &refused,
+        &settings,
+        &entra_rules::EssentialEightSettings::defaults(),
+        &entra_rules::M365Settings::defaults(),
+        &ip_settings,
+    );
+    let summary = run::record_run_all(&pool, &settings, &claim, &run_results, None)
+        .await
+        .unwrap();
+    assert!(summary.complete());
+
+    // Entra connection stays verified and includes IdentityRiskEvent.Read.All in permissions.
+    let (status, entra_view) = get(&deployment, "/api/connectors/entra", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{entra_view}");
+    assert_eq!(entra_view["health"], "verified", "{entra_view}");
+    assert!(
+        entra_view["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|perm| perm["permission"] == entra_rules::IDENTITY_RISK_EVENT_READ),
+        "{entra_view}"
+    );
+
+    // Connector coverage stays healthy overall; only risk-detections-triaged is uncovered.
+    let (status, coverage) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let entra_cov = coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "entra")
+        .expect("entra connector in /api/connector-coverage");
+    assert_eq!(entra_cov["state"], "healthy", "{entra_cov}");
+    let tests = entra_cov["tests"].as_array().unwrap();
+    let admin_mfa = tests
+        .iter()
+        .find(|test| test["ruleId"] == entra_rules::RULE.id)
+        .expect("admin mfa rule in coverage");
+    assert_eq!(admin_mfa["covers"], true, "{admin_mfa}");
+    let risk_test = tests
+        .iter()
+        .find(|test| test["ruleId"] == entra_rules::RISK_DETECTIONS_TRIAGED.id)
+        .expect("risk detections rule in coverage");
+    assert_eq!(risk_test["covers"], false, "{risk_test}");
+    assert_eq!(
+        risk_test["partialReasons"],
+        serde_json::json!(["missing_permission", "out_of_licence"]),
+        "{risk_test}"
+    );
 }

@@ -16,8 +16,11 @@ use utoipa::ToSchema;
 use super::{
     Config,
     auth::{AuthError, CredentialSource},
+    collect,
+    constants::{ENTRA_ID_P2_LICENCE, IDENTITY_RISK_EVENT_READ},
     rules::{self, Evidence, Permission},
     schedule,
+    source::{Fetch, SourceError},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -434,6 +437,69 @@ pub async fn run_now(
             run_id,
         }),
     ))
+}
+
+/// Result of probing Microsoft Graph v1.0 for optional application permission tenant admin consent
+/// (following W17-I's Verify consent pattern).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphConsent {
+    /// Microsoft Graph probe succeeded with a `"value"` array.
+    Granted,
+    /// Microsoft Graph refused the read (missing admin consent or required tenant licence).
+    Missing,
+    /// Microsoft Graph rejected the bearer token (expired/invalid credential, never missing permission).
+    CredentialExpired,
+    /// Microsoft Graph throttled the probe (HTTP 429 past retry budget/deadline).
+    RateLimited,
+    /// Microsoft Graph could not be reached or answered with an unexpected payload/error.
+    Unavailable,
+}
+
+/// Consent verification outcome for `IdentityRiskEvent.Read.All` (Microsoft Entra ID Protection).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RiskDetectionsConsentCheck {
+    pub permission: &'static str,
+    pub licence: &'static str,
+    pub consent: GraphConsent,
+    pub missing_permissions: Vec<String>,
+}
+
+impl RiskDetectionsConsentCheck {
+    /// Whether `IdentityRiskEvent.Read.All` consent and Entra ID Protection availability succeeded.
+    pub fn complete(&self) -> bool {
+        self.consent == GraphConsent::Granted && self.missing_permissions.is_empty()
+    }
+}
+
+/// Probes Microsoft Graph v1.0 once (`GET /v1.0/identityProtection/riskDetections?$top=1&$select=id`)
+/// to confirm `IdentityRiskEvent.Read.All` tenant admin consent and Entra ID Protection availability
+/// without requesting PII.
+pub async fn check_risk_detections_consent(fetch: &impl Fetch) -> GraphConsent {
+    match fetch.get(collect::risk_detections_probe_url()).await {
+        Ok(body) if body["value"].is_array() => GraphConsent::Granted,
+        Ok(_) => GraphConsent::Unavailable,
+        Err(SourceError::Refused) => GraphConsent::Missing,
+        Err(SourceError::Unauthorized) => GraphConsent::CredentialExpired,
+        Err(SourceError::RateLimited) => GraphConsent::RateLimited,
+        Err(_) => GraphConsent::Unavailable,
+    }
+}
+
+/// Verifies `IdentityRiskEvent.Read.All` consent and reports it under `missing_permissions` when
+/// refused rather than failing collection of unrelated Entra ID rules.
+pub async fn verify_risk_detections_consent_with(fetch: &impl Fetch) -> RiskDetectionsConsentCheck {
+    let consent = check_risk_detections_consent(fetch).await;
+    let missing_permissions = if consent == GraphConsent::Missing {
+        vec![IDENTITY_RISK_EVENT_READ.to_owned()]
+    } else {
+        Vec::new()
+    };
+    RiskDetectionsConsentCheck {
+        permission: IDENTITY_RISK_EVENT_READ,
+        licence: ENTRA_ID_P2_LICENCE,
+        consent,
+        missing_permissions,
+    }
 }
 
 #[cfg(test)]

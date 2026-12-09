@@ -1880,6 +1880,10 @@ mod tests {
                 &["ISM-1515"],
             ),
             (
+                "microsoft-entra-id-risk-detections-triaged",
+                &["ISM-1228"],
+            ),
+            (
                 "google-workspace.chrome-browser-policies",
                 &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],
             ),
@@ -1914,7 +1918,7 @@ mod tests {
                 .collect();
         for requirement in &pack.file.requirements {
             if requirement.parent.as_deref() == Some("E8-CC")
-                && requirement.identifier.as_str() != "ISM-1815"
+                && !matches!(requirement.identifier.as_str(), "ISM-1228" | "ISM-1815")
             {
                 forbidden.insert(requirement.identifier.as_str());
             }
@@ -1933,7 +1937,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(e8_covered.len(), 44, "{e8_covered:?}");
+        assert_eq!(e8_covered.len(), 45, "{e8_covered:?}");
 
         // Keep requirements.json strictly ordered by rule identifier so each connector's entries
         // remain within its own block for clean merges.
@@ -2066,13 +2070,13 @@ mod tests {
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 44, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 45, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.
         for excluded in [
             "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703", "ISM-0109", "ISM-0123",
-            "ISM-0140", "ISM-1228", "ISM-1807", "ISM-1808", "ISM-1819", "ISM-1906", "ISM-1907",
+            "ISM-0140", "ISM-1807", "ISM-1808", "ISM-1819", "ISM-1906", "ISM-1907",
         ] {
             assert!(!tested_e8.contains(excluded), "{excluded} must stay manual");
         }

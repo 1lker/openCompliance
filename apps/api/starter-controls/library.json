@@ -5567,6 +5567,7 @@
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
+        "microsoft-entra-id-risk-detections-triaged@1",
         "microsoft-intune.defender-tamper-protection@1",
         "datadog-log-retention-archives-and-detection-rules@1",
         "pagerduty-audit-trail-available@1"
@@ -6444,7 +6445,8 @@
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "pagerduty-service-oncall-coverage@1",
-        "pagerduty-incident-acknowledgement-and-resolution@1"
+        "pagerduty-incident-acknowledgement-and-resolution@1",
+        "microsoft-entra-id-risk-detections-triaged@1"
       ],
       "mappings": [
         {
