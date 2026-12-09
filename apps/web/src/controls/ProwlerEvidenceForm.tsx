@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   PROWLER_CHECK_ID,
-  PROWLER_SCANNER_VERSION,
+  PROWLER_SCANNER_VERSION_RANGE,
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
 import type { PreparedProwlerPayload } from "./useControlProwlerEvidence";
@@ -58,11 +58,11 @@ export default function ProwlerEvidenceForm({
     >
       <Text as="p" color="secondary">
         Configured AWS account <Code size="inherit">{configuredAccountId}</Code> · Prowler{" "}
-        {PROWLER_SCANNER_VERSION} <Code size="inherit">{PROWLER_CHECK_ID}</Code>
+        {PROWLER_SCANNER_VERSION_RANGE} <Code size="inherit">{PROWLER_CHECK_ID}</Code>
       </Text>
       <FileInput
         label="Prowler JSON-OCSF report file"
-        description="Choose one unmodified UTF-8 JSON-OCSF file up to 256 KiB (262,144 bytes). Exact file bytes are preserved and hashed on import; raw report text is not stored."
+        description="Choose one unmodified UTF-8 JSON-OCSF file up to 256 KiB (262,144 bytes). On AWS accounts with no S3 buckets, run Prowler with --scan-unused-services so Block Public Access is reported. Exact file bytes are preserved and hashed on import; raw report text is not stored."
         value={file}
         onChange={(selected) => {
           const single = Array.isArray(selected) ? (selected[0] ?? null) : selected;

@@ -42,24 +42,25 @@ use source::CallError;
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules kept for replay.
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 9] = rules::ESSENTIAL_EIGHT_V1;
-/// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
-pub const PARAMETERS: [RuleParameters; 9] = essential_eight_settings::PARAMETERS;
+/// Per-workspace test parameters for the ten parameterized AWS Essential Eight rules.
+pub const PARAMETERS: [RuleParameters; 10] = essential_eight_settings::PARAMETERS;
 /// Input control metadata, bounds, and options for parameterized AWS Essential Eight settings.
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
-/// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
-pub const JUDGES: [Judge; 9] = essential_eight_settings::JUDGES;
+/// Offline replay judges for the ten judged AWS Essential Eight rules.
+pub const JUDGES: [Judge; 10] = essential_eight_settings::JUDGES;
 
 /// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
 pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
     &rules::ESSENTIAL_EIGHT_V1
 }
 
-/// Per-workspace test parameters for the nine parameterized AWS Essential Eight rules.
+/// Per-workspace test parameters for the ten parameterized AWS Essential Eight rules.
 pub fn rule_parameters() -> &'static [RuleParameters] {
     &essential_eight_settings::PARAMETERS
 }
 
-/// Offline replay judges for the nine `@2` parameterized AWS Essential Eight rules.
+/// Offline replay judges for the ten parameterized AWS Essential Eight rules (nine `@2` rules and
+/// `aws-ssm-os-release-currency@1`).
 pub fn replay_judges() -> &'static [Judge] {
     &essential_eight_settings::JUDGES
 }

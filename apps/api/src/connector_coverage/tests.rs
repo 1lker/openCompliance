@@ -5,7 +5,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 
-use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
+use super::{ActivePack, Assembled, ConnectorState, Progress, ScopeKind, UnreadScope, assemble};
 use crate::{
     access::{self, Role},
     aws_connector::{
@@ -133,6 +133,7 @@ fn progress(rules: &[CatalogRule], health: HealthState, ran: &[&str]) -> Vec<Pro
             read_whole_scope: ran.contains(&rule.rule.id),
             partial_reasons: Vec::new(),
             partial_run_reason: None,
+            unread_scopes: Vec::new(),
         })
         .collect()
 }
@@ -225,6 +226,41 @@ fn a_degraded_connector_counts_the_test_that_read_its_whole_scope_and_not_the_on
         identifiers(&result.codes[0].with_test),
         BTreeSet::from(["CC6.1", "CC6.3", "CC7.2"])
     );
+}
+
+#[test]
+fn assemble_keeps_unread_scopes_only_for_uncovered_tests_of_connected_connectors() {
+    let rules = [SHIPPED[1]];
+    let unread = UnreadScope {
+        target_id: "C0123".to_owned(),
+        target_name: "Google Workspace C0123".to_owned(),
+        kind: ScopeKind::Tenant,
+        has_run: true,
+        reasons: vec![CoverageReason::MissingPermission],
+        unset_settings: Vec::new(),
+        run_reason: None,
+    };
+
+    for (health, read_whole_scope, expected_empty) in [
+        (HealthState::NotConfigured, false, true),
+        (HealthState::Configured, false, false),
+        (HealthState::Verified, false, false),
+        (HealthState::Degraded, false, false),
+        (HealthState::Verified, true, true),
+    ] {
+        let mut items = progress(
+            &rules,
+            health,
+            if read_whole_scope { &[GOOGLE] } else { &[] },
+        );
+        items[0].unread_scopes = vec![unread.clone()];
+        let result = assembled(&rules, shipped_direct(), &[pack(SOC2)], &items);
+        assert_eq!(
+            result.connectors[0].tests[0].unread_scopes.is_empty(),
+            expected_empty,
+            "{health:?} read_whole_scope={read_whole_scope}"
+        );
+    }
 }
 
 #[test]
@@ -2577,22 +2613,27 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     let non_cc71 = [
         "google-workspace.chromeos-mobile-os-eol",
         "google-workspace.chrome-browser-version-extensions",
+        "google-workspace.chromeos-mobile-os-release-currency",
         "google-cloud.vm-os-vulnerability-remediation-sla",
         "google-cloud.vulnerability-scanning-cadence",
         "google-cloud.scc-vulnerability-sla",
         "google-cloud.vm-os-version-and-eol",
+        "google-cloud.vm-os-release-currency",
         "google-cloud.unsupported-online-service-runtimes",
         "azure-defender-vulnerability-sla",
         "azure-defender-vulnerability-scanning-coverage",
         "azure-vm-os-version-and-eol",
+        "azure-vm-os-release-currency",
         "azure-unsupported-online-service-runtimes",
         "github.code-scanning-enabled",
         "github.secret-alerts-resolved",
         "aws-inspector-vulnerability-sla",
         "aws-inspector-scanning-coverage",
         "aws-ssm-os-version-and-eol",
+        "aws-ssm-os-release-currency",
         "aws-unsupported-online-service-runtimes",
         "microsoft-entra-id-device-os-version-inventory",
+        "microsoft-entra-id-device-os-release-currency",
         "ado-advsec-scanning-enabled",
         "ado-advsec-secret-alerts-resolved",
     ];
@@ -2605,7 +2646,7 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
         .find(|test| test["ruleId"] == "github.code-scanning-enabled")
         .unwrap();
     assert_eq!(view["tests"][0]["provider"], "google_workspace");
-    assert_eq!(view["tests"][2]["provider"], "google_cloud");
+    assert_eq!(view["tests"][3]["provider"], "google_cloud");
     assert_eq!(code_scanning_row["provider"], "github");
     assert_eq!(
         code_scanning_row["controls"][0]["title"],
@@ -3369,10 +3410,22 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
         test_of(&view, "azure_devops", "ado-merged-pr-approved")["covers"],
         true
     );
+    let ado_public = test_of(&view, "azure_devops", "ado-public-projects-approved");
     assert_eq!(
-        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
-        false,
+        ado_public["covers"], false,
         "repo-less project proj-boards must be part of ado_projects scope"
+    );
+    assert_eq!(
+        ado_public["unreadScopes"],
+        json!([{
+            "targetId": "proj-boards",
+            "targetName": "Boards Only",
+            "kind": "project",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{ado_public}"
     );
     assert_eq!(connector(&view, "bitbucket")["state"], "healthy");
     assert_eq!(
@@ -3400,10 +3453,9 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     .await;
     let (status, view) = get(&configured, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(
-        test_of(&view, "azure_devops", "ado-public-projects-approved")["covers"],
-        true
-    );
+    let ado_public = test_of(&view, "azure_devops", "ado-public-projects-approved");
+    assert_eq!(ado_public["covers"], true);
+    assert_eq!(ado_public["unreadScopes"], json!([]));
 
     // Without deployment configs mounted (e.g. secret file removed on restart), all three views
     // report not_set_up / not_configured rather than stale green coverage.
@@ -3476,4 +3528,1114 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
         "{checklist_plain}"
     );
     assert_eq!(connectors_done(&checklist_cfg), (3, 3), "{checklist_cfg}");
+}
+
+/// One result of `rule` for `target_id` with an explicit human-readable `target_name`.
+async fn record_named_target_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    target_id: &str,
+    target_name: &str,
+    coverage: Coverage,
+) {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: target_id.to_owned(),
+                name: target_name.to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![target_id.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "coverage-test@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage,
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for {target_name}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unread_scopes_name_only_unread_configured_scopes_across_scope_kinds_and_exclude_deconfigured()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let base_app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &base_app, &workspace, "operator", Role::Operator).await;
+
+    let rule_by_id = |id: &str| {
+        SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == id)
+            .unwrap_or_else(|| panic!("missing shipped rule {id}"))
+            .rule
+    };
+    let azure_rule = crate::azure::rules::STORAGE_SECURE_TRANSFER;
+    let gcp_rule = SHIPPED
+        .iter()
+        .find(|entry| entry.rule.provider == Provider::GoogleCloud)
+        .unwrap()
+        .rule;
+    let dmarc_rule = rule_by_id("email-domain-dmarc-record-published");
+
+    let azure_config = |subscriptions: &[&str]| {
+        std::sync::Arc::new(crate::azure::Config {
+            workspace: workspace.clone(),
+            tenant_id: "northwind-tenant".to_owned(),
+            subscriptions: subscriptions.iter().map(|id| (*id).to_owned()).collect(),
+            credentials: crate::azure::Credentials::AzureCli,
+            parameters: crate::azure::Parameters::default(),
+        })
+    };
+    let gcp_config = |projects: &[&str]| {
+        std::sync::Arc::new(crate::google_cloud::Config {
+            workspace: workspace.clone(),
+            scope: crate::google_cloud::Scope::Projects(
+                projects.iter().map(|id| (*id).to_owned()).collect(),
+            ),
+            credentials: crate::google_cloud::auth::Credentials::KeyFile(
+                "/nonexistent/gcp.json".into(),
+            ),
+            parameters: crate::google_cloud::Parameters::default(),
+        })
+    };
+
+    // 1. Azure subscriptions: sub-prod is complete, sub-staging is partial, sub-retired is partial
+    //    but no longer configured.
+    record_health(&pool, &workspace, Provider::Azure, HealthState::Degraded).await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-prod",
+        "Northwind production",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-staging",
+        "Northwind staging",
+        Coverage::interrupted(true, CoverageReason::MissingPermission),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        azure_rule,
+        "sub-retired",
+        "Northwind retired",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+
+    // 2. Google Cloud projects: nw-prod-1 is complete, nw-stage-2 is partial, nw-old-3 is partial
+    //    but no longer configured.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::GoogleCloud,
+        HealthState::Degraded,
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-prod-1",
+        "Northwind production",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-stage-2",
+        "Northwind staging",
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        gcp_rule,
+        "nw-old-3",
+        "Northwind retired",
+        Coverage::interrupted(true, CoverageReason::MissingPermission),
+    )
+    .await;
+
+    // 3. GitHub repositories + organization: repo 77 is complete, repo 78 has a rate-limited
+    //    scheduled run and no branch-protection run yet, repo 79 is out of scope with partial runs.
+    schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77, 78, 79]).await;
+    leave_out_of_scope(&pool, &workspace, 79).await;
+    record_health(&pool, &workspace, Provider::Github, HealthState::Degraded).await;
+    repository_run(&pool, &workspace, 1, 77, "2026-11-20T09:05:00Z", None).await;
+    repository_run(
+        &pool,
+        &workspace,
+        2,
+        78,
+        "2026-11-20T09:06:00Z",
+        Some("source_rate_limited"),
+    )
+    .await;
+    repository_run(
+        &pool,
+        &workspace,
+        3,
+        79,
+        "2026-11-20T09:07:00Z",
+        Some("source_page_limit"),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "77",
+        Coverage::complete(),
+    )
+    .await;
+    record_target_result(
+        &pool,
+        &workspace,
+        BRANCH_PROTECTED,
+        "79",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    record_organization_result(
+        &pool,
+        &workspace,
+        CONNECTED_INSTALLATION,
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+    )
+    .await;
+
+    // 4. Email domains: northwind.example is complete, mail.northwind.example is partial,
+    //    retired.example is partial and no longer configured.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::EmailDomain,
+        HealthState::Degraded,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO email_domains (workspace_id, name, sends_mail, selectors, added_by_member_id)
+         VALUES ($1, 'northwind.example', true, '{}', 'operator'),
+                ($1, 'mail.northwind.example', true, '{}', 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "northwind.example",
+        "northwind.example",
+        Coverage::complete(),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "mail.northwind.example",
+        "mail.northwind.example",
+        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+    )
+    .await;
+    record_named_target_result(
+        &pool,
+        &workspace,
+        dmarc_rule,
+        "retired.example",
+        "retired.example",
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+
+    let configured_app = app(&pool, Some(&workspace))
+        .layer(axum::Extension(azure_config(&["sub-prod", "sub-staging"])))
+        .layer(axum::Extension(gcp_config(&["nw-prod-1", "nw-stage-2"])));
+    let (status, view) = get(&configured_app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let azure_test = test_of(&view, "azure", azure_rule.id);
+    assert_eq!(azure_test["covers"], false);
+    assert_eq!(
+        azure_test["unreadScopes"],
+        json!([{
+            "targetId": "sub-staging",
+            "targetName": "Northwind staging",
+            "kind": "subscription",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{azure_test}"
+    );
+
+    let gcp_test = test_of(&view, "google_cloud", gcp_rule.id);
+    assert_eq!(gcp_test["covers"], false);
+    assert_eq!(
+        gcp_test["unreadScopes"],
+        json!([{
+            "targetId": "nw-stage-2",
+            "targetName": "Northwind staging",
+            "kind": "project",
+            "hasRun": true,
+            "reasons": ["source_unavailable"],
+            "runReason": null,
+        }]),
+        "{gcp_test}"
+    );
+
+    let github_pr = test_of(&view, "github", GITHUB);
+    assert_eq!(github_pr["covers"], false);
+    assert_eq!(
+        github_pr["unreadScopes"],
+        json!([{
+            "targetId": "78",
+            "targetName": "northwind/78",
+            "kind": "repository",
+            "hasRun": true,
+            "reasons": [],
+            "runReason": "source_rate_limited",
+        }]),
+        "{github_pr}"
+    );
+
+    let github_branch = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(github_branch["covers"], false);
+    assert_eq!(
+        github_branch["unreadScopes"],
+        json!([{
+            "targetId": "78",
+            "targetName": "northwind/78",
+            "kind": "repository",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{github_branch}"
+    );
+
+    let github_org = test_of(&view, "github", ORGANIZATION_TWO_FACTOR.id);
+    assert_eq!(github_org["covers"], false);
+    assert_eq!(
+        github_org["unreadScopes"],
+        json!([{
+            "targetId": ORGANIZATION_ACCOUNT,
+            "targetName": "northwind",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{github_org}"
+    );
+
+    let dmarc_test = test_of(&view, "email_domain", dmarc_rule.id);
+    assert_eq!(dmarc_test["covers"], false);
+    assert_eq!(
+        dmarc_test["unreadScopes"],
+        json!([{
+            "targetId": "mail.northwind.example",
+            "targetName": "mail.northwind.example",
+            "kind": "domain",
+            "hasRun": true,
+            "reasons": ["source_unavailable"],
+            "runReason": null,
+        }]),
+        "{dmarc_test}"
+    );
+
+    // Removing unread scopes from configuration removes them from unreadScopes; adding a brand-new
+    // configured scope with no run yet names only that scope with hasRun = false.
+    leave_out_of_scope(&pool, &workspace, 78).await;
+    sqlx::query(
+        "DELETE FROM email_domains WHERE workspace_id = $1 AND name = 'mail.northwind.example'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let updated_app = app(&pool, Some(&workspace))
+        .layer(axum::Extension(azure_config(&["sub-prod", "sub-new"])))
+        .layer(axum::Extension(gcp_config(&["nw-prod-1"])));
+    let (status, view) = get(&updated_app, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let azure_test = test_of(&view, "azure", azure_rule.id);
+    assert_eq!(azure_test["covers"], false);
+    assert_eq!(
+        azure_test["unreadScopes"],
+        json!([{
+            "targetId": "sub-new",
+            "targetName": "sub-new",
+            "kind": "subscription",
+            "hasRun": false,
+            "reasons": [],
+            "runReason": null,
+        }]),
+        "{azure_test}"
+    );
+
+    let gcp_test = test_of(&view, "google_cloud", gcp_rule.id);
+    assert_eq!(gcp_test["covers"], true);
+    assert_eq!(gcp_test["unreadScopes"], json!([]));
+
+    let github_pr = test_of(&view, "github", GITHUB);
+    assert_eq!(github_pr["covers"], true);
+    assert_eq!(github_pr["unreadScopes"], json!([]));
+
+    let github_branch = test_of(&view, "github", BRANCH_PROTECTED.id);
+    assert_eq!(github_branch["covers"], true);
+    assert_eq!(github_branch["unreadScopes"], json!([]));
+
+    let dmarc_test = test_of(&view, "email_domain", dmarc_rule.id);
+    assert_eq!(dmarc_test["covers"], true);
+    assert_eq!(dmarc_test["unreadScopes"], json!([]));
+}
+
+/// One result of `rule` for `target_id` at an explicit timestamp, optionally carrying resolved
+/// settings and blocking setting keys for `UNSET_SETTINGS_SQL`.
+#[allow(clippy::too_many_arguments)]
+async fn record_dated_target_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    target_id: &str,
+    target_name: &str,
+    coverage: Coverage,
+    finished_at: DateTime<Utc>,
+    settings: Option<open_compliance_connectors::test_settings::Settings>,
+    blocking_settings: &[&str],
+) -> String {
+    let evaluated = if coverage.state() == crate::connector_contract::CoverageState::Complete {
+        Outcome::Passed
+    } else {
+        Outcome::InsufficientEvidence
+    };
+    let mut result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: target_id.to_owned(),
+                name: target_name.to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec![target_id.to_owned()],
+                window_from: None,
+                as_of: finished_at,
+                collector_version: "coverage-test@1",
+                started_at: finished_at,
+                finished_at,
+            },
+            coverage,
+        },
+        evaluated,
+        Vec::new(),
+        format!("{} for {target_name}.", rule.title),
+    );
+    if let Some(settings) = settings {
+        result = result.with_settings(settings);
+    }
+    if !blocking_settings.is_empty() {
+        result = result.with_blocking_settings(blocking_settings.iter().copied());
+    }
+    let mut tx = pool.begin().await.unwrap();
+    let check_id = checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+    check_id
+}
+
+/// Inserts one `azure_devops_runs` row mirroring `azure_devops::run`'s stored summary format.
+async fn record_ado_run(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    organization: &str,
+    finished_at: DateTime<Utc>,
+    complete: bool,
+    failure: Option<&str>,
+    checks_json: Value,
+) {
+    sqlx::query(
+        "INSERT INTO azure_devops_runs
+             (workspace_id, organization, trigger, requested_by_member_id, started_at,
+              finished_at, complete, failure, checks, receipt)
+         VALUES ($1, $2, 'scheduled', NULL, $3, $3, $4, $5, $6, '{}'::jsonb)",
+    )
+    .bind(workspace)
+    .bind(organization)
+    .bind(finished_at)
+    .bind(complete)
+    .bind(failure)
+    .bind(sqlx::types::Json(checks_json))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn ado_public_projects_never_covers_when_latest_run_failed_to_list_projects() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let ado_config =
+        crate::azure_devops::Config::fixture_managed_identity(workspace.as_str(), None);
+    let deployment = app(&pool, None).layer(axum::Extension(ado_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+    let public_rule = crate::azure_devops::rules::PUBLIC_PROJECTS_APPROVED;
+
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, interval_hours, schedule_enabled,
+              connected_by_member_id)
+         VALUES ($1, 'northwind-org', 'entra_managed_identity', 24, true, 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Run 1: fresh workspace hits non-short-circuit MissingPermission listing projects (no rows
+    // in azure_devops_projects yet). Must stay uncovered and surface the org gap.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Degraded,
+    )
+    .await;
+    let run1_check = record_dated_target_result(
+        &pool,
+        &workspace,
+        public_rule,
+        "northwind-org",
+        "northwind-org",
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+        at(10),
+        None,
+        &[],
+    )
+    .await;
+    record_ado_run(
+        &pool,
+        &workspace,
+        "northwind-org",
+        at(10),
+        false,
+        None,
+        json!([{
+            "checkId": run1_check,
+            "ruleId": public_rule.id,
+            "targetId": "northwind-org",
+            "targetName": "northwind-org",
+            "outcome": "insufficient_evidence",
+            "coverage": "unknown",
+        }]),
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let ado_public = test_of(&view, "azure_devops", public_rule.id);
+    assert_eq!(ado_public["covers"], false);
+    assert_eq!(ado_public["lastCompleteRunAt"], Value::Null);
+    assert_eq!(ado_public["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        ado_public["unreadScopes"],
+        json!([{
+            "targetId": "northwind-org",
+            "targetName": "northwind-org",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{ado_public}"
+    );
+
+    // Run 2: project listing succeeds and checks both projects completely. Recovery must ignore
+    // the stale Run 1 org-level check and report covers: true.
+    sqlx::query(
+        "INSERT INTO azure_devops_projects
+             (workspace_id, project_id, name, visibility, state, accessible)
+         VALUES ($1, 'proj-1', 'Core API', 'private', 'wellFormed', true),
+                ($1, 'proj-2', 'Public Docs', 'public', 'wellFormed', true)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Verified,
+    )
+    .await;
+    let run2_p1 = record_dated_target_result(
+        &pool,
+        &workspace,
+        public_rule,
+        "proj-1",
+        "Core API",
+        Coverage::complete(),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+    let run2_p2 = record_dated_target_result(
+        &pool,
+        &workspace,
+        public_rule,
+        "proj-2",
+        "Public Docs",
+        Coverage::complete(),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+    record_ado_run(
+        &pool,
+        &workspace,
+        "northwind-org",
+        at(11),
+        true,
+        None,
+        json!([
+            {
+                "checkId": run2_p1,
+                "ruleId": public_rule.id,
+                "targetId": "proj-1",
+                "targetName": "Core API",
+                "outcome": "passed",
+                "coverage": "complete",
+            },
+            {
+                "checkId": run2_p2,
+                "ruleId": public_rule.id,
+                "targetId": "proj-2",
+                "targetName": "Public Docs",
+                "outcome": "passed",
+                "coverage": "complete",
+            },
+        ]),
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let ado_public = test_of(&view, "azure_devops", public_rule.id);
+    assert_eq!(ado_public["covers"], true);
+    assert_eq!(ado_public["lastCompleteRunAt"], "2026-11-11T09:00:00Z");
+    assert_eq!(ado_public["partialReasons"], json!([]));
+    assert_eq!(ado_public["unreadScopes"], json!([]));
+
+    // Run 3: non-short-circuit MissingPermission listing failure after an earlier complete run.
+    // Prior projects stay accessible = true in DB, yet covers must flip to false while preserving
+    // lastCompleteRunAt and reporting northwind-org as unread.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Degraded,
+    )
+    .await;
+    let run3_check = record_dated_target_result(
+        &pool,
+        &workspace,
+        public_rule,
+        "northwind-org",
+        "northwind-org",
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+        at(12),
+        None,
+        &[],
+    )
+    .await;
+    record_ado_run(
+        &pool,
+        &workspace,
+        "northwind-org",
+        at(12),
+        false,
+        None,
+        json!([{
+            "checkId": run3_check,
+            "ruleId": public_rule.id,
+            "targetId": "northwind-org",
+            "targetName": "northwind-org",
+            "outcome": "insufficient_evidence",
+            "coverage": "unknown",
+        }]),
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let ado_public = test_of(&view, "azure_devops", public_rule.id);
+    assert_eq!(ado_public["covers"], false);
+    assert_eq!(ado_public["lastCompleteRunAt"], "2026-11-11T09:00:00Z");
+    assert_eq!(ado_public["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        ado_public["unreadScopes"],
+        json!([{
+            "targetId": "northwind-org",
+            "targetName": "northwind-org",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{ado_public}"
+    );
+
+    // Run 4: short-circuit RateLimited failure writes zero new check records. Must stay uncovered,
+    // preserve lastCompleteRunAt, and report only rate_limit (not Run 3's stale
+    // missing_permission).
+    record_ado_run(
+        &pool,
+        &workspace,
+        "northwind-org",
+        at(13),
+        false,
+        Some("rate_limited"),
+        json!([]),
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let ado_public = test_of(&view, "azure_devops", public_rule.id);
+    assert_eq!(ado_public["covers"], false);
+    assert_eq!(ado_public["lastCompleteRunAt"], "2026-11-11T09:00:00Z");
+    assert_eq!(ado_public["partialReasons"], json!(["rate_limit"]));
+    assert_eq!(
+        ado_public["unreadScopes"],
+        json!([{
+            "targetId": "northwind-org",
+            "targetName": "northwind-org",
+            "kind": "organization",
+            "hasRun": true,
+            "reasons": ["rate_limit"],
+            "runReason": null,
+        }]),
+        "{ado_public}"
+    );
+
+    // Run 5: clean run restores full coverage and clears unreadScopes/partialReasons.
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Verified,
+    )
+    .await;
+    record_ado_run(
+        &pool,
+        &workspace,
+        "northwind-org",
+        at(14),
+        true,
+        None,
+        json!([
+            {
+                "checkId": run2_p1,
+                "ruleId": public_rule.id,
+                "targetId": "proj-1",
+                "targetName": "Core API",
+                "outcome": "passed",
+                "coverage": "complete",
+            },
+            {
+                "checkId": run2_p2,
+                "ruleId": public_rule.id,
+                "targetId": "proj-2",
+                "targetName": "Public Docs",
+                "outcome": "passed",
+                "coverage": "complete",
+            },
+        ]),
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let ado_public = test_of(&view, "azure_devops", public_rule.id);
+    assert_eq!(ado_public["covers"], true);
+    assert_eq!(ado_public["partialReasons"], json!([]));
+    assert_eq!(ado_public["unreadScopes"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn decided_gated_providers_report_unread_scopes_and_stay_uncovered_while_undecided() {
+    use open_compliance_connectors::test_settings;
+
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+
+    let falcon_config = crate::crowdstrike_falcon::Config::fixture(
+        &workspace,
+        url::Url::parse("https://api.crowdstrike.com").unwrap(),
+        "falcon-client-id",
+        std::path::PathBuf::from("/run/secrets/falcon_secret"),
+    );
+    let falcon_target = falcon_config.base_url().to_owned();
+    let falcon_name = "CrowdStrike Falcon (US-1)";
+
+    let defender_tenant = "11111111-1111-1111-1111-111111111111";
+    let defender_config = crate::microsoft_defender_endpoint::Config::fixture(
+        &workspace,
+        defender_tenant,
+        "22222222-2222-2222-2222-222222222222",
+        url::Url::parse("https://login.microsoftonline.com").unwrap(),
+        url::Url::parse("https://api.security.microsoft.com").unwrap(),
+        crate::microsoft_defender_endpoint::FixtureCredentials::ClientSecret(
+            std::path::PathBuf::from("/run/secrets/defender_secret"),
+        ),
+    );
+    let defender_name = format!("Microsoft Defender for Endpoint ({defender_tenant})");
+
+    let rippling_config = crate::rippling::Config::fixture(
+        &workspace,
+        url::Url::parse("https://rest.ripplingapis.example").unwrap(),
+        std::path::PathBuf::from("/run/secrets/rippling_token"),
+    );
+
+    let intune_tenant = "33333333-3333-3333-3333-333333333333";
+    let intune_config = crate::intune::Config::fixture(
+        &workspace,
+        intune_tenant,
+        crate::entra::Credentials::ClientSecret {
+            client_id: "44444444-4444-4444-4444-444444444444".to_owned(),
+            file: std::path::PathBuf::from("/run/secrets/intune_secret"),
+        },
+    );
+    let intune_name = format!("Microsoft Intune tenant {intune_tenant}");
+
+    let jamf_config = crate::jamf_pro::Config::fixture(
+        &workspace,
+        url::Url::parse("https://northwind.jamfcloud.com").unwrap(),
+        std::path::PathBuf::from("/run/secrets/jamf_secret"),
+    );
+    let jamf_host = jamf_config.server_host().to_owned();
+    let jamf_name = format!("Jamf Pro {jamf_host}");
+
+    let deployment = app(&pool, None)
+        .layer(axum::Extension(falcon_config))
+        .layer(axum::Extension(defender_config))
+        .layer(axum::Extension(rippling_config))
+        .layer(axum::Extension(intune_config))
+        .layer(axum::Extension(jamf_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+
+    let falcon_rule = crate::crowdstrike_falcon::RULE;
+    let defender_rule = crate::microsoft_defender_endpoint::RULE;
+    let rippling_rule = crate::rippling::rules::RULE;
+    let intune_rule = crate::intune::rules::DISK_ENCRYPTION;
+    let jamf_rule = crate::jamf_pro::rules::FILEVAULT_RULE;
+
+    let (rippling_settings, intune_settings, jamf_settings) = {
+        let mut conn = pool.acquire().await.unwrap();
+        let r = test_settings::resolve(&mut conn, &workspace, &crate::rippling::rules::PARAMETERS)
+            .await
+            .unwrap();
+        let i = test_settings::resolve(
+            &mut conn,
+            &workspace,
+            &crate::intune::rules::DISK_ENCRYPTION_PARAMETERS,
+        )
+        .await
+        .unwrap();
+        let j = test_settings::resolve(
+            &mut conn,
+            &workspace,
+            &crate::jamf_pro::rules::FILEVAULT_PARAMETERS,
+        )
+        .await
+        .unwrap();
+        (r, i, j)
+    };
+
+    let targets = [
+        (
+            Provider::CrowdstrikeFalcon,
+            falcon_rule,
+            falcon_target.as_str(),
+            falcon_name,
+        ),
+        (
+            Provider::MicrosoftDefenderEndpoint,
+            defender_rule,
+            defender_tenant,
+            defender_name.as_str(),
+        ),
+        (
+            Provider::Rippling,
+            rippling_rule,
+            crate::rippling::rules::TARGET,
+            "Rippling",
+        ),
+        (
+            Provider::Intune,
+            intune_rule,
+            intune_tenant,
+            intune_name.as_str(),
+        ),
+        (
+            Provider::JamfPro,
+            jamf_rule,
+            jamf_host.as_str(),
+            jamf_name.as_str(),
+        ),
+    ];
+
+    // Part 1: Each of the five decided-gated providers has an earlier complete check at t1 and a
+    // newer partial or unset-setting check at t2 while undecided. All five must stay uncovered yet
+    // preserve unreadScopes (with display name and unsetSettings), partialReasons, and
+    // lastCompleteRunAt.
+    for (provider, rule, target_id, target_name) in targets {
+        record_dated_target_result(
+            &pool,
+            &workspace,
+            rule,
+            target_id,
+            target_name,
+            Coverage::complete(),
+            at(10),
+            None,
+            &[],
+        )
+        .await;
+        let state = if matches!(
+            provider,
+            Provider::CrowdstrikeFalcon | Provider::MicrosoftDefenderEndpoint
+        ) {
+            HealthState::Degraded
+        } else {
+            HealthState::Verified
+        };
+        record_health(&pool, &workspace, provider, state).await;
+    }
+
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        falcon_rule,
+        &falcon_target,
+        falcon_name,
+        Coverage::interrupted(false, CoverageReason::MissingPermission),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        defender_rule,
+        defender_tenant,
+        &defender_name,
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+        at(11),
+        None,
+        &[],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        rippling_rule,
+        crate::rippling::rules::TARGET,
+        "Rippling",
+        Coverage::interrupted(true, CoverageReason::SettingNotSet),
+        at(11),
+        Some(rippling_settings),
+        &[
+            crate::rippling::rules::PLATFORMS_IN_SCOPE.key,
+            crate::rippling::rules::MAX_DAYS_SINCE_MDM_SYNC.key,
+        ],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        intune_rule,
+        intune_tenant,
+        &intune_name,
+        Coverage::interrupted(true, CoverageReason::SettingNotSet),
+        at(11),
+        Some(intune_settings),
+        &[
+            crate::intune::rules::MAX_DAYS_SINCE_LAST_SYNC.key,
+            crate::intune::rules::INCLUDED_OWNER_TYPES.key,
+        ],
+    )
+    .await;
+    record_dated_target_result(
+        &pool,
+        &workspace,
+        jamf_rule,
+        &jamf_host,
+        &jamf_name,
+        Coverage::interrupted(true, CoverageReason::SettingNotSet),
+        at(11),
+        Some(jamf_settings),
+        &[crate::jamf_pro::rules::MAX_DAYS_SINCE_INVENTORY_REPORT.key],
+    )
+    .await;
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let falcon_test = test_of(&view, "crowdstrike_falcon", falcon_rule.id);
+    assert_eq!(falcon_test["covers"], false);
+    assert_eq!(falcon_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(falcon_test["partialReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        falcon_test["unreadScopes"],
+        json!([{
+            "targetId": falcon_target,
+            "targetName": falcon_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["missing_permission"],
+            "runReason": null,
+        }]),
+        "{falcon_test}"
+    );
+
+    let defender_test = test_of(&view, "microsoft_defender_endpoint", defender_rule.id);
+    assert_eq!(defender_test["covers"], false);
+    assert_eq!(defender_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(defender_test["partialReasons"], json!(["rate_limit"]));
+    assert_eq!(
+        defender_test["unreadScopes"],
+        json!([{
+            "targetId": defender_tenant,
+            "targetName": defender_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["rate_limit"],
+            "runReason": null,
+        }]),
+        "{defender_test}"
+    );
+
+    let rippling_test = test_of(&view, "rippling", rippling_rule.id);
+    assert_eq!(rippling_test["covers"], false);
+    assert_eq!(rippling_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(rippling_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        rippling_test["unreadScopes"],
+        json!([{
+            "targetId": crate::rippling::rules::TARGET,
+            "targetName": "Rippling",
+            "kind": "company",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Platforms in scope", "Device management sync window"],
+            "runReason": null,
+        }]),
+        "{rippling_test}"
+    );
+
+    let intune_test = test_of(&view, "intune", intune_rule.id);
+    assert_eq!(intune_test["covers"], false);
+    assert_eq!(intune_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(intune_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        intune_test["unreadScopes"],
+        json!([{
+            "targetId": intune_tenant,
+            "targetName": intune_name,
+            "kind": "tenant",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Last-sync window", "Owner types in scope"],
+            "runReason": null,
+        }]),
+        "{intune_test}"
+    );
+
+    let jamf_test = test_of(&view, "jamf_pro", jamf_rule.id);
+    assert_eq!(jamf_test["covers"], false);
+    assert_eq!(jamf_test["lastCompleteRunAt"], "2026-11-10T09:00:00Z");
+    assert_eq!(jamf_test["partialReasons"], json!(["setting_not_set"]));
+    assert_eq!(
+        jamf_test["unreadScopes"],
+        json!([{
+            "targetId": jamf_host,
+            "targetName": jamf_name,
+            "kind": "server",
+            "hasRun": true,
+            "reasons": ["setting_not_set"],
+            "unsetSettings": ["Inventory report age window"],
+            "runReason": null,
+        }]),
+        "{jamf_test}"
+    );
+
+    // Part 2: Decided gate invariant — even when the latest stored check row has
+    // coverage = 'complete' and connector health is Verified, all five providers stay
+    // covers: false while settings or latest runs remain undecided.
+    for (provider, rule, target_id, target_name) in targets {
+        record_health(&pool, &workspace, provider, HealthState::Verified).await;
+        record_dated_target_result(
+            &pool,
+            &workspace,
+            rule,
+            target_id,
+            target_name,
+            Coverage::complete(),
+            at(12),
+            None,
+            &[],
+        )
+        .await;
+    }
+
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    for (provider, rule_id) in [
+        ("crowdstrike_falcon", falcon_rule.id),
+        ("microsoft_defender_endpoint", defender_rule.id),
+        ("rippling", rippling_rule.id),
+        ("intune", intune_rule.id),
+        ("jamf_pro", jamf_rule.id),
+    ] {
+        let entry = test_of(&view, provider, rule_id);
+        let last = &entry["lastCompleteRunAt"];
+        assert_eq!(entry["covers"], false, "{provider}/{rule_id}");
+        assert_eq!(last, "2026-11-12T09:00:00Z", "{provider}/{rule_id}");
+        assert_eq!(entry["unreadScopes"], json!([]), "{provider}/{rule_id}");
+        assert_eq!(entry["partialReasons"], json!([]), "{provider}/{rule_id}");
+    }
 }

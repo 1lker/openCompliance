@@ -29,7 +29,8 @@ use super::{
     run_with_client, store_run,
     test_support::{
         CLIENT_ID, DEV_LAB_EXCLUDED, DEV_WIN_OK, FAKE_FILEVAULT_KEY, FAKE_RECOVERY_KEY,
-        POLICY_WIN_AV, TENANT_ID, configured_settings, passing_graph,
+        POLICY_WIN_AV, TENANT_ID, antimalware_setting_summaries_json, configured_settings,
+        passing_graph,
     },
 };
 use crate::{
@@ -639,7 +640,10 @@ mod microsoft {
     use tokio_rustls::TlsAcceptor;
     use tracing_subscriber::fmt::MakeWriter;
 
-    use super::{DEV_WIN_OK, FAKE_FILEVAULT_KEY, FAKE_RECOVERY_KEY, POLICY_WIN_AV, TENANT_ID};
+    use super::{
+        DEV_WIN_OK, FAKE_FILEVAULT_KEY, FAKE_RECOVERY_KEY, POLICY_WIN_AV, TENANT_ID,
+        antimalware_setting_summaries_json,
+    };
 
     pub(super) const BEARER: &str = "synthetic-intune-graph-bearer-token-only";
     const HOSTS: [&str; 2] = ["login.microsoftonline.com", "graph.microsoft.com"];
@@ -650,6 +654,7 @@ mod microsoft {
         ExpiredCredential,
         MissingConfigPermission,
         RateLimited,
+        TransientRateLimited,
         ProtectionStateNoContent,
     }
 
@@ -657,6 +662,7 @@ mod microsoft {
         address: SocketAddr,
         authority: Vec<u8>,
         pub(super) mode: Arc<Mutex<Mode>>,
+        remaining_429: Arc<Mutex<usize>>,
         pub(super) requests: Arc<Mutex<Vec<String>>>,
         task: JoinHandle<()>,
     }
@@ -682,20 +688,32 @@ mod microsoft {
         pub(super) fn set_mode(&self, mode: Mode) {
             *self.mode.lock().unwrap() = mode;
         }
+
+        pub(super) fn set_transient_rate_limit(&self, count: usize) {
+            *self.remaining_429.lock().unwrap() = count;
+            *self.mode.lock().unwrap() = Mode::TransientRateLimited;
+        }
     }
 
-    fn answer(mode: Mode, method: &str, path: &str) -> (u16, String) {
+    fn answer(
+        mode: Mode,
+        remaining_429: &Mutex<usize>,
+        method: &str,
+        path: &str,
+    ) -> (u16, Option<&'static str>, String) {
         let path = path.split('?').next().unwrap_or_default();
         let recent = (Utc::now() - Duration::hours(1)).to_rfc3339();
         if method == "POST" && path == format!("/{TENANT_ID}/oauth2/v2.0/token") {
             return match mode {
                 Mode::ExpiredCredential => (
                     401,
+                    None,
                     json!({ "error": "invalid_client", "error_description": "expired client secret" })
                         .to_string(),
                 ),
                 _ => (
                     200,
+                    None,
                     json!({ "token_type": "Bearer", "expires_in": 3599, "access_token": BEARER })
                         .to_string(),
                 ),
@@ -704,12 +722,25 @@ mod microsoft {
         if matches!(mode, Mode::RateLimited) {
             return (
                 429,
+                Some("3600"),
                 json!({ "error": { "code": "TooManyRequests" } }).to_string(),
             );
+        }
+        if matches!(mode, Mode::TransientRateLimited) {
+            let mut remaining = remaining_429.lock().unwrap();
+            if *remaining > 0 {
+                *remaining -= 1;
+                return (
+                    429,
+                    Some("1"),
+                    json!({ "error": { "code": "TooManyRequests" } }).to_string(),
+                );
+            }
         }
         if path == "/v1.0/deviceManagement/managedDevices" {
             return (
                 200,
+                None,
                 json!({
                     "value": [{
                         "id": DEV_WIN_OK,
@@ -733,11 +764,13 @@ mod microsoft {
             if matches!(mode, Mode::MissingConfigPermission) {
                 return (
                     403,
+                    None,
                     json!({ "error": { "code": "Authorization_RequestDenied" } }).to_string(),
                 );
             }
             return (
                 200,
+                None,
                 json!({
                     "value": [{
                         "id": POLICY_WIN_AV,
@@ -755,6 +788,7 @@ mod microsoft {
         {
             return (
                 200,
+                None,
                 json!({
                     "value": [{
                         "id": format!("{POLICY_WIN_AV}_{DEV_WIN_OK}_user-1"),
@@ -772,16 +806,21 @@ mod microsoft {
                 "/v1.0/deviceManagement/deviceCompliancePolicies/{POLICY_WIN_AV}/deviceSettingStateSummaries"
             )
         {
-            return (200, json!({ "value": [] }).to_string());
+            return (
+                200,
+                None,
+                json!({ "value": antimalware_setting_summaries_json() }).to_string(),
+            );
         }
         if path
             == format!("/v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState")
         {
             if matches!(mode, Mode::ProtectionStateNoContent) {
-                return (204, String::new());
+                return (204, None, String::new());
             }
             return (
                 200,
+                None,
                 json!({
                     "malwareProtectionEnabled": true,
                     "realTimeProtectionEnabled": true,
@@ -797,6 +836,7 @@ mod microsoft {
         }
         (
             404,
+            None,
             json!({ "error": { "code": "Request_ResourceNotFound" } }).to_string(),
         )
     }
@@ -804,6 +844,7 @@ mod microsoft {
     async fn serve(
         stream: &mut tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
         mode: &Mutex<Mode>,
+        remaining_429: &Mutex<usize>,
         requests: &Mutex<Vec<String>>,
     ) -> io::Result<()> {
         let mut received = Vec::new();
@@ -844,12 +885,15 @@ mod microsoft {
             line.next().unwrap_or_default(),
         );
         let current_mode = *mode.lock().unwrap();
-        let (status, body) = answer(current_mode, method, path);
+        let (status, retry_after_header, body) = answer(current_mode, remaining_429, method, path);
         let response = if status == 204 {
             "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".to_owned()
         } else {
+            let retry_line = retry_after_header
+                .map(|value| format!("Retry-After: {value}\r\n"))
+                .unwrap_or_default();
             format!(
-                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n{retry_line}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
         };
@@ -883,15 +927,22 @@ mod microsoft {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let mode = Arc::new(Mutex::new(Mode::Healthy));
+        let remaining_429 = Arc::new(Mutex::new(0usize));
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let (seen_mode, seen_requests) = (mode.clone(), requests.clone());
+        let (seen_mode, seen_remaining_429, seen_requests) =
+            (mode.clone(), remaining_429.clone(), requests.clone());
         let task = tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
-                let (acceptor, seen_mode, seen_requests) =
-                    (acceptor.clone(), seen_mode.clone(), seen_requests.clone());
+                let (acceptor, seen_mode, seen_remaining_429, seen_requests) = (
+                    acceptor.clone(),
+                    seen_mode.clone(),
+                    seen_remaining_429.clone(),
+                    seen_requests.clone(),
+                );
                 tokio::spawn(async move {
                     if let Ok(mut stream) = acceptor.accept(tcp).await {
-                        let _ = serve(&mut stream, &seen_mode, &seen_requests).await;
+                        let _ = serve(&mut stream, &seen_mode, &seen_remaining_429, &seen_requests)
+                            .await;
                     }
                 });
             }
@@ -900,6 +951,7 @@ mod microsoft {
             address,
             authority: authority.der().to_vec(),
             mode,
+            remaining_429,
             requests,
             task,
         }
@@ -1188,6 +1240,47 @@ async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error()
 }
 
 #[tokio::test]
+async fn transient_http_429_over_tls_honors_retry_after_and_recovers_to_passed() {
+    let microsoft = microsoft::start().await;
+    microsoft.set_transient_rate_limit(1);
+    let client = microsoft.client();
+    let directory = tempfile::tempdir().unwrap();
+    let secret_file = directory.path().join("intune-secret");
+    std::fs::write(&secret_file, "northwind-intune-429-retry-secret").unwrap();
+    let config = secret_config("acme", secret_file);
+
+    let collected = observe_with_client(&client, &config, &configured_settings(), deadline()).await;
+
+    assert_eq!(collected.receipt.inputs.managed_devices_error, None);
+    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
+    assert_eq!(
+        collected.receipt.antimalware_policy.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected.receipt.defender_protection_state.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        collected.health.state,
+        crate::connector_contract::health::HealthState::Verified
+    );
+    let requests = microsoft.requests.lock().unwrap().clone();
+    let managed_device_list_gets = requests
+        .iter()
+        .filter(|req| req.starts_with("GET /v1.0/deviceManagement/managedDevices?"))
+        .count();
+    let protection_prefix =
+        format!("GET /v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState");
+    let protection_state_gets = requests
+        .iter()
+        .filter(|req| req.starts_with(&protection_prefix))
+        .count();
+    assert_eq!(managed_device_list_gets, 2);
+    assert_eq!(protection_state_gets, 1);
+}
+
+#[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn intune_run_records_complete_and_incomplete_device_rosters() {
     let pool = pool().await;
@@ -1232,7 +1325,7 @@ async fn intune_run_records_complete_and_incomplete_device_rosters() {
                 Some(recent),
             )],
         )
-        .with_policy_summaries(POLICY_WIN_AV, vec![])
+        .with_policy_summaries(POLICY_WIN_AV, antimalware_setting_summaries_json())
         .with_protection_state(
             DEV_WIN_OK,
             super::test_support::protection_state_json(

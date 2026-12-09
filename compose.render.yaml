@@ -2,9 +2,16 @@ services:
   app:
     environment:
       OPEN_COMPLIANCE_RENDER_TOKEN_FILE: /run/secrets/render_api_token
+      # Optional Scale/Enterprise Organization Audit log API key: uncomment this line,
+      # the secret mount below, and the `render_org_audit_token` secret definition, and
+      # set OPEN_COMPLIANCE_RENDER_ORG_ID plus host OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE.
+      # OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE: /run/secrets/render_org_audit_token
     secrets:
       - render_api_token
+      # - render_org_audit_token
 
 secrets:
   render_api_token:
     file: "${OPEN_COMPLIANCE_RENDER_TOKEN_FILE:?Set the host path to the Render API key}"
+  # render_org_audit_token:
+  #   file: "${OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE:?Set the host path to the Render Organization Audit log API key}"

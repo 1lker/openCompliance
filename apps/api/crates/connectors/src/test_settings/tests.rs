@@ -979,3 +979,95 @@ fn setting_parsers_and_missing_detail_cover_bool_hours_and_overrides() {
     assert!(detail.contains(BOUNDED_JOB_AGE.key), "{detail}");
     assert!(detail.contains("Settings"), "{detail}");
 }
+
+const CURRENCY_OVERRIDES: Parameter = Parameter {
+    key: RELEASE_CURRENCY_OVERRIDES_KEY,
+    label: "Release currency overrides",
+    description: "Workspace release currency overrides for N / N-1 evaluation.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_currency_override_entry,
+    name_hint: "ubuntu:22.04=older",
+    ignore_case: true,
+};
+
+#[test]
+fn release_currency_overrides_enforce_allowed_values_formatting_and_unique_keys() {
+    let list = |items: &[&str]| Value::Names {
+        names: items.iter().map(|item| (*item).to_owned()).collect(),
+    };
+
+    for valid in [
+        "Red Hat Enterprise Linux:9=previous",
+        "Ubuntu:26.04=latest",
+        "chromeos:150=older",
+        "ubuntu-pro-2204-lts=OLDER",
+    ] {
+        let value = list(&[valid]);
+        assert!(valid_currency_override_entry(valid), "{valid}");
+        assert!(CURRENCY_OVERRIDES.accepts(&value), "{valid}");
+    }
+
+    let padded = list(&[" Ubuntu:24.04=Previous "]);
+    assert!(CURRENCY_OVERRIDES.accepts(&padded));
+    assert_eq!(
+        CURRENCY_OVERRIDES.normalized(padded),
+        list(&["ubuntu:24.04=previous"])
+    );
+
+    for invalid in [
+        "",
+        "ubuntu:24.04",
+        "=latest",
+        ":8=previous",
+        "rhel:=older",
+        "rhel::8=older",
+        "ubuntu:24.04=current",
+        "ubuntu:24.04=2029-05-31",
+        "ubuntu:24.04=n-1",
+        "ubuntu:24.04 =latest",
+        "ubuntu:24.04= latest",
+        "Red  Hat:8=older",
+        "a=b=latest",
+    ] {
+        let value = list(&[invalid]);
+        assert!(!valid_currency_override_entry(invalid), "{invalid:?}");
+        assert!(!CURRENCY_OVERRIDES.accepts(&value), "{invalid:?}");
+    }
+
+    let same = list(&["Ubuntu:22.04=Older", "ubuntu:22.04=older"]);
+    assert!(CURRENCY_OVERRIDES.accepts(&same));
+    assert_eq!(
+        CURRENCY_OVERRIDES.normalized(same),
+        list(&["ubuntu:22.04=older"])
+    );
+
+    let conflict = list(&["Ubuntu:22.04=previous", "ubuntu:22.04=older"]);
+    assert!(!CURRENCY_OVERRIDES.accepts(&conflict));
+
+    let params = [CURRENCY_OVERRIDES];
+    let configured = Settings::defaults(&params).with_for(
+        &params,
+        CURRENCY_OVERRIDES.key,
+        list(&["Ubuntu:26.04=Latest", "chromeos:150=older"]),
+    );
+    assert!(configured.conforms(&params));
+    assert_eq!(
+        parse_currency_override_entries(&configured, CURRENCY_OVERRIDES.key),
+        BTreeMap::from([
+            (
+                "chromeos:150".to_owned(),
+                crate::lifecycle_catalog::ReleaseCurrency::Older,
+            ),
+            (
+                "ubuntu:26.04".to_owned(),
+                crate::lifecycle_catalog::ReleaseCurrency::Latest,
+            ),
+        ])
+    );
+
+    let none = Settings::defaults(&params).with_for(&params, CURRENCY_OVERRIDES.key, list(&[]));
+    assert!(none.conforms(&params));
+    assert_eq!(none.get(CURRENCY_OVERRIDES.key).unwrap().state, State::None);
+    assert!(parse_currency_override_entries(&none, CURRENCY_OVERRIDES.key).is_empty());
+}

@@ -45,16 +45,16 @@ pub const DISK_ENCRYPTION: RuleIdentity = RuleIdentity {
     check_prefix: "intune-disk-encryption",
     record_addressed: true,
     title: "Disk encryption on Intune managed devices",
-    statement: "Every managed device in scope in Microsoft Intune must report its disk as encrypted (BitLocker on Windows, FileVault on macOS) and have synced within the operator's last-sync window.",
+    statement: "Every managed device in scope across the operator-selected Intune platforms (windows, macos, ios, ipados, android, linux) must report managedDevice.isEncrypted = true and have synced within the operator's last-sync window. Microsoft Graph managedDevice.isEncrypted is a platform-reported boolean that does not distinguish the encryption mechanism (such as BitLocker, FileVault, or third-party encryption), secondary fixed data drives, or recovery-key escrow.",
 };
 
 pub const CATALOG_DISK_ENCRYPTION: CatalogRule = CatalogRule {
     rule: DISK_ENCRYPTION,
     resource_scope: "Managed devices of one standalone Microsoft Intune tenant in the operator's platforms and owner types, minus excluded devices.",
-    how_to_fix: "Deploy an Intune endpoint security disk encryption policy (BitLocker for Windows, FileVault for macOS) and a compliance policy requiring encryption, then restart newly encrypted Windows devices so boot attestation updates. When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window, Owner types in scope, and Platforms in scope in this test's Settings section.",
+    how_to_fix: "Deploy encryption and compliance policies for your operator-selected Intune platforms (windows, macos, ios, ipados, android, linux — for example BitLocker on Windows, FileVault on macOS, passcode-backed encryption on iOS/iPadOS, or platform disk/file encryption on Android and Linux), and restart newly encrypted Windows devices so boot attestation updates. Verify the specific encryption mechanism, secondary fixed data drives, and recovery-key escrow separately, because managedDevice.isEncrypted is a platform-reported boolean only. When evidence is insufficient, grant DeviceManagementManagedDevices.Read.All with admin consent and set Last-sync window, Owner types in scope, and Platforms in scope in this test's Settings section.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
-        checks: "Reads managedDevice.isEncrypted and lastSyncDateTime for every managed device in standalone Intune via Microsoft Graph v1.0 GET /deviceManagement/managedDevices, filtered by the operator's platforms, owner types, and excluded device IDs.",
+        checks: "Reads managedDevice.isEncrypted and lastSyncDateTime for every managed device in standalone Intune via Microsoft Graph v1.0 GET /deviceManagement/managedDevices across the operator-selected platforms (windows, macos, ios, ipados, android, linux), owner types, and excluded device IDs. managedDevice.isEncrypted is a platform-reported boolean that does not prove the encryption mechanism (such as BitLocker, FileVault, or third-party encryption), secondary fixed data drives, or recovery-key escrow.",
         passes_when: "All required parameters are set, the managedDevices listing completed in full, at least one device is in scope, and every device in scope reports isEncrypted = true and synced within the operator's last-sync window.",
         fails_when: "Any device in scope reports isEncrypted = false with a sync within the operator's last-sync window.",
         insufficient_when: "Any required parameter (maxDaysSinceLastSync, includedOwnerTypes, includedPlatforms) is unset or leaves zero devices in scope, DeviceManagementManagedDevices.Read.All is missing, credentials expired, Microsoft Graph returned HTTP 429 or a failed page, or any device in scope has isEncrypted = null, unknown owner type/platform, or a stale/missing/invalid lastSyncDateTime.",

@@ -81,8 +81,9 @@ pub(crate) const SCOPE_REPOSITORY_READ: &str = "read:repository:bitbucket";
 /// <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>.
 pub(crate) const SCOPE_WORKSPACE_READ: &str = "read:workspace:bitbucket";
 
-/// Every read-only scope the connector uses. No admin scope (`admin:repository:bitbucket`,
-/// `admin:project:bitbucket`, or workspace admin write scope) is ever requested.
+/// Every Bitbucket Cloud API scope the connector uses. No admin scope (`admin:repository:bitbucket`,
+/// `admin:project:bitbucket`, or workspace admin write scope) is ever requested, and the connector
+/// issues GET requests only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) const REQUIRED_SCOPES: [&str; 3] = [
     SCOPE_PULLREQUEST_READ,
@@ -90,11 +91,11 @@ pub(crate) const REQUIRED_SCOPES: [&str; 3] = [
     SCOPE_WORKSPACE_READ,
 ];
 
-/// What each read-only scope lets the connector read, for the connection response and setup doc.
+/// What each required scope lets the connector access, for the connection response and setup doc.
 pub(crate) const SCOPE_PURPOSES: [(&str, &str); 3] = [
     (
         SCOPE_PULLREQUEST_READ,
-        "Read merged pull requests, participants, and activity logs for change-approval checks.",
+        "Read merged pull requests, participants, and activity logs for change-approval checks (Atlassian's narrowest PR read scope also permits commenting on pull requests; Open Compliance issues GET requests only).",
     ),
     (
         SCOPE_REPOSITORY_READ,
@@ -102,7 +103,7 @@ pub(crate) const SCOPE_PURPOSES: [(&str, &str); 3] = [
     ),
     (
         SCOPE_WORKSPACE_READ,
-        "Verify the Bitbucket workspace, list workspace members and permissions, and read effective workspace repository permissions (for member 2SV status when the service account is a workspace administrator).",
+        "Verify the Bitbucket workspace, list workspace members and permissions, and read effective workspace repository permissions (for member 2SV status when the connector's dedicated Atlassian account is a workspace administrator).",
     ),
 ];
 

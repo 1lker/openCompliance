@@ -424,6 +424,14 @@ async fn denied_privilege_names_read_computers_and_differs_from_expired_token() 
             .iter()
             .any(|obs| obs.detail.contains(READ_COMPUTERS_PRIVILEGE))
     );
+    assert!(
+        !collected
+            .receipt
+            .filevault
+            .reason
+            .to_ascii_lowercase()
+            .contains("rotat")
+    );
 }
 
 #[tokio::test]
@@ -523,7 +531,7 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     );
     assert_eq!(fake_401.token_hits(), 2);
 
-    // Token endpoint refuses credentials (e.g. secret not rotated after role change).
+    // Token endpoint refuses invalid, disabled, or revoked client credentials (HTTP 401).
     let fake_refused = FakeJamfPro::start().await;
     fake_refused.set_token_status(StatusCode::UNAUTHORIZED);
     let collected = collect_with(
@@ -542,6 +550,14 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     assert_eq!(
         collected.receipt.antimalware.coverage_reasons,
         [CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        !collected
+            .receipt
+            .filevault
+            .reason
+            .to_ascii_lowercase()
+            .contains("api role")
     );
     assert_eq!(fake_refused.inventory_hits(), 0);
 

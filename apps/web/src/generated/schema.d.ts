@@ -10202,6 +10202,11 @@ export interface components {
             title: string;
         };
         /**
+         * @description The kind of scope a connector test reads.
+         * @enum {string}
+         */
+        ConnectorCoverageViewScopeKind: "subscription" | "project" | "repository" | "domain" | "organization" | "workspace" | "account" | "tenant" | "org" | "company" | "team" | "server";
+        /**
          * @description Where a connector stands for the workspace. A connector that is not set up, has never run or is
          *     failing has no test that counts as coverage; a degraded one still counts each test whose own
          *     latest result read its whole scope.
@@ -10237,6 +10242,41 @@ export interface components {
             /** @description Starter controls that name the test and that the workspace has not adopted. */
             starterControls: components["schemas"]["TestStarterControl"][];
             title: string;
+            /**
+             * @description The configured scopes of this test that were not read whole in their latest run, or that
+             *     no run has read yet while another configured scope has. Empty when every configured scope
+             *     was read whole, or when the connector is not set up or has not run the test yet.
+             */
+            unreadScopes: components["schemas"]["ConnectorCoverageViewUnreadScope"][];
+        };
+        /**
+         * @description One configured scope of a test whose latest run did not read it whole, or that no run has read
+         *     yet while another configured scope of the test has.
+         */
+        ConnectorCoverageViewUnreadScope: {
+            /**
+             * @description Whether the connector has recorded any run for this scope. False when the scope is
+             *     configured now and no run has read it yet.
+             */
+            hasRun: boolean;
+            /** @description What kind of scope this is. */
+            kind: components["schemas"]["ConnectorCoverageViewScopeKind"];
+            /**
+             * @description Why the latest run of this scope read only part of it. Empty when no run has read it yet,
+             *     or when no reason was recorded.
+             */
+            reasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description The GitHub schedule's own reason for a partial run of this scope, when it recorded one. */
+            runReason: string | null;
+            /** @description The scope's stable identifier, as the connector records it. */
+            targetId: string;
+            /**
+             * @description The scope's display name (such as a repository full name, subscription name, project name
+             *     or domain).
+             */
+            targetName: string;
+            /** @description Labels of test settings recorded as not set when `setting_not_set` is among `reasons`. */
+            unsetSettings?: string[];
         };
         ConnectorDisconnection: {
             /** Format: date-time */
@@ -17652,6 +17692,11 @@ export interface components {
             cloudProvider?: string;
             regionName?: string;
             shouldCopyOplogs?: boolean | null;
+            /**
+             * @description Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)
+             *     identifying the zone whose snapshots are copied to `regionName`.
+             */
+            zoneId?: string | null;
         };
         MongodbAtlasBackupPolicy: {
             policyItems?: components["schemas"]["MongodbAtlasBackupPolicyItem"][];
@@ -17702,11 +17747,24 @@ export interface components {
             name: string;
             paused?: boolean;
             pitEnabled?: boolean | null;
+            /**
+             * @description Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`
+             *     where default Cloud Backup snapshots originate. Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
             processArgs?: null | components["schemas"]["MongodbAtlasProcessArgs"];
             processArgsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             /** @description Backing or direct cloud provider names (`AWS`, `AZURE`, `GCP`, or `TENANT`). */
             providerNames?: string[];
             redactClientLogData?: boolean | null;
+            /** @description Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`). */
+            regionNames?: string[];
+            /**
+             * @description Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,
+             *     used to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.
+             *     Empty when omitted or ambiguous.
+             */
+            replicationZones?: components["schemas"]["MongodbAtlasReplicationZone"][];
             restoreJobs?: components["schemas"]["MongodbAtlasRestoreJob"][];
             restoreJobsError?: null | components["schemas"]["MongodbAtlasSourceError"];
             rootCertType?: string | null;
@@ -18023,6 +18081,7 @@ export interface components {
         };
         MongodbAtlasPrivateEndpointService: {
             cloudProvider?: string;
+            endpointGroupNames?: string[];
             id: string;
             interfaceEndpoints?: string[];
             portMappingEnabled?: boolean | null;
@@ -18043,6 +18102,15 @@ export interface components {
         MongodbAtlasReceipt: {
             assessments: components["schemas"]["MongodbAtlasRuleAssessment"][];
             inputs: components["schemas"]["MongodbAtlasInputs"];
+        };
+        MongodbAtlasReplicationZone: {
+            /**
+             * @description Sorted unique unambiguous primary (highest-priority electable) Atlas region names for
+             *     this zone's replication spec(s). Empty when omitted or ambiguous.
+             */
+            primaryRegionNames?: string[];
+            /** @description Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present. */
+            zoneId?: string | null;
         };
         MongodbAtlasResourcePolicy: {
             description?: string | null;
@@ -18078,6 +18146,11 @@ export interface components {
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             outcome: components["schemas"]["MongodbAtlasRuleOutcome"];
             ruleId: string;
+            /**
+             * @description Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).
+             *     Omitted (`None`) on legacy pre-versioning `@1` receipts.
+             */
+            ruleVersion?: string | null;
             summary: string;
         };
         /**
@@ -19720,8 +19793,8 @@ export interface components {
          */
         ProwlerAssessmentState: "assessed" | "not_assessed";
         ProwlerCatalogCheckView: {
-            catalogRuleId: string;
-            catalogRuleVersion: string;
+            catalogRuleId: string | null;
+            catalogRuleVersion: string | null;
             matchedControls: components["schemas"]["ProwlerCatalogMatchedControl"][];
             minProwlerVersion: string;
             prowlerCheckId: string;
@@ -20874,7 +20947,7 @@ export interface components {
             snapshots?: components["schemas"]["RenderDiskSnapshot"][];
         };
         /**
-         * @description Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
+         * @description Environment group metadata from `GET /v1/env-groups` (never contains variable values or
          *     secret file contents).
          */
         RenderEnvGroup: {
@@ -20915,7 +20988,7 @@ export interface components {
             headers?: components["schemas"]["RenderHeaderRule"][];
         };
         /**
-         * @description Complete non-secret snapshot of one Render collection run, stored in every receipt for
+         * @description Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for
          *     deterministic offline replay.
          */
         RenderInputs: {

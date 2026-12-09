@@ -48,6 +48,67 @@ fn verifies_report_fields_and_rejects_changed_source_or_verdict() {
     attachment["evidence"]["reportedVerdict"] = json!("pass");
     fs::write(&receipt, attachment.to_string()).unwrap();
     assert!(!run().status.success());
+
+    // Single-check offline verification accepts all verified versions 5.51.0..=5.54.0,
+    // rejects mismatched receipt/report versions, and rejects 5.50.0 and 5.55.0.
+    for version in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"] {
+        let versioned_input = json!([{
+            "class_uid":2004, "status":"New", "status_id":1, "status_code":"PASS", "time":0,
+            "cloud":{"provider":"aws","account":{"uid":account}},
+            "metadata":{"event_code":check,"product":{"uid":"prowler","version":version}},
+            "resources":[{"uid":resource}]
+        }])
+        .to_string();
+        let versioned_receipt = json!({"evidence":{
+            "sourceDigest":format!("sha256:{:x}",Sha256::digest(versioned_input.as_bytes())),
+            "scannerVersion":version,"accountId":account,"checkId":check,"resourceId":resource,
+            "observedAt":"1970-01-01T00:00:00Z","reportedVerdict":"pass"
+        }});
+        fs::write(&source, &versioned_input).unwrap();
+        fs::write(&receipt, versioned_receipt.to_string()).unwrap();
+        let ok = run();
+        assert!(
+            ok.status.success(),
+            "version {version} must verify offline: {}",
+            String::from_utf8_lossy(&ok.stderr)
+        );
+        let out: serde_json::Value = serde_json::from_slice(&ok.stdout).unwrap();
+        assert_eq!(out, json!({"sourceVerified":true,"reportedVerdict":"pass"}));
+
+        let other_version = if version == "5.54.0" {
+            "5.53.0"
+        } else {
+            "5.54.0"
+        };
+        let mut mismatched = versioned_receipt.clone();
+        mismatched["evidence"]["scannerVersion"] = json!(other_version);
+        fs::write(&receipt, mismatched.to_string()).unwrap();
+        assert!(
+            !run().status.success(),
+            "mismatched receipt version {other_version} vs report {version} must fail"
+        );
+    }
+
+    for unsupported in ["5.50.0", "5.55.0"] {
+        let bad_input = json!([{
+            "class_uid":2004, "status":"New", "status_id":1, "status_code":"PASS", "time":0,
+            "cloud":{"provider":"aws","account":{"uid":account}},
+            "metadata":{"event_code":check,"product":{"uid":"prowler","version":unsupported}},
+            "resources":[{"uid":resource}]
+        }])
+        .to_string();
+        let bad_receipt = json!({"evidence":{
+            "sourceDigest":format!("sha256:{:x}",Sha256::digest(bad_input.as_bytes())),
+            "scannerVersion":unsupported,"accountId":account,"checkId":check,"resourceId":resource,
+            "observedAt":"1970-01-01T00:00:00Z","reportedVerdict":"pass"
+        }});
+        fs::write(&source, &bad_input).unwrap();
+        fs::write(&receipt, bad_receipt.to_string()).unwrap();
+        assert!(
+            !run().status.success(),
+            "unsupported version {unsupported} must fail offline verification"
+        );
+    }
 }
 
 #[test]

@@ -297,6 +297,19 @@ pub fn valid_supported_os_release(raw: &str) -> bool {
         && parse_version_parts(version, true).is_some()
 }
 
+/// Validates one Entra device `support_date_overrides` entry (`<platform>:<version>=<YYYY-MM-DD>`).
+pub fn valid_entra_os_override_entry(raw: &str) -> bool {
+    crate::test_settings::parse_override_entry(raw)
+        .is_some_and(|(key, _)| valid_supported_os_release(&key))
+}
+
+/// Validates one Entra device `release_currency_overrides` entry
+/// (`<platform>:<version>=<latest|previous|older>`).
+pub fn valid_entra_os_currency_override_entry(raw: &str) -> bool {
+    crate::test_settings::parse_currency_override_entry(raw)
+        .is_some_and(|(key, _)| valid_supported_os_release(&key))
+}
+
 /// Whether `raw` is already in strict canonical lowercase `<platform>:<version>` form as recorded
 /// in `DeviceOsInputs::observed_active_releases` and normalized settings.
 pub fn is_canonical_os_release(raw: &str) -> bool {
@@ -309,8 +322,19 @@ pub fn normalize_observed_device_os(
     operating_system: Option<&str>,
     version: Option<&str>,
 ) -> Option<String> {
-    let platform = normalize_entra_os_platform(operating_system?)?;
+    let mut platform = normalize_entra_os_platform(operating_system?)?;
     let parts = parse_version_parts(version?.trim(), false)?;
+    // Build 10.0.20348.* is exclusively Windows Server 2022 LTSC (no Windows 10/11 client
+    // release uses build 20348), and Microsoft Graph frequently reports `operatingSystem: "Windows"`
+    // for Hybrid Entra-joined Windows Server hosts.
+    if platform == "windows"
+        && parts.len() >= 3
+        && parts[0] == 10
+        && parts[1] == 0
+        && parts[2] == 20348
+    {
+        platform = "windows-server";
+    }
     let formatted = parts
         .iter()
         .map(u32::to_string)

@@ -23,12 +23,12 @@ use url::Url;
 use super::rules::{
     AccessListEntry, ActivityEvent, Alert, AlertConfig, AlertNotification, ApiKey, AwsKms,
     AzureKeyVault, BackupCopySetting, BackupPolicy, BackupPolicyItem, BackupSchedule,
-    BackupSnapshot, Cluster, CustomDbRole, CustomDbRoleInherited, DatabaseUser, DatabaseUserRole,
-    DatabaseUserScope, EncryptionAtRest, FlexCluster, GcpKms, GroupData, GroupSettings, GroupUser,
-    Inputs, NetworkPeer, NonCompliantResource, OrgSettings, OrgUser, Parameters,
-    PrivateEndpointService, ProcessArgs, ResourcePolicy, RestoreJob, RoleAssignment,
-    ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError, SupportGrant,
-    TRACKED_WEAKENING_PAIRS, X509Cert,
+    BackupSnapshot, Cluster, ClusterReplicationZone, CustomDbRole, CustomDbRoleInherited,
+    DatabaseUser, DatabaseUserRole, DatabaseUserScope, EncryptionAtRest, FlexCluster, GcpKms,
+    GroupData, GroupSettings, GroupUser, Inputs, NetworkPeer, NonCompliantResource, OrgSettings,
+    OrgUser, Parameters, PrivateEndpointService, ProcessArgs, ResourcePolicy, RestoreJob,
+    RoleAssignment, ServiceAccount, ServiceAccountSecret, SessionTimeouts, SourceError,
+    SupportGrant, TRACKED_WEAKENING_PAIRS, X509Cert,
 };
 use crate::{hr_roster, oidc_provider::REQUEST_TIMEOUT};
 
@@ -133,6 +133,12 @@ pub(crate) struct OrgIdentity {
 pub(crate) struct Listing<T> {
     pub(crate) items: Vec<T>,
     pub(crate) error: Option<SourceError>,
+}
+
+#[derive(Clone, Copy)]
+struct PagedOptions {
+    include_count: bool,
+    allow_first_page_not_found: bool,
 }
 
 /// MongoDB Atlas Administration API v2 client.
@@ -311,6 +317,19 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Result<Vec<u8>, SourceError> {
+        self.get_bytes_inner(token, url, accept, deadline, false)
+            .await
+            .map(|bytes| bytes.unwrap_or_default())
+    }
+
+    async fn get_bytes_inner(
+        &self,
+        token: &BearerToken,
+        url: Url,
+        accept: &'static str,
+        deadline: Instant,
+        allow_not_found: bool,
+    ) -> Result<Option<Vec<u8>>, SourceError> {
         let auth = token.header_value()?;
         let mut attempts = 0usize;
         let mut saw_rate_limit = false;
@@ -351,7 +370,10 @@ impl MongodbAtlas {
                 .map_err(|_| timeout_error)?
                 .map_err(|_| SourceError::Unavailable)?;
             if status.is_success() {
-                return Ok(body.to_vec());
+                return Ok(Some(body.to_vec()));
+            }
+            if allow_not_found && status == StatusCode::NOT_FOUND {
+                return Ok(None);
             }
             return Err(classify_http_error(status, &body));
         }
@@ -370,6 +392,29 @@ impl MongodbAtlas {
         serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
     }
 
+    /// Reads a JSON resource where HTTP 404 is an expected empty state (for example Atlas Infinite
+    /// backup schedule/snapshots when Additional Backup Retention `backupEnabled` is `false`),
+    /// while still propagating HTTP 401/403/429/5xx and invalid responses.
+    async fn get_json_optional<T: DeserializeOwned>(
+        &self,
+        token: &BearerToken,
+        segments: &[&str],
+        query: &[(&str, String)],
+        accept: &'static str,
+        deadline: Instant,
+    ) -> Result<Option<T>, SourceError> {
+        let url = self.build_url(segments, query)?;
+        let Some(bytes) = self
+            .get_bytes_inner(token, url, accept, deadline, true)
+            .await?
+        else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| SourceError::InvalidResponse)
+    }
+
     /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that
     /// declares `includeCount` in <https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>.
     async fn get_paged<T: DeserializeOwned>(
@@ -380,8 +425,18 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Listing<T> {
-        self.get_paged_inner(token, segments, base_query, accept, deadline, true)
-            .await
+        self.get_paged_inner(
+            token,
+            segments,
+            base_query,
+            accept,
+            deadline,
+            PagedOptions {
+                include_count: true,
+                allow_first_page_not_found: false,
+            },
+        )
+        .await
     }
 
     /// Reads all pages of an Atlas `pageNum`/`itemsPerPage=500` paginated collection that does
@@ -397,8 +452,18 @@ impl MongodbAtlas {
         accept: &'static str,
         deadline: Instant,
     ) -> Listing<T> {
-        self.get_paged_inner(token, segments, base_query, accept, deadline, false)
-            .await
+        self.get_paged_inner(
+            token,
+            segments,
+            base_query,
+            accept,
+            deadline,
+            PagedOptions {
+                include_count: false,
+                allow_first_page_not_found: false,
+            },
+        )
+        .await
     }
 
     async fn get_paged_inner<T: DeserializeOwned>(
@@ -408,14 +473,14 @@ impl MongodbAtlas {
         base_query: &[(&str, String)],
         accept: &'static str,
         deadline: Instant,
-        include_count: bool,
+        options: PagedOptions,
     ) -> Listing<T> {
         let mut items = Vec::new();
         for page_num in 1..=MAX_PAGES {
             let mut query = base_query.to_vec();
             query.push(("pageNum", page_num.to_string()));
             query.push(("itemsPerPage", ITEMS_PER_PAGE.to_string()));
-            if include_count {
+            if options.include_count {
                 query.push(("includeCount", "true".to_owned()));
             }
 
@@ -428,8 +493,13 @@ impl MongodbAtlas {
                     };
                 }
             };
-            let bytes = match self.get_bytes(token, url, accept, deadline).await {
-                Ok(bytes) => bytes,
+            let allow_not_found = options.allow_first_page_not_found && page_num == 1;
+            let bytes = match self
+                .get_bytes_inner(token, url, accept, deadline, allow_not_found)
+                .await
+            {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => return Listing { items, error: None },
                 Err(error) => {
                     // Preserve authentication, permission, and rate-limit failures on page 2+
                     // so revoked credentials or missing scopes are never hidden as pagination gaps.
@@ -471,11 +541,11 @@ impl MongodbAtlas {
                 .any(|link| link.rel.eq_ignore_ascii_case("next"));
             items.extend(page.results);
 
-            let total_short = include_count
+            let total_short = options.include_count
                 && page
                     .total_count
                     .is_some_and(|total| (items.len() as u64) < total);
-            let total_satisfied = include_count
+            let total_satisfied = options.include_count
                 && page
                     .total_count
                     .is_some_and(|total| (items.len() as u64) >= total);
@@ -974,45 +1044,62 @@ impl MongodbAtlas {
         group.clusters_error = clusters.error;
         for wire_cluster in clusters.items {
             let mut cluster = wire_cluster.into_model();
-            // Fetch Cloud Backup snapshots whenever backups are enabled on any non-paused cluster,
-            // including M0 Free clusters with the paid backup add-on.
-            if !cluster.paused && cluster.backup_enabled == Some(true) {
+            let infinite_without_additional_retention =
+                cluster.is_infinite() && cluster.backup_enabled == Some(false);
+            // Fetch Cloud Backup snapshots whenever backups are enabled on any non-paused cluster
+            // (including M0 Free clusters with the paid backup add-on), and on Atlas Infinite
+            // clusters where continuous cloud backups always run even when `backupEnabled`
+            // (Additional Backup Retention) is false.
+            if !cluster.paused && (cluster.backup_enabled == Some(true) || cluster.is_infinite()) {
                 if cluster.is_sharded() {
                     // `listGroupClusterBackupSnapshotShardedClusters` takes no pagination query
                     // parameters per https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json.
-                    match self
-                        .get_json::<PagedResponse<WireBackupSnapshot>>(
+                    let segments = [
+                        "api",
+                        "atlas",
+                        "v2",
+                        "groups",
+                        group_id.as_str(),
+                        "clusters",
+                        cluster.name.as_str(),
+                        "backup",
+                        "snapshots",
+                        "shardedClusters",
+                    ];
+                    let res = if infinite_without_additional_retention {
+                        self.get_json_optional::<PagedResponse<WireBackupSnapshot>>(
                             token,
-                            &[
-                                "api",
-                                "atlas",
-                                "v2",
-                                "groups",
-                                &group_id,
-                                "clusters",
-                                &cluster.name,
-                                "backup",
-                                "snapshots",
-                                "shardedClusters",
-                            ],
+                            &segments,
                             &[],
                             ACCEPT_2023_01_01,
                             deadline,
                         )
                         .await
-                    {
-                        Ok(page) => {
+                    } else {
+                        self.get_json::<PagedResponse<WireBackupSnapshot>>(
+                            token,
+                            &segments,
+                            &[],
+                            ACCEPT_2023_01_01,
+                            deadline,
+                        )
+                        .await
+                        .map(Some)
+                    };
+                    match res {
+                        Ok(Some(page)) => {
                             cluster.backup_snapshots = page
                                 .results
                                 .into_iter()
                                 .map(WireBackupSnapshot::into_model)
                                 .collect();
                         }
+                        Ok(None) => {}
                         Err(error) => cluster.backup_snapshots_error = Some(error),
                     }
                 } else {
                     let snaps = self
-                        .get_paged::<WireBackupSnapshot>(
+                        .get_paged_inner::<WireBackupSnapshot>(
                             token,
                             &[
                                 "api",
@@ -1028,6 +1115,10 @@ impl MongodbAtlas {
                             &[],
                             ACCEPT_2023_01_01,
                             deadline,
+                            PagedOptions {
+                                include_count: true,
+                                allow_first_page_not_found: infinite_without_additional_retention,
+                            },
                         )
                         .await;
                     cluster.backup_snapshots = snaps
@@ -1063,28 +1154,41 @@ impl MongodbAtlas {
                     Err(error) => cluster.process_args_error = Some(error),
                 }
 
-                if cluster.backup_enabled == Some(true) {
-                    match self
-                        .get_json::<WireBackupSchedule>(
+                if cluster.backup_enabled == Some(true) || cluster.is_infinite() {
+                    let segments = [
+                        "api",
+                        "atlas",
+                        "v2",
+                        "groups",
+                        group_id.as_str(),
+                        "clusters",
+                        cluster.name.as_str(),
+                        "backup",
+                        "schedule",
+                    ];
+                    let res = if infinite_without_additional_retention {
+                        self.get_json_optional::<WireBackupSchedule>(
                             token,
-                            &[
-                                "api",
-                                "atlas",
-                                "v2",
-                                "groups",
-                                &group_id,
-                                "clusters",
-                                &cluster.name,
-                                "backup",
-                                "schedule",
-                            ],
+                            &segments,
                             &[],
                             ACCEPT_2024_08_05,
                             deadline,
                         )
                         .await
-                    {
-                        Ok(schedule) => cluster.backup_schedule = Some(schedule.into_model()),
+                    } else {
+                        self.get_json::<WireBackupSchedule>(
+                            token,
+                            &segments,
+                            &[],
+                            ACCEPT_2024_08_05,
+                            deadline,
+                        )
+                        .await
+                        .map(Some)
+                    };
+                    match res {
+                        Ok(Some(schedule)) => cluster.backup_schedule = Some(schedule.into_model()),
+                        Ok(None) => {}
                         Err(error) => cluster.backup_schedule_error = Some(error),
                     }
                 }
@@ -2101,6 +2205,8 @@ impl WireX509Cert {
 struct WireElectableSpecs {
     #[serde(default)]
     instance_size: Option<String>,
+    #[serde(default)]
+    node_count: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -2111,12 +2217,18 @@ struct WireRegionConfig {
     #[serde(default)]
     backing_provider_name: Option<String>,
     #[serde(default)]
+    region_name: Option<String>,
+    #[serde(default)]
+    priority: Option<u32>,
+    #[serde(default)]
     electable_specs: Option<WireElectableSpecs>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WireReplicationSpec {
+    #[serde(default)]
+    zone_id: Option<String>,
     #[serde(default)]
     region_configs: Vec<WireRegionConfig>,
 }
@@ -2186,12 +2298,18 @@ impl WireCluster {
         let mut tier = String::new();
         let mut provider_names = BTreeSet::new();
         let mut cloud_providers = BTreeSet::new();
+        let mut region_names = BTreeSet::new();
+        let mut primary_region_names = BTreeSet::new();
+        let mut keyed_zone_primaries: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut unkeyed_zone_primaries: Vec<String> = Vec::new();
         let specs = if self.replication_specs.is_empty() {
             &self.effective_replication_specs
         } else {
             &self.replication_specs
         };
+        let mut primary_metadata_complete = !specs.is_empty();
         for spec in specs {
+            let mut electable_candidates: Vec<(Option<String>, Option<u32>)> = Vec::new();
             for region in &spec.region_configs {
                 if let Some(provider) = region.provider_name.as_deref() {
                     let upper = provider.trim().to_ascii_uppercase();
@@ -2208,6 +2326,20 @@ impl WireCluster {
                         cloud_providers.insert(upper);
                     }
                 }
+                let normalized_region = region
+                    .region_name
+                    .as_deref()
+                    .map(|name| name.trim().to_ascii_uppercase())
+                    .filter(|name| !name.is_empty());
+                if let Some(upper) = normalized_region.clone() {
+                    region_names.insert(upper);
+                }
+                let is_electable = region.electable_specs.as_ref().is_some_and(|electable| {
+                    electable.node_count != Some(0) && region.priority != Some(0)
+                });
+                if is_electable {
+                    electable_candidates.push((normalized_region, region.priority));
+                }
                 if tier.is_empty()
                     && let Some(size) = region
                         .electable_specs
@@ -2217,7 +2349,94 @@ impl WireCluster {
                     tier = size.trim().to_ascii_uppercase();
                 }
             }
+
+            if electable_candidates.is_empty()
+                || electable_candidates
+                    .iter()
+                    .any(|(region_name, _)| region_name.is_none())
+            {
+                primary_metadata_complete = false;
+                continue;
+            }
+            let distinct_regions: BTreeSet<&str> = electable_candidates
+                .iter()
+                .filter_map(|(region_name, _)| region_name.as_deref())
+                .collect();
+            let spec_primary: Option<String> = if distinct_regions.len() == 1 {
+                distinct_regions
+                    .iter()
+                    .next()
+                    .map(|sole_region| (*sole_region).to_owned())
+            } else if electable_candidates
+                .iter()
+                .any(|(_, priority)| priority.is_none())
+            {
+                // Multi-region replicationSpec without priorities on every electable regionConfig:
+                // cannot unambiguously identify which region hosts the primary snapshot source.
+                None
+            } else if let Some(max_priority) = electable_candidates
+                .iter()
+                .filter_map(|(_, priority)| *priority)
+                .max()
+            {
+                let top_regions: BTreeSet<String> = electable_candidates
+                    .into_iter()
+                    .filter_map(|(region_name, priority)| {
+                        (priority == Some(max_priority))
+                            .then_some(region_name)
+                            .flatten()
+                    })
+                    .collect();
+                if top_regions.len() == 1 {
+                    top_regions.into_iter().next()
+                } else {
+                    // Tied highest priority across 2+ distinct electable regions leaves the
+                    // primary snapshot source region ambiguous; fail closed.
+                    None
+                }
+            } else {
+                None
+            };
+
+            let Some(primary_region) = spec_primary else {
+                primary_metadata_complete = false;
+                continue;
+            };
+            primary_region_names.insert(primary_region.clone());
+            let normalized_zone_id = spec
+                .zone_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(ToOwned::to_owned);
+            if let Some(zone_id) = normalized_zone_id {
+                keyed_zone_primaries
+                    .entry(zone_id)
+                    .or_default()
+                    .insert(primary_region);
+            } else {
+                unkeyed_zone_primaries.push(primary_region);
+            }
         }
+        let replication_zones: Vec<ClusterReplicationZone> = if primary_metadata_complete {
+            let mut zones: Vec<ClusterReplicationZone> = keyed_zone_primaries
+                .into_iter()
+                .map(|(zone_id, primaries)| ClusterReplicationZone {
+                    zone_id: Some(zone_id),
+                    primary_region_names: primaries.into_iter().collect(),
+                })
+                .collect();
+            for primary_region in unkeyed_zone_primaries {
+                zones.push(ClusterReplicationZone {
+                    zone_id: None,
+                    primary_region_names: vec![primary_region],
+                });
+            }
+            zones
+        } else {
+            primary_region_names.clear();
+            Vec::new()
+        };
         let tags = self
             .tags
             .into_iter()
@@ -2232,6 +2451,9 @@ impl WireCluster {
             tier,
             provider_names: provider_names.into_iter().collect(),
             cloud_providers: cloud_providers.into_iter().collect(),
+            region_names: region_names.into_iter().collect(),
+            primary_region_names: primary_region_names.into_iter().collect(),
+            replication_zones,
             backup_enabled: self.backup_enabled,
             pit_enabled: self.pit_enabled,
             encryption_at_rest_provider: self.encryption_at_rest_provider,
@@ -2417,6 +2639,8 @@ struct WireBackupCopySetting {
     region_name: String,
     #[serde(default)]
     should_copy_oplogs: Option<bool>,
+    #[serde(default)]
+    zone_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -2459,6 +2683,12 @@ impl WireBackupSchedule {
                     cloud_provider: copy.cloud_provider,
                     region_name: copy.region_name,
                     should_copy_oplogs: copy.should_copy_oplogs,
+                    zone_id: copy
+                        .zone_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|id| !id.is_empty())
+                        .map(ToOwned::to_owned),
                 })
                 .collect(),
             auto_export_enabled: self.auto_export_enabled,
@@ -2601,6 +2831,8 @@ struct WirePrivateEndpointService {
     #[serde(default)]
     service_attachment_names: Vec<String>,
     #[serde(default)]
+    endpoint_group_names: Vec<String>,
+    #[serde(default)]
     port_mapping_enabled: Option<bool>,
 }
 
@@ -2617,6 +2849,7 @@ impl WirePrivateEndpointService {
             interface_endpoints: self.interface_endpoints,
             private_endpoints: self.private_endpoints,
             service_attachment_names: self.service_attachment_names,
+            endpoint_group_names: self.endpoint_group_names,
             port_mapping_enabled: self.port_mapping_enabled,
         }
     }

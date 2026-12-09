@@ -177,8 +177,13 @@ test("a reviewer sees a three-week March outage of a Type 2 period listed as a g
   await expect(continuity.getByText("1 gap", { exact: true })).toBeVisible();
   const intervals = continuity.getByRole("list", { name: "Collection of northwind/payments-api over the period" });
   await expect(intervals.getByRole("listitem")).toHaveCount(3);
-  await expect(intervals.getByRole("listitem").nth(1)).toContainText("Not connected");
-  await expect(intervals.getByRole("listitem").nth(1)).toContainText("1 Mar 2026, 00:00 UTC to 22 Mar 2026, 00:00 UTC");
+  await expect(intervals.getByRole("listitem").nth(0).locator('[data-status-form="done"]')).toBeVisible();
+  const notConnected = intervals.getByRole("listitem").nth(1);
+  const notConnectedStatus = notConnected.locator('[data-status-form="plain"]', { hasText: "Not connected" });
+  await expect(notConnectedStatus).toBeVisible();
+  await expect(notConnectedStatus.locator("svg")).toHaveCount(0);
+  await expect(notConnected.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(notConnected).toContainText("1 Mar 2026, 00:00 UTC to 22 Mar 2026, 00:00 UTC");
   await expect(page.getByText("SOC 2 Type 2", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Audit type/ })).toHaveCount(0);
   await expectAccessible(page);

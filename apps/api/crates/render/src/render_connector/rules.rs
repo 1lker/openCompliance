@@ -1,8 +1,12 @@
 //! The 29 Render compliance rules, their catalog metadata, collected inputs, parameters,
 //! deterministic offline-replayable receipts, and pure evaluation entry point.
 //!
-//! Strictly non-secret: no API keys, environment variable values, secret files, webhook signing
-//! secrets, database passwords, or database export URLs ever appear in [`Inputs`] or [`Receipt`].
+//! Secret-free evidence: the connector never calls `/v1/webhooks`, `/env-vars`, `/secret-files`,
+//! `/connection-info`, or `/exports`, so no API keys, environment variable values, secret files,
+//! webhook signing secrets, database passwords, or database export URLs ever appear in [`Inputs`]
+//! or [`Receipt`]. Note that Render bundles `View webhooks` (`webhook.secret`) under
+//! `Workspaces > Members, notifications, webhooks, and log and metric streams: Read`, so the
+//! workspace API key itself still carries webhook-secret read authority.
 
 mod catalog;
 mod eval;
@@ -25,9 +29,11 @@ use crate::{
 pub(crate) const COLLECTOR_VERSION: &str = "render-collector@1";
 pub const TARGET_DEFAULT: &str = "render";
 
-/// Render scoped API key permission rows used by the baseline non-secret connector.
-/// Never use the Render Dashboard "Read only" preset (which exposes plaintext env vars,
-/// secret files, database passwords, and database dumps).
+/// Render scoped API key permission rows used by the baseline connector.
+/// Never use the Render Dashboard "Read only" preset (which additionally grants env vars,
+/// secret files, workflow/sandbox secrets, database credentials/exports, and resource logs).
+/// Render still bundles `View webhooks` (`webhook.secret`) inside `SCOPE_WORKSPACES_READ`; the
+/// connector never calls `/v1/webhooks`, but operators must protect the workspace key accordingly.
 pub(crate) const SCOPE_WORKSPACES_READ: &str =
     "Workspaces > Members, notifications, webhooks, and log and metric streams: Read";
 pub(crate) const SCOPE_AUDIT_LOGS_READ: &str = "Audit logs > Read workspace audit logs: Read";
@@ -39,12 +45,12 @@ pub(crate) const SCOPE_KEY_VALUE_READ: &str = "Key Value > Key Value instances: 
 pub(crate) const SCOPE_PROJECTS_READ: &str = "Projects > Projects and environments: Read";
 pub(crate) const SCOPE_ENV_GROUPS_READ: &str = "Environment groups > Environment groups: Read";
 
-/// Every baseline non-secret permission row plus the optional Organization Audit log API key,
+/// Every baseline read-only permission row plus the optional Organization Audit log API key,
 /// paired with the exact reason the connector needs it.
 pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     (
         SCOPE_WORKSPACES_READ,
-        "Reads workspace owner metadata, team member roster and MFA status, workspace inbound IP rules, and log stream configuration (the connector never calls GET /v1/webhooks).",
+        "Reads workspace owner metadata, team member roster and MFA status, workspace inbound IP rules, and log stream configuration. Open Compliance never calls GET /v1/webhooks, but Render bundles View webhooks (which exposes webhook signing secrets) into this permission row, so protect the workspace key accordingly.",
     ),
     (
         SCOPE_AUDIT_LOGS_READ,
@@ -60,7 +66,7 @@ pub(crate) const SCOPE_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         SCOPE_POSTGRES_READ,
-        "Reads Postgres instances, IP allow lists, PITR recovery status, major versions, High Availability, storage autoscaling, and credential rotation metadata (never calls /connection-info or /exports).",
+        "Reads Postgres instances, IP allow lists, PITR recovery status, major versions, High Availability, and storage autoscaling (never calls /connection-info or /exports). If Render denies GET /v1/postgres/{id}/credentials (HTTP 403) under this scope, only the credential rotation check records insufficient evidence.",
     ),
     (
         SCOPE_KEY_VALUE_READ,
@@ -86,7 +92,7 @@ pub(crate) const RENDER_AUDIT_LOG_MAX_RETENTION_DAYS: u32 = 90;
 pub(crate) const RENDER_PITR_MAX_RETENTION_DAYS: u32 = 7;
 
 /// Maximum IPv4 CIDR prefix length per RFC 4632 Section 3.1 (Render IP allow lists use IPv4 CIDRs).
-/// Source: https://www.rfc-editor.org/rfc/rfc4632#section-3.1 and https://render.com/docs/ip-allow-list
+/// Source: https://www.rfc-editor.org/rfc/rfc4632#section-3.1 and https://render.com/docs/inbound-ip-rules
 pub(crate) const MAX_IPV4_PREFIX_LENGTH: u8 = 32;
 
 /// Largest day count representable as a calendar offset from Unix epoch to `DateTime::<Utc>::MAX_UTC`
@@ -166,7 +172,7 @@ pub(crate) const ALL_MEMBERS_MFA: RuleIdentity = identity(
 
 pub(crate) const LEAVERS_REMOVED: RuleIdentity = identity(
     "render-leavers-removed",
-    "render-leavers-removed@1",
+    "render-leavers-removed@2",
     "render-leavers-removed",
     &[SCOPE_WORKSPACES_READ],
     "Every person recorded as having left is removed or inactive in Render",
@@ -193,7 +199,7 @@ pub(crate) const ORG_AUDIT_LOGS_ACTIVE: RuleIdentity = identity(
 
 pub(crate) const ADMIN_COUNT: RuleIdentity = identity(
     "render-admin-count",
-    "render-admin-count@1",
+    "render-admin-count@2",
     "render-admin-count",
     &[SCOPE_WORKSPACES_READ],
     "The number of Render workspace administrators stays within the operator's bounds",
@@ -202,7 +208,7 @@ pub(crate) const ADMIN_COUNT: RuleIdentity = identity(
 
 pub(crate) const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
     "render-members-linked-to-people",
-    "render-members-linked-to-people@1",
+    "render-members-linked-to-people@2",
     "render-members-people",
     &[SCOPE_WORKSPACES_READ],
     "Every active Render workspace member belongs to a known person or an approved external account",
@@ -211,7 +217,7 @@ pub(crate) const MEMBERS_LINKED_TO_PEOPLE: RuleIdentity = identity(
 
 pub(crate) const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
     "render-members-allowed-domains",
-    "render-members-allowed-domains@1",
+    "render-members-allowed-domains@2",
     "render-members-domains",
     &[SCOPE_WORKSPACES_READ],
     "Only accounts from approved email domains hold access to the Render workspace",
@@ -220,7 +226,7 @@ pub(crate) const MEMBERS_ALLOWED_DOMAINS: RuleIdentity = identity(
 
 pub(crate) const NO_INACTIVE_MEMBERS: RuleIdentity = identity(
     "render-no-inactive-members",
-    "render-no-inactive-members@1",
+    "render-no-inactive-members@2",
     "render-no-inactive-members",
     &[SCOPE_WORKSPACES_READ],
     "No Render workspace member remains in an inactive state",
@@ -355,7 +361,7 @@ pub(crate) const SERVICES_DEPLOY_AFTER_CI_OR_MANUAL: RuleIdentity = identity(
 
 pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
     "render-web-services-ip-allowlist-restricted",
-    "render-web-services-ip-allowlist-restricted@1",
+    "render-web-services-ip-allowlist-restricted@2",
     "render-web-ip-allowlist",
     &[
         SCOPE_SERVICES_READ,
@@ -363,7 +369,7 @@ pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED: RuleIdentity = identity(
         SCOPE_WORKSPACES_READ,
     ],
     "Designated internal or restricted Render web services and static sites enforce inbound IP allow lists",
-    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
+    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0 or ::/0.",
 );
 
 pub(crate) const CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED: RuleIdentity = identity(
@@ -395,11 +401,11 @@ pub(crate) const KEY_VALUE_PERSISTENCE_ENABLED: RuleIdentity = identity(
 
 pub(crate) const POSTGRES_STORAGE_AUTOSCALING: RuleIdentity = identity(
     "render-postgres-storage-autoscaling",
-    "render-postgres-storage-autoscaling@1",
+    "render-postgres-storage-autoscaling@2",
     "render-pg-autoscaling",
     &[SCOPE_POSTGRES_READ],
     "Flexible paid Render Postgres databases enable storage autoscaling to prevent storage-exhaustion suspension",
-    "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
+    "Every active primary in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
 );
 
 pub(crate) const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
@@ -410,6 +416,85 @@ pub(crate) const POSTGRES_CREDENTIAL_ROTATION: RuleIdentity = identity(
     "Render-managed Postgres credentials are rotated regularly and stale non-default users are removed",
     "Every active Render Postgres database's default Render-managed credential must be rotated within the age limit and retired zero-connection non-default credentials must be removed.",
 );
+
+pub(crate) const LEAVERS_REMOVED_V1: RuleIdentity = identity(
+    "render-leavers-removed",
+    "render-leavers-removed@1",
+    "render-leavers-removed",
+    &[SCOPE_WORKSPACES_READ],
+    "Every person recorded as having left is removed or inactive in Render",
+    "Every person the workspace HR people roster records as having left must be removed from or inactive in Render once the operator's grace days after their end date pass.",
+);
+
+pub(crate) const ADMIN_COUNT_V1: RuleIdentity = identity(
+    "render-admin-count",
+    "render-admin-count@1",
+    "render-admin-count",
+    &[SCOPE_WORKSPACES_READ],
+    "The number of Render workspace administrators stays within the operator's bounds",
+    "The number of active Render workspace administrators must stay within the operator's minimum and maximum bounds.",
+);
+
+pub(crate) const MEMBERS_LINKED_TO_PEOPLE_V1: RuleIdentity = identity(
+    "render-members-linked-to-people",
+    "render-members-linked-to-people@1",
+    "render-members-people",
+    &[SCOPE_WORKSPACES_READ],
+    "Every active Render workspace member belongs to a known person or an approved external account",
+    "Every active Render workspace member must match an active person on the shared HR people roster or an explicitly approved external account.",
+);
+
+pub(crate) const MEMBERS_ALLOWED_DOMAINS_V1: RuleIdentity = identity(
+    "render-members-allowed-domains",
+    "render-members-allowed-domains@1",
+    "render-members-domains",
+    &[SCOPE_WORKSPACES_READ],
+    "Only accounts from approved email domains hold access to the Render workspace",
+    "Every active Render workspace member must use an approved organisational email domain or appear in the approved external accounts list.",
+);
+
+pub(crate) const NO_INACTIVE_MEMBERS_V1: RuleIdentity = identity(
+    "render-no-inactive-members",
+    "render-no-inactive-members@1",
+    "render-no-inactive-members",
+    &[SCOPE_WORKSPACES_READ],
+    "No Render workspace member remains in an inactive state",
+    "No member in the Render workspace member roster should remain in an inactive state.",
+);
+
+pub(crate) const WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1: RuleIdentity = identity(
+    "render-web-services-ip-allowlist-restricted",
+    "render-web-services-ip-allowlist-restricted@1",
+    "render-web-ip-allowlist",
+    &[
+        SCOPE_SERVICES_READ,
+        SCOPE_PROJECTS_READ,
+        SCOPE_WORKSPACES_READ,
+    ],
+    "Designated internal or restricted Render web services and static sites enforce inbound IP allow lists",
+    "Designated restricted Render web services and static sites on Scale or Enterprise workspaces must enforce inbound IP restrictions rather than allowing 0.0.0.0/0.",
+);
+
+pub(crate) const POSTGRES_STORAGE_AUTOSCALING_V1: RuleIdentity = identity(
+    "render-postgres-storage-autoscaling",
+    "render-postgres-storage-autoscaling@1",
+    "render-pg-autoscaling",
+    &[SCOPE_POSTGRES_READ],
+    "Flexible paid Render Postgres databases enable storage autoscaling to prevent storage-exhaustion suspension",
+    "Every active in-scope Render Postgres database on a flexible paid compute plan must enable storage autoscaling.",
+);
+
+/// Historical `@1` rule identities for the 7 Render rules bumped to `@2`, preserved verbatim
+/// so earlier `@1` receipts and portable bundles remain replayable offline.
+pub const V1_RULES: &[RuleIdentity] = &[
+    LEAVERS_REMOVED_V1,
+    ADMIN_COUNT_V1,
+    MEMBERS_LINKED_TO_PEOPLE_V1,
+    MEMBERS_ALLOWED_DOMAINS_V1,
+    NO_INACTIVE_MEMBERS_V1,
+    WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1,
+    POSTGRES_STORAGE_AUTOSCALING_V1,
+];
 
 /// All 29 shipped Render compliance rules (excludes `render-env-vars-secret-hygiene-opt-in`).
 pub const RULES: &[RuleIdentity] = &[
@@ -637,7 +722,7 @@ impl Parameters {
         {
             return Err(ErrorCode::InvalidMinAdmins);
         }
-        // Source: RFC 4632 Section 3.1 / https://render.com/docs/ip-allow-list
+        // Source: RFC 4632 Section 3.1 / https://render.com/docs/inbound-ip-rules
         if self
             .min_allowed_prefix_length
             .is_some_and(|prefix| prefix > MAX_IPV4_PREFIX_LENGTH)
@@ -1115,7 +1200,7 @@ pub struct EnvGroupLink {
     pub service_type: Option<String>,
 }
 
-/// Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or
+/// Environment group metadata from `GET /v1/env-groups` (never contains variable values or
 /// secret file contents).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1213,7 +1298,7 @@ pub struct DiskSnapshotsRead {
     pub error: Option<SourceError>,
 }
 
-/// Complete non-secret snapshot of one Render collection run, stored in every receipt for
+/// Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for
 /// deterministic offline replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1372,7 +1457,10 @@ impl Inputs {
             .chain(self.service_custom_domains.values().map(|r| r.error))
             .chain(self.service_headers.values().map(|r| r.error))
             .chain(self.postgres_recovery.values().map(|r| r.error))
-            .chain(self.postgres_credentials.values().map(|r| r.error))
+            .chain(self.postgres_credentials.values().map(|r| {
+                r.error
+                    .filter(|error| *error != SourceError::PermissionDenied)
+            }))
             .chain(self.disk_snapshots.values().map(|r| r.error));
         for error in all.flatten() {
             if error == SourceError::PlanNotIncluded {
@@ -1423,9 +1511,12 @@ impl Inputs {
             .collect();
         let services_succeeded =
             self.owner.is_some() && (self.services_error.is_none() || self.disks_error.is_none());
+        // Render separates `Postgres > Postgres instances: Read` from
+        // `Postgres > Postgres credentials and connection details: Read`; a 403 on
+        // `/v1/postgres/{id}/credentials` must not flip `SCOPE_POSTGRES_READ` to `granted: false`
+        // when `GET /v1/postgres` succeeded.
         let postgres_errors: Vec<Option<SourceError>> = std::iter::once(self.postgres_error)
             .chain(self.postgres_recovery.values().map(|r| r.error))
-            .chain(self.postgres_credentials.values().map(|r| r.error))
             .collect();
         let audit_succeeded =
             self.workspace_audit_logs.is_some() && self.workspace_audit_logs_error.is_none();
@@ -1531,8 +1622,12 @@ pub struct Receipt {
 impl Receipt {
     /// Builds a receipt by evaluating all 29 Render rules deterministically from `inputs`.
     pub(crate) fn new(inputs: Inputs) -> Self {
+        Self::build_with_versions(inputs, eval::EvalVersions::current())
+    }
+
+    fn build_with_versions(inputs: Inputs, versions: eval::EvalVersions) -> Self {
         let observed_at = inputs.observed_at;
-        let checks = evaluate_all(&inputs, observed_at, observed_at);
+        let checks = eval::evaluate_all_with_versions(&inputs, observed_at, observed_at, versions);
         let assessments = checks
             .iter()
             .map(|check| RuleAssessment {
@@ -1551,9 +1646,11 @@ impl Receipt {
         }
     }
 
-    /// Re-evaluates every rule purely from the recorded inputs, ignoring any stored assessments.
+    /// Re-evaluates every rule purely from the recorded inputs using the rule version (`@1` vs
+    /// `@2`) recorded in each stored assessment, ignoring stored verdicts and summaries.
     pub fn replay(&self) -> Self {
-        Self::new(self.inputs.clone())
+        let versions = eval::EvalVersions::from_assessments(&self.assessments);
+        Self::build_with_versions(self.inputs.clone(), versions)
     }
 }
 
@@ -1564,4 +1661,26 @@ pub(crate) fn evaluate_all(
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     eval::evaluate_all(inputs, started_at, finished_at)
+}
+
+#[cfg(test)]
+pub(crate) fn evaluate_all_v1_for_test(
+    inputs: &Inputs,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    eval::evaluate_all_with_versions(
+        inputs,
+        started_at,
+        finished_at,
+        eval::EvalVersions {
+            leavers_removed_v1: true,
+            admin_count_v1: true,
+            members_linked_to_people_v1: true,
+            members_allowed_domains_v1: true,
+            no_inactive_members_v1: true,
+            web_services_ip_allowlist_v1: true,
+            postgres_storage_autoscaling_v1: true,
+        },
+    )
 }

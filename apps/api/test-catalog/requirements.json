@@ -9,7 +9,7 @@
         "file": "tests-azure-devops.json",
         "test": "ado-advsec-critical-high-within-sla"
       },
-      "review": "Evidences that GitHub Advanced Security Code Security is enabled and no active critical or high dependency or code alert on the default branch stays open longer than the operator's remediation days. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
+      "review": "Evidences that GitHub Advanced Security Code Security is enabled (codeSecurityEnabled verifies feature enablement, not that CodeQL or dependency-scanning pipelines ran on the default branch) and no active critical or high dependency or code alert returned under criteria.onlyDefaultBranch=true (which falls back to the last run on any branch when no default-branch run exists) stays open longer than the operator's remediation days. Directly evidences SOC 2 CC7.1, ISO 27001 A.8.8, NIS2 CIR-6.10.1, and DORA RTS-1774-ART-10 and RTS-1774-ART-34.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -505,7 +505,7 @@
         "file": "tests-azure-devops.json",
         "test": "ado-users-linked-to-current-people"
       },
-      "review": "Evidences that every active Azure DevOps user entitlement belongs to a current person on the HR roster or an operator-approved service identity. Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
+      "review": "Evidences that every active Azure DevOps user entitlement from /_apis/userentitlements belongs to a current person on the HR roster or an operator-approved non-human user account (does not enumerate Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked separately by ado-collection-admins-approved). Directly evidences leaver revocation and access lifecycle management across SOC 2 CC6.2 and CC6.3, ISO 27001 A.5.18, Turkish guide 3.1.12.8, NIS2 CIR-11.2.2 and CIR-11.5.4, DORA RTS-1774-ART-20, ART-21 and ART-33, and UK Cyber Essentials CE-4.3.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3677,18 +3677,34 @@
       ]
     },
     {
-      "rule": "aws-ssm-os-version-and-eol",
+      "rule": "aws-ssm-os-release-currency",
       "source": {
         "file": "tests-aws.json",
         "test": "aws-ssm-os-version-and-eol"
       },
-      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog. For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ssm-os-version-and-eol",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ssm-os-version-and-eol"
+      },
+      "review": "Evidences from AWS Systems Manager instance information that running EC2 servers run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -5085,7 +5101,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_unsupported_online_service_runtimes"
       },
-      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions match the operator's supported online service runtimes and that no Defender end-of-support assessment is unhealthy. For the EU and UK packs, verifying that active App Service runtimes and AKS clusters run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions are vendor-supported according to the shipped lifecycle catalog and any per-workspace support-date overrides and that no Defender end-of-support assessment is unhealthy. For the EU and UK packs, verifying that active App Service runtimes and AKS clusters run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
@@ -5111,18 +5127,34 @@
       ]
     },
     {
-      "rule": "azure-vm-os-version-and-eol",
+      "rule": "azure-vm-os-release-currency",
       "source": {
         "file": "tests-essential-eight.json",
         "test": "azure_vm_os_version_and_eol"
       },
-      "review": "Evidences that every Azure VM runs a vendor-supported operating system within the operator's configured latest or previous (N or N-1) OS release list. For the EU and UK packs, verifying that active Azure VMs run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that every Azure VM runs the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-vm-os-version-and-eol",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_vm_os_version_and_eol"
+      },
+      "review": "Evidences that every Azure VM runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active Azure VMs run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -5269,7 +5301,7 @@
         "file": "tests-bitbucket.json",
         "test": "bitbucket-members-2fa"
       },
-      "review": "Evidences that every Bitbucket Cloud workspace member has two-step verification enabled. Directly evidences multi-factor authentication on source-code accounts across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "review": "Evidences that every Bitbucket Cloud workspace member has Bitbucket Cloud two-step verification enabled (user.has_2fa_enabled reflects Bitbucket-level two-step verification configured under Personal Bitbucket settings, not Atlassian account two-step verification or Atlassian Guard SAML SSO MFA). Directly evidences multi-factor authentication on source-code accounts across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -5494,7 +5526,7 @@
         "file": "tests-bitbucket.json",
         "test": "bitbucket-workspace-2fa-required"
       },
-      "review": "Evidences via current manual settings evidence (no Bitbucket Cloud API exposes workspace two-step verification enforcement) that the workspace requires two-step verification for all members. Directly evidences multi-factor authentication enforcement across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
+      "review": "Evidences via current manual settings evidence (Workspace settings > Access Management > Access controls; no Bitbucket Cloud API exposes this setting) that the workspace enables Require two-step verification for private repositories and snippets (source code and Git data only; public content and metadata such as pull request titles, comments, and repository names are not restricted by Access controls). Directly evidences multi-factor authentication enforcement across SOC 2 CC6.1, ISO 27001 A.8.5, GDPR/KVKK/UK GDPR Article 32, Essential Eight ISM-1679, NIS2 ART-21(2)(j) and CIR-11.7.1, DORA RTS-1774-ART-21 and ART-33, and UK Cyber Essentials CE-4.4.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -9535,7 +9567,7 @@
         "file": "tests-gitlab.json",
         "test": "gitlab-approval-rule-on-production-branch"
       },
-      "review": "Evidences that a GitLab approval rule requires at least one approval before merging to the production branch (Premium/Ultimate; Free tier reports plan-limit insufficient evidence). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
+      "review": "Evidences that a GitLab approval rule requires approvals within the operator's required_approvals range before merging to the production branch and that per-merge-request approval rule overrides are disabled (disable_overriding_approvers_per_merge_request = true; Premium/Ultimate; Free tier reports plan-limit insufficient evidence). Directly evidences SOC 2 change control (CC8.1), ISO 27001 segregation of duties and change management (A.5.3, A.8.32), NIS2 change approval and management (CIR-1.2.5, CIR-6.4.1), and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -11005,18 +11037,34 @@
       ]
     },
     {
-      "rule": "google-cloud.vm-os-version-and-eol",
+      "rule": "google-cloud.vm-os-release-currency",
       "source": {
         "file": "tests-google-cloud.json",
         "test": "gcp-vm-os-version-and-eol"
       },
-      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run vendor-supported latest or previous (N / N-1) operating system releases listed in the operator's lifecycle catalog. For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.vm-os-version-and-eol",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-vm-os-version-and-eol"
+      },
+      "review": "Evidences from VM Manager OS Config inventories that running Compute Engine VMs run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active servers or cloud runtimes run only vendor-supported releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -11329,13 +11377,12 @@
         "file": "tests-essential-eight.json",
         "test": "gws_chromeos_and_mobile_os_version_eol"
       },
-      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run a supported N or N-1 operating system release. For the EU and UK packs, verifying that active managed ChromeOS and mobile devices remain within vendor support and run supported N or N-1 OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run vendor-supported operating systems according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active managed ChromeOS and mobile devices remain within vendor support directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
             "ISM-1501"
           ]
         },
@@ -11351,6 +11398,23 @@
           "edition": "v3.3",
           "requirements": [
             "CE-3.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.chromeos-mobile-os-release-currency",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "gws_chromeos_and_mobile_os_version_eol"
+      },
+      "review": "Evidences that active Google Workspace-managed ChromeOS and mobile devices run the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates and hardware autoUpdateExpiration (ISM-1501).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407"
           ]
         }
       ]
@@ -13380,18 +13444,34 @@
       ]
     },
     {
-      "rule": "microsoft-entra-id-device-os-version-inventory",
+      "rule": "microsoft-entra-id-device-os-release-currency",
       "source": {
         "file": "tests-essential-eight.json",
         "test": "entra_device_os_version_inventory"
       },
-      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system within the latest or previous (N or N-1) vendor release. For the EU and UK packs, verifying that active enabled Entra directory devices run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs the vendor's latest or previous (N or N-1) operating system release according to the shipped lifecycle catalog and any per-workspace release-currency overrides, judged apart from vendor end-of-support dates (ISM-1501).",
       "mappings": [
         {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
-            "ISM-1407",
+            "ISM-1407"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-device-os-version-inventory",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_device_os_version_inventory"
+      },
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system according to the shipped lifecycle catalog and any per-workspace support-date overrides (ISM-1501), judged apart from latest or previous release currency (ISM-1407). For the EU and UK packs, verifying that active enabled Entra directory devices run only vendor-supported OS releases directly evidences DORA management of outdated or unsupported ICT assets (RTS-1774-ART-34) and Cyber Essentials removing unsupported software from in-scope systems (CE-3.2), without checking software licensing (CE-3.1).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
             "ISM-1501"
           ]
         },
@@ -13521,7 +13601,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-antimalware-policy"
       },
-      "review": "Evidences that every managed Windows computer in Intune is compliant with the operator-selected anti-malware compliance policy. Because Microsoft Graph v1.0 reports per-device compliance status rather than raw Defender setting flags, it maps to endpoint malware policy deployment (CC6.8, A.8.1, A.8.7, 3.1.5.1) and leaves active-engine verification to microsoft-intune.defender-protection-state.",
+      "review": "Evidences that every managed Windows computer in Intune is compliant with operator-selected Windows 10/11 compliance policies (#microsoft.graph.windows10CompliancePolicy) that evaluate at least one active anti-malware or antivirus setting in deviceSettingStateSummaries (defenderEnabled, rtpEnabled, signatureOutOfDate, or antivirusRequired) and report fresh compliant deviceStatuses. Because Microsoft Graph v1.0 does not return the full policy boolean schema, it maps to endpoint malware policy deployment (CC6.8, A.8.1, A.8.7, 3.1.5.1) and leaves live active-engine verification to microsoft-intune.defender-protection-state@2.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13553,7 +13633,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-defender-protection-state"
       },
-      "review": "Evidences directly from windowsProtectionState that every managed Windows computer has Defender malware protection, real-time protection and tamper protection on with up-to-date signatures. For the EU and UK packs, verified active and updated endpoint anti-malware directly evidences NIS2 malicious-software controls (CIR-6.9.2), DORA endpoint system security (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials active anti-malware (CE-5.1, CE-5.2).",
+      "review": "Evidences directly from windowsProtectionState that every managed Windows computer has Defender malware protection, real-time protection and tamper protection on, current signatures, and a recognized windowsDefenderProductStatus with no critical failure flags (null or unrecognized productStatus fails closed to insufficient_evidence; quickScanOverdue is recorded for context only). For the EU and UK packs, verified active and updated endpoint anti-malware directly evidences NIS2 malicious-software controls (CIR-6.9.2), DORA endpoint system security (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials active anti-malware (CE-5.1, CE-5.2).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13609,7 +13689,7 @@
         "file": "tests-microsoft-intune.json",
         "test": "microsoft-intune-disk-encryption"
       },
-      "review": "Evidences that every managed company device in Intune reports its disk encrypted (BitLocker or FileVault). For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "review": "Evidences that every in-scope managed device in Intune across the operator-selected platforms (windows, macos, ios, ipados, android, linux) reports managedDevice.isEncrypted = true within the operator's last-sync window (managedDevice.isEncrypted is a platform-reported boolean that does not distinguish the encryption mechanism such as BitLocker, FileVault, or third-party encryption, secondary fixed data drives, or recovery-key escrow). For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13680,7 +13760,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-backup-pitr-and-retention"
       },
-      "review": "Evidences directly: For every non-paused M10+ dedicated cluster with Cloud Backups enabled, reads pitEnabled and effectiveDatabaseEdition from GET /api/atlas/v2/groups/{groupId}/clusters and the detailed schedule from GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule (Accept: application/vnd.atlas.2024-08-05+json). Verifies Continuous Cloud Backup (PITR) is active (pitEnabled == true, or effectiveDatabaseEdition == 'INFINITE' where continuous backup always runs), restoreWindowDays meets {minRestoreWindowDays}, scheduled policy items meet {minSnapshotRetentionDays}, and (if {requireCrossRegionCopy} is true) copySettings includes at least one off-region target (and shouldCopyOplogs == true if PITR copies are required).",
+      "review": "Evidences directly: For every non-paused M10+ dedicated cluster (including Atlas Infinite), reads pitEnabled, backupEnabled, effectiveDatabaseEdition, and replicationSpecs[].regionConfigs[] (regionName, priority, electableSpecs) from GET /api/atlas/v2/groups/{groupId}/clusters and the schedule from GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule (Accept: application/vnd.atlas.2024-08-05+json). Verifies Continuous Cloud Backup (PITR) is active (pitEnabled == true on Atlas Core, or always-on 24-hour continuous PITR on Atlas Infinite where backupEnabled == false only disables Additional Backup Retention and is evaluated against a 1-day included window when no editable schedule extends it), restoreWindowDays meets {minRestoreWindowDays}, scheduled policy items meet {minSnapshotRetentionDays}, and (if {requireCrossRegionCopy} is true) copySettings includes at least one off-primary regionName distinct from the cluster's highest-priority electable primary region(s) (allowing primary-to-secondary copies on multi-region clusters) with shouldCopyOplogs == true (failing closed to insufficientEvidence when primary region metadata or shouldCopyOplogs are omitted or ambiguous, and recording out_of_licence on Atlas Infinite where cross-region snapshot copy is unsupported during public preview).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -13805,7 +13885,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-cloud-backups-enabled"
       },
-      "review": "Evidences directly: Enumerates dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters) and Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters). For dedicated M10+ clusters, checks backupEnabled == true and reads recent snapshots via the replica-set endpoint (backup/snapshots) or sharded-cluster endpoint (backup/snapshots/shardedClusters) depending on clusterType, verifying at least one snapshot has status == 'completed' within {maxSnapshotAgeHours}. For Flex clusters older than 24 hours, checks backupSettings.enabled == true and verifies at least one Flex snapshot (flexClusters/{name}/backup/snapshots) has status == 'COMPLETED' within {maxSnapshotAgeHours}.",
+      "review": "Evidences directly: Enumerates dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters) and Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters). For dedicated M10+ Atlas Core clusters, checks backupEnabled == true and reads recent snapshots via the replica-set endpoint (backup/snapshots) or sharded-cluster endpoint (backup/snapshots/shardedClusters) depending on clusterType, verifying at least one snapshot has status == 'completed' within {maxSnapshotAgeHours}. For Atlas Infinite clusters (effectiveDatabaseEdition == 'INFINITE'), backupEnabled controls Additional Backup Retention rather than whether backups run (continuous cloud backups always run with an included 24-hour window); snapshots are fetched when present and an Atlas Infinite cluster with backupEnabled == false and pitEnabled != false passes on the always-on 24-hour continuous backup window rather than false-failing. For Flex clusters older than 24 hours, checks backupSettings.enabled == true and verifies at least one Flex snapshot (flexClusters/{name}/backup/snapshots) has status == 'COMPLETED' within {maxSnapshotAgeHours}.",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -13864,7 +13944,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-cluster-hardening-process-args"
       },
-      "review": "Evidences directly: Reads cluster-level security flags on GET /api/atlas/v2/groups/{groupId}/clusters (redactClientLogData, mongoDBEmployeeAccessGrant) and advanced configuration on GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/processArgs (javascriptEnabled, noTableScan). Server-side JavaScript ($where, mapReduce, $function, $accumulator) is disabled by default in MongoDB 8.0+ for security; redactClientLogData prevents sensitive document field values from being written to mongod/mongos logs; mongoDBEmployeeAccessGrant flags any active temporary MongoDB support access grant on a cluster. Complements mongodb-atlas-org-session-timeouts-and-support-access (which checks the org-wide restrictEmployeeAccess default block).",
+      "review": "Evidences directly: Reads cluster-level security flags on GET /api/atlas/v2/groups/{groupId}/clusters (redactClientLogData, mongoDBEmployeeAccessGrant) and advanced configuration on GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/processArgs (javascriptEnabled, noTableScan). Atlas MongoDB 8.0+ disables server-side JavaScript ($where, mapReduce, $function, $accumulator) by default while pre-8.0 Atlas and self-managed mongod default to enabled, and because the Atlas OpenAPI v2 schema declares no default for javascriptEnabled, an omitted field fails closed to insufficientEvidence (3VL) rather than assuming disabled or enabled. redactClientLogData prevents sensitive document field values from being written to mongod/mongos logs; mongoDBEmployeeAccessGrant flags any active temporary MongoDB support access grant on a cluster. Complements mongodb-atlas-org-session-timeouts-and-support-access (which checks the org-wide restrictEmployeeAccess default block).",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -14088,7 +14168,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-database-users-auth-method"
       },
-      "review": "Evidences directly: Reads GET /api/atlas/v2/groups/{groupId}/databaseUsers (v2023-01-01) and inspects databaseName (admin for SCRAM-SHA password auth vs $external for federated/IAM/certificate auth) along with x509Type (NONE, CUSTOMER, MANAGED), awsIAMType (NONE, USER, ROLE), ldapAuthType (NONE, GROUP, USER), and oidcAuthType (NONE, IDP_GROUP, USER). For every user with x509Type == MANAGED, calls GET /api/atlas/v2/groups/{groupId}/databaseUsers/{username}/certs (v2023-01-01) to check notAfter (note: monthsUntilExpiration is writeOnly: true in UserCert and is not returned on GET). Also reads cluster tiers and MongoDB versions via GET /api/atlas/v2/groups/{groupId}/clusters (v2024-08-05) and /flexClusters (v2024-11-13) because Workforce/Workload OIDC requires M10+ clusters on MongoDB 7.0.11+ (per workforce-oidc.md).",
+      "review": "Evidences directly: Reads GET /api/atlas/v2/groups/{groupId}/databaseUsers (v2023-01-01) across Free (M0), Flex, and M10+ projects alike and inspects databaseName (admin for SCRAM-SHA password auth vs $external for federated/IAM/certificate auth) along with x509Type (NONE, CUSTOMER, MANAGED), awsIAMType (NONE, USER, ROLE), ldapAuthType (NONE, GROUP, USER), and oidcAuthType (NONE, IDP_GROUP, USER). Passwordless $external authentication via X.509 Certificates and AWS IAM is supported on Free (M0), Flex, and M10+ clusters (only Workforce/Workload OIDC requires M10+ dedicated clusters running MongoDB 7.0.11+, while LDAP is password-based directory authentication requiring M10+ and deprecated starting in MongoDB 8.0). For every user with x509Type == MANAGED, calls GET /api/atlas/v2/groups/{groupId}/databaseUsers/{username}/certs (v2023-01-01) to check notAfter (note: monthsUntilExpiration is writeOnly: true in UserCert and is not returned on GET).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14428,7 +14508,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-org-mfa-required"
       },
-      "review": "Evidences directly: Reads the organization-level MFA enforcement flag multiFactorAuthRequired from GET /api/atlas/v2/orgs/{orgId}/settings. Settles the 4 Dec open question: inspection of the complete Atlas Administration API v2 OpenAPI specification confirms that neither GET /api/atlas/v2/orgs/{orgId}/users nor GET /api/atlas/v2/groups/{groupId}/users (nor GET /api/atlas/v2/users/{userId}) exposes a per-user MFA enrollment field. Because per-user MFA state is unavailable via API, enforcement is verified through the organization setting (which blocks non-MFA users from accessing the organization on next login) and corroborated by querying GET /api/atlas/v2/orgs/{orgId}/events for ORG_USERS_WITHOUT_MFA and ALL_ORG_USERS_HAVE_MFA events.",
+      "review": "Evidences directly: Reads the organization-level MFA enforcement flag multiFactorAuthRequired from GET /api/atlas/v2/orgs/{orgId}/settings. Settles the 4 Dec open question: inspection of the complete Atlas Administration API v2 OpenAPI specification confirms that neither GET /api/atlas/v2/orgs/{orgId}/users nor GET /api/atlas/v2/groups/{groupId}/users (nor GET /api/atlas/v2/users/{userId}) exposes a per-user MFA enrollment field. Because per-user MFA state is unavailable via API, enforcement is verified through the organization setting (which blocks non-MFA users from accessing the organization on next login) and corroborated by querying GET /api/atlas/v2/orgs/{orgId}/events for ORG_USERS_WITHOUT_MFA and ALL_ORG_USERS_HAVE_MFA events. Caveat: OrganizationSettings.multiFactorAuthRequired governs Atlas-managed credentials only; organizations using Federated Authentication (SSO) enforce and must separately evidence MFA in their identity provider (federation settings are not collected).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14510,7 +14590,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-org-owners-bounded"
       },
-      "review": "Evidences directly: Lists all active and pending MongoDB Cloud users in the organization via GET /api/atlas/v2/orgs/{orgId}/users (v2025-02-19), all programmatic API keys via GET /api/atlas/v2/orgs/{orgId}/apiKeys, and all organization Service Accounts via GET /api/atlas/v2/orgs/{orgId}/serviceAccounts (v2024-08-05). Counts principals holding ORG_OWNER (which automatically inherits GROUP_OWNER across every project in the organization, including database access management and organization deletion) and optionally inspects per-project GROUP_OWNER assignments via GET /api/atlas/v2/groups/{groupId}/users?flattenTeams=true&includeOrgUsers=false.",
+      "review": "Evidences directly: Lists all active and pending MongoDB Cloud users in the organization via GET /api/atlas/v2/orgs/{orgId}/users (v2025-02-19), all programmatic API keys via GET /api/atlas/v2/orgs/{orgId}/apiKeys, and all organization Service Accounts via GET /api/atlas/v2/orgs/{orgId}/serviceAccounts (v2024-08-05). Enforces {minOrgOwners}/{maxOrgOwners}, {approvedOrgOwnerUsernames}, and {approvedOwnerProgrammaticIds} strictly on Organization Owner (ORG_OWNER) assignments (which automatically inherit GROUP_OWNER across every project in the organization, including database access management and organization deletion). Records per-project Project Owner (GROUP_OWNER) assignments—human users via GET /api/atlas/v2/groups/{groupId}/users?flattenTeams=true&includeOrgUsers=false plus programmatic project Service Accounts and API keys holding GROUP_OWNER—strictly as informational context.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14563,7 +14643,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-org-session-timeouts-and-support-access"
       },
-      "review": "Evidences directly: Reads OrganizationSettings from GET /api/atlas/v2/orgs/{orgId}/settings (v2023-01-01): (1) customSessionTimeouts.idleSessionTimeoutInSeconds (null means NO idle timeout on Atlas Commercial; minimum 300s; on Atlas for Government default/max is 600s) and customSessionTimeouts.absoluteSessionTimeoutInSeconds (default 43,200s / 12h when null; allowed range 3,600s–43,200s); (2) restrictEmployeeAccess (blocks MongoDB Production Support from accessing Atlas infrastructure and cluster logs without explicit 24-hour customer bypass grant); (3) securityContact (email address for security notifications). Also records genAIFeaturesEnabled (Atlas Commercial only) as informational evidence. Complements mongodb-atlas-cluster-hardening-process-args (which checks active temporary per-cluster mongoDBEmployeeAccessGrant bypasses) and mongodb-atlas-project-ai-and-data-explorer-settings (which tests project-level GenAI sample document passing).",
+      "review": "Evidences directly: Reads OrganizationSettings from GET /api/atlas/v2/orgs/{orgId}/settings (v2023-01-01): (1) customSessionTimeouts.idleSessionTimeoutInSeconds (null means NO idle timeout on Atlas Commercial; minimum 300s; on Atlas for Government default/max is 600s) and customSessionTimeouts.absoluteSessionTimeoutInSeconds (default 43,200s / 12h when null; allowed range 3,600s–43,200s) — note that Atlas custom session timeouts are in Public Preview and apply only to Atlas UI web sessions (not API keys, service accounts, or fixed 12-hour developer tool and SSO-linked portal sessions such as Compass, Atlas CLI, Relational Migrator, Charts, App Services, Support Portal, and University); (2) restrictEmployeeAccess (blocks MongoDB Production Support from accessing Atlas infrastructure and cluster logs without explicit 24-hour customer bypass grant); (3) securityContact (email address for security notifications). Also records genAIFeaturesEnabled (Atlas Commercial only) as informational evidence. Complements mongodb-atlas-cluster-hardening-process-args (which checks active temporary per-cluster mongoDBEmployeeAccessGrant bypasses) and mongodb-atlas-project-ai-and-data-explorer-settings (which tests project-level GenAI sample document passing).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14643,7 +14723,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-private-connectivity"
       },
-      "review": "Evidences directly: For every project containing at least one dedicated (M10+) cluster, checks Private Endpoint Services across the cluster's cloud providers (GET /api/atlas/v2/groups/{groupId}/privateEndpoint/{cloudProvider}/endpointService for AWS, AZURE, GCP), Network Peering connections (GET /api/atlas/v2/groups/{groupId}/peers), Connect via Peering Only mode (GET /api/atlas/v2/groups/{groupId}/privateIpMode — note: marked deprecated: true in OpenAPI v2; prefer checking empty IP access list alongside Private Endpoints/Peering), and optionally whether the project IP access list is empty when public internet access is disallowed. Also records GCP portMappingEnabled status (non-port-mapped GCP private endpoints are deprecated and disabled April 30, 2027).",
+      "review": "Evidences directly: For every project containing at least one dedicated (M10+) cluster, reads Private Endpoint Services across the cluster's cloud providers (GET /api/atlas/v2/groups/{groupId}/privateEndpoint/{cloudProvider}/endpointService for AWS, AZURE, GCP) and Network Peering connections (GET /api/atlas/v2/groups/{groupId}/peers) — never calling deprecated privateIpMode. Verifies at least one AVAILABLE Private Endpoint Service has connected customer endpoints (interfaceEndpoints for AWS, privateEndpoints for Azure, endpointGroupNames for GCP — not Atlas-provisioned serviceAttachmentNames alone) or an AVAILABLE Network Peering connection, and optionally whether the project IP access list is empty when public internet access is disallowed. Also records GCP portMappingEnabled status (non-port-mapped GCP private endpoints are deprecated and disabled April 30, 2027).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -14816,7 +14896,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-service-account-secret-hygiene"
       },
-      "review": "Evidences directly: Reads OrganizationSettings.maxServiceAccountSecretValidityInHours from GET /api/atlas/v2/orgs/{orgId}/settings; lists organization Service Accounts (GET /api/atlas/v2/orgs/{orgId}/serviceAccounts, v2024-08-05) and project Service Accounts (GET /api/atlas/v2/groups/{groupId}/serviceAccounts) inspecting each secret's createdAt, expiresAt, and lastUsedAt; and lists legacy HTTP Digest Programmatic API Keys (GET /api/atlas/v2/orgs/{orgId}/apiKeys and /groups/{groupId}/apiKeys) plus their access list entries (GET /orgs/{orgId}/apiKeys/{apiUserId}/accessList) for lastUsed timestamps. Notes an explicit API gap: ApiKeyUserDetails does NOT expose API key creation date or key-level last-used timestamp (only per-access-list-entry created and lastUsed), whereas ServiceAccountSecret exposes createdAt, expiresAt, and lastUsedAt.",
+      "review": "Evidences directly: Reads OrganizationSettings.maxServiceAccountSecretValidityInHours from GET /api/atlas/v2/orgs/{orgId}/settings; lists organization Service Accounts (GET /api/atlas/v2/orgs/{orgId}/serviceAccounts, v2024-08-05) and project Service Accounts (GET /api/atlas/v2/groups/{groupId}/serviceAccounts) inspecting each secret's createdAt, expiresAt, and lastUsedAt; and lists legacy HTTP Digest Programmatic API Keys via GET /api/atlas/v2/orgs/{orgId}/apiKeys plus their access list entries (GET /orgs/{orgId}/apiKeys/{apiUserId}/accessList) for lastUsed timestamps. Notes an explicit API gap: ApiKeyUserDetails does NOT expose API key creation date or key-level last-used timestamp (only per-access-list-entry created and lastUsed), whereas ServiceAccountSecret exposes createdAt, expiresAt, and lastUsedAt.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -15602,7 +15682,7 @@
         "file": "tests-okta.json",
         "test": "okta-admin-mfa"
       },
-      "review": "Evidences that every Okta admin has an active second factor and that the accounts holding admin roles match the operator's roster. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that every active Okta administrator in the roster has an active second factor enrolled, that the Admin Console authentication policy requires two factors for them, and that the accounts holding admin roles match the operator's confirmed roster. For the EU and UK packs, administrator MFA directly evidences NIS2 multi-factor and privileged-account authentication (ART-21(2)(j), CIR-11.3.2, CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -16252,7 +16332,7 @@
         "file": "tests-render.json",
         "test": "render-log-stream-configured"
       },
-      "review": "Evidences directly: Calls GET /v1/logs/streams/owner/{ownerId} to verify a workspace default log stream endpoint (TLS-encrypted RFC5424 syslog or HTTPS) is configured, and calls GET /v1/logs/streams/resource?ownerId={ownerId}&setting=drop to verify no in-scope production service or datastore overrides the stream to drop its logs. Native Render log retention is short (7 days on Hobby, 14 days on Pro, 30 days on Scale/Enterprise), so external log streaming is essential for audit log retention and monitoring. Note: Render does not emit logs for static_site services.",
+      "review": "Evidences directly: Calls GET /v1/logs/streams/owner/{ownerId} to verify a workspace default log stream endpoint (TLS-encrypted RFC5424 syslog or HTTPS) is configured, and queries paginated GET /v1/logs/streams/resource?ownerId={ownerId} (with limit) and filters setting == 'drop' locally to verify no in-scope production service or datastore overrides the stream to drop its logs. Native Render log retention is short (7 days on Hobby, 14 days on Pro, 30 days on Scale/Enterprise), so external log streaming is essential for audit log retention and monitoring. Note: Render does not emit logs for static_site services.",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -16462,7 +16542,7 @@
         "file": "tests-render.json",
         "test": "render-postgres-credential-rotation"
       },
-      "review": "Evidences directly: Lists active Render Postgres instances via GET /v1/postgres and lists Render-managed PostgreSQL users via GET /v1/postgres/{postgresId}/credentials (operationId: list-postgres-users; returns username, default boolean, createdAt, openConnections — no passwords). Verifies that the active default credential is rotated within {maxCredentialAgeDays} days (Render's security guidance recommends rotating long-lived credentials at least once a year) and that superseded non-default users (default: false) with zero openConnections are deleted after {staleCredentialGraceDays} days. IMPORTANT LIMITATIONS: (1) Only Render-managed credentials created via Dashboard/API are returned; SQL CREATE USER roles and built-in PostgreSQL roles are invisible. (2) api-keys.md does not explicitly specify whether GET /v1/postgres/{postgresId}/credentials sits under Postgres instances: Read or Postgres credentials and connection details: Read (which also grants /connection-info plaintext passwords); if the baseline least-privilege key receives HTTP 403, this test MUST evaluate to insufficientEvidence.",
+      "review": "Evidences directly: Lists active Render Postgres instances via GET /v1/postgres and lists Render-managed PostgreSQL users via GET /v1/postgres/{postgresId}/credentials (operationId: list-postgres-users; returns username, default boolean, createdAt, openConnections — no passwords). Verifies that the active default credential is rotated within {maxCredentialAgeDays} days (Render's security guidance recommends rotating long-lived credentials at least once a year) and that superseded non-default users (default: false) with zero openConnections are deleted after {staleCredentialGraceDays} days. IMPORTANT LIMITATIONS: (1) Only Render-managed credentials created via Dashboard/API are returned; SQL CREATE USER roles and built-in PostgreSQL roles are invisible. (2) Render's API key permissions table separates Postgres > Postgres instances: Read (View databases and their configuration) from Postgres > Postgres credentials and connection details: Read (View connection strings and credentials, which also exposes plaintext database passwords on /connection-info); when Render returns HTTP 403 for /credentials under Postgres > Postgres instances: Read, this test MUST evaluate to insufficientEvidence (missing_permission) without degrading connector health, run completeness, or other Postgres checks — do not grant Postgres credentials and connection details: Read.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -16675,7 +16755,7 @@
         "file": "tests-render.json",
         "test": "render-postgres-storage-autoscaling"
       },
-      "review": "Evidences directly: Lists active Render Postgres instances via GET /v1/postgres and inspects diskAutoscalingEnabled (boolean), plan, and diskSizeGB. Per Render's documentation, if a Render Postgres database exhausts its storage limit, it becomes unhealthy and Render automatically suspends it to prevent data loss. With storage autoscaling enabled, Render detects 90% storage utilization and automatically increases capacity by 50% (rounded up to the nearest 5 GB). Legacy instance types (starter, standard, pro, pro_plus) have fixed storage and Free databases have a fixed 1 GB limit; those plans cannot enable storage autoscaling and MUST evaluate to insufficientEvidence.",
+      "review": "Evidences directly: Lists active primary Render Postgres instances (role: primary, suspended: not_suspended) via GET /v1/postgres and inspects diskAutoscalingEnabled (boolean), plan, and diskSizeGB (read replicas always mirror their primary's compute plan and storage and cannot be scaled independently). Per Render's documentation, if a Render Postgres database exhausts its storage limit, it becomes unhealthy and Render automatically suspends it to prevent data loss. With storage autoscaling enabled, Render detects 90% storage utilization and automatically increases capacity by 50% (rounded up to the nearest 5 GB). Legacy instance types (starter, standard, pro, pro_plus) have fixed storage and Free databases have a fixed 1 GB limit; those plans cannot enable storage autoscaling and MUST evaluate to insufficientEvidence.",
       "mappings": [
         {
           "framework": "iso-iec-27001",
@@ -16854,7 +16934,7 @@
         "file": "tests-render.json",
         "test": "render-services-deploy-after-ci-or-manual"
       },
-      "review": "Evidences directly: Lists active Git-backed production services via GET /v1/services (repo non-empty, suspended: not_suspended) and inspects autoDeployTrigger (enum: commit | checksPass | off; replaces deprecated autoDeploy: yes | no) and branch. By default, Render sets autoDeployTrigger to commit, which automatically deploys every commit pushed to the linked branch regardless of CI check results. Setting autoDeployTrigger to checksPass ensures Render waits until all repository CI checks succeed before deploying; setting it to off restricts deploys to explicit manual or CD pipeline triggers.",
+      "review": "Evidences directly: Lists active Git-backed production services via GET /v1/services with non-empty repo and suspended == not_suspended (excluding buildSourceId-only and image-only services) and inspects autoDeployTrigger (enum: commit | checksPass | off; replaces deprecated autoDeploy: yes | no) and branch. By default, Render sets autoDeployTrigger to commit, which automatically deploys every commit pushed to the linked branch regardless of CI check results. Setting autoDeployTrigger to checksPass ensures Render waits until all repository CI checks succeed before deploying; setting it to off restricts deploys to explicit manual or CD pipeline triggers.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -16900,7 +16980,7 @@
         "file": "tests-render.json",
         "test": "render-static-sites-hsts-header"
       },
-      "review": "Evidences directly: Lists active static_site services via GET /v1/services?type=static_site and reads their configured HTTP response header rules via GET /v1/services/{serviceId}/headers (returning header objects with id, path, name, value). Checks that each in-scope static site configures a Strict-Transport-Security header on path /* with max-age >= {minHstsMaxAgeSeconds}. Note: Render's headers API applies only to static_site services (web_service security headers are set in application code and are not readable via Render's API).",
+      "review": "Evidences directly: Lists workspace services via GET /v1/services?ownerId={ownerId}&includePreviews=... and filters active type == 'static_site' services locally, then reads their configured HTTP response header rules via GET /v1/services/{serviceId}/headers (returning header objects with id, path, name, value). Checks that each in-scope static site configures a Strict-Transport-Security header on path /* with max-age >= {minHstsMaxAgeSeconds}. Note: Render's headers API applies only to static_site services (web_service security headers are set in application code and are not readable via Render's API).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

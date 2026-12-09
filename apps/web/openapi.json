@@ -60316,6 +60316,24 @@
           }
         }
       },
+      "ConnectorCoverageViewScopeKind": {
+        "type": "string",
+        "description": "The kind of scope a connector test reads.",
+        "enum": [
+          "subscription",
+          "project",
+          "repository",
+          "domain",
+          "organization",
+          "workspace",
+          "account",
+          "tenant",
+          "org",
+          "company",
+          "team",
+          "server"
+        ]
+      },
       "ConnectorCoverageViewState": {
         "type": "string",
         "description": "Where a connector stands for the workspace. A connector that is not set up, has never run or is\nfailing has no test that counts as coverage; a degraded one still counts each test whose own\nlatest result read its whole scope.",
@@ -60337,6 +60355,7 @@
           "covers",
           "partialReasons",
           "partialRunReason",
+          "unreadScopes",
           "requirements",
           "intendedControls",
           "starterControls"
@@ -60398,6 +60417,64 @@
           },
           "title": {
             "type": "string"
+          },
+          "unreadScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageViewUnreadScope"
+            },
+            "description": "The configured scopes of this test that were not read whole in their latest run, or that\nno run has read yet while another configured scope has. Empty when every configured scope\nwas read whole, or when the connector is not set up or has not run the test yet."
+          }
+        }
+      },
+      "ConnectorCoverageViewUnreadScope": {
+        "type": "object",
+        "description": "One configured scope of a test whose latest run did not read it whole, or that no run has read\nyet while another configured scope of the test has.",
+        "required": [
+          "targetId",
+          "targetName",
+          "kind",
+          "hasRun",
+          "reasons",
+          "runReason"
+        ],
+        "properties": {
+          "hasRun": {
+            "type": "boolean",
+            "description": "Whether the connector has recorded any run for this scope. False when the scope is\nconfigured now and no run has read it yet."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectorCoverageViewScopeKind",
+            "description": "What kind of scope this is."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            },
+            "description": "Why the latest run of this scope read only part of it. Empty when no run has read it yet,\nor when no reason was recorded."
+          },
+          "runReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub schedule's own reason for a partial run of this scope, when it recorded one."
+          },
+          "targetId": {
+            "type": "string",
+            "description": "The scope's stable identifier, as the connector records it."
+          },
+          "targetName": {
+            "type": "string",
+            "description": "The scope's display name (such as a repository full name, subscription name, project name\nor domain)."
+          },
+          "unsetSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of test settings recorded as not set when `setting_not_set` is among `reasons`."
           }
         }
       },
@@ -88006,6 +88083,13 @@
               "boolean",
               "null"
             ]
+          },
+          "zoneId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Atlas `2024-08-05` replication-spec zone identifier (`DiskBackupCopySetting20240805.zoneId`)\nidentifying the zone whose snapshots are copied to `regionName`."
           }
         }
       },
@@ -88232,6 +88316,13 @@
               "null"
             ]
           },
+          "primaryRegionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique primary (highest-priority electable) Atlas region names per `replicationSpec`\nwhere default Cloud Backup snapshots originate. Empty when omitted or ambiguous."
+          },
           "processArgs": {
             "oneOf": [
               {
@@ -88264,6 +88355,20 @@
               "boolean",
               "null"
             ]
+          },
+          "regionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique Atlas region names hosting this cluster's replication specs (e.g. `US_EAST_1`)."
+          },
+          "replicationZones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MongodbAtlasReplicationZone"
+            },
+            "description": "Per-zone primary (highest-priority electable) Atlas region metadata from `replicationSpecs`,\nused to verify `requireCrossRegionCopy` per `zoneId` on multi-zone / `GEOSHARDED` clusters.\nEmpty when omitted or ambiguous."
           },
           "restoreJobs": {
             "type": "array",
@@ -89890,6 +89995,12 @@
           "cloudProvider": {
             "type": "string"
           },
+          "endpointGroupNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -89985,6 +90096,25 @@
           },
           "inputs": {
             "$ref": "#/components/schemas/MongodbAtlasInputs"
+          }
+        }
+      },
+      "MongodbAtlasReplicationZone": {
+        "type": "object",
+        "properties": {
+          "primaryRegionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted unique unambiguous primary (highest-priority electable) Atlas region names for\nthis zone's replication spec(s). Empty when omitted or ambiguous."
+          },
+          "zoneId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Atlas `2024-08-05` zone identifier (`ReplicationSpec20240805.zoneId`), when present."
           }
         }
       },
@@ -90123,6 +90253,13 @@
           },
           "ruleId": {
             "type": "string"
+          },
+          "ruleVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rule version that produced this assessment (e.g. `mongodb-atlas-private-connectivity@2`).\nOmitted (`None`) on legacy pre-versioning `@1` receipts."
           },
           "summary": {
             "type": "string"
@@ -95932,10 +96069,16 @@
         ],
         "properties": {
           "catalogRuleId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "catalogRuleVersion": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "matchedControls": {
             "type": "array",
@@ -100035,7 +100178,7 @@
       },
       "RenderEnvGroup": {
         "type": "object",
-        "description": "Strictly non-secret metadata from `GET /v1/env-groups` (never contains variable values or\nsecret file contents).",
+        "description": "Environment group metadata from `GET /v1/env-groups` (never contains variable values or\nsecret file contents).",
         "required": [
           "id",
           "name"
@@ -100217,7 +100360,7 @@
       },
       "RenderInputs": {
         "type": "object",
-        "description": "Complete non-secret snapshot of one Render collection run, stored in every receipt for\ndeterministic offline replay.",
+        "description": "Complete secret-free evidence snapshot of one Render collection run, stored in every receipt for\ndeterministic offline replay.",
         "required": [
           "observedAt"
         ],
