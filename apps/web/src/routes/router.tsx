@@ -195,13 +195,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("policy", "tab", "status"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("assignment"),
     ...screenOptions("assigned-policies", () => import("./screens/AssignedPoliciesScreen")),
   });
   const membersRoute = createRoute({
@@ -411,6 +411,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const datadogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.datadog,
+    validateSearch: searchParams(),
+    ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -613,6 +619,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      datadogRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

@@ -3318,6 +3318,302 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}": {
+      "get": {
+        "tags": [
+          "audit_engagement::policies"
+        ],
+        "operationId": "getAuditEngagementPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "policy_id",
+            "in": "path",
+            "description": "Selected policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Selected policy revision number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved policy revision pinned to the engagement, with full body text, digest, and approval record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagementPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid engagement ID, policy ID, or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Policy revision is not selected for this engagement; reviewer attempts are recorded with no policy content; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or policy revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy revision could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/policy-rosters/{roster_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::policy_rosters"
+        ],
+        "operationId": "getAuditEngagementPolicyRoster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roster_id",
+            "in": "path",
+            "description": "Selected policy roster ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frozen dated policy acknowledgement roster attached to the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagementPolicyRosterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid engagement ID or roster ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Policy roster is not selected for this engagement; reviewer attempts are recorded with no roster content; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or policy roster unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/policy-rosters/{roster_id}/export": {
+      "get": {
+        "tags": [
+          "audit_engagement::policy_rosters"
+        ],
+        "operationId": "exportAuditEngagementPolicyRoster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "roster_id",
+            "in": "path",
+            "description": "Selected policy roster ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Output format (`csv` or `json`).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Export file format for policy distribution rounds and dated acknowledgement rosters.",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deterministic CSV or JSON acknowledgement roster export built purely from the frozen snapshot",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid engagement ID, roster ID, or format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Policy roster is not selected for this engagement; reviewer attempts are recorded with no roster content; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or policy roster unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy roster export could not be generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/processing-activity-exports": {
       "get": {
         "tags": [
@@ -10151,6 +10447,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/datadog": {
+      "get": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "readDatadogConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Datadog connection, permissions, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/datadog/runs": {
+      "post": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "runDatadogNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatadogOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Datadog site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (datadog_run_in_progress), collection is paused (collection_paused), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/datadog/schedule": {
+      "post": {
+        "tags": [
+          "datadog::routes"
+        ],
+        "operationId": "configureDatadogSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatadogScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatadogConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Datadog site is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/digitalocean": {
       "get": {
         "tags": [
@@ -14010,7 +14539,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
             "required": true,
             "schema": {
               "type": "string"
@@ -14082,7 +14611,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
             "required": true,
             "schema": {
               "type": "string"
@@ -14154,7 +14683,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
             "required": true,
             "schema": {
               "type": "string"
@@ -14246,7 +14775,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
             "required": true,
             "schema": {
               "type": "string"
@@ -14348,7 +14877,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or datadog",
             "required": true,
             "schema": {
               "type": "string"
@@ -37670,6 +38199,889 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/{id}/distribution": {
+      "get": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "getPolicyDistribution",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor for paginating `rounds`; use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Distribution settings, audience rules, and paginated round summaries for the policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy distribution could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds": {
+      "post": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "createPolicyDistributionRound",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePolicyDistributionRound"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Existing round returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionRoundDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Distribution round issued with audience snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionRoundDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing audience, missing due date/window, or invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, group, or person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Policy has no in-force revision, is retired, or requestId conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Distribution round could not be issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds/{round_id}": {
+      "get": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "getPolicyDistributionRound",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "description": "Distribution round ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Per-person acknowledgement status within a distribution round or point-in-time roster.",
+              "enum": [
+                "pending",
+                "acknowledged",
+                "overdue",
+                "excluded",
+                "not_required"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "historyBefore",
+            "in": "query",
+            "description": "Cursor for paginating `snapshotHistory`; use `nextHistoryBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Distribution round counts, paginated recipients, and snapshot history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionRoundDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID, round ID, or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or round unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Distribution round could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/export": {
+      "get": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "exportPolicyDistributionRound",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "description": "Distribution round ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Export file format for policy distribution rounds and dated acknowledgement rosters.",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deterministic CSV or JSON export for the distribution round",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID, round ID, or export format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or round unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Round export could not be generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients": {
+      "post": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "addPolicyDistributionRoundRecipients",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "description": "Open distribution round ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPolicyRoundRecipients"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Additional direct recipients added to open round (or replayed for an identical requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionRoundDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid IDs, empty recipient list, or past due date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, round, or person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Round is closed, policy is retired, revision is not in force, or requestId was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Recipients could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/recipients/{recipient_id}/reassign": {
+      "post": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "reassignPolicyDistributionRecipient",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "description": "Open distribution round ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recipient_id",
+            "in": "path",
+            "description": "Open recipient row ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignPolicyRecipient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recipient due date updated or reassigned to replacement person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionRoundDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid IDs, past due date, or inactive replacement person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, round, recipient, or replacement person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Recipient or round already closed, or replacement already acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reassignment could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/rounds/{round_id}/remind": {
+      "post": {
+        "tags": [
+          "policy_reminders"
+        ],
+        "operationId": "remindPolicyDistributionRound",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "description": "Open distribution round ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemindPolicyRoundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reminder dispatch summary for eligible open recipients in the round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemindPolicyRoundResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID, round ID, or request payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role, or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, round, or recipient unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Round is closed, policy is retired, revision is not in force, or requestId was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reminders could not be queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/distribution/settings": {
+      "put": {
+        "tags": [
+          "control_register::policies::distribution"
+        ],
+        "operationId": "updatePolicyDistributionSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePolicyDistributionSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Policy distribution settings and target audience rules updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDistributionOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid due window, renewal interval, or target IDs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, group, or person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Policy is retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Distribution settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies/{id}/governance": {
       "post": {
         "tags": [
@@ -38769,6 +40181,260 @@
         "x-required-capability": "approval:workspace"
       }
     },
+    "/api/program/policies/{id}/revisions/{revision}/roster": {
+      "get": {
+        "tags": [
+          "control_register::policies::roster"
+        ],
+        "operationId": "getProgramPolicyRevisionRoster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Published revision number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "description": "UTC calendar date (`YYYY-MM-DD`); defaults to today UTC. Refused if earlier than `effectiveFrom`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "roundId",
+            "in": "query",
+            "description": "Optional explicit distribution round ID belonging to this policy revision.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Point-in-time acknowledgement roster for the policy revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRosterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID, revision, round ID, or as-of date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, revision, or round unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision is not published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/roster/export": {
+      "get": {
+        "tags": [
+          "control_register::policies::roster"
+        ],
+        "operationId": "exportProgramPolicyRevisionRoster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Published revision number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "description": "UTC calendar date (`YYYY-MM-DD`); defaults to today UTC. Refused if earlier than `effectiveFrom`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "roundId",
+            "in": "query",
+            "description": "Optional explicit distribution round ID belonging to this policy revision.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Output format (`csv` or `json`).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Export file format for policy distribution rounds and dated acknowledgement rosters.",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deterministic CSV or JSON acknowledgement roster export",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID, revision, round ID, as-of date, or format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy, revision, or round unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision is not published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Roster export could not be generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies/{id}/revisions/{revision}/submit": {
       "post": {
         "tags": [
@@ -38888,6 +40554,1175 @@
           },
           "500": {
             "description": "Submission could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/{id}/timeline": {
+      "get": {
+        "tags": [
+          "control_register::policies::timeline"
+        ],
+        "operationId": "getProgramPolicyTimeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "description": "Return which version was in force on this UTC date (`YYYY-MM-DD`). Mutually exclusive with `from`/`to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start of inclusive UTC period (`YYYY-MM-DD`). Must be paired with `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "End of inclusive UTC period (`YYYY-MM-DD`). Must be paired with `from`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Policy versions with approval, effective-from, superseded-on dates, and query match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyTimelineResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or date query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy timeline could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/exclusions": {
+      "get": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "listPolicyDirectoryExclusions",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "query",
+            "description": "When provided, returns workspace-wide exclusions plus exclusions scoped to this policy.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activeOnly",
+            "in": "query",
+            "description": "When true, returns only currently active (`endedAt IS NULL`) exclusions.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 workspace-wide and policy-specific directory exclusions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryExclusionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Exclusions unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exclusions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "createPolicyDirectoryExclusion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePolicyDirectoryExclusion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original exclusion returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryExclusionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exclusion recorded and open unacknowledged round entries marked excluded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryExclusionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exclusion fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person or policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Active exclusion already exists for this scope or requestId reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exclusion could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/exclusions/{exclusion_id}/end": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "endPolicyDirectoryExclusion",
+        "parameters": [
+          {
+            "name": "exclusion_id",
+            "in": "path",
+            "description": "Directory exclusion ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndPolicyDirectoryExclusion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Exclusion ended and eligible open round recipients reopened (or replayed for an identical requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryExclusionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exclusion ID or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Exclusion unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId reused with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exclusion could not be ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/groups": {
+      "get": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "listPolicyAudienceGroups",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active audience groups with their current members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Audience groups unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Audience groups could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "createPolicyAudienceGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePolicyAudienceGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original audience group returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Audience group created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid group fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or referenced person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Active group with this name already exists or requestId reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Audience group could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/groups/{group_id}/members": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "addPolicyAudienceGroupMembers",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "description": "Audience group ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPolicyAudienceGroupMembers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Members added to group and propagated to open rounds of targeted in-force policies (or replayed for an identical requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupMembersAddedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid group ID or empty member list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group or referenced person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId reused with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Group members could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/groups/{group_id}/members/{person_id}": {
+      "delete": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "removePolicyAudienceGroupMember",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "description": "Audience group ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person_id",
+            "in": "path",
+            "description": "Directory person ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Member removed from group with history preserved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAudienceGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid group or person ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin check refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active group membership unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Group member could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people": {
+      "get": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "listPolicyAudiencePeople",
+        "parameters": [
+          {
+            "name": "active",
+            "in": "query",
+            "description": "Filter by active status; omitted returns both active and left people.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring filter on display name, email, department, or member ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use `nextBefore` from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 people in the policy audience directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryPeoplePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Directory unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Directory could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "createPolicyAudiencePerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePolicyDirectoryPerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original directory person returned for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryPersonResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Directory person added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryPersonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid person fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplicate external reference or requestId reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Person could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people/sync": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "syncPolicyAudiencePeople",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPolicyAudiencePeople"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace members and HR roster synced into policy audience directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectorySyncResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sync request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Directory sync failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people/{person_id}/leave": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience"
+        ],
+        "operationId": "markPolicyAudiencePersonLeft",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "description": "Directory person ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPolicyPersonLeft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Person marked left and open unacknowledged rounds closed as not_required (or replayed for an identical requestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDirectoryLeaverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid leaver request or future leftOn date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Directory person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId reused with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Leaver update could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -51360,7 +54195,7 @@
               "string",
               "null"
             ],
-            "description": "Title of the policy the event is about, in the revision the event names."
+            "description": "Title of the policy the event is about, in the revision the event names (or the latest\nrevision when the event targets the policy without a specific revision)."
           },
           "previousDueOn": {
             "type": [
@@ -51765,6 +54600,20 @@
                 },
                 "description": "Policies with a published revision in force in the engagement's period or on its as-of date."
               },
+              "policyRosterSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PolicyRosterSelection"
+                },
+                "description": "Dated policy acknowledgement rosters frozen immediately at selection."
+              },
+              "policyVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PolicyVersionSelection"
+                },
+                "description": "Published policy revisions frozen immediately at selection."
+              },
               "riskIds": {
                 "type": "array",
                 "items": {
@@ -51843,6 +54692,77 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddPolicyAudienceGroupMembers": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "personIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddPolicyRoundRecipients": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "personIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -52905,11 +55825,28 @@
           "title",
           "content",
           "publishedAt",
-          "revisionDigest"
+          "effectiveFrom",
+          "dueOn",
+          "revisionDigest",
+          "agreementStatement"
         ],
         "properties": {
+          "agreementStatement": {
+            "type": "string"
+          },
           "content": {
             "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
           },
           "policyId": {
             "type": "string"
@@ -53268,7 +56205,9 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits"
+          "overdueInternalAudits",
+          "overduePolicyAcknowledgements",
+          "policyAcknowledgementRenewalsDue"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -53295,6 +56234,10 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
+          "overduePolicyAcknowledgements": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
+          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -53302,6 +56245,10 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
+          },
+          "policyAcknowledgementRenewalsDue": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -53337,6 +56284,7 @@
           "remediation",
           "exception",
           "policy",
+          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -53702,7 +56650,7 @@
           "itemsToReview": {
             "type": "integer",
             "format": "int64",
-            "description": "Selected checks and reports with no disposition yet."
+            "description": "Selected checks, reports, pinned policies, and policy rosters with no disposition yet."
           },
           "lifecycle": {
             "oneOf": [
@@ -53749,7 +56697,7 @@
           "reviewItems": {
             "type": "integer",
             "format": "int64",
-            "description": "Selected checks and reports that take a reviewer disposition."
+            "description": "Selected checks, reports, pinned policies, and policy rosters that take a reviewer disposition."
           },
           "revokedAt": {
             "type": [
@@ -53875,7 +56823,14 @@
             "items": {
               "$ref": "#/components/schemas/SelectedPolicy"
             },
-            "description": "Policy revisions in force on the as-of date or during the period."
+            "description": "Policy revisions in force on the as-of date or during the period, including explicitly\nfrozen policy versions."
+          },
+          "policyRosters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedPolicyRosterSummary"
+            },
+            "description": "Dated policy acknowledgement rosters frozen at selection."
           },
           "prowlerEvidence": {
             "type": "array",
@@ -53938,6 +56893,36 @@
           }
         }
       },
+      "AuditEngagementPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SelectedPolicyDetail"
+          }
+        }
+      },
+      "AuditEngagementPolicyRosterResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "roster": {
+            "$ref": "#/components/schemas/SelectedPolicyRosterDetail"
+          }
+        }
+      },
       "AuditFeedbackAction": {
         "oneOf": [
           {
@@ -53962,7 +56947,7 @@
                 "type": "string"
               },
               "selection": {
-                "$ref": "#/components/schemas/AuditSelection"
+                "$ref": "#/components/schemas/DispositionSelection"
               }
             }
           },
@@ -60695,7 +63680,8 @@
           "bitbucket",
           "gitlab",
           "crowdstrike_falcon",
-          "microsoft_defender_endpoint"
+          "microsoft_defender_endpoint",
+          "datadog"
         ]
       },
       "ConnectorResourceCheck": {
@@ -62576,6 +65562,20 @@
                 },
                 "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 50-item limit."
               },
+              "policyRosterSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PolicyRosterSelection"
+                },
+                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit."
+              },
+              "policyVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PolicyVersionSelection"
+                },
+                "description": "Published policy revisions frozen immediately at selection, included in the shared 50-item limit."
+              },
               "prowlerEvidenceSelections": {
                 "type": "array",
                 "items": {
@@ -63613,6 +66613,216 @@
           },
           "title": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePolicyAudienceGroup": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "personIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePolicyDirectoryExclusion": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Directory person ID. Provide either `personId` or `targetMemberId`."
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional policy ID; omitted creates a workspace-wide exclusion across all policies."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Required reason explaining why the person is excluded (1..=2000 characters)."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "targetMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Workspace member ID to exclude. Provide either `personId` or `targetMemberId`."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePolicyDirectoryPerson": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "displayName"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "joinedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePolicyDistributionRound": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "trigger"
+        ],
+        "properties": {
+          "dueDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Due window in days (`>= 1`). Used when `dueOn` is omitted."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Explicit UTC due date. Overrides `dueDays` for this round."
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "personIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "renewalIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional periodic renewal cadence in months (`>= 1`)."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "saveAsPolicyDefaults": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether to save the supplied audience, due window, and renewal cadence as policy defaults.\nDefaults to `true` for `initial` rounds and `false` otherwise."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/PolicyDistributionManualTrigger"
           },
           "workspaceId": {
             "type": "string"
@@ -65695,6 +68905,653 @@
           "ok",
           "unavailable"
         ]
+      },
+      "DatadogArchiveFinding": {
+        "type": "object",
+        "description": "Per-archive finding exposed on the connection view and stored in the receipt.",
+        "required": [
+          "id",
+          "name",
+          "destinationType",
+          "destinationTarget",
+          "query",
+          "state"
+        ],
+        "properties": {
+          "destinationTarget": {
+            "type": "string"
+          },
+          "destinationType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DatadogArchiveState"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogArchiveState": {
+        "type": "string",
+        "description": "Delivery state of a Datadog log archive (`GET /api/v2/logs/config/archives`).",
+        "enum": [
+          "working",
+          "working_auth_legacy",
+          "failing",
+          "unknown"
+        ]
+      },
+      "DatadogAssessment": {
+        "type": "object",
+        "description": "Full Datadog assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "requiredRetentionDays",
+          "indexesTotal",
+          "indexesMeetingRetention",
+          "indexesShortRetention",
+          "indexesWithoutRetention",
+          "workingArchives",
+          "failingArchives",
+          "unknownArchives",
+          "enabledSecurityRules",
+          "activeLogMonitors",
+          "activeMonitorsTotal",
+          "enabledDetectionRulesTotal",
+          "severityCounts",
+          "indexes",
+          "archives",
+          "detectionRules",
+          "sourcesWithoutRetention",
+          "sourcesWithoutArchive",
+          "missingPermissions"
+        ],
+        "properties": {
+          "activeLogMonitors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeMonitorsTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "archives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogArchiveFinding"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "detectionRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogDetectionRuleSummary"
+            }
+          },
+          "enabledDetectionRulesTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "enabledSecurityRules": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "failingArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogIndexFinding"
+            }
+          },
+          "indexesMeetingRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesShortRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "indexesWithoutRetention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DatadogOutcome"
+          },
+          "requiredRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "severityCounts": {
+            "$ref": "#/components/schemas/DatadogSeverityCounts"
+          },
+          "sourcesWithoutArchive": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcesWithoutRetention": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknownArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "workingArchives": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "site",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Datadog site connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/DatadogParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatadogPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "site": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connected Datadog site parameter, such as `datadoghq.com` or `datadoghq.eu`."
+          }
+        }
+      },
+      "DatadogDetectionRuleSource": {
+        "type": "string",
+        "description": "Whether a summarized detection rule came from Cloud SIEM or Datadog Monitors.",
+        "enum": [
+          "security_monitoring",
+          "monitor"
+        ]
+      },
+      "DatadogDetectionRuleSummary": {
+        "type": "object",
+        "description": "Enabled detection rule or active log/security monitor summary.",
+        "required": [
+          "id",
+          "name",
+          "ruleType",
+          "source",
+          "highestSeverity",
+          "severities"
+        ],
+        "properties": {
+          "highestSeverity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ruleType": {
+            "type": "string"
+          },
+          "severities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/DatadogDetectionRuleSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogEndpointReadStatus": {
+        "type": "string",
+        "description": "Explicit read outcome of one Datadog API endpoint on a recorded run.",
+        "enum": [
+          "readable",
+          "not_licensed",
+          "truncated",
+          "unreadable"
+        ]
+      },
+      "DatadogEndpointStatuses": {
+        "type": "object",
+        "description": "Explicit per-endpoint read statuses for the four Datadog API endpoints read on a run.",
+        "required": [
+          "indexes",
+          "archives",
+          "securityRules",
+          "monitors"
+        ],
+        "properties": {
+          "archives": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "indexes": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "monitors": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          },
+          "securityRules": {
+            "$ref": "#/components/schemas/DatadogEndpointReadStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogIndexFinding": {
+        "type": "object",
+        "description": "Per-index retention finding exposed on the connection view and stored in the receipt.",
+        "required": [
+          "name",
+          "standardRetentionDays",
+          "flexRetentionDays",
+          "effectiveRetentionDays",
+          "filterQuery",
+          "isRateLimited",
+          "standing"
+        ],
+        "properties": {
+          "effectiveRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "filterQuery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flexRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "isRateLimited": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "standardRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "standing": {
+            "$ref": "#/components/schemas/DatadogIndexStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogIndexStanding": {
+        "type": "string",
+        "description": "Retention standing of one Datadog log index.",
+        "enum": [
+          "meets_retention",
+          "short_retention",
+          "no_retention",
+          "unset_threshold"
+        ]
+      },
+      "DatadogOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogOutcome": {
+        "type": "string",
+        "description": "Rule outcome mirrored onto the Datadog connection API.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "DatadogParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. `min_log_retention_days` starts unset (`None`).",
+        "required": [
+          "minLogRetentionDays"
+        ],
+        "properties": {
+          "minLogRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minimum whole number of days Datadog log indexes must retain logs; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogPermission": {
+        "type": "object",
+        "description": "One read-only Datadog permission required by the connector and its observed grant status.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's endpoint call was allowed under this permission; null before the\nfirst run or when authentication, licensing, or network errors prevented checking it."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "DatadogRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "endpointStatus",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/DatadogAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "endpointStatus": {
+            "$ref": "#/components/schemas/DatadogEndpointStatuses"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatadogRunFailure",
+                "description": "Why the run stopped before reading endpoints; null when authentication succeeded."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DatadogOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DatadogRunTrigger"
+          }
+        }
+      },
+      "DatadogRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading Datadog endpoints.",
+        "enum": [
+          "secret_unreadable",
+          "credentials_refused",
+          "rate_limited",
+          "source_unavailable"
+        ]
+      },
+      "DatadogRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "DatadogSchedule": {
+        "type": "object",
+        "description": "The workspace's Datadog schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "DatadogScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatadogSeverityCounts": {
+        "type": "object",
+        "description": "Severity counts across enabled detection rules and active log/security alert monitors.",
+        "required": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info",
+          "other"
+        ],
+        "properties": {
+          "critical": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "high": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "info": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "low": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "medium": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "DecideCheckDraft": {
         "allOf": [
@@ -68964,6 +72821,16 @@
           }
         }
       },
+      "DispositionSelection": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AuditSelection"
+          },
+          {
+            "$ref": "#/components/schemas/PolicyFeedbackTarget"
+          }
+        ]
+      },
       "Document": {
         "type": "object",
         "required": [
@@ -71146,6 +75013,26 @@
           "rejected"
         ]
       },
+      "EndPolicyDirectoryExclusion": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -72241,6 +76128,7 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "datadog_run_in_progress",
           "decision_reasoning_required",
           "delay_reason_required",
           "different_organization_connected",
@@ -72564,11 +76452,18 @@
           "period_not_required",
           "period_overlaps",
           "permission_denied",
+          "policy_access_denied",
           "policy_acknowledgement_already_assigned",
           "policy_already_acknowledged",
+          "policy_audience_group_exists",
+          "policy_audience_required",
+          "policy_distribution_due_date_required",
+          "policy_exclusion_already_active",
           "policy_has_placeholders",
+          "policy_recipient_closed",
           "policy_retired",
           "policy_revision_digest_mismatch",
+          "policy_revision_not_in_force",
           "policy_revision_unavailable",
           "prompt_required",
           "prowler_account_locked",
@@ -75294,6 +79189,9 @@
           },
           {
             "$ref": "#/components/schemas/ManualFeedbackTarget"
+          },
+          {
+            "$ref": "#/components/schemas/PolicyFeedbackTarget"
           }
         ]
       },
@@ -79000,9 +82898,16 @@
           "policies": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SelectedPolicy"
+              "$ref": "#/components/schemas/HandoffPolicy"
             },
-            "description": "Policy revisions in force on the as-of date or during the period, with their text."
+            "description": "Policy revisions in force on the as-of date or during the period, with their approved text\nand package document path."
+          },
+          "policyRosters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffPolicyRoster"
+            },
+            "description": "Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package."
           },
           "prowlerEvidence": {
             "type": "array",
@@ -79166,6 +83071,89 @@
               "null"
             ],
             "description": "Fingerprint of the key that signs the next package; none before the workspace's first key exists."
+          }
+        }
+      },
+      "HandoffPolicy": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SelectedPolicy"
+          },
+          {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "Path of the approved policy Markdown document inside the package."
+              }
+            }
+          }
+        ]
+      },
+      "HandoffPolicyRoster": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "policyTitle",
+          "revision",
+          "roundNumber",
+          "asOfOn",
+          "revisionDigest",
+          "rosterDigest",
+          "counts",
+          "selectedAt",
+          "csvFile",
+          "jsonFile"
+        ],
+        "properties": {
+          "asOfOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "csvFile": {
+            "type": "string",
+            "description": "Path of the deterministic CSV acknowledgement roster inside the package."
+          },
+          "id": {
+            "type": "string"
+          },
+          "jsonFile": {
+            "type": "string",
+            "description": "Path of the deterministic JSON acknowledgement roster inside the package."
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyTitle": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "rosterDigest": {
+            "type": "string"
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -86149,6 +90137,39 @@
             "description": "The control's current title."
           }
         }
+      },
+      "MarkPolicyPersonLeft": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Member": {
         "type": "object",
@@ -93141,6 +97162,14 @@
           }
         }
       },
+      "ParticipantAcknowledgementState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "overdue",
+          "acknowledged"
+        ]
+      },
       "PauseDsrClock": {
         "type": "object",
         "required": [
@@ -93375,6 +97404,65 @@
               },
               "policyId": {
                 "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A specific published policy revision, judged by whether it was in force during the window.",
+            "required": [
+              "policyId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy_version"
+                ]
+              },
+              "policyId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A dated acknowledgement roster for a published policy revision, judged by its as-of date.",
+            "required": [
+              "policyId",
+              "revision",
+              "asOfOn",
+              "kind"
+            ],
+            "properties": {
+              "asOfOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy_roster"
+                ]
+              },
+              "policyId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "roundId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -93864,7 +97952,11 @@
           "recipient",
           "assignedAt",
           "active",
-          "acknowledgedAt"
+          "acknowledgedAt",
+          "dueOn",
+          "roundNumber",
+          "revisionDigest",
+          "state"
         ],
         "properties": {
           "acknowledgedAt": {
@@ -93880,6 +97972,13 @@
           "assignedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "id": {
             "type": "string"
@@ -93901,6 +98000,19 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ParticipantAcknowledgementState"
           },
           "title": {
             "type": "string"
@@ -93963,6 +98075,305 @@
           },
           "assignment": {
             "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+          }
+        }
+      },
+      "PolicyApprovalRecord": {
+        "type": "object",
+        "description": "Approval and publication metadata attached to a policy revision.",
+        "required": [
+          "decision",
+          "reason",
+          "reviewedAt",
+          "reviewedByMemberId",
+          "reviewedBy",
+          "singleOperator",
+          "publishedAt",
+          "publishedByMemberId",
+          "publishedBy",
+          "approvalRecorded"
+        ],
+        "properties": {
+          "approvalRecorded": {
+            "type": "boolean"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PolicyReviewDecision"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "publishedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "publishedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewedByMemberId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PolicyAudienceGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "createdAt",
+          "createdByMemberId",
+          "memberCount",
+          "members"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAudienceGroupMember"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyAudienceGroupMember": {
+        "type": "object",
+        "required": [
+          "personId",
+          "memberId",
+          "displayName",
+          "email",
+          "active",
+          "addedAt"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyAudienceGroupMembersAddedResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "group",
+          "addedCount",
+          "propagatedRoundsCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "addedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "group": {
+            "$ref": "#/components/schemas/PolicyAudienceGroup"
+          },
+          "propagatedRoundsCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PolicyAudienceGroupRef": {
+        "type": "object",
+        "description": "Reference to a group a directory person currently belongs to.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyAudienceGroupResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "group"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "group": {
+            "$ref": "#/components/schemas/PolicyAudienceGroup"
+          }
+        }
+      },
+      "PolicyAudienceGroupsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "groups",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAudienceGroup"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyAudienceRuleGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "memberCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyAudienceRulePerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "memberId",
+          "displayName",
+          "email",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyAudienceRules": {
+        "type": "object",
+        "required": [
+          "groups",
+          "people"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAudienceRuleGroup"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAudienceRulePerson"
+            }
           }
         }
       },
@@ -94206,6 +98617,889 @@
           }
         }
       },
+      "PolicyDirectoryExclusion": {
+        "type": "object",
+        "required": [
+          "id",
+          "personId",
+          "memberId",
+          "personDisplayName",
+          "personEmail",
+          "policyId",
+          "policyTitle",
+          "reason",
+          "excludedAt",
+          "excludedByMemberId",
+          "excludedBy",
+          "endedAt",
+          "endedByMemberId",
+          "endedBy",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "endedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "endedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excludedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excludedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "excludedByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personDisplayName": {
+            "type": "string"
+          },
+          "personEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyDirectoryExclusionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "exclusion",
+          "affectedRecipientsCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "affectedRecipientsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "exclusion": {
+            "$ref": "#/components/schemas/PolicyDirectoryExclusion"
+          }
+        }
+      },
+      "PolicyDirectoryExclusionSummary": {
+        "type": "object",
+        "description": "Summary of an active workspace-wide exclusion on a directory person.",
+        "required": [
+          "id",
+          "reason",
+          "excludedAt"
+        ],
+        "properties": {
+          "excludedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyDirectoryExclusionsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "exclusions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyDirectoryExclusion"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyDirectoryLeaverResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "person",
+          "closedRecipientsCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "closedRecipientsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson"
+          }
+        }
+      },
+      "PolicyDirectoryPeoplePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "people",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyDirectoryPerson"
+            }
+          }
+        }
+      },
+      "PolicyDirectoryPerson": {
+        "type": "object",
+        "description": "One person in the policy audience directory.",
+        "required": [
+          "id",
+          "memberId",
+          "memberRole",
+          "externalRef",
+          "displayName",
+          "email",
+          "department",
+          "active",
+          "joinedOn",
+          "leftOn",
+          "leftAt",
+          "groups",
+          "activeWorkspaceExclusion"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "activeWorkspaceExclusion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyDirectoryExclusionSummary"
+              }
+            ]
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAudienceGroupRef"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "joinedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "leftAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberRole": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
+          }
+        }
+      },
+      "PolicyDirectoryPersonResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "person"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson"
+          }
+        }
+      },
+      "PolicyDirectorySyncResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "addedCount",
+          "updatedCount",
+          "leaversClosedCount",
+          "joinersPropagatedCount",
+          "hrProvider"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "addedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hrProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "joinersPropagatedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leaversClosedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PolicyDistributionEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "roundId",
+          "recipientId",
+          "kind",
+          "detail",
+          "actorMemberId",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "actorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PolicyDistributionEventKind"
+          },
+          "recipientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roundId": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyDistributionEventKind": {
+        "type": "string",
+        "description": "Kind of event in a round's immutable snapshot history.",
+        "enum": [
+          "round_issued",
+          "joiner_added",
+          "leaver_closed",
+          "recipient_excluded",
+          "exclusion_lifted",
+          "recipient_reassigned",
+          "recipient_reminded",
+          "recipient_acknowledged"
+        ]
+      },
+      "PolicyDistributionManualTrigger": {
+        "type": "string",
+        "description": "Operator-initiated distribution round triggers accepted by `POST .../distribution/rounds`.",
+        "enum": [
+          "initial",
+          "renewal",
+          "reissue"
+        ]
+      },
+      "PolicyDistributionOverview": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "inForceRevision",
+          "settings",
+          "audienceRules",
+          "rounds",
+          "nextBefore",
+          "latestOpenRoundId",
+          "latestOpenCounts",
+          "renewalDueOn",
+          "legacyAssignmentsCount",
+          "legacyAcknowledgedCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "audienceRules": {
+            "$ref": "#/components/schemas/PolicyAudienceRules"
+          },
+          "inForceRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "latestOpenCounts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyRosterCounts"
+              }
+            ]
+          },
+          "latestOpenRoundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legacyAcknowledgedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "legacyAssignmentsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "renewalDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyDistributionRoundSummary"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PolicyDistributionSettings"
+          }
+        }
+      },
+      "PolicyDistributionRecipient": {
+        "type": "object",
+        "required": [
+          "id",
+          "personId",
+          "memberId",
+          "displayName",
+          "email",
+          "sourceKind",
+          "sourceGroupId",
+          "sourceGroupName",
+          "addedAt",
+          "addedReason",
+          "dueOn",
+          "state",
+          "assignmentId",
+          "acknowledgedAt",
+          "acknowledgedRevisionDigest",
+          "closedReason",
+          "closedAt",
+          "lastRemindedAt",
+          "reminderCount"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "acknowledgedRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedReason": {
+            "$ref": "#/components/schemas/PolicyRecipientAddedReason"
+          },
+          "assignmentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastRemindedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "reminderCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceGroupId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceGroupName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PolicyRosterSourceKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyRecipientState"
+          }
+        }
+      },
+      "PolicyDistributionRoundDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "policyTitle",
+          "round",
+          "counts",
+          "recipients",
+          "nextBefore",
+          "snapshotHistory",
+          "nextHistoryBefore",
+          "snapshotHistoryTotal"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextHistoryBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyTitle": {
+            "type": "string"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyDistributionRecipient"
+            }
+          },
+          "round": {
+            "$ref": "#/components/schemas/PolicyDistributionRoundSummary"
+          },
+          "snapshotHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyDistributionEvent"
+            }
+          },
+          "snapshotHistoryTotal": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PolicyDistributionRoundSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "revision",
+          "roundNumber",
+          "trigger",
+          "revisionDigest",
+          "dueDays",
+          "dueOn",
+          "nextRenewalOn",
+          "issuedAt",
+          "issuedByMemberId",
+          "issuedBy",
+          "closedAt",
+          "renewalDue",
+          "counts"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "dueDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "issuedByMemberId": {
+            "type": "string"
+          },
+          "nextRenewalOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "renewalDue": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "roundNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/PolicyDistributionTrigger"
+          }
+        }
+      },
+      "PolicyDistributionSettings": {
+        "type": "object",
+        "description": "Policy-level distribution configuration.",
+        "required": [
+          "dueDays",
+          "renewalIntervalMonths",
+          "updatedAt",
+          "updatedByMemberId",
+          "updatedBy"
+        ],
+        "properties": {
+          "dueDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "renewalIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "updatedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyDistributionTrigger": {
+        "type": "string",
+        "description": "What caused a distribution round to be issued.",
+        "enum": [
+          "initial",
+          "material_revision",
+          "renewal",
+          "reissue"
+        ]
+      },
+      "PolicyFeedbackTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "policyId",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy_version"
+                ]
+              },
+              "policyId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "policyRosterId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "policy_roster"
+                ]
+              },
+              "policyRosterId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "PolicyGap": {
         "type": "object",
         "description": "A policy the readiness counts that is not in force: one the framework requires, or one\nlinked to an applicable mapped control.",
@@ -94385,6 +99679,27 @@
           }
         }
       },
+      "PolicyRecipientAddedReason": {
+        "type": "string",
+        "description": "How a recipient row entered a distribution round.",
+        "enum": [
+          "initial_snapshot",
+          "joiner_added",
+          "manual_addition",
+          "reassignment"
+        ]
+      },
+      "PolicyRecipientState": {
+        "type": "string",
+        "description": "Per-person acknowledgement status within a distribution round or point-in-time roster.",
+        "enum": [
+          "pending",
+          "acknowledged",
+          "overdue",
+          "excluded",
+          "not_required"
+        ]
+      },
       "PolicyReview": {
         "type": "object",
         "required": [
@@ -94551,6 +99866,242 @@
             "$ref": "#/components/schemas/PolicyRevision"
           }
         }
+      },
+      "PolicyRosterCounts": {
+        "type": "object",
+        "description": "Summary counts for a round or dated acknowledgement roster.\n\n`required_total == acknowledged + pending + overdue`, and\n`total == required_total + excluded + not_required`.",
+        "required": [
+          "total",
+          "requiredTotal",
+          "acknowledged",
+          "pending",
+          "overdue",
+          "excluded",
+          "notRequired"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notRequired": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requiredTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PolicyRosterResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "policyTitle",
+          "revision",
+          "revisionDigest",
+          "effectiveFrom",
+          "supersededOn",
+          "asOfOn",
+          "roundId",
+          "roundNumber",
+          "rosterDigest",
+          "counts",
+          "rows"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOfOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyTitle": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "rosterDigest": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyRosterRow"
+            }
+          },
+          "supersededOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "PolicyRosterRow": {
+        "type": "object",
+        "description": "One person's status in a point-in-time or exported acknowledgement roster.",
+        "required": [
+          "personId",
+          "memberId",
+          "displayName",
+          "email",
+          "sourceKind",
+          "sourceGroupName",
+          "addedAt",
+          "dueOn",
+          "state",
+          "acknowledgedAt",
+          "revisionDigest",
+          "reason"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceGroupName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/PolicyRosterSourceKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyRecipientState"
+          }
+        }
+      },
+      "PolicyRosterSelection": {
+        "type": "object",
+        "description": "A dated acknowledgement roster for a published policy revision, frozen immediately at\nselection time.",
+        "required": [
+          "policyId",
+          "revision",
+          "asOfOn"
+        ],
+        "properties": {
+          "asOfOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PolicyRosterSourceKind": {
+        "type": "string",
+        "description": "How a person entered a policy distribution round.",
+        "enum": [
+          "group",
+          "direct"
+        ]
       },
       "PolicyStanding": {
         "type": "object",
@@ -94872,6 +100423,156 @@
           "removed"
         ]
       },
+      "PolicyTimelineQueryEcho": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "PolicyTimelineResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policyId",
+          "query",
+          "inForceRevisions",
+          "versions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "inForceRevisions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "query": {
+            "$ref": "#/components/schemas/PolicyTimelineQueryEcho"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyTimelineVersion"
+            }
+          }
+        }
+      },
+      "PolicyTimelineVersion": {
+        "type": "object",
+        "description": "One revision entry on a policy's timeline.",
+        "required": [
+          "revision",
+          "title",
+          "state",
+          "change",
+          "revisionDigest",
+          "effectiveFrom",
+          "supersededOn",
+          "inForceForQuery",
+          "approval"
+        ],
+        "properties": {
+          "approval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyApprovalRecord"
+              }
+            ]
+          },
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyChange"
+              }
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "inForceForQuery": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyLifecycleState"
+          },
+          "supersededOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyVersionSelection": {
+        "type": "object",
+        "description": "An explicit published policy revision frozen immediately into the engagement at selection time.",
+        "required": [
+          "policyId",
+          "revision"
+        ],
+        "properties": {
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "Preset": {
         "type": "string",
         "description": "A named set of capabilities an internal member holds. A member may hold several.",
@@ -95061,6 +100762,8 @@
           "crowdstrike_falcon_workspace",
           "microsoft_defender_endpoint_connection",
           "microsoft_defender_endpoint_workspace",
+          "datadog_connection",
+          "datadog_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
@@ -97785,6 +103488,49 @@
         },
         "additionalProperties": false
       },
+      "ReassignPolicyRecipient": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "dueOn"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replacementMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replacementPersonId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReassignedControl": {
         "type": "object",
         "required": [
@@ -99775,6 +105521,67 @@
           "verified",
           "closed_without_proof"
         ]
+      },
+      "RemindPolicyRoundRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "recipientIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional subset of recipient row IDs in this round to remind. When omitted or empty,\nreminds every currently pending or overdue recipient in the round."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemindPolicyRoundResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "remindedCount",
+          "alreadyRemindedTodayCount",
+          "suppressedCount",
+          "skippedClosedCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "alreadyRemindedTodayCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remindedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skippedClosedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "suppressedCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "RenderAuditLogEntry": {
         "type": "object",
@@ -103859,7 +109666,7 @@
       },
       "ReviewSummary": {
         "type": "object",
-        "description": "The selected checks and external reports by the latest disposition the audit team recorded on\neach: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none\nyet). Other kinds carry no disposition, so they are not counted.",
+        "description": "The selected checks, external reports, pinned policies, and frozen policy rosters by the\nlatest disposition the audit team recorded on each: `accepted`, `flagged` (follow-up requested\nor exception noted) or `waitingForReview` (none yet). Other kinds carry no disposition, so they\nare not counted.",
         "required": [
           "accepted",
           "flagged",
@@ -107009,14 +112816,21 @@
       },
       "SelectedPolicy": {
         "type": "object",
-        "description": "A policy revision pinned to the engagement. The handoff also carries its text.",
+        "description": "A policy revision pinned to the engagement. The handoff and detail inspect route also carry\nits approved text.",
         "required": [
           "policyId",
           "revision",
           "title",
-          "effectiveFrom"
+          "effectiveFrom",
+          "supersededOn",
+          "revisionDigest",
+          "approval",
+          "frozen"
         ],
         "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/PolicyApprovalRecord"
+          },
           "content": {
             "type": [
               "string",
@@ -107028,6 +112842,10 @@
             "format": "date",
             "description": "The day this revision came into force."
           },
+          "frozen": {
+            "type": "boolean",
+            "description": "True when frozen immediately at selection in `audit_engagement_policy_versions`."
+          },
           "policyId": {
             "type": "string"
           },
@@ -107035,8 +112853,192 @@
             "type": "integer",
             "format": "int32"
           },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "supersededOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "SelectedPolicyDetail": {
+        "type": "object",
+        "description": "Full read-only policy revision pinned to an engagement, including approved body text.",
+        "required": [
+          "policyId",
+          "revision",
+          "title",
+          "content",
+          "effectiveFrom",
+          "supersededOn",
+          "revisionDigest",
+          "approval",
+          "frozen"
+        ],
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/PolicyApprovalRecord"
+          },
+          "content": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "supersededOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelectedPolicyRosterDetail": {
+        "type": "object",
+        "description": "Complete frozen dated acknowledgement roster attached to an audit engagement.",
+        "required": [
+          "id",
+          "policyId",
+          "policyTitle",
+          "revision",
+          "roundId",
+          "roundNumber",
+          "asOfOn",
+          "revisionDigest",
+          "rosterDigest",
+          "counts",
+          "rows",
+          "selectedAt"
+        ],
+        "properties": {
+          "asOfOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyTitle": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "rosterDigest": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyRosterRow"
+            }
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SelectedPolicyRosterSummary": {
+        "type": "object",
+        "description": "Summary of one frozen dated acknowledgement roster attached to an audit engagement.",
+        "required": [
+          "id",
+          "policyId",
+          "policyTitle",
+          "revision",
+          "roundNumber",
+          "asOfOn",
+          "revisionDigest",
+          "rosterDigest",
+          "counts",
+          "selectedAt"
+        ],
+        "properties": {
+          "asOfOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PolicyRosterCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "policyTitle": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "rosterDigest": {
+            "type": "string"
+          },
+          "roundNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -108859,6 +114861,26 @@
         ],
         "properties": {
           "memberId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncPolicyAudiencePeople": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
             "type": "string"
           }
         },
@@ -111235,6 +117257,72 @@
             "items": {
               "$ref": "#/components/schemas/UpdateSeverityTierInput"
             }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdatePolicyDistributionSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "dueDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Number of calendar days after issue until acknowledgement is due (`>= 1`)."
+          },
+          "groupIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When present, replaces the policy's active targeted audience groups."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "memberIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional workspace member IDs combined with `personIds` when updating direct rules."
+          },
+          "personIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When present, replaces the policy's active direct directory people."
+          },
+          "renewalIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional periodic renewal cadence in months (`>= 1`)."
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"

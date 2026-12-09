@@ -23,7 +23,7 @@ pub const PAGE_SIZE: usize = 30;
 pub const DEFAULT_PREVIEW_LIMIT: usize = 30;
 /// Maximum preview rows per bucket (matching `checks::MAX_PAGE_SIZE`).
 pub const MAX_PREVIEW_LIMIT: usize = 100;
-/// Maximum character length of a retention `record_id` matching migration `0169`.
+/// Maximum character length of a retention `record_id` matching migration `0171`.
 pub const MAX_RECORD_ID_LEN: usize = 256;
 /// Actor identifier recorded on scheduled retention runs (no FK to `workspace_members`).
 pub const SYSTEM_RETENTION_ACTOR: &str = "system:retention-scheduler";

@@ -10,12 +10,14 @@ import {
   decodeSelectedManagementReview,
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
-import { personOf } from "../people/personRecord";
-import { sameMemberScope } from "../shared/access";
+import { isPersonOf, optionalPersonOf, personOf } from "../people/personRecord";
+import { sameAccess, sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import {
   isNonEmptyString,
   isNonNegativeSafeInteger,
+  isNullableString,
+  isNullableTimestamp,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -23,7 +25,19 @@ import {
 import { SELECTION_LIST_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { decodeSelectedRisks } from "./riskTransport";
-import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
+import type {
+  EngagementScopeEntry,
+  PolicyApprovalRecord,
+  PolicyRosterCounts,
+  PolicyRosterResponse,
+  PolicyRosterRow,
+  PolicyTimelineResponse,
+  PolicyTimelineVersion,
+  SelectedPolicy,
+  SelectedPolicyDetail,
+  SelectedPolicyRosterDetail,
+  SelectedPolicyRosterSummary,
+} from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -36,6 +50,7 @@ import {
   isRedactionSummary,
   isRestrictedExportClass,
   isRole,
+  isValidIsoDate,
   isValidSha256,
   prowlerRecordKey,
 } from "./helpers";
@@ -45,6 +60,8 @@ import {
   type AuditEngagement,
   type AuditEngagementDetail,
   type AuditEngagementPage,
+  type AuditEngagementPolicyResponse,
+  type AuditEngagementPolicyRosterResponse,
   type AuditManualEvidence,
   type AuditFeedbackEvent,
   type AuditFeedbackPage,
@@ -103,11 +120,119 @@ function decodeSelectedGovernanceList<T extends { id: string }>(
   }
 }
 
+const POLICY_LIFECYCLE_STATES = new Set([
+  "draft", "in_review", "changes_requested", "approved", "in_force", "superseded", "retired",
+]);
+const POLICY_RECIPIENT_STATES = new Set([
+  "pending", "acknowledged", "overdue", "excluded", "not_required",
+]);
+
+function isPolicyApprovalRecord(value: unknown): value is PolicyApprovalRecord {
+  return isRecord(value)
+    && (value.decision === "approved" || value.decision === "changes_requested")
+    && typeof value.reason === "string"
+    && isTimestamp(value.reviewedAt)
+    && isNonEmptyString(value.reviewedByMemberId)
+    && isPersonOf(value.reviewedBy, value.reviewedByMemberId)
+    && typeof value.singleOperator === "boolean"
+    && isNullableTimestamp(value.publishedAt)
+    && (value.publishedByMemberId === null || isNonEmptyString(value.publishedByMemberId))
+    && optionalPersonOf(
+      value.publishedBy,
+      typeof value.publishedByMemberId === "string" ? value.publishedByMemberId : null,
+    ) !== undefined
+    && typeof value.approvalRecorded === "boolean";
+}
+
 function isSelectedPolicy(value: unknown): value is SelectedPolicy {
   return isRecord(value)
     && typeof value.policyId === "string" && /^[1-9][0-9]*$/.test(value.policyId)
     && isPositiveSafeInteger(value.revision)
-    && isNonEmptyString(value.title) && typeof value.effectiveFrom === "string";
+    && isNonEmptyString(value.title)
+    && isValidIsoDate(value.effectiveFrom)
+    && (value.supersededOn === undefined || value.supersededOn === null || isValidIsoDate(value.supersededOn))
+    && (value.revisionDigest === undefined || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
+    && (value.approval === undefined || isPolicyApprovalRecord(value.approval))
+    && (value.frozen === undefined || typeof value.frozen === "boolean")
+    && (value.content === undefined || isNullableString(value.content));
+}
+
+function isSelectedPolicyDetail(value: unknown): value is SelectedPolicyDetail {
+  return isRecord(value)
+    && isProgramRecordId(value.policyId)
+    && isPositiveSafeInteger(value.revision)
+    && isNonEmptyString(value.title)
+    && typeof value.content === "string"
+    && isValidIsoDate(value.effectiveFrom)
+    && (value.supersededOn === null || isValidIsoDate(value.supersededOn))
+    && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
+    && isPolicyApprovalRecord(value.approval)
+    && typeof value.frozen === "boolean";
+}
+
+function isPolicyRosterCounts(value: unknown): value is PolicyRosterCounts {
+  return isRecord(value)
+    && isNonNegativeSafeInteger(value.total)
+    && isNonNegativeSafeInteger(value.requiredTotal)
+    && isNonNegativeSafeInteger(value.acknowledged)
+    && isNonNegativeSafeInteger(value.pending)
+    && isNonNegativeSafeInteger(value.overdue)
+    && isNonNegativeSafeInteger(value.excluded)
+    && isNonNegativeSafeInteger(value.notRequired);
+}
+
+function isPolicyRosterRow(value: unknown): value is PolicyRosterRow {
+  return isRecord(value)
+    && isNonEmptyString(value.personId)
+    && (value.memberId === null || isNonEmptyString(value.memberId))
+    && isNonEmptyString(value.displayName)
+    && isNullableString(value.email)
+    && (value.sourceKind === "group" || value.sourceKind === "direct")
+    && isNullableString(value.sourceGroupName)
+    && isTimestamp(value.addedAt)
+    && (value.dueOn === null || isValidIsoDate(value.dueOn))
+    && typeof value.state === "string" && POLICY_RECIPIENT_STATES.has(value.state)
+    && isNullableTimestamp(value.acknowledgedAt)
+    && (value.revisionDigest === null || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
+    && isNullableString(value.reason);
+}
+
+function isSelectedPolicyRosterSummary(value: unknown): value is SelectedPolicyRosterSummary {
+  return isRecord(value)
+    && isProgramRecordId(value.id)
+    && isProgramRecordId(value.policyId)
+    && isNonEmptyString(value.policyTitle)
+    && isPositiveSafeInteger(value.revision)
+    && (value.roundNumber === null || isPositiveSafeInteger(value.roundNumber))
+    && isValidIsoDate(value.asOfOn)
+    && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
+    && typeof value.rosterDigest === "string" && isValidSha256(value.rosterDigest)
+    && isPolicyRosterCounts(value.counts)
+    && isTimestamp(value.selectedAt);
+}
+
+function isSelectedPolicyRosterDetail(value: unknown): value is SelectedPolicyRosterDetail {
+  if (!isRecord(value)) return false;
+  const { roundId, rows } = value;
+  return isSelectedPolicyRosterSummary(value)
+    && (roundId === null || isProgramRecordId(roundId))
+    && Array.isArray(rows)
+    && rows.every(isPolicyRosterRow);
+}
+
+function isPolicyTimelineVersion(value: unknown): value is PolicyTimelineVersion {
+  return isRecord(value)
+    && isPositiveSafeInteger(value.revision)
+    && isNonEmptyString(value.title)
+    && typeof value.state === "string" && POLICY_LIFECYCLE_STATES.has(value.state)
+    && (value.change === null || (isRecord(value.change)
+      && (value.change.class === "material" || value.change.class === "minor")
+      && isNullableString(value.change.reason)))
+    && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
+    && (value.effectiveFrom === null || isValidIsoDate(value.effectiveFrom))
+    && (value.supersededOn === null || isValidIsoDate(value.supersededOn))
+    && typeof value.inForceForQuery === "boolean"
+    && (value.approval === null || isPolicyApprovalRecord(value.approval));
 }
 
 export function auditDocumentDownloadHref(engagementId: string, { documentId, version }: SelectedDocumentVersion): string {
@@ -367,6 +492,10 @@ export async function getAuditEngagement(
   if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const policyRosters = payload.policyRosters;
+  if (policyRosters !== undefined && (!Array.isArray(policyRosters) || !policyRosters.every(isSelectedPolicyRosterSummary))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const vendorIds = payload.vendorIds;
   if (vendorIds !== undefined && (!Array.isArray(vendorIds) || !vendorIds.every(isProgramRecordId))) {
     throw new Error("Invalid audit engagement detail");
@@ -405,6 +534,7 @@ export async function getAuditEngagement(
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
+    ...(policyRosters?.length ? { policyRosters } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
     ...(risks.length ? { risks } : {}),
     ...(internalAudits.length ? { internalAudits } : {}),
@@ -614,4 +744,180 @@ export async function loadOperatorCheckReview(
     throw new Error("Invalid check review response");
   }
   return payload as ReviewResponse;
+}
+/** Reads a pinned policy revision attached to an engagement, including full approved text, digest and approval record. */
+export async function fetchEngagementPolicy(
+  access: WorkspaceAccess,
+  engagementId: string,
+  policyId: string,
+  revision: number,
+  signal?: AbortSignal,
+): Promise<AuditEngagementPolicyResponse> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/policies/${encodeURIComponent(policyId)}/revisions/${revision}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)) {
+    throw new Error("Invalid pinned policy detail");
+  }
+  if (!sameAccess(payload.access, access)) {
+    throw new ControlScopeError();
+  }
+  if (!isSelectedPolicyDetail(payload.policy)
+    || payload.policy.policyId !== policyId
+    || payload.policy.revision !== revision) {
+    throw new Error("Invalid pinned policy detail");
+  }
+  return { access: payload.access, policy: payload.policy };
+}
+
+/** Reads a frozen dated policy acknowledgement roster attached to an engagement. */
+export async function fetchEngagementPolicyRoster(
+  access: WorkspaceAccess,
+  engagementId: string,
+  rosterId: string,
+  signal?: AbortSignal,
+): Promise<AuditEngagementPolicyRosterResponse> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/policy-rosters/${encodeURIComponent(rosterId)}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)) {
+    throw new Error("Invalid pinned policy roster");
+  }
+  if (!sameAccess(payload.access, access)) {
+    throw new ControlScopeError();
+  }
+  if (!isSelectedPolicyRosterDetail(payload.roster) || payload.roster.id !== rosterId) {
+    throw new Error("Invalid pinned policy roster");
+  }
+  return { access: payload.access, roster: payload.roster };
+}
+
+function attachmentFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const match = /filename="([^"]+)"/i.exec(header);
+  return match?.[1]?.trim() || fallback;
+}
+
+/** Downloads a deterministic CSV or JSON export of a frozen engagement policy acknowledgement roster. */
+export async function exportEngagementPolicyRoster(
+  engagementId: string,
+  rosterId: string,
+  format: "csv" | "json",
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
+  const query = new URLSearchParams({ format });
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/policy-rosters/${encodeURIComponent(rosterId)}/export?${query}`;
+  const response = await fetch(path, { method: "GET", cache: "no-store", signal });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  const fallback = `policy-roster-${rosterId}.${format}`;
+  const filename = attachmentFilename(response.headers.get("content-disposition"), fallback);
+  return { blob: await response.blob(), filename };
+}
+
+/** Operator-only: reads a policy's timeline for an as-of date or inclusive UTC period when selecting frozen versions. */
+export async function fetchPolicyTimeline(
+  access: WorkspaceAccess,
+  policyId: string,
+  query: { asOf?: string; from?: string; to?: string },
+  signal?: AbortSignal,
+): Promise<PolicyTimelineResponse> {
+  const params = new URLSearchParams();
+  if (query.asOf) {
+    params.set("asOf", query.asOf);
+  } else if (query.from && query.to) {
+    params.set("from", query.from);
+    params.set("to", query.to);
+  }
+  const suffix = params.toString() ? `?${params}` : "";
+  const path = `/api/program/policies/${encodeURIComponent(policyId)}/timeline${suffix}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)) {
+    throw new Error("Invalid policy timeline");
+  }
+  if (!sameAccess(payload.access, access)) {
+    throw new ControlScopeError();
+  }
+  const { policyId: rawPolicyId, query: rawQuery, inForceRevisions, versions } = payload;
+  if (rawPolicyId !== policyId || !isRecord(rawQuery)) {
+    throw new Error("Invalid policy timeline");
+  }
+  const { asOf, from, to } = rawQuery;
+  if ((asOf !== null && !isValidIsoDate(asOf))
+    || (from !== null && !isValidIsoDate(from))
+    || (to !== null && !isValidIsoDate(to))
+    || !Array.isArray(inForceRevisions)
+    || !inForceRevisions.every(isPositiveSafeInteger)
+    || !Array.isArray(versions)
+    || !versions.every(isPolicyTimelineVersion)) {
+    throw new Error("Invalid policy timeline");
+  }
+  return {
+    access: payload.access,
+    policyId: rawPolicyId,
+    query: { asOf, from, to },
+    inForceRevisions,
+    versions,
+  };
+}
+
+/** Operator-only: previews a point-in-time acknowledgement roster for a published policy revision before freezing it. */
+export async function fetchPolicyRosterPreview(
+  access: WorkspaceAccess,
+  policyId: string,
+  revision: number,
+  asOf: string,
+  signal?: AbortSignal,
+): Promise<PolicyRosterResponse> {
+  const params = new URLSearchParams({ asOf });
+  const path = `/api/program/policies/${encodeURIComponent(policyId)}/revisions/${revision}/roster?${params}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)) {
+    throw new Error("Invalid policy roster preview");
+  }
+  if (!sameAccess(payload.access, access)) {
+    throw new ControlScopeError();
+  }
+  const {
+    policyId: rawPolicyId,
+    policyTitle,
+    revision: rawRevision,
+    revisionDigest,
+    effectiveFrom,
+    supersededOn,
+    asOfOn,
+    roundId,
+    roundNumber,
+    rosterDigest,
+    counts,
+    rows,
+  } = payload;
+  if (rawPolicyId !== policyId
+    || !isNonEmptyString(policyTitle)
+    || rawRevision !== revision
+    || typeof revisionDigest !== "string" || !isValidSha256(revisionDigest)
+    || !isValidIsoDate(effectiveFrom)
+    || (supersededOn !== null && !isValidIsoDate(supersededOn))
+    || !isValidIsoDate(asOfOn)
+    || (roundId !== null && !isProgramRecordId(roundId))
+    || (roundNumber !== null && !isPositiveSafeInteger(roundNumber))
+    || typeof rosterDigest !== "string" || !isValidSha256(rosterDigest)
+    || !isPolicyRosterCounts(counts)
+    || !Array.isArray(rows) || !rows.every(isPolicyRosterRow)) {
+    throw new Error("Invalid policy roster preview");
+  }
+  return {
+    access: payload.access,
+    policyId: rawPolicyId,
+    policyTitle,
+    revision: rawRevision,
+    revisionDigest,
+    effectiveFrom,
+    supersededOn,
+    asOfOn,
+    roundId,
+    roundNumber,
+    rosterDigest,
+    counts,
+    rows,
+  };
 }

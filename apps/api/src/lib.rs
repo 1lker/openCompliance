@@ -271,6 +271,12 @@ mod microsoft_defender_endpoint {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_datadog::datadog`, with the Datadog tests that drive the router.
+mod datadog {
+    pub(crate) use open_compliance_datadog::datadog::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -605,7 +611,8 @@ use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
 use open_compliance_views::{
-    connector_inventory_routes, needs_attention, test_catalog_routes, test_settings_routes,
+    connector_inventory_routes, needs_attention, policy_reminders, test_catalog_routes,
+    test_settings_routes,
 };
 
 use access::{AccessPolicy, Role};
@@ -689,6 +696,28 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::policies::links::link,
         control_register::policies::links::unlink,
         control_register::policies::links::for_control,
+        control_register::policies::audience::list_people,
+        control_register::policies::audience::create_person,
+        control_register::policies::audience::sync_people,
+        control_register::policies::audience::mark_person_left,
+        control_register::policies::audience::list_groups,
+        control_register::policies::audience::create_group,
+        control_register::policies::audience::add_group_members,
+        control_register::policies::audience::remove_group_member,
+        control_register::policies::audience::list_exclusions,
+        control_register::policies::audience::create_exclusion,
+        control_register::policies::audience::end_exclusion,
+        control_register::policies::distribution::get_overview,
+        control_register::policies::distribution::update_settings,
+        control_register::policies::distribution::create_round,
+        control_register::policies::distribution::get_round,
+        control_register::policies::distribution::add_round_recipients,
+        control_register::policies::distribution::reassign_recipient,
+        control_register::policies::distribution::export_round,
+        policy_reminders::remind_round,
+        control_register::policies::timeline::get_timeline,
+        control_register::policies::roster::get_roster,
+        control_register::policies::roster::export_roster,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -834,6 +863,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::read_report_file,
         audit_engagement::manual_evidence::read,
         audit_engagement::applicability_statement::read,
+        audit_engagement::policies::get_engagement_policy,
+        audit_engagement::policy_rosters::get_engagement_policy_roster,
+        audit_engagement::policy_rosters::export_engagement_policy_roster,
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
@@ -1026,6 +1058,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         microsoft_defender_endpoint::routes::read,
         microsoft_defender_endpoint::routes::run_now,
         microsoft_defender_endpoint::routes::configure_schedule,
+        datadog::routes::read,
+        datadog::routes::run_now,
+        datadog::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1532,6 +1567,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         state.pool.clone(),
         state.evidence_store.clone(),
     ));
+    let policy_distribution_schedule = tokio::spawn(
+        control_register::policies::distribution::run_schedule(state.pool.clone()),
+    );
     let dns = email_domain::system_resolver();
     let email_domains = tokio::spawn(email_domain::run_scheduled(
         state.pool.clone(),
@@ -1652,6 +1690,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let pool = state.pool.clone();
         tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
     });
+    let datadog = datadog::Config::load(&state.access, state.oidc.is_some())?;
+    let datadog_schedule = datadog
+        .clone()
+        .map(|config| tokio::spawn(datadog::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1776,6 +1818,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = defender {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = datadog {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1793,6 +1838,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let _ = evidence_schedule.await;
     evidence_retention_job.abort();
     let _ = evidence_retention_job.await;
+    policy_distribution_schedule.abort();
+    let _ = policy_distribution_schedule.await;
     email_domains.abort();
     let _ = email_domains.await;
     if let Some(scheduler) = google_scheduler {
@@ -1892,6 +1939,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = defender_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = datadog_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -2698,6 +2749,18 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             ),
         )
         .route(
+            "/connectors/datadog",
+            route_guard::get(Members(ADMINISTER), datadog::routes::read),
+        )
+        .route(
+            "/connectors/datadog/runs",
+            route_guard::post_collecting(Members(ADMINISTER), datadog::routes::run_now),
+        )
+        .route(
+            "/connectors/datadog/schedule",
+            route_guard::post(Members(ADMINISTER), datadog::routes::configure_schedule),
+        )
+        .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
         )
@@ -3021,6 +3084,27 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 audit_engagement::applicability_statement::read,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::policies::get_engagement_policy,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/policy-rosters/{roster_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::policy_rosters::get_engagement_policy_roster,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/policy-rosters/{roster_id}/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::policy_rosters::export_engagement_policy_roster,
             ),
         )
         .route(
@@ -3587,6 +3671,160 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::policies::links::unlink,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/policy-audience/people",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::list_people,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::create_person,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/program/policy-audience/people/sync",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::sync_people,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/policy-audience/people/{person_id}/leave",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::mark_person_left,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/program/policy-audience/groups",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::list_groups,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::create_group,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policy-audience/groups/{group_id}/members",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::add_group_members,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policy-audience/groups/{group_id}/members/{person_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::remove_group_member,
+            ),
+        )
+        .route(
+            "/program/policy-audience/exclusions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::list_exclusions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::create_exclusion,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/program/policy-audience/exclusions/{exclusion_id}/end",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::end_exclusion,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/policies/{id}/distribution",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::get_overview,
+            ),
+        )
+        .route(
+            "/program/policies/{id}/distribution/settings",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::update_settings,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::create_round,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::get_round,
+            ),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}/recipients",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::add_round_recipients,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}/recipients/{recipient_id}/reassign",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::reassign_recipient,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::distribution::export_round,
+            ),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}/remind",
+            route_guard::post(Members(MANAGE_PROGRAM), policy_reminders::remind_round)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/timeline",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::timeline::get_timeline,
+            ),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/roster",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::roster::get_roster,
+            ),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/roster/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::roster::export_roster,
+            ),
         )
         .route(
             "/controls/{id}/policies",

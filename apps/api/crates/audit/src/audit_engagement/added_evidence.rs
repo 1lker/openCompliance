@@ -2,6 +2,8 @@
 //! pinned exactly as a selection made at creation: a policy at the revisions in force in the
 //! period, a document at the version and digest pinned to its control.
 
+use std::collections::HashSet;
+
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -16,7 +18,10 @@ use super::{
     document_versions::{self, DocumentVersionSelection},
     engagement_in_scope, event, governance_records,
     period::{self, PeriodRecord},
-    pinned_records, policies, risks, selection_unavailable, team,
+    pinned_records,
+    policies::{self, PolicyVersionSelection},
+    policy_rosters::{self, PolicyRosterSelection},
+    risks, selection_unavailable, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
@@ -33,6 +38,12 @@ pub struct AddEngagementEvidence {
     /// Policies with a published revision in force in the engagement's period or on its as-of date.
     #[serde(default)]
     policy_ids: Vec<String>,
+    /// Published policy revisions frozen immediately at selection.
+    #[serde(default)]
+    policy_version_selections: Vec<PolicyVersionSelection>,
+    /// Dated policy acknowledgement rosters frozen immediately at selection.
+    #[serde(default)]
+    policy_roster_selections: Vec<PolicyRosterSelection>,
     /// Document versions pinned to controls, dated inside the engagement's period.
     #[serde(default)]
     document_version_selections: Vec<DocumentVersionSelection>,
@@ -70,7 +81,11 @@ impl AddEngagementEvidence {
             governance_records::normalize_ids(&mut self.management_review_ids)?;
         let nonconformity_ids = governance_records::normalize_ids(&mut self.nonconformity_ids)?;
         self.document_version_selections.sort();
+        self.policy_version_selections.sort();
+        self.policy_roster_selections.sort();
         let total = policy_ids.len()
+            + self.policy_version_selections.len()
+            + self.policy_roster_selections.len()
             + self.document_version_selections.len()
             + risk_ids.len()
             + internal_audit_ids.len()
@@ -80,6 +95,22 @@ impl AddEngagementEvidence {
             || total > MAX_SELECTIONS
             || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
             || risk_ids.windows(2).any(|pair| pair[0] == pair[1])
+            || self
+                .policy_version_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .policy_version_selections
+                .windows(2)
+                .any(|pair| pair[0] == pair[1])
+            || self
+                .policy_roster_selections
+                .iter()
+                .any(|selection| !selection.valid())
+            || self
+                .policy_roster_selections
+                .windows(2)
+                .any(|pair| pair[0].key() == pair[1].key())
             || self
                 .document_version_selections
                 .iter()
@@ -154,6 +185,45 @@ pub async fn add(
         .iter()
         .filter(|policy| !held.iter().any(|id| id.to_string() == **policy))
         .collect();
+    let held_versions = policies::held_versions(&mut tx, &engagement).await?;
+    let mut policy_versions = Vec::new();
+    for selection in &input.policy_version_selections {
+        let key = selection.ids()?;
+        if !held_versions.contains(&key) {
+            policy_versions.push(selection);
+        }
+    }
+    let held_rosters = policy_rosters::held_keys(&mut tx, &engagement).await?;
+    let mut seen_rosters = HashSet::with_capacity(input.policy_roster_selections.len());
+    let mut policy_rosters_to_add = Vec::new();
+    for selection in &input.policy_roster_selections {
+        let (policy_id, revision, as_of_on, round_id) = selection.parsed()?;
+        match policy_rosters::resolve_effective_round(
+            &mut tx,
+            &engagement.workspace_id,
+            policy_id,
+            revision,
+            as_of_on,
+            round_id,
+        )
+        .await?
+        {
+            policy_rosters::ResolvedRound::Valid(effective_round_id) => {
+                let key = (policy_id, revision, as_of_on, effective_round_id);
+                if !seen_rosters.insert(key) {
+                    return Err(invalid());
+                }
+                if !held_rosters.contains(&key) {
+                    policy_rosters_to_add.push(selection);
+                }
+            }
+            policy_rosters::ResolvedRound::Unavailable => {
+                // Leave unknown, foreign, mismatched, or post-cutoff selections in the refusal
+                // pipeline so `period::refusals` rejects them with `409 selection_unavailable`.
+                policy_rosters_to_add.push(selection);
+            }
+        }
+    }
     let mut documents = Vec::new();
     for selection in &input.document_version_selections {
         if !holds_document(&mut tx, &engagement, selection).await? {
@@ -198,6 +268,8 @@ pub async fn add(
         .filter(|nc_id| !held_nonconformities.contains(nc_id))
         .collect();
     if policy_ids.is_empty()
+        && policy_versions.is_empty()
+        && policy_rosters_to_add.is_empty()
         && documents.is_empty()
         && risk_ids.is_empty()
         && internal_audit_ids.is_empty()
@@ -209,6 +281,8 @@ pub async fn add(
     }
     if pinned_records(&mut tx, &engagement).await?
         + policy_ids.len()
+        + policy_versions.len()
+        + policy_rosters_to_add.len()
         + documents.len()
         + risk_ids.len()
         + internal_audit_ids.len()
@@ -224,6 +298,16 @@ pub async fn add(
         .chain(policy_ids.iter().map(|policy_id| PeriodRecord::Policy {
             policy_id: (*policy_id).clone(),
         }))
+        .chain(
+            policy_versions
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
+        .chain(
+            policy_rosters_to_add
+                .iter()
+                .map(|selection| PeriodRecord::from(*selection)),
+        )
         .collect();
     // Acquire shared L2 lifecycle locks in canonical order (CR -> UD) before locking any checks or
     // document versions FOR SHARE so multi-class additions never deadlock with retention or DSR.
@@ -247,6 +331,12 @@ pub async fn add(
     }
     for policy_id in policy_ids {
         policies::attach(&mut tx, &engagement, policy_id).await?;
+    }
+    for selection in policy_versions {
+        policies::attach_version(&mut tx, &member, &engagement, selection).await?;
+    }
+    for selection in policy_rosters_to_add {
+        policy_rosters::attach(&mut tx, &member, &engagement, selection).await?;
     }
     if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
         return Err(selection_unavailable());

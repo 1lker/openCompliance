@@ -45,11 +45,12 @@ COPY apps/api/crates/bitbucket/Cargo.toml apps/api/crates/bitbucket/
 COPY apps/api/crates/gitlab/Cargo.toml apps/api/crates/gitlab/
 COPY apps/api/crates/crowdstrike-falcon/Cargo.toml apps/api/crates/crowdstrike-falcon/
 COPY apps/api/crates/microsoft-defender-endpoint/Cargo.toml apps/api/crates/microsoft-defender-endpoint/
+COPY apps/api/crates/datadog/Cargo.toml apps/api/crates/datadog/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -68,6 +69,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-intune -p open-compliance-jamf-pro \
         -p open-compliance-azure-devops -p open-compliance-bitbucket -p open-compliance-gitlab \
         -p open-compliance-crowdstrike-falcon -p open-compliance-microsoft-defender-endpoint \
+        -p open-compliance-datadog \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY deploy/github/app-manifest.json deploy/github/

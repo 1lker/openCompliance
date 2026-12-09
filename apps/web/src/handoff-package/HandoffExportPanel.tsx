@@ -138,12 +138,12 @@ export function HandoffExportPanel({
       )}
       <PeekBlock title="What the package holds">
         <Text>
-          The engagement and its audit team, every selected check and pinned document, dispositions, follow-ups,
-          and the Statement of Applicability when selected.
+          The engagement and audit team, pinned evidence, selected policy versions and acknowledgement rosters,
+          document bytes, every disposition and follow-up, and the Statement of Applicability when selected.
         </Text>
         <Text color="secondary">
           It records what the audit team was shown. It contains no certification decision and no audit opinion.
-          Policy rosters, populations and sampling, and the request list are not in it yet; its manifest says so.
+          Populations and sampling and the request list are not in it yet; its manifest says so.
         </Text>
       </PeekBlock>
       <PeekBlock title="Signing key">

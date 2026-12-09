@@ -462,7 +462,7 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_lifecycle_target_check CH
     END
 );
 
--- Restate access_events_kind_check (from 0164) with every kind on main plus evidence retention,
+-- Restate access_events_kind_check (from 0170) with every kind on main plus evidence retention,
 -- legal hold, redaction, restricted export, withdrawal, and DSR erasure lifecycle events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -559,6 +559,11 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured',
+    'policy_distribution_settings_updated', 'policy_distribution_round_created',
+    'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
+    'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
+    'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
+    'datadog_collected', 'datadog_schedule_configured',
     'retention_rule_updated', 'retention_run_completed',
     'legal_hold_placed', 'legal_hold_released',
     'evidence_redacted', 'audit_export_restriction_updated',

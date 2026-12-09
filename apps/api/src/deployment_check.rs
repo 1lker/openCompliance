@@ -192,6 +192,17 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn datadog(result: io::Result<Option<Arc<crate::datadog::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::datadog::keys_check(&config).await == live::datadog::KeyCheck::Ok {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -249,6 +260,7 @@ pub(crate) struct Report {
     gitlab: OptionalConfiguration,
     crowdstrike_falcon: OptionalConfiguration,
     microsoft_defender_endpoint: OptionalConfiguration,
+    datadog: OptionalConfiguration,
 }
 
 impl Report {
@@ -286,6 +298,7 @@ impl Report {
             && self.gitlab.valid()
             && self.crowdstrike_falcon.valid()
             && self.microsoft_defender_endpoint.valid()
+            && self.datadog.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -421,8 +434,10 @@ pub(crate) async fn inspect() -> Report {
         jamf_pro,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        datadog,
     ) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -487,6 +502,10 @@ pub(crate) async fn inspect() -> Report {
                     OptionalConfiguration::microsoft_defender_endpoint(
                         crate::microsoft_defender_endpoint::Config::load(&runtime.policy, oidc),
                     ),
+                    OptionalConfiguration::datadog(crate::datadog::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
@@ -502,9 +521,11 @@ pub(crate) async fn inspect() -> Report {
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
             ),
         },
         Err(_) => (
+            OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
@@ -641,6 +662,7 @@ pub(crate) async fn inspect() -> Report {
         gitlab,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
+        datadog,
     }
 }
 
@@ -790,6 +812,7 @@ mod tests {
             gitlab: OptionalConfiguration::Disabled,
             crowdstrike_falcon: OptionalConfiguration::Disabled,
             microsoft_defender_endpoint: OptionalConfiguration::Disabled,
+            datadog: OptionalConfiguration::Disabled,
         }
     }
 
@@ -1383,6 +1406,47 @@ mod tests {
                 &defender_cert_entries
             ))
             .await,
+            OptionalConfiguration::Configured
+        );
+
+        // Datadog: disabled, invalid site, missing/unreadable/valid API and Application key files.
+        assert_eq!(
+            OptionalConfiguration::datadog(crate::datadog::Config::from_settings(
+                &policy,
+                true,
+                lookup(&[]),
+            ))
+            .await,
+            OptionalConfiguration::Disabled
+        );
+        let datadog_api_key = directory.path().join("datadog-api-key");
+        let datadog_app_key = directory.path().join("datadog-app-key");
+        let datadog_entries = [
+            ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.eu"),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                datadog_api_key.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                datadog_app_key.to_str().unwrap(),
+            ),
+        ];
+        let load_datadog =
+            || crate::datadog::Config::from_settings(&policy, true, lookup(&datadog_entries));
+        assert_eq!(
+            OptionalConfiguration::datadog(load_datadog()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&datadog_api_key, "datadog-offline-api-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::datadog(load_datadog()).await,
+            OptionalConfiguration::Invalid
+        );
+        std::fs::write(&datadog_app_key, "datadog-offline-app-key\n").unwrap();
+        assert_eq!(
+            OptionalConfiguration::datadog(load_datadog()).await,
             OptionalConfiguration::Configured
         );
     }

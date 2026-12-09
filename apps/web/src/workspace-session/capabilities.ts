@@ -48,6 +48,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   gitlab: { route: "GET /api/connectors/gitlab", requires: "workspace_administration:workspace" },
   "crowdstrike-falcon": { route: "GET /api/connectors/crowdstrike-falcon", requires: "workspace_administration:workspace" },
   "microsoft-defender-endpoint": { route: "GET /api/connectors/microsoft-defender-endpoint", requires: "workspace_administration:workspace" },
+  datadog: { route: "GET /api/connectors/datadog", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
@@ -128,6 +129,9 @@ export const sectionRequirements = {
   backfillGitHubWindow: { route: "POST /api/connectors/github/window", requires: "workspace_administration:workspace" },
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
+  },
+  needsAttention: {
+    route: "GET /api/workspace/readiness/needs-attention", requires: "program_management:workspace",
   },
   evidenceRegister: { route: "GET /api/workspace/evidence-requests", requires: "program_management:workspace" },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },

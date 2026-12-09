@@ -1,25 +1,36 @@
 //! Assembles a signed package: the manifest is built and signed before any byte is sent, then the
 //! archive streams with one selected document in memory at a time.
 
-use std::{collections::VecDeque, io};
+use std::{
+    collections::{BTreeSet, VecDeque},
+    io,
+};
 
 use axum::body::Bytes;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use futures_util::{Stream, stream};
 
 use super::{
     format::{
         ALGORITHM, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
-        MANIFEST_FILE, NOT_AVAILABLE, REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
+        MANIFEST_FILE, NOT_AVAILABLE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER,
+        REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
         EngagementHeader, Exporter, FileEntry, Manifest, Section, SectionStatus, SigningKeyHeader,
-        fingerprint, sha256_hex,
+        fingerprint, sha256_hex, valid_path,
     },
     signing::{ActiveKey, SigningError, SigningSecret},
     zip,
 };
 use crate::evidence_store::EvidenceStore;
+
+/// A generated in-memory file carried inside the package (such as a pinned policy document or a
+/// frozen acknowledgement roster in CSV or JSON) and listed in its signed manifest.
+pub struct PackageArtifact {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
 
 /// A selected document version whose exact bytes the package carries.
 pub struct PackageDocument {
@@ -27,6 +38,31 @@ pub struct PackageDocument {
     /// Lowercase hexadecimal SHA-256 the evidence store keeps the bytes under.
     pub digest: String,
     pub size: u64,
+}
+
+/// The package path of a pinned policy Markdown document.
+pub fn policy_path(policy_id: &str, revision: i32) -> String {
+    format!("{POLICIES_FOLDER}/{policy_id}/r{revision}/policy.md")
+}
+
+/// The package path of a frozen dated policy acknowledgement roster (`csv` or `json`).
+pub fn policy_roster_path(
+    policy_id: &str,
+    revision: i32,
+    as_of_on: NaiveDate,
+    round_number: Option<i32>,
+    extension: &str,
+) -> String {
+    match round_number {
+        Some(number) => format!(
+            "{POLICY_ROSTERS_FOLDER}/{policy_id}/r{revision}/{}/round-{number}/roster.{extension}",
+            as_of_on.format("%Y-%m-%d")
+        ),
+        None => format!(
+            "{POLICY_ROSTERS_FOLDER}/{policy_id}/r{revision}/{}/roster.{extension}",
+            as_of_on.format("%Y-%m-%d")
+        ),
+    }
 }
 
 /// The package path of a document version: its own file name, reduced to characters every
@@ -56,6 +92,7 @@ pub struct Selected {
     pub documents: bool,
     pub statement_of_applicability: bool,
     pub redacted: bool,
+    pub policy_rosters: bool,
 }
 
 /// Everything the manifest header states besides the key and the files.
@@ -107,6 +144,9 @@ fn sections(selected: &Selected) -> Vec<Section> {
                     Some(REDACTION_INCLUDED_NOTE.to_owned()),
                 ),
                 ("redaction", None) => (SectionStatus::NotSelected, None),
+                ("policyRosters", None) if !selected.policy_rosters => {
+                    (SectionStatus::NotSelected, None)
+                }
                 _ => (SectionStatus::Included, None),
             };
             Section {
@@ -118,20 +158,38 @@ fn sections(selected: &Selected) -> Vec<Section> {
         .collect()
 }
 
-/// Builds and signs the manifest over `handoff` and `documents`.
+/// Builds and signs the manifest over `handoff`, generated in-memory `artifacts`, and streamed
+/// `documents`. Refuses invalid or duplicate archive entry paths.
 pub fn sign(
     header: Header,
     selected: &Selected,
     handoff: Vec<u8>,
+    artifacts: Vec<PackageArtifact>,
     documents: Vec<PackageDocument>,
     signer: Signer<'_>,
 ) -> Result<SignedPackage, PackageError> {
     use base64::Engine;
-    let mut files = vec![FileEntry {
+    let mut seen = BTreeSet::from([MANIFEST_FILE, SIGNATURE_FILE, HANDOFF_FILE]);
+    for path in artifacts
+        .iter()
+        .map(|artifact| artifact.path.as_str())
+        .chain(documents.iter().map(|document| document.path.as_str()))
+    {
+        if !valid_path(path) || !seen.insert(path) {
+            return Err(PackageError::Unavailable);
+        }
+    }
+    let mut files = Vec::with_capacity(1 + artifacts.len() + documents.len());
+    files.push(FileEntry {
         path: HANDOFF_FILE.to_owned(),
         size: handoff.len() as u64,
         sha256: sha256_hex(&handoff),
-    }];
+    });
+    files.extend(artifacts.iter().map(|artifact| FileEntry {
+        path: artifact.path.clone(),
+        size: artifact.bytes.len() as u64,
+        sha256: sha256_hex(&artifact.bytes),
+    }));
     files.extend(documents.iter().map(|document| FileEntry {
         path: document.path.clone(),
         size: document.size,
@@ -165,6 +223,11 @@ pub fn sign(
         ]
         .into_iter()
         .chain(
+            artifacts
+                .iter()
+                .map(|artifact| (artifact.path.as_str(), artifact.bytes.len() as u64)),
+        )
+        .chain(
             documents
                 .iter()
                 .map(|document| (document.path.as_str(), document.size)),
@@ -184,6 +247,14 @@ pub fn sign(
                 .map_err(|_| PackageError::TooLarge)?,
         );
         prefix.extend_from_slice(bytes);
+    }
+    for artifact in &artifacts {
+        prefix.extend(
+            writer
+                .entry(&artifact.path, &artifact.bytes)
+                .map_err(|_| PackageError::TooLarge)?,
+        );
+        prefix.extend_from_slice(&artifact.bytes);
     }
     Ok(SignedPackage {
         digest: sha256_hex(&manifest),
