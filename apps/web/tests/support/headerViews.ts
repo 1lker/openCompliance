@@ -410,6 +410,57 @@ export const connections = {
       },
     },
   },
+  onepassword: {
+    path: "**/api/connectors/onepassword",
+    notSetUp: {
+      access: operator, configured: false, accountId: null, baseUrl: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: null,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: null,
+        },
+      ],
+      parameters: { leaverGraceDays: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, accountId: "WX52YXL2MVEPBK43P3R4XMWKXI", baseUrl: "https://api.1password.com",
+      health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        {
+          scope: "users.view",
+          purpose: "List active and suspended 1Password users to match active workforce enrolment and confirm leaver suspension against the HR people roster.",
+          granted: true,
+        },
+        {
+          scope: "audit-events.view",
+          purpose: "Read 1Password audit events (120-day lookback) for per-person MFA and sign-in event metadata; no vault item contents or secrets are read or stored.",
+          granted: true,
+        },
+      ],
+      parameters: { leaverGraceDays: 7 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-onepassword-1",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          rosterSource: "Rippling", rosterComplete: true, scimUnsupported: false,
+          lookbackDays: 120, eventsScanned: 12, mfaEventsTotal: 2, signInEventsTotal: 10, accountMfaDisabledEvents: 0,
+          activePeople: 1, activeEnrolled: 1, activeMissingOrSuspended: 0,
+          leaversTotal: 0, leaversSatisfied: 0, leaversActivePastGrace: 0, leaversWithinGrace: 0,
+          undecided: 0, unmatchedAccountsCount: 0, people: [], unmatchedAccounts: [],
+        },
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1107,6 +1158,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.gitlab.path), connections.gitlab.notSetUp);
   ok(connPath(connections.crowdstrikeFalcon.path), connections.crowdstrikeFalcon.notSetUp);
   ok(connPath(connections.microsoftDefenderEndpoint.path), connections.microsoftDefenderEndpoint.notSetUp);
+  ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

@@ -155,6 +155,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  onepassword: {
+    label: "1Password",
+    resources: "Account",
+    setup: { href: workspaceHref("onepassword"), label: "Open 1Password", guideAnchor: "1password-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

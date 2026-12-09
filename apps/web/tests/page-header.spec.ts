@@ -254,6 +254,11 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "Microsoft Defender for Endpoint connection actions"],
     mock: (page) => page.route(connections.microsoftDefenderEndpoint.path, (route) => route.fulfill({ json: connections.microsoftDefenderEndpoint.connected })),
   },
+  {
+    name: "1Password, connected", path: viewPaths.onepassword, title: "1Password",
+    actions: ["Run again", "1Password connection actions"],
+    mock: (page) => page.route(connections.onepassword.path, (route) => route.fulfill({ json: connections.onepassword.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

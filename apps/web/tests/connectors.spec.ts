@@ -1395,6 +1395,56 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint are listed from the
   await expectAccessible(page);
 });
 
+test("1Password is listed from the inventory with its link, target, secret reference and disconnect/reconnect actions", async ({ page }) => {
+  const onepassword: Connector = {
+    ...intune,
+    provider: "onepassword",
+    resources: ["WX52YXL2MVEPBK43P3R4XMWKXI"],
+    secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
+  };
+  await openInventory(page, [github, onepassword]);
+
+  const row = connectorRow(page, "1Password");
+  await expect(row.getByRole("link", { name: "1Password", exact: true })).toHaveAttribute("href", "/onepassword");
+  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(statusOf(page, "1Password")).toHaveAttribute("data-status-form", "on");
+  await expect(row).toContainText("1 account");
+  await expect(page.getByRole("button", { name: "Actions for 1Password" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "1Password");
+    await expect(cell).toHaveText("…/onepassword_client_secret");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/onepassword\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...onepassword, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : onepassword;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+  await openMenu(page, "1Password");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect 1Password?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(posted).toEqual(["/api/connectors/inventory/onepassword/disconnect"]);
+
+  await openMenu(page, "1Password");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/onepassword/disconnect",
+    "/api/connectors/inventory/onepassword/reconnect",
+  ]);
+  await expect(statusOf(page, "1Password")).toHaveAttribute("data-status-form", "on");
+  await expectAccessible(page);
+});
+
 test("loading connector cells stay decorative without unnamed status live regions", async ({ page }) => {
   let releaseOwnReads!: () => void;
   const ownReadsHeld = new Promise<void>((resolve) => { releaseOwnReads = resolve; });

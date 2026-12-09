@@ -632,3 +632,29 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists 1Password probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const onePasswordProbes: Probe[] = [
+    ...working,
+    {
+      id: "onepassword_connection",
+      status: "failed",
+      code: "client_secret_unreadable",
+      hint: "Check OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE names a readable file on the server.",
+    },
+    { id: "onepassword_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(onePasswordProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const connection = connectors.getByRole("listitem").filter({ hasText: "1Password connection" });
+  await expect(connection.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(connection.locator("[data-mark]")).toHaveCount(1);
+  await expect(connection.locator("code", { hasText: "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE" })).toHaveCount(1);
+
+  const workspace = connectors.getByRole("listitem").filter({ hasText: "1Password connector workspace" });
+  await expect(workspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(workspace.locator("[data-mark]")).toHaveCount(1);
+});

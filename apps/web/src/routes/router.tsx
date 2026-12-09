@@ -405,6 +405,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
   });
+  const onePasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.onepassword,
+    validateSearch: searchParams(),
+    ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -606,6 +612,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       gitlabRoute,
       crowdStrikeFalconRoute,
       microsoftDefenderEndpointRoute,
+      onePasswordRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,
