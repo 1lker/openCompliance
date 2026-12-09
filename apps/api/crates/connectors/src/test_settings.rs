@@ -30,6 +30,9 @@ pub const MAX_COUNT: u32 = u32::MAX;
 /// Parameter key used by lifecycle-catalog-backed rules for per-workspace end-of-support overrides.
 pub const SUPPORT_DATE_OVERRIDES_KEY: &str = "support_date_overrides";
 
+/// Parameter key used by ISM-1407 OS release-currency rules for per-workspace N / N-1 overrides.
+pub const RELEASE_CURRENCY_OVERRIDES_KEY: &str = "release_currency_overrides";
+
 /// The type of a parameter.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -289,7 +292,8 @@ impl Parameter {
                 return false;
             }
         }
-        self.key != SUPPORT_DATE_OVERRIDES_KEY || valid_override_list(names)
+        (self.key != SUPPORT_DATE_OVERRIDES_KEY || valid_override_list(names))
+            && (self.key != RELEASE_CURRENCY_OVERRIDES_KEY || valid_currency_override_list(names))
     }
 }
 
@@ -394,6 +398,51 @@ fn valid_override_list(names: &[String]) -> bool {
     true
 }
 
+/// Parses one ISM-1407 release-currency override entry (`<key>=<latest|previous|older>`) into its
+/// canonical lowercased key and [`crate::lifecycle_catalog::ReleaseCurrency`].
+pub fn parse_currency_override_entry(
+    value: &str,
+) -> Option<(String, crate::lifecycle_catalog::ReleaseCurrency)> {
+    if value
+        .chars()
+        .any(|ch| ch.is_control() || (ch.is_whitespace() && ch != ' '))
+    {
+        return None;
+    }
+    let (key, raw_currency) = value.split_once('=')?;
+    let currency = crate::lifecycle_catalog::ReleaseCurrency::parse(raw_currency)?;
+    if key.is_empty() || key.contains("  ") {
+        return None;
+    }
+    for part in key.split(':') {
+        if part.is_empty() || part.starts_with(' ') || part.ends_with(' ') {
+            return None;
+        }
+    }
+    Some((key.to_ascii_lowercase(), currency))
+}
+
+/// Whether `value` is a valid ISM-1407 release-currency override entry
+/// (`<key>=<latest|previous|older>`).
+pub fn valid_currency_override_entry(value: &str) -> bool {
+    parse_currency_override_entry(value).is_some()
+}
+
+fn valid_currency_override_list(names: &[String]) -> bool {
+    let mut seen = BTreeMap::new();
+    for name in names {
+        let Some((key, currency)) = parse_currency_override_entry(name.trim()) else {
+            return false;
+        };
+        if let Some(existing) = seen.insert(key, currency)
+            && existing != currency
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// Reads a boolean label setting (`true` or `false`, ASCII case-insensitive), or `None` while
 /// unset or not a valid boolean label.
 pub fn parse_bool_setting(settings: &Settings, key: &str) -> Option<bool> {
@@ -427,6 +476,21 @@ pub fn parse_override_entries(settings: &Settings, key: &str) -> BTreeMap<String
     names
         .iter()
         .filter_map(|raw| parse_override_entry(raw.trim()))
+        .collect()
+}
+
+/// Reads ISM-1407 release-currency override entries (`<key>=<latest|previous|older>`) into a map
+/// keyed by canonical lowercased override key. Unset or `State::None` returns an empty map.
+pub fn parse_currency_override_entries(
+    settings: &Settings,
+    key: &str,
+) -> BTreeMap<String, crate::lifecycle_catalog::ReleaseCurrency> {
+    let Some(names) = settings.names(key) else {
+        return BTreeMap::new();
+    };
+    names
+        .iter()
+        .filter_map(|raw| parse_currency_override_entry(raw.trim()))
         .collect()
 }
 

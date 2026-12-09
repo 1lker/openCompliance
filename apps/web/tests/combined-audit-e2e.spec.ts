@@ -5,7 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chooseEvidenceSource } from "./support/engagementPicker";
+import { chooseEvidenceTypes } from "./support/engagementPicker";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -170,23 +170,27 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
-    await opPage.getByLabel("Engagement title").fill(engagementTitle);
+    const drawer = opPage.getByRole("dialog", { name: "Create audit engagement" });
+    await drawer.getByLabel("Engagement title").fill(engagementTitle);
     await chooseAuditType(opPage);
-    await opPage.getByLabel("Audit period start").fill("2026-01-10");
-    await opPage.getByLabel("Audit period end").fill("2026-01-20");
-    await opPage.getByLabel("Access starts").fill("2026-12-01");
-    await opPage.getByLabel("Access ends").fill("2027-12-31");
+    await drawer.getByLabel("Audit period start").fill("2026-01-10");
+    await drawer.getByLabel("Audit period end").fill("2026-01-20");
+    await drawer.getByLabel("Access starts").fill("2026-12-01");
+    await drawer.getByLabel("Access ends").fill("2027-12-31");
 
-    await opPage.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
-    await expect(opPage.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();
+    await drawer.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
+    await expect(drawer.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();
 
-    await chooseEvidenceSource(opPage, "External reports");
-    await opPage.getByRole("button", { name: `Load reports for ${findingTitle}`, exact: true }).click();
-    await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
-    await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();
+    await chooseEvidenceTypes(opPage, ["External report"], drawer);
+    const reportRow = drawer.getByRole("table", { name: "Evidence records", exact: true })
+      .getByRole("row")
+      .filter({ hasText: `e2e-retest-${suffix}.pdf` });
+    await expect(reportRow).toContainText(findingTitle);
+    await expect(reportRow).toContainText("Resolved");
+    await reportRow.getByRole("checkbox").check();
 
-    await expect(opPage.getByRole("heading", { name: "Pin evidence selections" })).toBeVisible();
-    await opPage.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement", exact: true }).click();
+    await expect(drawer.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
+    await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
 
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await expect(opPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();

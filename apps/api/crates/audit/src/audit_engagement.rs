@@ -70,6 +70,7 @@ pub use crate::team_open;
 pub mod added_evidence;
 pub mod applicability_statement;
 pub mod assurance;
+pub mod candidates;
 pub mod continuity;
 pub mod document_versions;
 pub mod feedback;

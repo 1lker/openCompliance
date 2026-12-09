@@ -144,10 +144,11 @@ pub async fn list_catalog(
             service: entry.service,
             scope_kind: entry.scope_kind,
             min_prowler_version: entry.min_prowler_version,
-            catalog_rule_id: entry.catalog_rule_id,
-            catalog_rule_version: entry.catalog_rule_version,
-            matched_controls: controls_by_rule
-                .get(entry.catalog_rule_id)
+            catalog_rule_id: entry.catalog_rule_id.map(str::to_owned),
+            catalog_rule_version: entry.catalog_rule_version.map(str::to_owned),
+            matched_controls: entry
+                .catalog_rule_id
+                .and_then(|id| controls_by_rule.get(id))
                 .cloned()
                 .unwrap_or_default(),
         })

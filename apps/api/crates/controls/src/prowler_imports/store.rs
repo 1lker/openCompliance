@@ -41,7 +41,7 @@ use crate::{
 
 /// SQL predicate: whether finding alias `f` is currently covered by an active, approved,
 /// unexpired IAN-101 exception (either directly on `f.check_id` or via `check_exception_coverage`).
-const ACTIVE_EXCEPTION_SQL: &str = "(
+pub const ACTIVE_EXCEPTION_SQL: &str = "(
     f.reported_verdict = 'fail'
     AND (
         EXISTS (
@@ -706,7 +706,9 @@ pub(crate) fn compute_scope_assessments(
         rows.push(ComputedScopeAssessment {
             item_kind: ScopeItemKind::Check,
             item_key: check_id.clone(),
-            catalog_rule_id: catalog::find_check(check_id).map(|e| e.catalog_rule_id.to_owned()),
+            catalog_rule_id: catalog::find_check(check_id)
+                .and_then(|e| e.catalog_rule_id)
+                .map(str::to_owned),
             assessment_state,
             verdict,
             finding_count: counts.finding_count,
@@ -759,8 +761,9 @@ pub(crate) fn compute_scope_assessments(
             if catalog::scope_kind_for(check_id) != ProwlerCheckScope::Regional {
                 continue;
             }
-            let catalog_rule_id =
-                catalog::find_check(check_id).map(|e| e.catalog_rule_id.to_owned());
+            let catalog_rule_id = catalog::find_check(check_id)
+                .and_then(|e| e.catalog_rule_id)
+                .map(str::to_owned);
             for region in expected_regions {
                 let counts = by_check_region
                     .get(&(check_id.as_str(), region.as_str()))
@@ -1654,11 +1657,43 @@ pub async fn list_scan_findings(
     ))
 }
 
-struct LatestScanNotAssessedScope {
-    latest_scan_id: Option<i64>,
-    checks: Vec<String>,
-    check_regions: Vec<String>,
-    services: Vec<String>,
+/// The workspace's latest imported Prowler scan and its `not_assessed` scope items, used to
+/// compute `superseded_by_scope` for earlier scans' findings.
+pub struct LatestScanNotAssessedScope {
+    pub latest_scan_id: Option<i64>,
+    pub checks: Vec<String>,
+    pub check_regions: Vec<String>,
+    pub services: Vec<String>,
+}
+
+/// Computes the `not_assessed` scope items of the workspace's latest scan across the whole
+/// workspace so cross-scan views (such as engagement evidence candidates) apply the same
+/// `superseded_by_scope` rule as `list_scan_findings` and `read_control_prowler_findings`.
+pub async fn workspace_latest_not_assessed_scope(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<LatestScanNotAssessedScope, AppError> {
+    let latest_scan_id = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM prowler_scan_imports
+         WHERE workspace_id = $1
+         ORDER BY observed_at DESC, id DESC
+         LIMIT 1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some(latest_id) = latest_scan_id else {
+        return Ok(LatestScanNotAssessedScope {
+            latest_scan_id: None,
+            checks: Vec::new(),
+            check_regions: Vec::new(),
+            services: Vec::new(),
+        });
+    };
+
+    not_assessed_scope_for_scan(connection, workspace_id, latest_id).await
 }
 
 /// Computes the `not_assessed` scope items of the workspace's latest scan so `list_scan_findings`
@@ -1688,6 +1723,14 @@ async fn latest_scan_not_assessed_scope(
         });
     };
 
+    not_assessed_scope_for_scan(connection, workspace_id, latest_id).await
+}
+
+async fn not_assessed_scope_for_scan(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    latest_id: i64,
+) -> Result<LatestScanNotAssessedScope, AppError> {
     let mut checks = BTreeSet::new();
     let mut check_regions = BTreeSet::new();
     let mut services = BTreeSet::new();
@@ -2276,7 +2319,7 @@ async fn load_control_live_scope_assessments(
                         not_assessed_view(
                             ScopeItemKind::Check,
                             check_id.clone(),
-                            Some(entry.catalog_rule_id.to_owned()),
+                            entry.catalog_rule_id.map(str::to_owned),
                         )
                     });
             }
@@ -2294,7 +2337,7 @@ async fn load_control_live_scope_assessments(
                             not_assessed_view(
                                 ScopeItemKind::CheckRegion,
                                 key,
-                                Some(entry.catalog_rule_id.to_owned()),
+                                entry.catalog_rule_id.map(str::to_owned),
                             )
                         });
                 }
@@ -2378,7 +2421,7 @@ async fn load_control_live_scope_assessments(
                 check_counts.into_view(
                     ScopeItemKind::Check,
                     check_id.clone(),
-                    Some(entry.catalog_rule_id.to_owned()),
+                    entry.catalog_rule_id.map(str::to_owned),
                 )
             });
         if entry.scope_kind == ProwlerCheckScope::Regional && !expected_regions.is_empty() {
@@ -2394,7 +2437,7 @@ async fn load_control_live_scope_assessments(
                         pair_counts.into_view(
                             ScopeItemKind::CheckRegion,
                             key,
-                            Some(entry.catalog_rule_id.to_owned()),
+                            entry.catalog_rule_id.map(str::to_owned),
                         )
                     });
             }
@@ -2419,7 +2462,7 @@ async fn load_control_live_scope_assessments(
                             not_assessed_view(
                                 ScopeItemKind::CheckRegion,
                                 key,
-                                Some(entry.catalog_rule_id.to_owned()),
+                                entry.catalog_rule_id.map(str::to_owned),
                             )
                         });
                 }
@@ -2960,8 +3003,8 @@ mod tests {
             finding_index: index,
             finding_uid: format!("uid-{index}"),
             prowler_check_id: check_id.to_owned(),
-            catalog_rule_id: entry.map(|item| item.catalog_rule_id),
-            catalog_rule_version: entry.map(|item| item.catalog_rule_version),
+            catalog_rule_id: entry.and_then(|item| item.catalog_rule_id),
+            catalog_rule_version: entry.and_then(|item| item.catalog_rule_version),
             region: region.to_owned(),
             service: service.to_owned(),
             resource_id: format!("arn:aws:{service}:{region}:111122223333:res/{index}"),
@@ -3095,5 +3138,59 @@ mod tests {
         assert_eq!(parent.verdict, Some(ScopeVerdict::Failed));
         assert_eq!(parent.failed_count, 1);
         assert_eq!(parent.muted_count, 1);
+    }
+
+    #[test]
+    fn muted_pass_and_manual_keep_underlying_verdicts_in_scope_assessments() {
+        let checks = vec![
+            "guardduty_is_enabled".to_owned(),
+            "rds_instance_storage_encrypted".to_owned(),
+        ];
+        let regions = vec!["us-east-1".to_owned()];
+        let services = vec!["guardduty".to_owned(), "rds".to_owned()];
+        let findings = vec![
+            sample_finding(
+                0,
+                "guardduty_is_enabled",
+                "us-east-1",
+                "guardduty",
+                ReportedVerdict::Pass,
+                true,
+            ),
+            sample_finding(
+                1,
+                "rds_instance_storage_encrypted",
+                "us-east-1",
+                "rds",
+                ReportedVerdict::InsufficientEvidence,
+                true,
+            ),
+        ];
+
+        let assessments =
+            compute_scope_assessments(&checks, &regions, &services, &findings).unwrap();
+
+        let gd = assessments
+            .iter()
+            .find(|item| {
+                item.item_kind == ScopeItemKind::Check && item.item_key == "guardduty_is_enabled"
+            })
+            .unwrap();
+        assert_eq!(gd.verdict, Some(ScopeVerdict::Passed));
+        assert_eq!(gd.passed_count, 1);
+        assert_eq!(gd.failed_count, 0);
+        assert_eq!(gd.muted_count, 1);
+
+        let rds = assessments
+            .iter()
+            .find(|item| {
+                item.item_kind == ScopeItemKind::Check
+                    && item.item_key == "rds_instance_storage_encrypted"
+            })
+            .unwrap();
+        assert_eq!(rds.verdict, Some(ScopeVerdict::InsufficientEvidence));
+        assert_eq!(rds.insufficient_evidence_count, 1);
+        assert_eq!(rds.failed_count, 0);
+        assert_eq!(rds.muted_count, 1);
     }
 }

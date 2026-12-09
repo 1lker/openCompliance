@@ -151,7 +151,11 @@ export default function WorkspaceShell({
   useDocumentTitle(title);
 
   const provider = providerOfScreen(workspaceHref(view));
-  const mark: MarkRef | undefined = provider ? { kind: "connector", id: provider } : undefined;
+  const mark: MarkRef | undefined = provider
+    ? { kind: "connector", id: provider }
+    : view === "prowler-scans"
+      ? { kind: "scanner", id: "prowler" }
+      : undefined;
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock

@@ -807,6 +807,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
+        audit_engagement::candidates::list,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -2963,6 +2964,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/audit-engagements/period-preview",
             route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::period::preview)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/evidence-candidates",
+            route_guard::get(Members(MANAGE_PROGRAM), audit_engagement::candidates::list),
         )
         .route(
             "/audit-engagements/github-windows",

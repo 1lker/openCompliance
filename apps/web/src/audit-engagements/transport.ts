@@ -28,7 +28,6 @@ import {
   isAuditFeedbackEvent,
   isPinnedSelection,
   isEngagementReviewer,
-  isExternalFinding,
   isExternalReport,
   isMember,
   isRole,
@@ -47,8 +46,6 @@ import {
   type AuditReportEvidence,
   type CreateAuditEngagement,
   type EngagementActor,
-  type ExternalFindingDetails,
-  type ExternalFindingPage,
   type ManualEvidenceSelection,
   type PinnedManualEvidenceSelection,
   type SelectedDocumentVersion,
@@ -449,61 +446,6 @@ export async function loadOperatorCheckReview(
   }
   return payload as ReviewResponse;
 }
-
-/** Operator-only: lists external findings for engagement selection. */
-export async function listOperatorExternalFindings(
-  after?: string,
-  signal?: AbortSignal,
-): Promise<ExternalFindingPage> {
-  const path = after
-    ? `/api/external-findings?${new URLSearchParams({ after })}`
-    : "/api/external-findings";
-  const payload = await fetchJson(path, { method: "GET", signal });
-  if (!isRecord(payload)
-    || !Array.isArray(payload.findings)
-    || !payload.findings.every(isExternalFinding)
-    || (payload.nextAfter !== undefined && payload.nextAfter !== null && !isNonEmptyString(payload.nextAfter))) {
-    throw new Error("Invalid external findings page");
-  }
-  return {
-    findings: payload.findings,
-    nextAfter: payload.nextAfter ?? null,
-  };
-}
-
-/** Operator-only: loads a finding and its dated reports for engagement selection. */
-export async function getOperatorExternalFinding(
-  findingId: string,
-  beforeRevision?: number,
-  signal?: AbortSignal,
-): Promise<ExternalFindingDetails> {
-  const base = `/api/external-findings/${encodeURIComponent(findingId)}`;
-  const path = beforeRevision !== undefined
-    ? `${base}?${new URLSearchParams({ beforeRevision: String(beforeRevision) })}`
-    : base;
-  const payload = await fetchJson(path, { method: "GET", signal });
-  if (!isExternalFinding(payload)
-    || !isRecord(payload)
-    || !("reports" in payload)
-    || !Array.isArray(payload.reports)
-    || !payload.reports.every(isExternalReport)
-    || ("nextBeforeRevision" in payload
-      && payload.nextBeforeRevision !== undefined
-      && payload.nextBeforeRevision !== null
-      && typeof payload.nextBeforeRevision !== "number")) {
-    throw new Error("Invalid external finding details");
-  }
-  const nextBeforeRevision = "nextBeforeRevision" in payload && typeof payload.nextBeforeRevision === "number"
-    ? payload.nextBeforeRevision
-    : null;
-  return {
-    ...payload,
-    reports: payload.reports,
-    nextBeforeRevision,
-    reportFileLimits: null,
-  };
-}
-
 export {
   getAuditEngagementIso27001Soa,
   getAuditEngagementRiskSnapshot,

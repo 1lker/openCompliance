@@ -615,6 +615,7 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
         "azure-defender-vulnerability-scanning-coverage",
         "azure-monitor-dcr-windows-event-logging",
         "azure-vm-os-version-and-eol",
+        "azure-vm-os-release-currency",
         "azure-backup-coverage-and-jobs",
         "azure-backup-restore-jobs",
         "azure-backup-vault-immutability-lock",
@@ -624,12 +625,14 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
     let entra_ids = [
         "microsoft-entra-id-backup-role-assignment-controls",
         "microsoft-entra-id-device-os-version-inventory",
+        "microsoft-entra-id-device-os-release-currency",
         "microsoft-entra-id-m365-backup-policies",
         "microsoft-entra-id-m365-backup-restore-sessions",
     ];
     let gws_ids = [
         "google-workspace.chrome-browser-policies",
         "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chromeos-mobile-os-release-currency",
         "google-workspace.chrome-browser-version-extensions",
     ];
     let all_new: Vec<&str> = azure_ids
@@ -671,6 +674,225 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
             "{id} missing from rule_parameters"
         );
         assert!(judged.contains(id), "{id} missing from replay_judges");
+    }
+}
+
+#[test]
+fn digitalocean_and_heroku_v2_rules_keep_v1_catalog_history_and_replay_support() {
+    const BUMPED_RULES: [(&str, Provider); 16] = [
+        // DigitalOcean (11)
+        ("digitalocean-log-export-configured", Provider::Digitalocean),
+        (
+            "digitalocean-database-supported-version",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-backups-present",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-high-availability",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-database-logsink-and-audit-logging",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-doks-supported-version-and-auto-upgrade",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-doks-network-isolation-and-control-plane-firewall",
+            Provider::Digitalocean,
+        ),
+        ("digitalocean-doks-sso-enforced", Provider::Digitalocean),
+        (
+            "digitalocean-droplet-backups-enabled",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-monitoring-alert-policies-active",
+            Provider::Digitalocean,
+        ),
+        (
+            "digitalocean-cspm-no-critical-high-findings",
+            Provider::Digitalocean,
+        ),
+        // Heroku (5)
+        ("heroku-team-default-role-least-privilege", Provider::Heroku),
+        (
+            "heroku-private-space-tls-cipher-suite-modern",
+            Provider::Heroku,
+        ),
+        ("heroku-postgres-high-availability-tier", Provider::Heroku),
+        ("heroku-apps-supported-stack", Provider::Heroku),
+        (
+            "heroku-private-space-inbound-ruleset-restricted",
+            Provider::Heroku,
+        ),
+    ];
+
+    let replayable_by_version: BTreeMap<&'static str, RuleIdentity> = super::replayable_rules()
+        .map(|rule| (rule.version, rule))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 40,
+        "DigitalOcean and Heroku @2 bumps require starter library version >= 40"
+    );
+    let library_rules: BTreeSet<&str> = library
+        .entries
+        .iter()
+        .flat_map(LibraryEntry::named_rules)
+        .collect();
+
+    for (rule_id, expected_provider) in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let catalog_rule = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(catalog_rule.rule.provider, expected_provider, "{rule_id}");
+        assert_eq!(catalog_rule.rule.version, v2, "{rule_id} active version");
+        assert_eq!(
+            catalog_rule.versions.len(),
+            2,
+            "{rule_id} must carry [v2, v1] catalog version history"
+        );
+        assert_eq!(catalog_rule.versions[0].version, v2, "{rule_id}");
+        assert_eq!(catalog_rule.versions[1].version, v1, "{rule_id}");
+
+        let replay_v2 = replayable_by_version
+            .get(v2.as_str())
+            .unwrap_or_else(|| panic!("{v2} missing from replayable_rules"));
+        assert_eq!(replay_v2.id, rule_id);
+        assert_eq!(replay_v2.provider, expected_provider);
+
+        let replay_v1 = replayable_by_version
+            .get(v1.as_str())
+            .unwrap_or_else(|| panic!("{v1} missing from replayable_rules"));
+        assert_eq!(replay_v1.id, rule_id);
+        assert_eq!(replay_v1.provider, expected_provider);
+
+        assert_eq!(
+            super::rule_of(&v2).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v2} must resolve via rule_of"
+        );
+        assert_eq!(
+            super::rule_of(&v1).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v1} must resolve via rule_of"
+        );
+
+        assert!(
+            library_rules.contains(v2.as_str()),
+            "{v2} must be named by starter library"
+        );
+        assert!(
+            !library_rules.contains(v1.as_str()),
+            "{v1} must no longer be named by starter library"
+        );
+    }
+}
+
+#[test]
+fn render_and_mongodb_atlas_v2_rules_keep_v1_catalog_history_and_replay_support() {
+    const BUMPED_RULES: [(&str, Provider); 13] = [
+        // Render (7)
+        ("render-leavers-removed", Provider::Render),
+        ("render-admin-count", Provider::Render),
+        ("render-members-linked-to-people", Provider::Render),
+        ("render-members-allowed-domains", Provider::Render),
+        ("render-no-inactive-members", Provider::Render),
+        (
+            "render-web-services-ip-allowlist-restricted",
+            Provider::Render,
+        ),
+        ("render-postgres-storage-autoscaling", Provider::Render),
+        // MongoDB Atlas (6)
+        ("mongodb-atlas-org-mfa-required", Provider::MongodbAtlas),
+        (
+            "mongodb-atlas-database-users-auth-method",
+            Provider::MongodbAtlas,
+        ),
+        (
+            "mongodb-atlas-org-session-timeouts-and-support-access",
+            Provider::MongodbAtlas,
+        ),
+        (
+            "mongodb-atlas-cloud-backups-enabled",
+            Provider::MongodbAtlas,
+        ),
+        ("mongodb-atlas-private-connectivity", Provider::MongodbAtlas),
+        (
+            "mongodb-atlas-backup-pitr-and-retention",
+            Provider::MongodbAtlas,
+        ),
+    ];
+
+    let replayable_by_version: BTreeMap<&'static str, RuleIdentity> = super::replayable_rules()
+        .map(|rule| (rule.version, rule))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 42,
+        "Render and MongoDB Atlas @2 bumps require starter library version >= 42"
+    );
+    let library_rules: BTreeSet<&str> = library
+        .entries
+        .iter()
+        .flat_map(LibraryEntry::named_rules)
+        .collect();
+
+    for (rule_id, expected_provider) in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let catalog_rule = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(catalog_rule.rule.provider, expected_provider, "{rule_id}");
+        assert_eq!(catalog_rule.rule.version, v2, "{rule_id} active version");
+        assert_eq!(
+            catalog_rule.versions.len(),
+            2,
+            "{rule_id} must carry [v2, v1] catalog version history"
+        );
+        assert_eq!(catalog_rule.versions[0].version, v2, "{rule_id}");
+        assert_eq!(catalog_rule.versions[1].version, v1, "{rule_id}");
+
+        let replay_v2 = replayable_by_version
+            .get(v2.as_str())
+            .unwrap_or_else(|| panic!("{v2} missing from replayable_rules"));
+        assert_eq!(replay_v2.id, rule_id);
+        assert_eq!(replay_v2.provider, expected_provider);
+
+        let replay_v1 = replayable_by_version
+            .get(v1.as_str())
+            .unwrap_or_else(|| panic!("{v1} missing from replayable_rules"));
+        assert_eq!(replay_v1.id, rule_id);
+        assert_eq!(replay_v1.provider, expected_provider);
+
+        assert_eq!(
+            super::rule_of(&v2).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v2} must resolve via rule_of"
+        );
+        assert_eq!(
+            super::rule_of(&v1).map(|entry| entry.rule.id),
+            Some(rule_id),
+            "{v1} must resolve via rule_of"
+        );
+
+        assert!(
+            library_rules.contains(v2.as_str()),
+            "{v2} must be named by starter library"
+        );
+        assert!(
+            !library_rules.contains(v1.as_str()),
+            "{v1} must no longer be named by starter library"
+        );
     }
 }
 
@@ -2296,6 +2518,15 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
     for rule_id in PARAMETERIZED_RULES {
         let v1 = format!("{rule_id}@1");
         let v2 = format!("{rule_id}@2");
+        let is_v3 = matches!(
+            rule_id,
+            "azure-vm-os-version-and-eol" | "azure-unsupported-online-service-runtimes"
+        );
+        let current = if is_v3 {
+            format!("{rule_id}@3")
+        } else {
+            v2.clone()
+        };
 
         let params = super::parameters(rule_id)
             .unwrap_or_else(|| panic!("{rule_id} missing from test_catalog::parameters"));
@@ -2327,21 +2558,40 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
             "{v2} must be registered in replayable_rules"
         );
         assert!(
+            replayable_versions.contains(current.as_str()),
+            "{current} must be registered in replayable_rules"
+        );
+        assert!(
             judge_versions.contains(&(rule_id, v2.as_str())),
             "{v2} must have a registered offline replay judge"
+        );
+        assert!(
+            judge_versions.contains(&(rule_id, current.as_str())),
+            "{current} must have a registered offline replay judge"
         );
 
         let catalog_rule = SHIPPED
             .iter()
             .find(|entry| entry.rule.id == rule_id)
             .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
-        assert_eq!(catalog_rule.rule.version, v2);
-        assert!(
-            catalog_rule.versions.len() >= 2,
-            "{rule_id} must keep @1 alongside @2"
-        );
-        assert_eq!(catalog_rule.versions[0].version, v2);
-        assert_eq!(catalog_rule.versions[1].version, v1);
+        assert_eq!(catalog_rule.rule.version, current);
+        if is_v3 {
+            assert_eq!(
+                catalog_rule.versions.len(),
+                3,
+                "{rule_id} must keep @1, @2, @3"
+            );
+            assert_eq!(catalog_rule.versions[0].version, current);
+            assert_eq!(catalog_rule.versions[1].version, v2);
+            assert_eq!(catalog_rule.versions[2].version, v1);
+        } else {
+            assert!(
+                catalog_rule.versions.len() >= 2,
+                "{rule_id} must keep @1 alongside @2"
+            );
+            assert_eq!(catalog_rule.versions[0].version, v2);
+            assert_eq!(catalog_rule.versions[1].version, v1);
+        }
 
         for text in [
             catalog_rule.how_to_fix,
@@ -2352,9 +2602,37 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         ] {
             assert!(
                 !text.contains("OPEN_COMPLIANCE_"),
-                "{v2} catalog text must not reference removed env vars: {text}"
+                "{current} catalog text must not reference removed env vars: {text}"
             );
         }
+    }
+
+    // Entra ID & Google Workspace lifecycle rules bumped to @2 keep @1 replayable and judged.
+    for rule_id in [
+        "microsoft-entra-id-device-os-version-inventory",
+        "google-workspace.chromeos-mobile-os-eol",
+        "google-workspace.chrome-browser-version-extensions",
+    ] {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+        assert!(replayable_versions.contains(v1.as_str()), "{v1}");
+        assert!(replayable_versions.contains(v2.as_str()), "{v2}");
+        assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
+        assert!(judge_versions.contains(&(rule_id, v2.as_str())), "{v2}");
+    }
+
+    // All five ISM-1407 OS release-currency rules are registered, parameterized, and judged.
+    for rule_id in [
+        "aws-ssm-os-release-currency",
+        "google-cloud.vm-os-release-currency",
+        "azure-vm-os-release-currency",
+        "microsoft-entra-id-device-os-release-currency",
+        "google-workspace.chromeos-mobile-os-release-currency",
+    ] {
+        let v1 = format!("{rule_id}@1");
+        assert!(replayable_versions.contains(v1.as_str()), "{v1}");
+        assert!(judge_versions.contains(&(rule_id, v1.as_str())), "{v1}");
+        assert!(super::parameters(rule_id).is_some(), "{rule_id}");
     }
 }
 
@@ -2912,8 +3190,8 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         }
     }
 
-    // Explicitly verify all 25 Essential Eight parameters with specialized controls, bounds, or
-    // allowed options across AWS, Google Cloud, and Azure.
+    // Explicitly verify all 30 Essential Eight parameters with specialized controls, bounds, or
+    // allowed options across AWS, Google Cloud, Azure, Microsoft Entra ID, and Google Workspace.
     struct ExpectedInput(
         &'static str,
         &'static str,
@@ -2921,7 +3199,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         Option<Bounds>,
         &'static [&'static str],
     );
-    let expected_e8_inputs: [ExpectedInput; 25] = [
+    let expected_e8_inputs: [ExpectedInput; 30] = [
         // AWS (9)
         ExpectedInput(
             "aws-ssm-os-version-and-eol",
@@ -3082,7 +3360,21 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
             None,
             &[],
         ),
-        // Azure (7)
+        // Azure (9)
+        ExpectedInput(
+            "azure-vm-os-version-and-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "azure-unsupported-online-service-runtimes",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
         ExpectedInput(
             "azure-backup-coverage-and-jobs",
             "backup_min_retention_days",
@@ -3147,6 +3439,29 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
                 min: 14,
                 max: Some(180),
             }),
+            &[],
+        ),
+        // Microsoft Entra ID (1)
+        ExpectedInput(
+            "microsoft-entra-id-device-os-version-inventory",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        // Google Workspace (2)
+        ExpectedInput(
+            "google-workspace.chromeos-mobile-os-eol",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
+            &[],
+        ),
+        ExpectedInput(
+            "google-workspace.chrome-browser-version-extensions",
+            "support_date_overrides",
+            Control::SupportDateOverrides,
+            None,
             &[],
         ),
     ];
@@ -3376,6 +3691,403 @@ async fn test_catalog_get_serializes_setting_control_bounds_and_options() {
     assert_eq!(range["control"], "range");
     assert_eq!(range["bounds"], json!({"min": 0, "max": 65535}));
     assert!(range.get("options").is_none());
+}
+
+#[test]
+fn intune_gitlab_bumped_rules_and_ado_legacy_permissions_stay_replayable_in_catalog() {
+    use open_compliance_connectors::{
+        connector_contract::{Observation, portable},
+        test_settings::{Settings, TestParameterValue},
+    };
+
+    const BUMPED_RULES: [&str; 3] = [
+        "microsoft-intune.antimalware-policy",
+        "microsoft-intune.defender-protection-state",
+        "gitlab-approval-rule-on-production-branch",
+    ];
+
+    let replayable: Vec<RuleIdentity> = super::replayable_rules().collect();
+    let judges = super::replay_judges();
+    let judge_versions: BTreeSet<(&'static str, &'static str)> = judges
+        .iter()
+        .map(|judge| (judge.rule_id, judge.rule_version))
+        .collect();
+    let library = shipped_library();
+    assert!(
+        library.version >= 41,
+        "starter library must advance to at least version 41 for bumped @2 rules"
+    );
+
+    for rule_id in BUMPED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        assert!(
+            replayable
+                .iter()
+                .any(|rule| rule.id == rule_id && rule.version == v1.as_str()),
+            "{v1} must stay registered in replayable_rules"
+        );
+        assert!(
+            replayable
+                .iter()
+                .any(|rule| rule.id == rule_id && rule.version == v2.as_str()),
+            "{v2} must be registered in replayable_rules"
+        );
+        assert!(
+            judge_versions.contains(&(rule_id, v1.as_str())),
+            "{v1} must keep an offline replay judge"
+        );
+        assert!(
+            judge_versions.contains(&(rule_id, v2.as_str())),
+            "{v2} must register an offline replay judge"
+        );
+
+        let entry = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED"));
+        assert_eq!(
+            entry.rule.version,
+            v2.as_str(),
+            "{rule_id} current version must be @2"
+        );
+        assert!(
+            entry.versions.len() >= 2,
+            "{rule_id} must describe both @2 and @1"
+        );
+        assert_eq!(entry.versions[0].version, v2.as_str());
+        assert_eq!(entry.versions[1].version, v1.as_str());
+        assert!(super::rule_of(&v2).is_some());
+        assert!(super::rule_of(&v1).is_some());
+
+        let names_v2 = library
+            .entries
+            .iter()
+            .any(|starter| starter.named_rules().any(|named| named == v2.as_str()));
+        let names_v1 = library
+            .entries
+            .iter()
+            .any(|starter| starter.named_rules().any(|named| named == v1.as_str()));
+        assert!(names_v2, "{v2} must be named by the starter library");
+        assert!(!names_v1, "{v1} must not remain in the starter library");
+    }
+
+    // Active Azure DevOps rules must never require vso.profile, while replayable_rules retains
+    // both current and legacy vso.profile @1 identities for historical portable exports.
+    for entry in SHIPPED
+        .iter()
+        .filter(|entry| entry.rule.provider == Provider::AzureDevops)
+    {
+        assert!(
+            !entry.rule.permissions.contains(&"vso.profile"),
+            "{} must not carry vso.profile in active SHIPPED catalog",
+            entry.rule.id
+        );
+    }
+
+    let ado_permission_cases: [(&str, &[&str], &[&str]); 2] = [
+        (
+            "ado-public-projects-approved",
+            &["vso.project"],
+            &["vso.project", "vso.profile"],
+        ),
+        (
+            "ado-in-scope-repositories-covered",
+            &["vso.project", "vso.code"],
+            &["vso.project", "vso.profile", "vso.code"],
+        ),
+    ];
+
+    for (rule_id, current_perms, legacy_perms) in ado_permission_cases {
+        let v1 = format!("{rule_id}@1");
+        let entry = super::find(SHIPPED, rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED"));
+        assert_eq!(entry.rule.version, v1.as_str());
+        assert_eq!(entry.rule.permissions, current_perms);
+        assert!(
+            replayable.iter().any(|rule| {
+                rule.id == rule_id
+                    && rule.version == v1.as_str()
+                    && rule.permissions == current_perms
+            }),
+            "{rule_id} current permissions missing from replayable_rules"
+        );
+        assert!(
+            replayable.iter().any(|rule| {
+                rule.id == rule_id
+                    && rule.version == v1.as_str()
+                    && rule.permissions == legacy_perms
+            }),
+            "{rule_id} legacy vso.profile permissions missing from replayable_rules"
+        );
+    }
+
+    // End-to-end offline portable bundle replay through test_catalog::replayable_rules() and
+    // test_catalog::replay_judges() for @1 and @2 Intune/GitLab bundles and both current and
+    // legacy-permission Azure DevOps @1 bundles.
+    let now = time("2026-12-08T10:00:00Z");
+    let recent = time("2026-12-08T09:00:00Z");
+    let replay_check = |rule: RuleIdentity,
+                        target_id: &str,
+                        collector_version: &'static str,
+                        settings: Option<Settings>,
+                        judged: Value| {
+        let mut check = CheckResult::new(
+            Collection {
+                rule,
+                target: Target {
+                    id: target_id.to_owned(),
+                    name: target_id.to_owned(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["scope".to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version,
+                    started_at: now,
+                    finished_at: now,
+                },
+                coverage: Coverage::complete(),
+            },
+            Outcome::Passed,
+            vec![Observation {
+                key: "summary".to_owned(),
+                label: "Replay verification summary".to_owned(),
+                detail: "All checks passed.".to_owned(),
+                source: "Integration test".to_owned(),
+                observed_at: now,
+            }],
+            "Cross-crate replay verification.".to_owned(),
+        )
+        .with_judged(judged);
+        if let Some(settings) = settings {
+            check = check.with_settings(settings);
+        }
+        let bundle = portable::export("northwind", &check).unwrap();
+        let verified = bundle
+            .replay_judged(super::replayable_rules(), &judges)
+            .unwrap_or_else(|err| {
+                panic!(
+                    "bundle for {} ({:?}) failed replay: {err}",
+                    rule.version, rule.permissions
+                )
+            });
+        assert_eq!(verified.outcome, Outcome::Passed);
+    };
+
+    // Intune antimalware @1 (without unverifiedPolicyIds) and @2 (with unverifiedPolicyIds).
+    let intune_am_params = super::parameters("microsoft-intune.antimalware-policy").unwrap();
+    let intune_am_settings = Settings::defaults(intune_am_params.parameters)
+        .with_for(
+            intune_am_params.parameters,
+            "selected_compliance_policy_ids",
+            TestParameterValue::Names {
+                names: vec!["policy-av-1".to_owned()],
+            },
+        )
+        .with_for(
+            intune_am_params.parameters,
+            "max_days_since_last_sync",
+            TestParameterValue::Days { days: 7 },
+        )
+        .with_for(
+            intune_am_params.parameters,
+            "included_owner_types",
+            TestParameterValue::Names {
+                names: vec!["company".to_owned()],
+            },
+        );
+    let intune_am_v1 = *replayable
+        .iter()
+        .find(|rule| rule.version == "microsoft-intune.antimalware-policy@1")
+        .unwrap();
+    let intune_am_v2 = *replayable
+        .iter()
+        .find(|rule| rule.version == "microsoft-intune.antimalware-policy@2")
+        .unwrap();
+    replay_check(
+        intune_am_v1,
+        "tenant-1",
+        "microsoft-intune-collector@1",
+        Some(intune_am_settings.clone()),
+        json!({
+            "selectedPolicyIds": ["policy-av-1"],
+            "excludedDeviceIds": [],
+            "missingPolicyIds": [],
+            "allPolicyStatusesComplete": true,
+            "windowsByOwner": [{
+                "ownerType": "company",
+                "compliant": 1,
+                "oldestCompliantAt": recent.to_rfc3339(),
+                "nonCompliant": 0,
+                "newestNonCompliantAt": null,
+                "undecided": 0
+            }]
+        }),
+    );
+    replay_check(
+        intune_am_v2,
+        "tenant-1",
+        "microsoft-intune-collector@1",
+        Some(intune_am_settings),
+        json!({
+            "selectedPolicyIds": ["policy-av-1"],
+            "excludedDeviceIds": [],
+            "missingPolicyIds": [],
+            "unverifiedPolicyIds": [],
+            "allPolicyStatusesComplete": true,
+            "windowsByOwner": [{
+                "ownerType": "company",
+                "compliant": 1,
+                "oldestCompliantAt": recent.to_rfc3339(),
+                "nonCompliant": 0,
+                "newestNonCompliantAt": null,
+                "undecided": 0
+            }]
+        }),
+    );
+
+    // Intune Defender protection state @1 and @2.
+    let intune_def_params =
+        super::parameters("microsoft-intune.defender-protection-state").unwrap();
+    let intune_def_settings = Settings::defaults(intune_def_params.parameters)
+        .with_for(
+            intune_def_params.parameters,
+            "max_days_since_last_sync",
+            TestParameterValue::Days { days: 7 },
+        )
+        .with_for(
+            intune_def_params.parameters,
+            "included_owner_types",
+            TestParameterValue::Names {
+                names: vec!["company".to_owned()],
+            },
+        );
+    for version in [
+        "microsoft-intune.defender-protection-state@1",
+        "microsoft-intune.defender-protection-state@2",
+    ] {
+        let rule = *replayable
+            .iter()
+            .find(|rule| rule.version == version)
+            .unwrap();
+        replay_check(
+            rule,
+            "tenant-1",
+            "microsoft-intune-collector@1",
+            Some(intune_def_settings.clone()),
+            json!({
+                "excludedDeviceIds": [],
+                "windowsByOwner": [{
+                    "ownerType": "company",
+                    "protected": 1,
+                    "oldestProtectedReportAt": recent.to_rfc3339(),
+                    "unprotected": 0,
+                    "newestUnprotectedReportAt": null,
+                    "undecided": 0
+                }]
+            }),
+        );
+    }
+
+    // GitLab approval rule @1 (no override boolean) and @2 (override disabled).
+    let gitlab_params = super::parameters("gitlab-approval-rule-on-production-branch").unwrap();
+    let gitlab_settings = Settings::defaults(gitlab_params.parameters).with_for(
+        gitlab_params.parameters,
+        "required_approvals",
+        TestParameterValue::Range { min: 1, max: 5 },
+    );
+    let gitlab_v1 = *replayable
+        .iter()
+        .find(|rule| rule.version == "gitlab-approval-rule-on-production-branch@1")
+        .unwrap();
+    let gitlab_v2 = *replayable
+        .iter()
+        .find(|rule| rule.version == "gitlab-approval-rule-on-production-branch@2")
+        .unwrap();
+    replay_check(
+        gitlab_v1,
+        "project-101",
+        "gitlab-connector@1",
+        Some(gitlab_settings.clone()),
+        json!({
+            "projectId": 101,
+            "productionBranchUnset": false,
+            "productionBranch": "main",
+            "planUnavailable": false,
+            "sourceIncomplete": false,
+            "productionIsProtected": true,
+            "qualifyingRuleCount": 1,
+            "qualifyingApprovalsRequired": [1]
+        }),
+    );
+    replay_check(
+        gitlab_v2,
+        "project-101",
+        "gitlab-connector@1",
+        Some(gitlab_settings),
+        json!({
+            "projectId": 101,
+            "productionBranchUnset": false,
+            "productionBranch": "main",
+            "planUnavailable": false,
+            "sourceIncomplete": false,
+            "productionIsProtected": true,
+            "qualifyingRuleCount": 1,
+            "qualifyingApprovalsRequired": [1],
+            "disableOverridingApproversPerMergeRequest": true
+        }),
+    );
+
+    // Azure DevOps current (vso.project) and legacy (vso.project + vso.profile) @1 bundles.
+    let ado_pub_params = super::parameters("ado-public-projects-approved").unwrap();
+    let pub_perm_variants: [&[&str]; 2] = [&["vso.project"], &["vso.project", "vso.profile"]];
+    for perms in pub_perm_variants {
+        let rule = *replayable
+            .iter()
+            .find(|rule| rule.id == "ado-public-projects-approved" && rule.permissions == perms)
+            .unwrap();
+        replay_check(
+            rule,
+            "proj-core",
+            "azure-devops-connector@1",
+            Some(Settings::defaults(ado_pub_params.parameters)),
+            json!({
+                "projectId": "proj-core",
+                "projectName": "Core",
+                "visibility": "private"
+            }),
+        );
+    }
+
+    let repo_perm_variants: [&[&str]; 2] = [
+        &["vso.project", "vso.code"],
+        &["vso.project", "vso.profile", "vso.code"],
+    ];
+    for perms in repo_perm_variants {
+        let rule = *replayable
+            .iter()
+            .find(|rule| {
+                rule.id == "ado-in-scope-repositories-covered" && rule.permissions == perms
+            })
+            .unwrap();
+        replay_check(
+            rule,
+            "northwind",
+            "azure-devops-connector@1",
+            None,
+            json!({
+                "listingComplete": true,
+                "totalListed": 1,
+                "selectedCount": 1,
+                "outOfScopeCount": 0,
+                "missingSelectedCount": 0,
+                "undecidedCount": 0,
+                "disabledSelectedCount": 0,
+                "inMaintenanceSelectedCount": 0,
+                "noProductionBranchCount": 0
+            }),
+        );
+    }
 }
 
 #[tokio::test]
@@ -3722,7 +4434,7 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
             Run as DirectoryRun,
             essential_eight::{
                 self, CHROMEOS_MOBILE_OS_EOL, EssentialEightTestSettings, MAX_SYNC_AGE_DAYS,
-                SUPPORTED_OS_RELEASES,
+                OS_SUPPORT_DATE_OVERRIDES,
             },
             leavers::{self, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED},
         },
@@ -4016,8 +4728,8 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         EXCLUDED_DEVICE_IDS.label
     );
 
-    // Scenario 3: Partially configured `State::Operator` list (`supported_os_releases` covering
-    // only ChromeOS while an active Android device is observed) IS named across all 3 endpoints.
+    // Scenario 3: Configured optional `os_support_date_overrides` while required
+    // `max_sync_age_days` stays unset names only `max_sync_age_days` across all 3 endpoints.
     let started = time("2026-12-02T09:00:00Z");
     let finished = time("2026-12-02T09:00:05Z");
     let granted: Vec<String> = SCOPES.iter().map(ToString::to_string).collect();
@@ -4048,22 +4760,19 @@ async fn blocking_settings_ignore_optional_params_cover_partial_lists_and_stay_i
         chrome_reports: Err(SourceError::ScopeDenied),
     };
     let mut e8_settings = EssentialEightTestSettings::defaults();
-    e8_settings.device_os_eol = e8_settings
-        .device_os_eol
-        .with(
-            SUPPORTED_OS_RELEASES.key,
-            SUPPORTED_OS_RELEASES.normalized(SettingValue::Names {
-                names: vec!["chromeos:132".to_owned()],
-            }),
-        )
-        .with(MAX_SYNC_AGE_DAYS.key, SettingValue::Days { days: 7 });
-    let [_, os_eol_result, _] = essential_eight::results(&dir_run, &e8_reading, &e8_settings);
+    e8_settings.device_os_eol = e8_settings.device_os_eol.with(
+        OS_SUPPORT_DATE_OVERRIDES.key,
+        OS_SUPPORT_DATE_OVERRIDES.normalized(SettingValue::Names {
+            names: vec!["android:15=2028-06-01".to_owned()],
+        }),
+    );
+    let [_, os_eol_result, _, _] = essential_eight::results(&dir_run, &e8_reading, &e8_settings);
     keep(&pool, &workspace, &os_eol_result).await;
     assert_unset_across_endpoints(
         &app,
         &operator,
         CHROMEOS_MOBILE_OS_EOL.id,
-        &[SUPPORTED_OS_RELEASES.label],
+        &[MAX_SYNC_AGE_DAYS.label],
     )
     .await;
 

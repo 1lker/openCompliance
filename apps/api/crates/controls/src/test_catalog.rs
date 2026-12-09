@@ -87,6 +87,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::essential_eight::CATALOG[0],
     google_directory::essential_eight::CATALOG[1],
     google_directory::essential_eight::CATALOG[2],
+    google_directory::essential_eight::CATALOG[3],
     CatalogRule {
         rule: gcp::BASIC_ROLES,
         resource_scope: "The allow policy of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
@@ -202,6 +203,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     gcp::CATALOG_OSCONFIG_APP_CONTROL_POLICIES,
     gcp::CATALOG_OSCONFIG_WINDOWS_INVENTORY,
     gcp::CATALOG_VM_OS_VERSION_AND_EOL,
+    gcp::CATALOG_VM_OS_RELEASE_CURRENCY,
     gcp::CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS,
     gcp::CATALOG_BACKUPDR_RESTORE_OPERATIONS,
     gcp::CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK,
@@ -294,6 +296,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[25],
     azure::CATALOG[26],
     azure::CATALOG[27],
+    azure::CATALOG[28],
     github_tests::rules::CATALOG[0],
     github_tests::rules::CATALOG[1],
     github_tests::rules::CATALOG[2],
@@ -364,6 +367,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_SSM_WINDOWS_FEATURE_INVENTORY,
     aws::CATALOG_SSM_APP_CONTROL_COMPLIANCE,
     aws::CATALOG_SSM_OS_VERSION_AND_EOL,
+    aws::CATALOG_SSM_OS_RELEASE_CURRENCY,
     aws::CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS,
     aws::CATALOG_BACKUP_RESTORE_TESTING,
     aws::CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY,
@@ -376,6 +380,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::ESSENTIAL_EIGHT_CATALOG[1],
     entra::ESSENTIAL_EIGHT_CATALOG[2],
     entra::ESSENTIAL_EIGHT_CATALOG[3],
+    entra::ESSENTIAL_EIGHT_CATALOG[4],
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
@@ -591,14 +596,17 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
+    .chain(google_directory::essential_eight::HISTORICAL_RULES)
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
     .chain(azure::V1_RULES)
+    .chain(azure::V2_RULES)
     .chain(gcp::RULES.iter().copied())
     .chain(gcp::V1_RULES)
     .chain(aws::ALL)
     .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
+    .chain(entra::HISTORICAL_RULES)
     .chain([crate::okta_connector::rules::RULE])
     .chain([
         crate::rippling::rules::RULE,
@@ -606,6 +614,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(intune::rules::RULES)
+    .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
     .chain([
         crate::crowdstrike_falcon::RULE,
@@ -625,12 +634,18 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(cloudflare::V1_RULES)
     .chain(netlify::ALL)
     .chain(heroku_connector::rules::RULES.iter().copied())
+    .chain(heroku_connector::rules::V1_RULES.iter().copied())
     .chain(render_connector::rules::RULES.iter().copied())
+    .chain(render_connector::rules::V1_RULES.iter().copied())
     .chain(digitalocean_connector::rules::RULES.iter().copied())
+    .chain(digitalocean_connector::rules::V1_RULES.iter().copied())
     .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
+    .chain(mongodb_atlas_connector::rules::V1_RULES.iter().copied())
     .chain(ado::RULES)
+    .chain(ado::LEGACY_PERMISSION_RULES)
     .chain(bitbucket::RULES)
     .chain(gitlab::RULES)
+    .chain(gitlab::V1_RULES)
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.
@@ -674,6 +689,8 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .iter()
         .chain(gcp::PARAMETER_INPUTS)
         .chain(azure::PARAMETER_INPUTS)
+        .chain(entra::PARAMETER_INPUTS)
+        .chain(google_directory::essential_eight::PARAMETER_INPUTS)
         .copied()
 }
 
@@ -699,13 +716,16 @@ pub fn replay_judges() -> Vec<Judge> {
             slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)
+        .chain(google_directory::essential_eight::HISTORICAL_JUDGES)
         .chain(entra::JUDGES)
+        .chain(entra::HISTORICAL_JUDGES)
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
         .chain(gcp::JUDGES)
         .chain(azure::JUDGES)
+        .chain(azure::HISTORICAL_JUDGES)
         .chain(jumpcloud_connector::rules::JUDGES)
         .chain(supabase::JUDGES)
         .chain(vercel::JUDGES)

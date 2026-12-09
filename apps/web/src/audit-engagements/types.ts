@@ -1,4 +1,4 @@
-import type { CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
@@ -49,22 +49,21 @@ export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelec
 /** Manual evidence as the engagement detail reads it back, with the titles people know it by. */
 export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
-export type SelectedManualEvidence = {
-  selection: ManualEvidenceSelection;
-  evidence: components["schemas"]["ManualEvidence"];
-};
 export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
 export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
+/** A document version the engagement already holds; any pin of the same version names it. */
+export type HeldDocumentVersion = { documentId: string; version: number };
 export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
 export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
-export type PinnedProwlerCandidate = {
-  selection: ProwlerEvidenceSelection;
-  evidence: components["schemas"]["ProwlerEvidence"];
-  controlTitle?: string;
-};
 export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
-  & { applicabilityStatementId?: string; githubWindowSample?: WindowSampleInput };
+  & {
+    applicabilityStatementId?: string;
+    githubWindowSample?: WindowSampleInput;
+    internalAuditIds?: string[];
+    managementReviewIds?: string[];
+    nonconformityIds?: string[];
+  };
 export type EngagementActor = components["schemas"]["EngagementActor"];
 export type EngagementState = components["schemas"]["EngagementState"];
 export type EngagementReviewer = components["schemas"]["EngagementReviewer"];
@@ -100,13 +99,6 @@ export type WriteAuditFeedback =
   paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
 export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
 export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
-export type ExternalFinding = components["schemas"]["Finding"];
-export type ExternalFindingPage =
-  paths["/api/external-findings"]["get"]["responses"][200]["content"]["application/json"];
-export type ExternalFindingDetails = Omit<
-  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"],
-  "reports"
-> & { reports: ExternalReport[] };
 /** `recordedBy` is absent from older releases, which send only the member ID. */
 export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
@@ -137,33 +129,6 @@ export type ParsedEngagementParams = {
 
 /** Most selections one engagement can pin; the API refuses more. */
 export { SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
-
-export type CheckCandidateState = {
-  loading: boolean;
-  loadingMore: boolean;
-  error?: string;
-  /** Trimmed text the listed checks were searched with; empty lists every check. */
-  search: string;
-  /** Check results the list keeps; empty keeps every result. */
-  results: CheckSummary["status"][];
-  checks: CheckSummary[];
-  nextCursor: CheckCursor | null;
-  digests: Record<string, string>;
-  /** Checks whose current revision is being resolved before they are selected. */
-  resolvingIds: string[];
-  /** What `error` reports, so a retry repeats only that read: the first page, the next page, or these checks' revisions. */
-  failed?: { kind: "page" } | { kind: "more" } | { kind: "select"; checks: CheckSummary[] };
-};
-
-export type FindingCandidateState = {
-  loading: boolean;
-  loadingMore: boolean;
-  error?: string;
-  findings: ExternalFinding[];
-  nextAfter: string | null;
-  detailsByFinding: Record<string, ExternalFindingDetails>;
-  loadingFindingId?: string;
-};
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
