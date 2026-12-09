@@ -77,7 +77,7 @@ CREATE TABLE pagerduty_runs (
 CREATE INDEX pagerduty_runs_latest ON pagerduty_runs (workspace_id, id DESC);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK (kind IN (
+ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
     'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
     'github_window_collected', 'github_schedule_configured', 'github_remediation_assigned',
