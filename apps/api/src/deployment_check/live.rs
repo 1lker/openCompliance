@@ -46,6 +46,7 @@ pub(crate) mod netlify;
 mod oidc;
 pub(crate) mod okta;
 pub(crate) mod onepassword;
+pub(crate) mod pagerduty;
 pub(crate) mod render;
 pub(crate) mod rippling;
 pub(crate) mod supabase;
@@ -126,6 +127,8 @@ pub(crate) enum ProbeId {
     Knowbe4Workspace,
     OnepasswordConnection,
     OnepasswordWorkspace,
+    PagerdutyConnection,
+    PagerdutyWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -337,6 +340,7 @@ pub(crate) struct Target {
     pub(crate) datadog: ConnectorSetup<Arc<crate::datadog::Config>, datadog::Issue>,
     pub(crate) knowbe4: ConnectorSetup<Arc<crate::knowbe4::Config>, knowbe4::Issue>,
     pub(crate) onepassword: ConnectorSetup<Arc<crate::onepassword::Config>, onepassword::Issue>,
+    pub(crate) pagerduty: ConnectorSetup<Arc<crate::pagerduty_connector::Config>, pagerduty::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -380,6 +384,7 @@ impl Target {
             datadog: datadog::load(policy, shared_oidc),
             knowbe4: knowbe4::load(policy, shared_oidc),
             onepassword: onepassword::load(policy, shared_oidc),
+            pagerduty: pagerduty::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -440,6 +445,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         datadog,
         knowbe4,
         onepassword,
+        pagerduty,
         tls,
         evidence,
         clock,
@@ -484,6 +490,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         datadog::probes(&target.datadog, scope),
         knowbe4::probes(&target.knowbe4, scope),
         onepassword::probes(&target.onepassword, scope),
+        pagerduty::probes(&target.pagerduty, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -523,6 +530,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(datadog);
     probes.extend(knowbe4);
     probes.extend(onepassword);
+    probes.extend(pagerduty);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

@@ -541,6 +541,85 @@ export const connections = {
       },
     },
   },
+  pagerduty: {
+    path: "**/api/connectors/pagerduty",
+    notSetUp: {
+      access: operator, configured: false, region: null, subdomain: null, authMode: null, targetId: null,
+      credentialSource: null, health: "not_configured", healthReason: null, disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: null, state: "unchecked", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: null, state: "unchecked", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: null, state: "unchecked", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: null, state: "unchecked", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: null, state: "unchecked", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: null,
+    },
+    connected: {
+      access: operator, configured: true, region: "us", subdomain: "northwind", authMode: "oauth_app",
+      targetId: "https://northwind.pagerduty.com", credentialSource: "OAuth client secret file on the server",
+      health: "verified", healthReason: null, disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [
+        { scope: "services.read", purpose: "List PagerDuty services and their assigned escalation policies.", granted: true, state: "granted", planGated: false },
+        { scope: "escalation_policies.read", purpose: "Read escalation policies to verify each active service targets an on-call schedule.", granted: true, state: "granted", planGated: false },
+        { scope: "schedules.read", purpose: "Read on-call schedules referenced by escalation policies.", granted: true, state: "granted", planGated: false },
+        { scope: "oncalls.read", purpose: "Verify an active on-call responder is currently on call for each service schedule.", granted: true, state: "granted", planGated: false },
+        { scope: "users.read", purpose: "Resolve responder names and details for active on-call assignments.", granted: true, state: "granted", planGated: false },
+        { scope: "incidents.read", purpose: "List incidents and overview log entries to verify acknowledgement and resolution times.", granted: true, state: "granted", planGated: false },
+        { scope: "incident_reviews.read", purpose: "Read post-incident reviews and follow-up action items for resolved major incidents.", granted: true, state: "granted", planGated: true },
+        { scope: "audit_records.read", purpose: "Optional scope to check whether the PagerDuty account audit trail API is available on this plan.", granted: true, state: "granted", planGated: true },
+      ],
+      parameters: { incidentLookbackDays: 30, reviewLookbackDays: 30, majorIncidentPriorities: null },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        complete: true, failure: null,
+        serviceCoverageCheckId: "check-pagerduty-services-1",
+        incidentTimingsCheckId: "check-pagerduty-timings-1",
+        postIncidentReviewsCheckId: "check-pagerduty-reviews-1",
+        auditTrailCheckId: "check-pagerduty-audit-1",
+        tests: [
+          { ruleId: "pagerduty-service-oncall-coverage", title: "PagerDuty services have active on-call schedules and escalation policies", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-services-1" },
+          { ruleId: "pagerduty-incident-acknowledgement-and-resolution", title: "PagerDuty incidents record acknowledgement and resolution times", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-timings-1" },
+          { ruleId: "pagerduty-post-incident-reviews-completed", title: "PagerDuty major incidents have completed post-incident reviews and follow-ups", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-reviews-1" },
+          { ruleId: "pagerduty-audit-trail-available", title: "PagerDuty account audit trail is enabled and readable", outcome: "passed", coverage: "complete", coverageReasons: [], checkId: "check-pagerduty-audit-1" },
+        ],
+        serviceCoverage: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], totalServices: 1, enabledServices: 1,
+          disabledServices: 0, coveredServices: 1, missingEscalationPolicyServices: 0, noScheduleServices: 0,
+          noActiveOncallServices: 0,
+          services: [{
+            serviceId: "PSVC1", serviceName: "Payments API", serviceStatus: "active",
+            escalationPolicyId: "PEP1", escalationPolicyName: "Payments Primary",
+            scheduleId: "PSCH1", scheduleName: "Payments On-Call",
+            currentResponderId: "PUSR1", currentResponderName: "Priya Shah",
+            status: "covered", reason: "Active responder on call.",
+          }],
+        },
+        incidentTimings: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+          lookbackDays: 30, totalIncidents: 0, recordedResolved: 0, openAcknowledged: 0, openUnacknowledged: 0,
+          missingLifecycleTimestamps: 0, integrityError: null, incidents: [],
+        },
+        postIncidentReviews: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], windowFrom: "2026-11-05T09:00:00Z",
+          lookbackDays: 30, majorIncidents: 0, completedReviews: 0, missingReviews: 0, incompleteReviews: 0,
+          incompleteFollowUps: 0, planGated: false, integrityError: null, incidents: [],
+        },
+        auditTrail: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], recordCount: 12,
+          latestExecutionTime: "2026-12-05T08:45:00Z", planGated: false,
+          summary: "Audit trail is enabled and readable (12 records read).",
+        },
+        incidents: [],
+      },
+    },
+  },
   jumpcloud: {
     path: "**/api/connectors/jumpcloud",
     notSetUp: {
@@ -1265,6 +1344,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.datadog.path), connections.datadog.notSetUp);
   ok(connPath(connections.knowbe4.path), connections.knowbe4.notSetUp);
   ok(connPath(connections.onepassword.path), connections.onepassword.notSetUp);
+  ok(connPath(connections.pagerduty.path), connections.pagerduty.notSetUp);
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);

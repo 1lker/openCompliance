@@ -55,6 +55,7 @@ export const viewPaths = {
   datadog: "/datadog",
   knowbe4: "/knowbe4",
   onepassword: "/onepassword",
+  pagerduty: "/pagerduty",
   "setup-check": "/setup-check",
   migrations: "/migrations",
   connectors: "/connectors",

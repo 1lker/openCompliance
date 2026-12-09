@@ -269,6 +269,11 @@ const operatorViews: ViewCase[] = [
     actions: ["Run again", "1Password connection actions"],
     mock: (page) => page.route(connections.onepassword.path, (route) => route.fulfill({ json: connections.onepassword.connected })),
   },
+  {
+    name: "PagerDuty, connected", path: viewPaths.pagerduty, title: "PagerDuty",
+    actions: ["Run again", "PagerDuty connection actions"],
+    mock: (page) => page.route(connections.pagerduty.path, (route) => route.fulfill({ json: connections.pagerduty.connected })),
+  },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
   {
     name: "Changes",

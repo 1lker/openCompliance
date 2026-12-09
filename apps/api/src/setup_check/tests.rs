@@ -199,6 +199,10 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "onepassword_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "pagerduty_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -331,6 +335,7 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -569,6 +574,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             datadog: ConnectorSetup::Disabled,
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -605,6 +611,7 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -847,6 +854,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             datadog: ConnectorSetup::Disabled,
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -883,6 +891,7 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1055,6 +1064,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             datadog: ConnectorSetup::Disabled,
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1091,6 +1101,7 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1236,6 +1247,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             datadog: live::datadog::load_with(&policy, true, read),
             knowbe4: ConnectorSetup::Disabled,
             onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1272,6 +1284,7 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1415,6 +1428,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             datadog: ConnectorSetup::Disabled,
             knowbe4: live::knowbe4::load_with(&policy, true, find(&knowbe4_entries)),
             onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1451,6 +1465,7 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1590,6 +1605,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             datadog: ConnectorSetup::Disabled,
             knowbe4: ConnectorSetup::Disabled,
             onepassword: live::onepassword::load_with(&policy, true, find),
+            pagerduty: ConnectorSetup::Disabled,
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -1626,6 +1642,7 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

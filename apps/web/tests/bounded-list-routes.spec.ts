@@ -56,6 +56,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/datadog": "the permissions are the fixed shipped Datadog set; the latest run lists the connected site's log indexes, log archives and active detection rules, which every run reads in full",
   "/api/connectors/knowbe4": "the scopes are the fixed shipped KnowBe4 Reporting API read endpoints; the latest run lists active HR people evaluated for training completion and any unmatched HR people or KnowBe4 users, which every run reads in full",
   "/api/connectors/onepassword": "the scopes are the fixed shipped 1Password set; the latest run lists the workforce enrolment and leaver results and any unmatched 1Password accounts, which every run reads in full",
+  "/api/connectors/pagerduty": "the scopes are the fixed shipped PagerDuty set; the latest run lists the account's services, lookback-window incidents, post-incident reviews and audit trail summary, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",

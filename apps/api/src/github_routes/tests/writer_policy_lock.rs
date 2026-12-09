@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 110] {
+fn writers() -> [Writer; 112] {
     [
         Writer {
             name: "record a remediation fix",
@@ -486,6 +486,20 @@ fn writers() -> [Writer; 110] {
             path: "/api/connectors/onepassword/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("onepassword_schedule_configured"),
+        },
+        Writer {
+            name: "run the PagerDuty checks",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("pagerduty_collected"),
+        },
+        Writer {
+            name: "configure the PagerDuty schedule",
+            method: Method::POST,
+            path: "/api/connectors/pagerduty/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("pagerduty_schedule_configured"),
         },
         Writer {
             name: "record a control review",

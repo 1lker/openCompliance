@@ -881,6 +881,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -951,6 +952,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::DatadogConnection,
             ProbeId::Knowbe4Connection,
             ProbeId::OnepasswordConnection,
+            ProbeId::PagerdutyConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -2624,6 +2626,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -3981,6 +3984,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4377,6 +4381,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
             ]),
         ),
         onepassword: ConnectorSetup::Disabled,
+        pagerduty: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -4597,5 +4602,244 @@ async fn onepassword_probe_reports_configured_missing_setting_unreadable_and_wor
         ProbeId::OnepasswordConnection,
         Status::Skipped,
         "not_enabled",
+    );
+}
+
+#[tokio::test]
+async fn pagerduty_probe_reports_modes_invalid_settings_workspace_scope_and_no_secret_leaks() {
+    let policy = AccessPolicy::new("https://compliance.northwind.example", false, false).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+
+    let disabled = pagerduty::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &pagerduty::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let demo = pagerduty::load_with(
+        &demo_policy,
+        true,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&demo, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = pagerduty::load_with(
+        &policy,
+        false,
+        lookup(&[("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind")]),
+    );
+    assert_probe(
+        &pagerduty::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let both_modes = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE", "/run/secrets/key"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                "/run/secrets/secret",
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&both_modes, Scope::Installation).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "multiple_auth_modes",
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = dir.path().join("pagerduty-api-key");
+    let secret_value = "sentinel-pagerduty-api-key-never-print";
+    let key_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                key_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&key_file, format!("{secret_value}\n")).unwrap();
+    let ready = pagerduty::probes(&key_setup, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "api_key_configured",
+    );
+    let rendered = serde_json::to_string(&ready).unwrap();
+    assert!(!rendered.contains(secret_value));
+    assert!(!rendered.contains(key_file.to_str().unwrap()));
+
+    // Another workspace sees PagerDuty as not_enabled.
+    assert_probe(
+        &pagerduty::probes(&key_setup, Scope::Workspace("other")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    // OAuth mode readable check.
+    let oauth_file = dir.path().join("pagerduty-oauth-secret");
+    std::fs::write(&oauth_file, "sentinel-oauth-secret-never-print\n").unwrap();
+    let oauth_setup = pagerduty::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_REGION", "eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN", "northwind-eu"),
+            ("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "pd-client-eu"),
+            (
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                oauth_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &pagerduty::probes(&oauth_setup, Scope::Workspace("northwind")).await[0],
+        ProbeId::PagerdutyConnection,
+        Status::Ok,
+        "oauth_configured",
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let existing = crate::access::random_token().unwrap();
+    let missing = crate::access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&existing)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("pagerduty-api-key");
+    std::fs::write(&key_file, "pagerduty-workspace-probe-secret\n").unwrap();
+    let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+
+    let target = |workspace: &str| Target {
+        origin: "http://127.0.0.1:3000".to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github: Setup::Disabled,
+        google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
+        aws: Ok(None),
+        prowler_workspace: Setup::Disabled,
+        azure: Setup::Disabled,
+        entra: ConnectorSetup::Disabled,
+        okta: ConnectorSetup::Disabled,
+        rippling: ConnectorSetup::Disabled,
+        jumpcloud: ConnectorSetup::Disabled,
+        supabase: ConnectorSetup::Disabled,
+        vercel: ConnectorSetup::Disabled,
+        cloudflare: ConnectorSetup::Disabled,
+        netlify: ConnectorSetup::Disabled,
+        heroku: ConnectorSetup::Disabled,
+        render: ConnectorSetup::Disabled,
+        digitalocean: ConnectorSetup::Disabled,
+        mongodb_atlas: ConnectorSetup::Disabled,
+        intune: ConnectorSetup::Disabled,
+        jamf_pro: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
+        crowdstrike_falcon: ConnectorSetup::Disabled,
+        microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
+        knowbe4: ConnectorSetup::Disabled,
+        onepassword: ConnectorSetup::Disabled,
+        pagerduty: pagerduty::load_with(
+            &policy,
+            true,
+            lookup(&[
+                ("OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE", workspace),
+                (
+                    "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                    key_file.to_str().unwrap(),
+                ),
+            ]),
+        ),
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+
+    let present =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Installation).await;
+    assert_eq!(present.len(), 1);
+    assert_probe(
+        &present[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let own_scope = database::connector_workspaces(
+        Some(&pool),
+        &target(&existing),
+        Scope::Workspace(&existing),
+    )
+    .await;
+    assert_eq!(own_scope.len(), 1);
+    assert_probe(
+        &own_scope[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Ok,
+        "workspace_exists",
+    );
+
+    let absent =
+        database::connector_workspaces(Some(&pool), &target(&missing), Scope::Installation).await;
+    assert_eq!(absent.len(), 1);
+    assert_probe(
+        &absent[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Failed,
+        "workspace_missing",
+    );
+
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
+    assert!(other_scope.is_empty());
+
+    let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;
+    assert_eq!(no_db.len(), 1);
+    assert_probe(
+        &no_db[0],
+        ProbeId::PagerdutyWorkspace,
+        Status::Skipped,
+        "database_unavailable",
     );
 }

@@ -572,6 +572,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'datadog_collected', 'datadog_schedule_configured',
     'knowbe4_collected', 'knowbe4_schedule_configured',
     'onepassword_collected', 'onepassword_schedule_configured',
+    'pagerduty_collected', 'pagerduty_schedule_configured',
     'retention_rule_updated', 'retention_run_completed',
     'legal_hold_placed', 'legal_hold_released',
     'evidence_redacted', 'audit_export_restriction_updated',

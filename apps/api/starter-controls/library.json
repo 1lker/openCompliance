@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 48,
+  "version": 49,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -5555,7 +5555,8 @@
         "microsoft-entra-id-m365-security-alerts-triage@1",
         "microsoft-entra-id-m365-secure-score-controls@1",
         "microsoft-entra-id-m365-audit-log-activity@1",
-        "datadog-log-retention-archives-and-detection-rules@1"
+        "datadog-log-retention-archives-and-detection-rules@1",
+        "pagerduty-audit-trail-available@1"
       ],
       "mappings": [
         {
@@ -6428,7 +6429,9 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "azure-defender-security-contact@1",
-        "azure-defender-alert-notifications@1"
+        "azure-defender-alert-notifications@1",
+        "pagerduty-service-oncall-coverage@1",
+        "pagerduty-incident-acknowledgement-and-resolution@1"
       ],
       "mappings": [
         {
@@ -6856,7 +6859,8 @@
         }
       ],
       "connectorTests": [
-        "mongodb-atlas-security-alerts-configured-and-addressed@1"
+        "mongodb-atlas-security-alerts-configured-and-addressed@1",
+        "pagerduty-post-incident-reviews-completed@1"
       ]
     },
     {

@@ -27,6 +27,7 @@ const probeIds = new Set<string>([
   "datadog_connection", "datadog_workspace",
   "knowbe4_connection", "knowbe4_workspace",
   "onepassword_connection", "onepassword_workspace",
+  "pagerduty_connection", "pagerduty_workspace",
   "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);

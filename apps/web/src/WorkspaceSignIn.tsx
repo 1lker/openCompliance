@@ -63,6 +63,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   datadog: "Sign in to view the Datadog connection",
   knowbe4: "Sign in to view KnowBe4",
   onepassword: "Sign in to view 1Password",
+  pagerduty: "Sign in to view PagerDuty",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

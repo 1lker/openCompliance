@@ -25,7 +25,7 @@ use crate::{
     google_cloud::Scope,
     google_routes, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
-    render_connector, rippling, supabase,
+    pagerduty_connector, render_connector, rippling, supabase,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -174,6 +174,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Datadog => ScopeKind::Organization,
         Provider::Knowbe4 => ScopeKind::Account,
         Provider::Onepassword => ScopeKind::Account,
+        Provider::Pagerduty => ScopeKind::Account,
     }
 }
 
@@ -499,6 +500,25 @@ impl Configured {
             .await?;
         }
         listed.push((Provider::Onepassword, Listed::Only(onepassword_scopes)));
+        // PagerDuty reads the deployment's account target. Keeping that target in scope preserves
+        // unread scopes, partial reasons, and earlier complete run times on partial or plan-gated
+        // runs.
+        let mut pagerduty_scopes = BTreeSet::new();
+        if let Some(config) =
+            pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace)
+        {
+            let target_id = config.target_id();
+            names.insert(
+                (
+                    Provider::Pagerduty.as_str(),
+                    ScopeKind::Account,
+                    target_id.clone(),
+                ),
+                config.target_name(),
+            );
+            pagerduty_scopes.insert(target_id);
+        }
+        listed.push((Provider::Pagerduty, Listed::Only(pagerduty_scopes)));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

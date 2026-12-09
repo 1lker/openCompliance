@@ -440,6 +440,7 @@ define_error_codes! {
     OutOfScopeReasonTooLong => "out_of_scope_reason_too_long",
     PackEditionExists => "pack_edition_exists",
     PackInactive => "pack_inactive",
+    PagerdutyRunInProgress => "pagerduty_run_in_progress",
     PauseIntervalOverlaps => "pause_interval_overlaps",
     PeriodChanged => "period_changed",
     PeriodNotRequired => "period_not_required",
