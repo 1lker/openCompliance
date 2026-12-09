@@ -1958,7 +1958,8 @@ mod tests {
 
     #[test]
     fn insufficient_evidence_on_missing_permission_preview_errors_rate_limit_and_truncated_paging() {
-        let cases: &[(&str, fn(&mut Inputs), CoverageReason)] = &[
+        type ErrorCase = (&'static str, fn(&mut Inputs), CoverageReason);
+        let cases: &[ErrorCase] = &[
             (
                 "missing Machine.Read.All",
                 |inputs| {
