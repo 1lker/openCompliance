@@ -154,6 +154,7 @@ export function Page({
     const ARROW_CLEARANCE_PX = 52;
     let rafIds: number[] = [];
     let settleTimer: number | null = null;
+    let pendingForce = false;
     let lastAlignedKey = "";
     let lastActiveTabKey: string | null = null;
     let userScrolled = false;
@@ -237,6 +238,7 @@ export function Page({
         window.clearTimeout(settleTimer);
         settleTimer = null;
       }
+      pendingForce = false;
     };
 
     const clearAlignmentState = () => {
@@ -266,6 +268,7 @@ export function Page({
 
       const scroller = findScroller(activeTab);
       if (!scroller) {
+        clearScheduled();
         clearAlignmentState();
         return;
       }
@@ -310,15 +313,19 @@ export function Page({
     };
 
     const scheduleAlign = (force = false) => {
+      const nextForce = pendingForce || force;
       clearScheduled();
-      const run = () => alignActiveTab(force);
+      pendingForce = nextForce;
+      const run = () => alignActiveTab(pendingForce);
       rafIds.push(requestAnimationFrame(() => {
         run();
         rafIds.push(requestAnimationFrame(run));
       }));
       settleTimer = window.setTimeout(() => {
         settleTimer = null;
-        if (!userScrolled) alignActiveTab(true);
+        const shouldForce = pendingForce;
+        pendingForce = false;
+        if (!userScrolled) alignActiveTab(shouldForce);
       }, 150);
     };
 
@@ -392,6 +399,7 @@ export function Page({
     resizeObserver = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
           if (!hasOverflowingScroller()) {
+            clearScheduled();
             clearAlignmentState();
             return;
           }
@@ -403,6 +411,9 @@ export function Page({
     scheduleAlign(true);
     syncResizeTargets(findActiveTab()?.activeTab);
 
+    const nodeContainsTab = (node: Node): boolean =>
+      node instanceof Element && Boolean(node.matches(TAB_SELECTOR) || node.querySelector(TAB_SELECTOR));
+
     const mutationObserver = typeof MutationObserver !== "undefined"
       ? new MutationObserver((records) => {
           const activeInfo = findActiveTab();
@@ -411,10 +422,15 @@ export function Page({
           const relevant = activeChanged || records.some((record) => {
             const targetEl = record.target instanceof Element ? record.target : record.target.parentElement;
             if (!targetEl) return false;
-            if (record.type === "characterData") {
-              return tabsContainer.contains(targetEl);
+            if (record.type === "characterData" || record.type === "attributes") {
+              return Boolean(targetEl.closest(TAB_SELECTOR));
             }
-            return Boolean(targetEl.closest(TAB_SELECTOR) || targetEl.querySelector(TAB_SELECTOR));
+            if (record.type === "childList") {
+              return Boolean(targetEl.closest(TAB_SELECTOR))
+                || Array.from(record.addedNodes).some(nodeContainsTab)
+                || Array.from(record.removedNodes).some(nodeContainsTab);
+            }
+            return false;
           });
           if (!relevant) return;
           if (activeInfo) syncResizeTargets(activeInfo.activeTab);

@@ -2812,7 +2812,17 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
     await expect(overviewTab).toHaveAttribute("aria-current", "true");
     await expectActiveTabAligned(isoNav, "start");
 
-    await clausesTab.click();
+    // Keyboard ArrowRight roving focus (manual activation) must not snap back to Overview after settleTimer;
+    // pressing Enter activates Clauses 4-10 and aligns it fully clear of both arrows.
+    await page.waitForTimeout(200);
+    await overviewTab.focus();
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(clausesTab).toBeFocused();
+    await page.waitForTimeout(250);
+    expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
+    await page.keyboard.press("Enter");
     await expect(clausesTab).toHaveAttribute("aria-current", "true");
     await expectActiveTabAligned(isoNav);
     expect((await readTabGeometry(isoNav)).scrollLeft).toBeGreaterThan(0);
@@ -2889,6 +2899,20 @@ test("355-39: Narrow page tab strip aligns active end tab clear of arrows, respe
 
   await activityTab.click();
   await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expectActiveTabAligned(controlNav, "end");
+
+  await manualScrollTabsToStart(controlNav);
+  await page.waitForTimeout(300);
+  expect((await readTabGeometry(controlNav)).scrollLeft).toBe(0);
+
+  // Narrow -> wide -> narrow resize clears stored alignment state when non-overflowing (355-53)
+  // so returning to narrow realigns the active end tab cleanly.
+  try {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await expect.poll(async () => (await readTabGeometry(controlNav)).maxScroll).toBe(0);
+  } finally {
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
   await expectActiveTabAligned(controlNav, "end");
 
   await manualScrollTabsToStart(controlNav);
