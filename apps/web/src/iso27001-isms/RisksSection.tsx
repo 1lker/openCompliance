@@ -230,13 +230,6 @@ export default function RisksSection({
     }
   }, [freezeRequested, onClearExternalRequests]);
 
-  useEffect(() => {
-    const err = methodQuery.error ?? snapshotsQuery.error;
-    if (isAuthError(err)) {
-      onAccessChange(err);
-    }
-  }, [methodQuery.error, snapshotsQuery.error, onAccessChange]);
-
   const method = methodQuery.data?.method ?? null;
   const snapshots = snapshotsQuery.data ?? [];
 
@@ -648,7 +641,6 @@ export default function RisksSection({
           returnFocusFallbackRef={snapshotFocusFallbackRef}
           onExport={(id) => void handleExportSnapshot(id)}
           onClose={() => onNavigate({ snapshot: null }, { unwindPeek: true })}
-          onAccessChange={onAccessChange}
         />
       )}
     </>

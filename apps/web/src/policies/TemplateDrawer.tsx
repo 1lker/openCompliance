@@ -86,10 +86,20 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const template = templates.data?.find(({ id }) => id === chosen);
   const plan = template && library.data ? planTemplate(template, library.data) : undefined;
   const options = (templates.data ?? []).map(({ id, title }) => ({ value: id, label: title }));
-  const missing = !template ? "Choose a template."
-    : !plan ? (failed(library) ? "The controls could not be loaded." : "Loading the controls.") : "";
-  const retryable = [templates, library].filter((read) => read.status === "error");
-  const loadFailure = failed(templates) ? "Could not load the templates." : failed(library) ? "Could not load the controls." : undefined;
+  const missing = !templates.data
+    ? (failed(templates) ? "The templates could not be loaded." : "Loading the templates.")
+    : !template ? "Choose a template."
+      : !plan ? (failed(library) ? "The controls could not be loaded." : "Loading the controls.") : "";
+  const failedReads: { label: string; read: TemplateRead<unknown> }[] = [
+    ...(failed(templates) ? [{ label: "templates", read: templates }] : []),
+    ...(failed(library) ? [{ label: "controls", read: library }] : []),
+  ];
+  const loadFailure = failedReads.length === 2
+    ? "Could not load the templates and controls."
+    : failedReads[0]
+      ? `Could not load the ${failedReads[0].label}.`
+      : undefined;
+  const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -129,14 +139,14 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       disabledReason={missing || undefined} error={error || undefined}>
       {loadFailure && (
         <Banner status="error" role="alert" collapsible={false} title={loadFailure}
-          description={retryable.length === 0 ? "Reload the page to try again." : undefined}
-          endContent={retryable.length > 0 ? <Button label="Retry" variant="secondary" onClick={() => retryable.forEach((read) => read.refetch())} /> : undefined} />
+          description={!canRetry ? "Reload the page to try again." : undefined}
+          endContent={canRetry ? <Button label="Retry" variant="secondary" onClick={() => failedReads.forEach(({ read }) => read.refetch())} /> : undefined} />
       )}
       <Selector label="Template" options={options} value={chosen}
         onChange={(value) => { setChosen(value ?? undefined); setError(""); }}
         hasSearch searchPlaceholder="Search templates by title" isDisabled={create.isPending || !templates.data}
         isLoading={!templates.data && !failed(templates)}
-        placeholder={templates.data ? "Choose a template" : "Loading templates"} emptyText="No templates match." />
+        placeholder={templates.data ? "Choose a template" : failed(templates) ? "Templates could not be loaded" : "Loading templates"} emptyText="No templates match." />
       {template && plan && <TemplateSummary template={template} plan={plan} />}
     </FormDrawer>
   );
@@ -150,7 +160,7 @@ function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: R
       <Facts
         placement="stack"
         items={[
-          { label: "Placeholders to fill in", value: count },
+          { label: "Placeholders to fill in", value: <Text as="span" hasTabularNumbers>{count}</Text> },
           {
             label: "Active frameworks",
             value: plan.frameworks.length === 0 ? (
@@ -158,10 +168,14 @@ function TemplateSummary({ template, plan }: { template: PolicyTemplate; plan: R
             ) : (
               <TightStack>
                 {plan.frameworks.map((served) => (
-                  <Text as="span" key={`${served.framework}/${served.edition}`}>
-                    <Mark kind="framework" id={served.framework}><Text as="span">{served.name}</Text></Mark>
-                    <Text as="span" type="supporting" color="secondary"> {served.codes.join(", ")}</Text>
-                  </Text>
+                  <Mark key={`${served.framework}/${served.edition}`} kind="framework" id={served.framework}>
+                    <Text>
+                      {served.name}
+                      {served.codes.length > 0 && (
+                        <>{" "}<Text as="span" type="supporting" color="secondary">{served.codes.join(", ")}</Text></>
+                      )}
+                    </Text>
+                  </Mark>
                 ))}
               </TightStack>
             ),

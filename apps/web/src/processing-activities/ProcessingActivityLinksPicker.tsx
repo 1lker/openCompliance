@@ -11,6 +11,7 @@ import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { TightStack } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
@@ -178,7 +179,7 @@ function MultiRecordLinkField<T>({
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
+    if (!isAuthError(failure)) onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
   }, [failure, queryClient, unavailable]);
 
   const loadedOptions = useMemo(
@@ -568,7 +569,7 @@ export function DpiaApproverPicker({
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
     queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-    onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
+    if (!isAuthError(failure)) onAuthFailureRef.current(failure instanceof ApiError ? failure : undefined);
   }, [failure, queryClient, unavailable]);
 
   const options = useMemo(

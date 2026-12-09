@@ -138,8 +138,8 @@ export function ProwlerScansPage({
   const pageCursorsRef = useRef<Map<number, string | null>>(new Map([[1, null]]));
   pageCursorsRef.current.set(route.page, route.after);
 
-  const scans = useProwlerScans(access, route.after, onAccessChange);
-  const settingsHook = useProwlerImportSettings(access, canManage && settingsOpen, onAccessChange);
+  const scans = useProwlerScans(access, route.after);
+  const settingsHook = useProwlerImportSettings(access, canManage && settingsOpen);
 
   const pageData = scans.data;
   const rows = pageData?.imports ?? [];

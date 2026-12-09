@@ -5,9 +5,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, ItemLines } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -57,7 +56,6 @@ export function DsrPeekDrawer({
   onPrevious,
   onNext,
   onClose,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   requestId: string;
@@ -67,7 +65,6 @@ export function DsrPeekDrawer({
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
-  onAccessChange: (error?: ApiError) => void;
 }) {
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
@@ -75,12 +72,6 @@ export function DsrPeekDrawer({
   });
 
   const failure = detailQuery.error;
-  useEffect(() => {
-    if (isAuthError(failure)) {
-      onAccessChange(failure);
-    }
-  }, [failure, onAccessChange]);
-
   const detail = detailQuery.data?.request ?? null;
   const record = detail ?? summary;
   const notFound = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
