@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 138] {
+fn writers() -> [Writer; 140] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1270,6 +1270,37 @@ fn writers() -> [Writer; 138] {
             path: "/api/audit-engagements/1/risk-snapshots/1",
             body: |_, _| json!({}),
             event: Some("audit_risk_snapshot_removed"),
+        },
+        Writer {
+            name: "assign owners to work queue items in bulk",
+            method: Method::POST,
+            path: "/api/my-work/bulk/assign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "my-work-assign-lock-1",
+                    "items": [{"kind": "control_review", "id": "1"}],
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("control_revised"),
+        },
+        Writer {
+            name: "move due dates on work queue items in bulk",
+            method: Method::POST,
+            path: "/api/my-work/bulk/due-date",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "my-work-due-date-lock-1",
+                    "items": [{"kind": "control_review", "id": "1"}],
+                    "dueOn": "2099-01-01",
+                    "reason": "Rescheduled during quarterly review.",
+                })
+            },
+            event: Some("control_revised"),
         },
     ]
 }

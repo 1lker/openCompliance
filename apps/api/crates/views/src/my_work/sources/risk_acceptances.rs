@@ -37,6 +37,8 @@ pub(super) const DECISIONS: Source = Source {
     asks: APPROVE,
     grouped: false,
     items: decisions,
+    everyone_items: Some(everyone_decisions),
+    no_owner_items: None,
 };
 
 /// Accepted risks past their review date: the acceptance no longer stands, so the risk is back in
@@ -49,30 +51,58 @@ pub(super) const REVIEWS: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: reviews,
+    everyone_items: Some(everyone_reviews),
+    no_owner_items: Some(no_owner_reviews),
 };
 
-fn decisions() -> String {
+fn decisions_where(extra: &str) -> String {
     format!(
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
                 NULL::text AS detail,NULL::date AS due_on,
-                (current.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
+                (current.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::text AS owner_member_id,NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM ({CURRENT_ACCEPTANCES}) current
-         WHERE current.decision IS NULL AND NOT {overdue}
-           AND current.proposed_by_member_id<>$2 AND current.owner_member_id<>$2",
+         WHERE current.decision IS NULL AND NOT {overdue}{extra}",
+        overdue = date_overdue("current.review_on"),
+    )
+}
+
+fn decisions() -> String {
+    decisions_where(" AND current.proposed_by_member_id<>$2 AND current.owner_member_id<>$2")
+}
+
+fn everyone_decisions() -> String {
+    decisions_where("")
+}
+
+fn reviews_where(extra: &str) -> String {
+    let follows_up = member_admitted(MANAGE_PROGRAM);
+    format!(
+        "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
+                NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
+                NULL::text AS detail,current.review_on AS due_on,NULL::date AS waiting_since,
+                current.owner_member_id AS owner_member_id,
+                ({follows_up}) AS owner_active,FALSE AS can_move_due_date
+         FROM ({CURRENT_ACCEPTANCES}) current
+         WHERE current.decision='approved' AND {overdue}{extra}",
         overdue = date_overdue("current.review_on"),
     )
 }
 
 fn reviews() -> String {
-    format!(
-        "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
-                NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
-                NULL::text AS detail,current.review_on AS due_on,NULL::date AS waiting_since
-         FROM ({CURRENT_ACCEPTANCES}) current
-         WHERE current.decision='approved' AND {overdue}
-           AND (current.owner_member_id=$2 OR NOT {follows_up})",
-        overdue = date_overdue("current.review_on"),
-        follows_up = member_admitted(MANAGE_PROGRAM),
-    )
+    let follows_up = member_admitted(MANAGE_PROGRAM);
+    reviews_where(&format!(
+        " AND (current.owner_member_id=$2 OR NOT {follows_up})"
+    ))
+}
+
+fn everyone_reviews() -> String {
+    reviews_where("")
+}
+
+fn no_owner_reviews() -> String {
+    let follows_up = member_admitted(MANAGE_PROGRAM);
+    reviews_where(&format!(" AND NOT {follows_up}"))
 }

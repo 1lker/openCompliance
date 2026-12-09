@@ -11,7 +11,7 @@ use crate::{
         ConnectorState,
         routes::{Configs, connector_states},
     },
-    control_register::{TODAY_UTC, current_control_definitions},
+    control_register::{CONTROL_OWNERS, TODAY_UTC, current_control_definitions},
     errors,
     framework_packs::{
         Origin,
@@ -34,6 +34,8 @@ pub(super) const EVIDENCE: Source = Source {
     asks: OWN_CONTROLS,
     grouped: false,
     items: evidence_items,
+    everyone_items: Some(everyone_evidence_items),
+    no_owner_items: Some(no_owner_evidence_items),
 };
 
 /// Required policies of active shipped frameworks whose adopted carrier control has no current
@@ -45,6 +47,8 @@ pub(super) const POLICIES: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: policy_items,
+    everyone_items: Some(everyone_policy_items),
+    no_owner_items: Some(no_owner_policy_items),
 };
 
 /// Workspace-level open program setup steps derived from the setup checklist rules (`id <>
@@ -55,6 +59,8 @@ pub(super) const PROGRAM_STEPS: Source = Source {
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: program_step_items,
+    everyone_items: Some(program_step_items),
+    no_owner_items: None,
 };
 
 /// Workspace-level connector setup step (`id = 'connectors_working'`), admitted strictly to
@@ -65,6 +71,8 @@ pub(super) const CONNECTOR_STEP: Source = Source {
     asks: ADMINISTER,
     grouped: false,
     items: connector_step_items,
+    everyone_items: Some(connector_step_items),
+    no_owner_items: None,
 };
 
 /// Precomputed setup rows and required policy entries bound into `queue_sql` as `$13..$19`.
@@ -101,7 +109,8 @@ struct RequiredPolicies {
     unconditional: Vec<bool>,
 }
 
-fn evidence_items() -> String {
+fn evidence_items_where(owner_clause: &str) -> String {
+    let may_own = CONTROL_OWNERS.member_sql("owner");
     format!(
         "SELECT i.id::text AS id,
                 c.id::text AS parent_id,
@@ -113,7 +122,15 @@ fn evidence_items() -> String {
                     || COALESCE(' · ' || NULLIF(latest.definition->>'providingRole', ''), '')
                     AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since
+                NULL::date AS waiting_since,
+                c.definition->>'ownerMemberId' AS owner_member_id,
+                EXISTS (
+                    SELECT 1 FROM workspace_members owner
+                    WHERE owner.workspace_id = $1
+                      AND owner.member_id = c.definition->>'ownerMemberId'
+                      AND {may_own}
+                ) AS owner_active,
+                FALSE AS can_move_due_date
          FROM ({controls}) c
          JOIN control_evidence_items i
            ON (i.workspace_id, i.control_id) = ($1, c.id)
@@ -130,8 +147,7 @@ fn evidence_items() -> String {
                ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
              WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
          ) doc ON TRUE
-         WHERE c.definition->>'applicability' = 'applicable'
-           AND c.definition->>'ownerMemberId' = $2
+         WHERE c.definition->>'applicability' = 'applicable'{owner_clause}
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
            AND EXISTS (
@@ -162,7 +178,28 @@ fn evidence_items() -> String {
     )
 }
 
-fn policy_items() -> String {
+fn evidence_items() -> String {
+    evidence_items_where("\n           AND c.definition->>'ownerMemberId' = $2")
+}
+
+fn everyone_evidence_items() -> String {
+    evidence_items_where("")
+}
+
+fn no_owner_evidence_items() -> String {
+    let may_own = CONTROL_OWNERS.member_sql("owner");
+    evidence_items_where(&format!(
+        "\n           AND NOT EXISTS (
+               SELECT 1 FROM workspace_members owner
+               WHERE owner.workspace_id = $1
+                 AND owner.member_id = c.definition->>'ownerMemberId'
+                 AND {may_own}
+           )"
+    ))
+}
+
+fn policy_items_where(owner_clause: &str) -> String {
+    let manage_program_owner = MANAGE_PROGRAM.member_sql("owner");
     format!(
         "SELECT c.id::text AS id,
                 c.id::text AS parent_id,
@@ -172,7 +209,15 @@ fn policy_items() -> String {
                 req.policy_title AS title,
                 c.definition->>'title' AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since
+                NULL::date AS waiting_since,
+                c.definition->>'ownerMemberId' AS owner_member_id,
+                EXISTS (
+                    SELECT 1 FROM workspace_members owner
+                    WHERE owner.workspace_id = $1
+                      AND owner.member_id = c.definition->>'ownerMemberId'
+                      AND {manage_program_owner}
+                ) AS owner_active,
+                FALSE AS can_move_due_date
          FROM unnest($16::text[], $17::text[], $18::boolean[])
            AS req(entry_id, policy_title, unconditional)
          JOIN control_adoption_entries entry
@@ -192,8 +237,15 @@ fn policy_items() -> String {
                  AND l.unlinked_at IS NULL
                  AND p.retired_at IS NULL
                  AND lc.state = 'in_force'
-           )
-           AND (
+           ){owner_clause}",
+        controls = current_control_definitions(),
+    )
+}
+
+fn policy_items() -> String {
+    let manage_program_owner = MANAGE_PROGRAM.member_sql("owner");
+    policy_items_where(&format!(
+        "\n           AND (
                c.definition->>'ownerMemberId' = $2
                OR NOT EXISTS (
                    SELECT 1 FROM workspace_members owner
@@ -201,10 +253,24 @@ fn policy_items() -> String {
                      AND owner.member_id = c.definition->>'ownerMemberId'
                      AND {manage_program_owner}
                )
-           )",
-        controls = current_control_definitions(),
-        manage_program_owner = MANAGE_PROGRAM.member_sql("owner"),
-    )
+           )"
+    ))
+}
+
+fn everyone_policy_items() -> String {
+    policy_items_where("")
+}
+
+fn no_owner_policy_items() -> String {
+    let manage_program_owner = MANAGE_PROGRAM.member_sql("owner");
+    policy_items_where(&format!(
+        "\n           AND NOT EXISTS (
+               SELECT 1 FROM workspace_members owner
+               WHERE owner.workspace_id = $1
+                 AND owner.member_id = c.definition->>'ownerMemberId'
+                 AND {manage_program_owner}
+           )"
+    ))
 }
 
 fn step_items(predicate: &str) -> String {
@@ -217,7 +283,10 @@ fn step_items(predicate: &str) -> String {
                 s.title AS title,
                 s.detail AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since
+                NULL::date AS waiting_since,
+                NULL::text AS owner_member_id,
+                NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date
          FROM unnest($13::text[], $14::text[], $15::text[], $19::text[])
            AS s(id, title, detail, parent_id)
          WHERE {predicate}"
