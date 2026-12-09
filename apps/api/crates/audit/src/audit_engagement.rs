@@ -622,7 +622,8 @@ pub struct AuditEngagementDetail {
     /// Dated policy acknowledgement rosters frozen at selection.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policy_rosters: Vec<policy_rosters::SelectedPolicyRosterSummary>,
-    /// Risks at the revision pinned when each was added, with their acceptance, by risk ID.
+    /// Risks at the revision pinned when each was added, with their independent acceptance and
+    /// owner residual-risk acceptance, by risk ID.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
     /// Internal audits pinned at the revision current when each was added.
