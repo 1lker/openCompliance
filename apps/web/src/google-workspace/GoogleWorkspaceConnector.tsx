@@ -184,7 +184,7 @@ export default function GoogleWorkspaceConnector({
         <NotSetUp
           capability="Google Workspace"
           labelledBy={headingId}
-          consequence="Google Workspace is not available in the demo workspace. Collections run only in private workspaces that use shared sign-in with multi-factor authentication."
+          consequence="Google Workspace collections and scheduled collection are not available in the example workspace. Collections run only in private workspaces that use shared sign-in with multi-factor authentication."
           access={access}
         />
       </Page>

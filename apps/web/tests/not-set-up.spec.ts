@@ -286,7 +286,7 @@ const notSetUpConnectors: ReadonlyArray<{
   },
 ];
 
-test("Setup check never links back to itself from a not-set-up capability and says what to set instead", async ({ page }) => {
+test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
   await mockSetupCheckWithUnsignedHandoff(page);
 
   await page.goto(viewPaths["setup-check"]);
@@ -298,9 +298,9 @@ test("Setup check never links back to itself from a not-set-up capability and sa
   await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
   await expect(group.locator('a[href="/setup-check"]')).toHaveCount(0);
   await expect(group.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
-  const setting = group.locator("code", { hasText: "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" });
-  await expect(setting).toHaveCount(1);
-  await expect(setting).toHaveText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
+  await expect(group).toContainText(/encryption secret file/i);
+  await expect(group).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
+  await expect(group).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
 });
 
 for (const connector of notSetUpConnectors) {

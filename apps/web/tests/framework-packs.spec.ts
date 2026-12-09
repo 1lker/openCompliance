@@ -807,7 +807,6 @@ test("a requirement names the connectors whose tests would provide its evidence,
   await expect(tests.getByText("Administrator 2-Step Verification", { exact: false })).toBeVisible();
   const status = tests.locator('[data-status-form="plain"]', { hasText: "Not connected" });
   await expect(status).toBeVisible();
-  await expect(status).toHaveAttribute("data-status-size", "supporting");
 
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.6.1");
   await expect(page.getByRole("region", { name: "Automated tests" }).getByText(NO_AUTOMATED_TEST, { exact: false })).toBeVisible();

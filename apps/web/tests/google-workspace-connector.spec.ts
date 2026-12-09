@@ -529,8 +529,10 @@ test.describe("Google Workspace Directory operator screen", () => {
     activeAccess = demoOperatorAccess;
     await page.goto("/?view=google-workspace");
     const demoGroup = page.getByRole("group", { name: "Google Workspace", exact: true });
-    await expectNotSetUp(demoGroup, { isOperator: false });
-    await expect(demoGroup).toContainText(/demo/i);
+    await expectNotSetUp(demoGroup, { isOperator: true, isDemo: true });
+    await expect(demoGroup).toContainText(/example workspace/i);
+    await expect(demoGroup).toContainText(/scheduled collection/i);
+    await expect(demoGroup).not.toContainText(/ask an operator/i);
     await expect(page.getByRole("button", { name: /Connect Google Workspace|Run (now|again)/ })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "No collection yet" })).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/OPEN_COMPLIANCE_/);

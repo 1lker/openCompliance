@@ -281,7 +281,7 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
   expect(requests).toBe(0);
 });
 
-test("uses Run again in the header, links to Connectors, and names what to set when handoff signing is not set up", async ({ page }) => {
+test("uses Run again in the header, links to Connectors, and names no server variable when handoff signing is not set up", async ({ page }) => {
   await mockSession(page, operator, { signingConfigured: false });
   let runs = 0;
   await page.route(setupCheckPath, (route) => {
@@ -306,10 +306,10 @@ test("uses Run again in the header, links to Connectors, and names what to set w
   await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true });
   await expect(signingGroup.locator('a[href="/setup-check"]')).toHaveCount(0);
   await expect(signingGroup.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
-  const setting = signingGroup.locator("code", { hasText: "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" });
-  await expect(setting).toHaveCount(1);
-  await expect(setting).toHaveText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
-  expect(await setting.evaluate((element) => element.getClientRects().length)).toBe(1);
+  await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
+  await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
+  await expect(signingGroup).toContainText(/encryption secret file/i);
+  await expect(signingGroup).not.toContainText(/32 bytes/i);
   await expectAccessible(page);
 });
 

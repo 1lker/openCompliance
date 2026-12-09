@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, Region, Rows, SettingCode, TightStack } from "../ui/layout";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
@@ -167,12 +167,7 @@ export function SigningKeySection({ access, onAccessChange }: {
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
           headingLevel={2}
-          onSetupCheckAdvice={(
-            <>
-              The administrator of the server that runs Open Compliance sets{" "}
-              <SettingCode value="OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE" /> to a readable file holding at least 32 bytes and restarts the server.
-            </>
-          )}
+          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
         {body}
       </ContentStack>
