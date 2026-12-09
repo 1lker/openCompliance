@@ -13391,7 +13391,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or onepassword",
             "required": true,
             "schema": {
               "type": "string"
@@ -13463,7 +13463,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or onepassword",
             "required": true,
             "schema": {
               "type": "string"
@@ -13535,7 +13535,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or onepassword",
             "required": true,
             "schema": {
               "type": "string"
@@ -13627,7 +13627,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or onepassword",
             "required": true,
             "schema": {
               "type": "string"
@@ -13729,7 +13729,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon or microsoft_defender_endpoint",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint or onepassword",
             "required": true,
             "schema": {
               "type": "string"
@@ -15745,6 +15745,239 @@
           },
           "404": {
             "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/onepassword": {
+      "get": {
+        "tags": [
+          "onepassword::routes"
+        ],
+        "operationId": "readOnepasswordConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's 1Password connection, scopes, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnepasswordConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/onepassword/runs": {
+      "post": {
+        "tags": [
+          "onepassword::routes"
+        ],
+        "operationId": "runOnepasswordNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnepasswordOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnepasswordConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No 1Password account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (onepassword_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/onepassword/schedule": {
+      "post": {
+        "tags": [
+          "onepassword::routes"
+        ],
+        "operationId": "configureOnepasswordSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnepasswordScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnepasswordConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No 1Password account is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -58404,7 +58637,8 @@
           "bitbucket",
           "gitlab",
           "crowdstrike_falcon",
-          "microsoft_defender_endpoint"
+          "microsoft_defender_endpoint",
+          "onepassword"
         ]
       },
       "ConnectorResourceCheck": {
@@ -69926,6 +70160,7 @@
           "note_required",
           "notifications_not_configured",
           "okta_run_in_progress",
+          "onepassword_run_in_progress",
           "operator_required",
           "origin_not_allowed",
           "original_report_already_recorded",
@@ -89623,6 +89858,636 @@
           }
         }
       },
+      "OnepasswordAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "rosterSource",
+          "rosterComplete",
+          "scimUnsupported",
+          "lookbackDays",
+          "eventsScanned",
+          "mfaEventsTotal",
+          "signInEventsTotal",
+          "accountMfaDisabledEvents",
+          "activePeople",
+          "activeEnrolled",
+          "activeMissingOrSuspended",
+          "leaversTotal",
+          "leaversSatisfied",
+          "leaversActivePastGrace",
+          "leaversWithinGrace",
+          "undecided",
+          "unmatchedAccountsCount",
+          "people",
+          "unmatchedAccounts"
+        ],
+        "properties": {
+          "accountMfaDisabledEvents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "activeEnrolled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeMissingOrSuspended": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activePeople": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "eventsScanned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "leaversActivePastGrace": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "leaversSatisfied": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "leaversTotal": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "leaversWithinGrace": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mfaEventsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CamelCase names of unset parameters that block deciding (empty whenever outcome is Failed)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OnepasswordOutcome"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnepasswordPersonResult"
+            }
+          },
+          "rosterComplete": {
+            "type": "boolean"
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scimUnsupported": {
+            "type": "boolean"
+          },
+          "signInEventsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnepasswordUnmatchedAccount"
+            }
+          },
+          "unmatchedAccountsCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "accountId",
+          "baseUrl",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The 26-character 1Password Account ID."
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The 1Password regional HTTPS API base URL (for example `https://api.1password.com`)."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a 1Password account connected in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/OnepasswordParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnepasswordScope"
+            }
+          }
+        }
+      },
+      "OnepasswordFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading 1Password endpoints.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "OnepasswordOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "OnepasswordParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`).",
+        "required": [
+          "leaverGraceDays"
+        ],
+        "properties": {
+          "leaverGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Whole days after a leaver's HR end date before an active 1Password account fails; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordPersonResult": {
+        "type": "object",
+        "description": "Per-person enrolment and leaver suspension result stored in the assessment.",
+        "required": [
+          "personId",
+          "workEmail",
+          "hrStatus",
+          "endDate",
+          "matchedUserId",
+          "vaultEmail",
+          "vaultDisplayName",
+          "vaultState",
+          "vaultRawState",
+          "standing",
+          "reason",
+          "events"
+        ],
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "events": {
+            "$ref": "#/components/schemas/OnepasswordUserEventMetadata"
+          },
+          "hrStatus": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          },
+          "matchedUserId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OnepasswordPersonStanding"
+          },
+          "vaultDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vaultEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vaultRawState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vaultState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordVaultState"
+              }
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordPersonStanding": {
+        "type": "string",
+        "description": "What the rule established for one person on the HR people roster.",
+        "enum": [
+          "active_enrolled",
+          "active_no_vault_account",
+          "active_vault_suspended",
+          "leaver_no_account",
+          "leaver_suspended",
+          "leaver_active_after_grace",
+          "leaver_within_grace",
+          "leaver_grace_not_set",
+          "leaver_no_end_date",
+          "no_work_email",
+          "ambiguous",
+          "vault_state_unknown",
+          "not_started",
+          "roster_status_unknown"
+        ]
+      },
+      "OnepasswordRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/OnepasswordAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordFailure",
+                "description": "Why no token was obtained; null when a token was issued."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OnepasswordOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/OnepasswordRunTrigger"
+          }
+        }
+      },
+      "OnepasswordRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "OnepasswordSchedule": {
+        "type": "object",
+        "description": "The workspace's 1Password schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "OnepasswordScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run proved this scope granted or missing; null before the first run,\nwhen token issuance failed, or when an unrelated error left scope status unknown."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "OnepasswordUnmatchedAccount": {
+        "type": "object",
+        "description": "A 1Password user whose normalized email matches zero entries on the HR people roster.",
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "state",
+          "rawState",
+          "createTime",
+          "events"
+        ],
+        "properties": {
+          "createTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "events": {
+            "$ref": "#/components/schemas/OnepasswordUserEventMetadata"
+          },
+          "rawState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnepasswordVaultState"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordUserEventMetadata": {
+        "type": "object",
+        "description": "Per-user 120-day sign-in and MFA audit event metadata (zero vault item contents or secrets).",
+        "required": [
+          "signInCount",
+          "mfaSignInCount",
+          "failedMfaSignInCount",
+          "lastSignInAt",
+          "lastMfaSignInAt",
+          "mfaEventCount",
+          "lastMfaEventAction",
+          "lastMfaEventAt"
+        ],
+        "properties": {
+          "failedMfaSignInCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lastMfaEventAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastMfaEventAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastMfaSignInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSignInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfaEventCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "mfaSignInCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "signInCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordVaultState": {
+        "type": "string",
+        "description": "Flat wire representation of a 1Password user's account state.",
+        "enum": [
+          "active",
+          "suspended",
+          "unknown"
+        ]
+      },
       "OpenEvidenceRequest": {
         "type": "object",
         "required": [
@@ -91859,6 +92724,8 @@
           "crowdstrike_falcon_workspace",
           "microsoft_defender_endpoint_connection",
           "microsoft_defender_endpoint_workspace",
+          "onepassword_connection",
+          "onepassword_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
