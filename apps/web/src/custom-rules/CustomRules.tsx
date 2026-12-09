@@ -196,7 +196,9 @@ export default function CustomRules({ access, catalog, onAccessChange }: {
   ];
   const retry = <Button label="Retry" variant="secondary" onClick={catalog.retry} />;
   const meta = page
-    ? `${page.total} ${page.total === 1 ? "rule" : "rules"}${catalog.searched ? " match" : ""}`
+    ? catalog.searched
+      ? `${page.total} ${page.total === 1 ? "rule matches" : "rules match"}`
+      : `${page.total} ${page.total === 1 ? "rule" : "rules"}`
     : undefined;
 
   return (
