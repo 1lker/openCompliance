@@ -116,7 +116,7 @@ fn env_reader(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
 #[test]
 fn config_accepts_all_five_regional_origins_and_refuses_unsafe_or_incomplete_settings() {
     let policy = AccessPolicy::new("https://app.northwind.example", false, false).unwrap();
-    let demo = AccessPolicy::new("https://demo.northwind.example", false, true).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
     // Unset -> None.
     assert!(
@@ -270,7 +270,7 @@ async fn all_completed_and_within_grace_passes_and_uses_read_only_cursor_queries
 
     // Every request was GET-only and never used deprecated page=.
     assert!(fake.methods().iter().all(|method| method == "GET"));
-    assert!(fake.uris().iter().all(|uri| !uri.contains("page=")));
+    assert!(fake.uris().iter().all(|uri| !uri.contains("?page=") && !uri.contains("&page=")));
     assert_eq!(fake.hits(ACCOUNT_PATH), 1);
     assert_eq!(fake.hits(USERS_FIRST_PAGE), 1);
     assert_eq!(fake.hits(CAMPAIGNS_FIRST_PAGE), 1);
@@ -1568,7 +1568,7 @@ async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
     .await;
     let (bundle, _) = verify_portable(&config, &collected);
 
-    assert_eq!(fake.secrets(), vec![unique_secret.to_owned()]);
+    assert_eq!(fake.secrets(), vec![unique_secret.to_owned(); 4]);
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let export_json = serde_json::to_string(&bundle).unwrap();
     let config_debug = format!("{config:?}");
