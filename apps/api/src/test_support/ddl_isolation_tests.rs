@@ -40,11 +40,14 @@ const KNOWN_SCANNED_FILES: &[&str] = &[
     "tests/cli/recovery_script_fixes.rs",
 ];
 
-/// Acquires an `AccessShareLock` on `table` in the shared `_main` database, holds that
-/// transaction open while running `run_test(url)` under a bounded timeout
-/// (`default_lock_timeout()`), verifies a second `_main` reader on `table` is not blocked behind a
-/// queued DDL lock and that `leftover_check_sql` returns `0`, and ALWAYS rolls back the holder
-/// transaction before asserting so a failing check never wedges `_main`.
+/// Creates a dedicated simulated shared database (`oc_ddl_holder_*`), acquires an
+/// `AccessShareLock` on `table` inside it, and holds that transaction open while running
+/// `run_test(holder_url)` under a bounded timeout (`default_lock_timeout()`).
+///
+/// Verifies a second reader on `table` in the holder database is not blocked behind a queued DDL
+/// lock and that `leftover_check_sql` returns `0`. Always rolls back the holder transaction
+/// before asserting so a failing check never wedges cleanup. Using a dedicated holder database
+/// avoids holding a long-lived `AccessShareLock` on `_main`'s shared tables while other tests run.
 pub(crate) async fn assert_isolated_from_shared_table_reader<F, Fut>(
     table: &str,
     run_test: F,
@@ -53,8 +56,33 @@ pub(crate) async fn assert_isolated_from_shared_table_reader<F, Fut>(
     F: FnOnce(String) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let url = std::env::var(MAIN_DATABASE).unwrap();
-    let pool = crate::test_support::connect_and_migrate_env(MAIN_DATABASE).await;
+    let admin = std::env::var(MAIN_DATABASE).unwrap();
+    let base = admin.clone();
+    let table = table.to_owned();
+    let leftover_sql = leftover_check_sql.to_owned();
+    ScratchDatabase::run_with_options(&admin, "oc_ddl_holder", 10, |pool, options| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let mut url = url::Url::parse(&base).unwrap();
+        url.set_path(&format!("/{}", options.get_database().unwrap()));
+        let holder_url = url.to_string();
+        check_isolated_reader(pool, holder_url, &table, run_test, &leftover_sql).await;
+    })
+    .await;
+}
+
+async fn check_isolated_reader<F, Fut>(
+    pool: PgPool,
+    url: String,
+    table: &str,
+    run_test: F,
+    leftover_check_sql: &str,
+) where
+    F: FnOnce(String) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
     let bound = default_lock_timeout();
 
     let mut tx_holder = pool.begin().await.unwrap();
@@ -67,6 +95,7 @@ pub(crate) async fn assert_isolated_from_shared_table_reader<F, Fut>(
     let run_outcome = tokio::time::timeout(bound, &mut handle).await;
     if run_outcome.is_err() {
         handle.abort();
+        let _ = handle.await;
     }
 
     let (second_reader, leftovers) = if matches!(&run_outcome, Ok(Ok(()))) {
@@ -98,7 +127,7 @@ pub(crate) async fn assert_isolated_from_shared_table_reader<F, Fut>(
     assert_eq!(
         leftovers.unwrap().expect("leftover DDL query failed"),
         0,
-        "found leftover fixture DDL objects on shared `_main` table `{table}`"
+        "found leftover fixture DDL objects on shared table `{table}`"
     );
 }
 
@@ -682,8 +711,9 @@ fn scan_unisolated_shared_db_ddl(rel: &str, source: &str) -> Vec<String> {
             }
             Tok::Punct('{') => {
                 if pending_fn {
-                    let inherited_scratch_dbs =
-                        fn_stack.last().is_some_and(|parent| parent.uses_scratch_dbs);
+                    let inherited_scratch_dbs = fn_stack
+                        .last()
+                        .is_some_and(|parent| parent.uses_scratch_dbs);
                     fn_stack.push(FnScope {
                         open_depth: brace_depth,
                         uses_sql: false,
@@ -1041,7 +1071,10 @@ async fn shared_and_scratch_test_pools_enforce_bounded_lock_timeout() {
     })
     .await;
 
-    let key = format!("b600-lock-timeout-{}", crate::access::random_token().unwrap());
+    let key = format!(
+        "b600-lock-timeout-{}",
+        crate::access::random_token().unwrap()
+    );
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(&key)
