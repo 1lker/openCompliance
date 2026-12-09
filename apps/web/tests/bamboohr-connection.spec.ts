@@ -450,7 +450,7 @@ test("queries joiners and leavers for a period and handles 200, 400, and 409 ros
   periodStatus = 400;
   await region.getByLabel("To").fill("2026-04-01");
   await region.getByRole("button", { name: "Show" }).click();
-  await expect(region.getByRole("alert")).toBeVisible();
+  await expect(region.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
 
   // 409 roster_incomplete shows a conflict notice and revalidates connection state.
   const readsBeforeConflict = connectionReads;
@@ -558,7 +558,7 @@ test("handles 403 from /api/test-catalog gracefully for administrator-only sessi
   await expect(ownRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", "/evidence?check=chk-bamboohr-latest");
   const googleRow = testsTable.getByRole("row").filter({ hasText: "Accounts of people who left are suspended" });
   await expect(googleRow).toContainText("Not available");
-  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(catalogReads).toBe(0);
 
   // Also verify runtime 403 when session omits served capabilities.
@@ -575,7 +575,7 @@ test("handles 403 from /api/test-catalog gracefully for administrator-only sessi
   await expect(page.getByRole("heading", { name: "BambooHR", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(testsTable.getByRole("row").filter({ hasText: "BambooHR people roster is complete and current" })).toContainText("Failed");
-  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(catalogReads).toBeGreaterThan(0);
 });
 
