@@ -8487,6 +8487,17 @@ export interface components {
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
             nonconformityTitle?: string | null;
+            /** @description The Okta administrator a roster decision is about: the login, else the user ID. */
+            oktaAdministrator?: string | null;
+            /** @description The Okta roster decision: expected, excluded or removed. */
+            oktaRosterDecision?: string | null;
+            /**
+             * Format: date
+             * @description The last UTC date an Okta roster exclusion covers.
+             */
+            oktaRosterExpiresOn?: string | null;
+            /** @description The reason the operator gave for the Okta roster decision. */
+            oktaRosterReason?: string | null;
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;

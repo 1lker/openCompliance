@@ -56581,6 +56581,35 @@
               "null"
             ]
           },
+          "oktaAdministrator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta administrator a roster decision is about: the login, else the user ID."
+          },
+          "oktaRosterDecision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Okta roster decision: expected, excluded or removed."
+          },
+          "oktaRosterExpiresOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last UTC date an Okta roster exclusion covers."
+          },
+          "oktaRosterReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the operator gave for the Okta roster decision."
+          },
           "policyId": {
             "type": [
               "string",

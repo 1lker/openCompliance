@@ -22,6 +22,7 @@ import {
   namedTargets,
   numberedTargets,
   oidcPolicySummary,
+  oktaRosterDecisionLabels,
   restoreDrillSummary,
   riskDecisionRule,
   settingStateText,
@@ -382,6 +383,10 @@ export function ActivityRecordDetails({
     || event.exceptionDecision !== null
     || event.exceptionReasonCode !== null
     || event.exceptionReason !== null
+    || event.oktaAdministrator !== null
+    || event.oktaRosterDecision !== null
+    || event.oktaRosterReason !== null
+    || event.oktaRosterExpiresOn !== null
     || event.riskAcceptance !== null
     || event.accessEndsOn !== null
     || event.accessChangeReason !== null;
@@ -419,6 +424,33 @@ export function ActivityRecordDetails({
         key: `named-${index}`,
         content: target.label === target.value && target.link ? valueNode : <>{target.label}: {valueNode}</>,
         supporting: target.supporting,
+      });
+    }
+    if (event.oktaAdministrator !== null) {
+      primaryFacts.push({
+        key: "okta-admin",
+        content: <>Administrator: <bdi>{event.oktaAdministrator}</bdi></>,
+      });
+    }
+    if (event.oktaRosterDecision !== null) {
+      primaryFacts.push({
+        key: "okta-decision",
+        content: <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>,
+        supporting: true,
+      });
+    }
+    if (event.oktaRosterExpiresOn !== null) {
+      primaryFacts.push({
+        key: "okta-expiry",
+        content: <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>,
+        supporting: true,
+      });
+    }
+    if (event.oktaRosterReason !== null) {
+      primaryFacts.push({
+        key: "okta-reason",
+        content: <>Reason: <bdi>{event.oktaRosterReason}</bdi></>,
+        supporting: true,
       });
     }
     if (event.githubRepositoryName !== null) {
@@ -591,6 +623,24 @@ export function ActivityRecordDetails({
       {named.map((target, index) => (
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} />
       ))}
+      {event.oktaAdministrator !== null && (
+        <ActivityText label="Administrator" value={event.oktaAdministrator} />
+      )}
+      {(event.oktaRosterDecision !== null || event.oktaRosterExpiresOn !== null) && (
+        <InlineFacts
+          items={[
+            event.oktaRosterDecision !== null && (
+              <>Decision: <bdi>{oktaRosterDecisionLabels[event.oktaRosterDecision]}</bdi></>
+            ),
+            event.oktaRosterExpiresOn !== null && (
+              <>Excluded until <DateText value={event.oktaRosterExpiresOn} /></>
+            ),
+          ]}
+        />
+      )}
+      {event.oktaRosterReason !== null && (
+        <ActivityText label="Reason" value={event.oktaRosterReason} supporting />
+      )}
       {event.githubRepositoryName !== null && (
         <Text>
           Repository:{" "}

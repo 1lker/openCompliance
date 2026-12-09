@@ -24,6 +24,7 @@ import {
   type ApiTokenRefusal,
   type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
+  type OktaRosterDecisionRecord,
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
@@ -351,12 +352,19 @@ const changeRecordEvents: ReadonlySet<string> = new Set([
 ]);
 
 export const rosterDecisionKind = "google_roster_changed";
+export const oktaRosterDecisionKind = "okta_roster_changed";
 
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
   added: "Added to the roster",
   removed: "Removed from the roster",
   excluded: "Excluded from the checked population",
   returned: "Returned to the roster",
+};
+
+export const oktaRosterDecisionLabels: Record<OktaRosterDecisionRecord, string> = {
+  expected: "Added to the roster",
+  excluded: "Excluded from the check",
+  removed: "Removed from the roster",
 };
 
 const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
@@ -657,6 +665,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === rosterDecisionKind) return [];
+      if (event.kind === oktaRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];
       if (riskAcceptanceEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];
