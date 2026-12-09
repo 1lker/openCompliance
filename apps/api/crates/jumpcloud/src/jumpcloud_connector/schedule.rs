@@ -541,15 +541,18 @@ async fn run_claimed_body(
             description: result.description().to_owned(),
         });
     }
-    // Guarded shared device_rosters write: identity-only JumpCloud workspaces (HTTP 403 on
-    // `/api/systems` or zero enrolled systems, with no prior JumpCloud roster) never clobber
-    // another MDM's device roster read by EDR sensor-coverage checks. Once JumpCloud has recorded
-    // a roster for the workspace, later runs always overwrite it (including `complete = false` on
-    // error) so stale complete rosters never persist.
+    // Guarded shared device_rosters write: JumpCloud contributes only while it manages computers.
+    // Dropping back to identity-only (zero managed systems or HTTP 403 on `/api/systems`) removes
+    // any prior JumpCloud row so it stops contributing; transient errors while JumpCloud owns a
+    // roster row mark that row incomplete so EDR checks fail closed.
     let roster = rules::device_roster(&receipt.inputs);
-    if (roster.complete && !roster.devices.is_empty())
-        || store::has_device_roster(&mut tx, workspace).await?
+    if roster.complete && !roster.devices.is_empty() {
+        device_roster::record(&mut tx, workspace, Provider::Jumpcloud, &roster).await?;
+    } else if (roster.complete && roster.devices.is_empty())
+        || receipt.inputs.systems_error == Some(SourceError::ScopeDenied)
     {
+        device_roster::remove(&mut tx, workspace, Provider::Jumpcloud).await?;
+    } else if store::has_device_roster(&mut tx, workspace).await? {
         device_roster::record(&mut tx, workspace, Provider::Jumpcloud, &roster).await?;
     }
     health::record_change(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;

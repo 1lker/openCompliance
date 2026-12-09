@@ -2911,3 +2911,100 @@ async fn normal_last_page_completes_cleanly() {
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(collected.health.state, HealthState::Verified);
 }
+
+#[tokio::test]
+async fn multi_mdm_incomplete_roster_names_only_incomplete_source_and_legacy_single_receipt_replays()
+{
+    let now = Utc::now();
+    let fake = FakeFalcon::start().await;
+    fake.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-legacy-1",
+                Some("SN-LEGACY-01"),
+                Some("legacy-mac.corp.example"),
+                Some(now - ChronoDuration::hours(1)),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let settings = settings_with(Some(7), Some(0), None);
+    let (_dir, file) = secret_file();
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
+
+    // Multi-MDM incomplete subset: assessment.roster_source names ONLY Kandji (Iru) while the
+    // CheckResult observation names Kandji (Iru) and all active contributing MDMs.
+    let multi_incomplete = Recorded {
+        provider: Provider::Intune,
+        providers: vec![Provider::Intune, Provider::Kandji],
+        incomplete_providers: vec![Provider::Kandji],
+        roster: crate::device_roster::Roster {
+            as_of: now - ChronoDuration::minutes(10),
+            complete: false,
+            devices: Vec::new(),
+        },
+    };
+    let collected = observe(&config, Some(multi_incomplete), &settings, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.assessment.roster_source.as_deref(),
+        Some("Kandji (Iru)")
+    );
+    let check = rules::result(
+        WORKSPACE,
+        config.base_url(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    let detail = check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "computers")
+        .map(|obs| obs.detail.as_str())
+        .unwrap();
+    assert_eq!(
+        detail,
+        "The latest device roster from Kandji (Iru) is incomplete (active device connectors: Microsoft Intune, Kandji (Iru)), so managed computers cannot be judged."
+    );
+
+    // Legacy single-MDM JSON receipt (without `providers` / `incompleteProviders`) replays cleanly.
+    let single_roster = complete_roster(
+        Provider::Rippling,
+        now - ChronoDuration::minutes(5),
+        vec![roster_device(
+            "dev-legacy-1",
+            Some("SN-LEGACY-01"),
+            Some("legacy-mac.corp.example"),
+            Platform::Macos,
+        )],
+    );
+    let collected_single =
+        observe(&config, Some(single_roster), &settings, super::deadline()).await;
+    let mut legacy_json = serde_json::to_value(&collected_single.receipt).unwrap();
+    let roster_obj = legacy_json["inputs"]["roster"].as_object_mut().unwrap();
+    assert!(!roster_obj.contains_key("providers"));
+    assert!(!roster_obj.contains_key("incompleteProviders"));
+    let replayed: Receipt = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(replayed.replay(&settings).outcome, Outcome::Passed);
+    assert_eq!(
+        replayed.replay(&settings).roster_source.as_deref(),
+        Some("Rippling")
+    );
+    assert_eq!(replayed.replay_recorded(), Some(Outcome::Passed));
+}

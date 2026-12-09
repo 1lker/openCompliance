@@ -39,7 +39,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    errors,
+    device_roster, errors,
     people::PersonRef,
 };
 
@@ -811,6 +811,7 @@ pub async fn finish_disconnect(
         .await?;
     }
     let deleted = store::disconnect(&mut *connection, workspace).await?;
+    device_roster::remove(&mut *connection, workspace, Provider::Jumpcloud).await?;
     if deleted {
         health::record_change(
             &mut *connection,

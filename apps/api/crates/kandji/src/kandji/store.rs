@@ -101,13 +101,18 @@ pub async fn store_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    device_roster::record(
-        connection,
-        config.workspace(),
-        Provider::Kandji,
-        &rules::device_roster(&receipt.inputs),
-    )
-    .await?;
+    let roster = rules::device_roster(&receipt.inputs);
+    if roster.complete {
+        device_roster::record(connection, config.workspace(), Provider::Kandji, &roster).await?;
+    } else {
+        device_roster::record_incomplete(
+            connection,
+            config.workspace(),
+            Provider::Kandji,
+            roster.as_of,
+        )
+        .await?;
+    }
     if let Some(member) = member {
         access::event(
             connection,

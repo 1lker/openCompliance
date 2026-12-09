@@ -2350,11 +2350,11 @@ async fn jumpcloud_mdm_feeds_crowdstrike_falcon_and_identity_only_does_not_clobb
         assert_eq!(falcon_conn["latestRun"]["assessment"]["inScope"], 3);
         assert_eq!(falcon_conn["latestRun"]["assessment"]["covered"], 3);
 
-        // Subsequent JumpCloud HTTP 403 on /api/systems overwrites JumpCloud's own existing row
-        // with complete = false so no stale complete roster lingers.
+        // Subsequent transient JumpCloud HTTP 500 on /api/systems marks JumpCloud's existing row
+        // incomplete so EDR fails closed while JumpCloud actively manages systems.
         fake_jc.set(
             "/api/systems?limit=100&skip=0&sort=_id",
-            Reply::status(StatusCode::FORBIDDEN),
+            Reply::status(StatusCode::INTERNAL_SERVER_ERROR),
         );
         let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
         assert_eq!(status, StatusCode::OK);
@@ -2362,10 +2362,26 @@ async fn jumpcloud_mdm_feeds_crowdstrike_falcon_and_identity_only_does_not_clobb
         let degraded = device_roster::latest(&mut conn, &workspace)
             .await
             .unwrap()
-            .expect("JumpCloud row must still exist");
+            .expect("transient error must keep JumpCloud row marked incomplete");
         assert_eq!(degraded.provider, Provider::Jumpcloud);
         assert!(!degraded.roster.complete);
         assert!(degraded.roster.devices.is_empty());
+        drop(conn);
+
+        // Subsequent JumpCloud HTTP 403 (ScopeDenied) on /api/systems drops JumpCloud back to
+        // identity-only by removing its device_rosters row.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::status(StatusCode::FORBIDDEN),
+        );
+        let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let mut conn = pool.acquire().await.unwrap();
+        let removed = device_roster::latest(&mut conn, &workspace).await.unwrap();
+        assert!(
+            removed.is_none(),
+            "HTTP 403 ScopeDenied on /api/systems must remove JumpCloud's device_rosters row"
+        );
     }
 
     // -------------------------------------------------------------------------

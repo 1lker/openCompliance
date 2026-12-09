@@ -6,9 +6,12 @@
 //! reads such a roster records insufficient evidence instead of deciding on the devices it
 //! happened to see.
 //!
-//! Each device connector records the roster of every run with [`record`], and a test of another
-//! connector reads it with [`latest`], so it never reads a device manager directly and any later
-//! device connector serves it.
+//! Each device connector records the roster of every run with [`record`] (or [`record_incomplete`]
+//! to mark an existing healthy roster incomplete without discarding its stored devices), and a
+//! test of another connector reads the composed active fleet with [`latest`], so it never reads a
+//! device manager directly and split-MDM fleets are evaluated together.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -141,13 +144,78 @@ impl Roster {
     }
 }
 
-/// A device roster a device connector recorded, and the connector that read it.
+/// A device roster recorded by one or more active device connectors.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = RecordedDeviceRoster)]
 pub struct Recorded {
     pub provider: Provider,
+    /// All contributing providers in deterministic `provider.as_str()` order when 2+ active
+    /// MDMs contributed. Empty (and omitted on serialize) for single-MDM rosters and legacy
+    /// single-MDM receipts so single-MDM JSON stays byte-for-byte identical to main.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<Provider>,
+    /// Contributing providers whose latest roster was incomplete, in deterministic
+    /// `provider.as_str()` order. Empty (and omitted on serialize) when complete or in legacy
+    /// single-MDM receipts (where `!roster.complete` implies `[provider]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub incomplete_providers: Vec<Provider>,
     pub roster: Roster,
+}
+
+impl Recorded {
+    /// Constructs a single-MDM recorded roster with legacy-compatible empty provenance lists.
+    pub fn single(provider: Provider, roster: Roster) -> Self {
+        Self {
+            provider,
+            providers: Vec::new(),
+            incomplete_providers: Vec::new(),
+            roster,
+        }
+    }
+
+    /// All contributing device connectors in canonical `provider.as_str()` order.
+    pub fn providers(&self) -> Vec<Provider> {
+        if self.providers.is_empty() {
+            vec![self.provider]
+        } else {
+            self.providers.clone()
+        }
+    }
+
+    /// Contributing device connectors whose latest roster was incomplete, in canonical
+    /// `provider.as_str()` order.
+    pub fn incomplete_providers(&self) -> Vec<Provider> {
+        if !self.incomplete_providers.is_empty() {
+            self.incomplete_providers.clone()
+        } else if !self.roster.complete {
+            vec![self.provider]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Operator-facing label naming every contributing device connector.
+    pub fn source_label(&self) -> String {
+        self.providers()
+            .into_iter()
+            .map(source_name)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Operator-facing label naming every incomplete contributing device connector, or `None` when
+    /// the roster is complete.
+    pub fn incomplete_source_label(&self) -> Option<String> {
+        let incomplete = self.incomplete_providers();
+        (!incomplete.is_empty()).then(|| {
+            incomplete
+                .into_iter()
+                .map(source_name)
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+    }
 }
 
 /// Normalizes a device serial number for exact matching across device managers and EDR tools.
@@ -229,25 +297,424 @@ pub async fn record(
     Ok(())
 }
 
-/// The roster endpoint security tests of `workspace` read: the one a device connector read last.
-/// `None` before any device connector recorded one.
+/// Removes `provider`'s device roster row for `workspace` in the caller's transaction so a
+/// connector that disconnected or dropped back to identity-only stops contributing to EDR checks.
+pub async fn remove(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM device_rosters WHERE workspace_id = $1 AND provider = $2")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// Marks `provider`'s device roster incomplete at `as_of` while preserving any previously stored
+/// healthy `roster->'devices'` JSONB array on conflict. When no row exists yet, inserts an empty
+/// incomplete row so the failed run still marks the workspace's combined roster incomplete.
+/// Never replaces a newer snapshot (`as_of > EXCLUDED.as_of`).
+pub async fn record_incomplete(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    as_of: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let empty = Roster {
+        as_of,
+        complete: false,
+        devices: Vec::new(),
+    };
+    sqlx::query(
+        "INSERT INTO device_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, $2, $3, false, $4)
+         ON CONFLICT (workspace_id, provider) DO UPDATE
+         SET as_of = EXCLUDED.as_of,
+             complete = false,
+             roster = jsonb_set(
+                 jsonb_set(device_rosters.roster, '{asOf}', $5::jsonb),
+                 '{complete}',
+                 'false'::jsonb
+             )
+         WHERE device_rosters.as_of <= EXCLUDED.as_of",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(as_of)
+    .bind(Json(empty))
+    .bind(Json(as_of))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+fn has_text(value: &Option<String>) -> bool {
+    value.as_deref().is_some_and(|text| !text.trim().is_empty())
+}
+
+fn keys_compatible(
+    a_serial: Option<&str>,
+    a_aad: Option<&str>,
+    b_serial: Option<&str>,
+    b_aad: Option<&str>,
+) -> bool {
+    if let (Some(a), Some(b)) = (a_serial, b_serial)
+        && a != b
+    {
+        return false;
+    }
+    if let (Some(a), Some(b)) = (a_aad, b_aad)
+        && a != b
+    {
+        return false;
+    }
+    true
+}
+
+fn entry_compatible(
+    existing_providers: &BTreeSet<&'static str>,
+    existing_device: &Device,
+    incoming_provider: &'static str,
+    incoming_serial: Option<&str>,
+    incoming_aad: Option<&str>,
+) -> bool {
+    if existing_providers.contains(incoming_provider) {
+        return false;
+    }
+    let existing_serial = existing_device
+        .serial_number
+        .as_deref()
+        .and_then(normalize_serial);
+    let existing_aad = existing_device
+        .entra_device_id
+        .as_deref()
+        .and_then(normalize_entra_device_id);
+    keys_compatible(
+        existing_serial.as_deref(),
+        existing_aad.as_deref(),
+        incoming_serial,
+        incoming_aad,
+    )
+}
+
+fn entries_compatible(
+    a_providers: &BTreeSet<&'static str>,
+    a_device: &Device,
+    b_providers: &BTreeSet<&'static str>,
+    b_device: &Device,
+) -> bool {
+    if !a_providers.is_disjoint(b_providers) {
+        return false;
+    }
+    let a_serial = a_device.serial_number.as_deref().and_then(normalize_serial);
+    let a_aad = a_device
+        .entra_device_id
+        .as_deref()
+        .and_then(normalize_entra_device_id);
+    let b_serial = b_device.serial_number.as_deref().and_then(normalize_serial);
+    let b_aad = b_device
+        .entra_device_id
+        .as_deref()
+        .and_then(normalize_entra_device_id);
+    keys_compatible(
+        a_serial.as_deref(),
+        a_aad.as_deref(),
+        b_serial.as_deref(),
+        b_aad.as_deref(),
+    )
+}
+
+fn merge_device_fields(target: &mut Device, incoming: &Device) {
+    if !has_text(&target.serial_number) && has_text(&incoming.serial_number) {
+        target.serial_number = incoming.serial_number.clone();
+    }
+    if !has_text(&target.entra_device_id) && has_text(&incoming.entra_device_id) {
+        target.entra_device_id = incoming.entra_device_id.clone();
+    }
+    if !has_text(&target.hostname) && has_text(&incoming.hostname) {
+        target.hostname = incoming.hostname.clone();
+    }
+    if target.platform == Platform::Other && incoming.platform != Platform::Other {
+        target.platform = incoming.platform;
+        if has_text(&incoming.source_platform) {
+            target.source_platform = incoming.source_platform.clone();
+        }
+    } else if !has_text(&target.source_platform) && has_text(&incoming.source_platform) {
+        target.source_platform = incoming.source_platform.clone();
+    }
+}
+
+fn unique_compatible_match(
+    map: &BTreeMap<String, Vec<usize>>,
+    key: Option<&str>,
+    merged: &[Option<(BTreeSet<&'static str>, Device)>],
+    incoming_provider: &'static str,
+    incoming_serial: Option<&str>,
+    incoming_aad: Option<&str>,
+) -> Option<usize> {
+    let key = key?;
+    let indices = map.get(key)?;
+    let mut found: Option<usize> = None;
+    for &idx in indices {
+        let Some((existing_providers, existing_device)) = merged[idx].as_ref() else {
+            continue;
+        };
+        if entry_compatible(
+            existing_providers,
+            existing_device,
+            incoming_provider,
+            incoming_serial,
+            incoming_aad,
+        ) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(idx);
+        }
+    }
+    found
+}
+
+fn register_index(map: &mut BTreeMap<String, Vec<usize>>, key: Option<String>, idx: usize) {
+    if let Some(key) = key {
+        let entry = map.entry(key).or_default();
+        if !entry.contains(&idx) {
+            entry.push(idx);
+        }
+    }
+}
+
+fn rewrite_index(map: &mut BTreeMap<String, Vec<usize>>, from: usize, to: usize) {
+    for indices in map.values_mut() {
+        let mut changed = false;
+        for idx in indices.iter_mut() {
+            if *idx == from {
+                *idx = to;
+                changed = true;
+            }
+        }
+        if changed {
+            let mut deduped = Vec::with_capacity(indices.len());
+            for &idx in indices.iter() {
+                if !deduped.contains(&idx) {
+                    deduped.push(idx);
+                }
+            }
+            *indices = deduped;
+        }
+    }
+}
+
+/// Composes the active device rosters of one workspace into a single [`Recorded`] fleet roster.
+///
+/// - Zero active rows returns `None`.
+/// - A single active row preserves single-MDM parity (un-namespaced device IDs, legacy-compatible
+///   `Recorded::single`, and cleared `devices` when incomplete).
+/// - Two or more active rows fail closed (`complete = false`, `devices = []`) if any contributing
+///   MDM is incomplete, naming every active MDM in `providers` and every incomplete MDM in
+///   `incomplete_providers` with `as_of` set to the oldest contributing snapshot.
+/// - When all contributing MDMs are complete, namespaces provider-local device IDs as
+///   `"{provider}:{id}"` and deduplicates dual-enrolled computers across providers by normalized
+///   serial number or Entra device ID (freshest snapshot wins field precedence, missing fields
+///   backfill, conflicting identities and within-provider duplicates are never collapsed).
+pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorded> {
+    rows.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+    if rows.is_empty() {
+        return None;
+    }
+    if rows.len() == 1 {
+        let (provider, col_complete, mut roster) = rows.pop().unwrap();
+        let complete = col_complete && roster.complete;
+        if !complete {
+            roster.complete = false;
+            roster.devices.clear();
+        }
+        return Some(Recorded::single(provider, roster));
+    }
+
+    let providers: Vec<Provider> = rows.iter().map(|(provider, _, _)| *provider).collect();
+    let primary = providers[0];
+    let as_of = rows.iter().map(|(_, _, roster)| roster.as_of).min()?;
+    let incomplete_providers: Vec<Provider> = rows
+        .iter()
+        .filter(|(_, col_complete, roster)| !(*col_complete && roster.complete))
+        .map(|(provider, _, _)| *provider)
+        .collect();
+    if !incomplete_providers.is_empty() {
+        return Some(Recorded {
+            provider: primary,
+            providers,
+            incomplete_providers,
+            roster: Roster {
+                as_of,
+                complete: false,
+                devices: Vec::new(),
+            },
+        });
+    }
+
+    // Freshest snapshot first (`as_of DESC`, tie-break `provider.as_str() ASC`).
+    rows.sort_by(|a, b| {
+        b.2.as_of
+            .cmp(&a.2.as_of)
+            .then_with(|| a.0.as_str().cmp(b.0.as_str()))
+    });
+
+    let mut merged: Vec<Option<(BTreeSet<&'static str>, Device)>> = Vec::new();
+    let mut by_serial: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut by_aad: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+
+    for (provider, _, mut roster) in rows {
+        roster.devices.sort_by(|a, b| a.id.cmp(&b.id));
+        let provider_slug = provider.as_str();
+        for device in roster.devices {
+            let namespaced_id = format!("{provider_slug}:{}", device.id);
+            let norm_serial = device.serial_number.as_deref().and_then(normalize_serial);
+            let norm_aad = device
+                .entra_device_id
+                .as_deref()
+                .and_then(normalize_entra_device_id);
+
+            let serial_match = unique_compatible_match(
+                &by_serial,
+                norm_serial.as_deref(),
+                &merged,
+                provider_slug,
+                norm_serial.as_deref(),
+                norm_aad.as_deref(),
+            );
+            let aad_match = unique_compatible_match(
+                &by_aad,
+                norm_aad.as_deref(),
+                &merged,
+                provider_slug,
+                norm_serial.as_deref(),
+                norm_aad.as_deref(),
+            );
+
+            match (serial_match, aad_match) {
+                (Some(i), Some(j)) if i != j => {
+                    let target_idx = i.min(j);
+                    let other_idx = i.max(j);
+                    let can_bridge = match (&merged[target_idx], &merged[other_idx]) {
+                        (Some((tp, td)), Some((op, od))) => entries_compatible(tp, td, op, od),
+                        _ => false,
+                    };
+                    if can_bridge {
+                        let (other_providers, other_device) = merged[other_idx].take().unwrap();
+                        let (target_providers, target_device) =
+                            merged[target_idx].as_mut().unwrap();
+                        // `other_idx` came before `device` in freshest-first order, so merge
+                        // `other_device` first and `device` second to keep fresher precedence.
+                        merge_device_fields(target_device, &other_device);
+                        merge_device_fields(target_device, &device);
+                        target_providers.extend(other_providers);
+                        target_providers.insert(provider_slug);
+                        let merged_serial = target_device
+                            .serial_number
+                            .as_deref()
+                            .and_then(normalize_serial);
+                        let merged_aad = target_device
+                            .entra_device_id
+                            .as_deref()
+                            .and_then(normalize_entra_device_id);
+                        rewrite_index(&mut by_serial, other_idx, target_idx);
+                        rewrite_index(&mut by_aad, other_idx, target_idx);
+                        register_index(&mut by_serial, merged_serial, target_idx);
+                        register_index(&mut by_aad, merged_aad, target_idx);
+                    } else {
+                        let new_idx = merged.len();
+                        merged.push(Some((
+                            BTreeSet::from([provider_slug]),
+                            Device {
+                                id: namespaced_id,
+                                ..device
+                            },
+                        )));
+                        register_index(&mut by_serial, norm_serial, new_idx);
+                        register_index(&mut by_aad, norm_aad, new_idx);
+                    }
+                }
+                (Some(target_idx), _) | (None, Some(target_idx)) => {
+                    let (target_providers, target_device) = merged[target_idx].as_mut().unwrap();
+                    merge_device_fields(target_device, &device);
+                    target_providers.insert(provider_slug);
+                    let merged_serial = target_device
+                        .serial_number
+                        .as_deref()
+                        .and_then(normalize_serial);
+                    let merged_aad = target_device
+                        .entra_device_id
+                        .as_deref()
+                        .and_then(normalize_entra_device_id);
+                    register_index(&mut by_serial, merged_serial, target_idx);
+                    register_index(&mut by_aad, merged_aad, target_idx);
+                }
+                (None, None) => {
+                    let new_idx = merged.len();
+                    merged.push(Some((
+                        BTreeSet::from([provider_slug]),
+                        Device {
+                            id: namespaced_id,
+                            ..device
+                        },
+                    )));
+                    register_index(&mut by_serial, norm_serial, new_idx);
+                    register_index(&mut by_aad, norm_aad, new_idx);
+                }
+            }
+        }
+    }
+
+    let mut devices: Vec<Device> = merged
+        .into_iter()
+        .flatten()
+        .map(|(_, device)| device)
+        .collect();
+    devices.sort_by(|a, b| a.id.cmp(&b.id));
+
+    Some(Recorded {
+        provider: primary,
+        providers,
+        incomplete_providers: Vec::new(),
+        roster: Roster {
+            as_of,
+            complete: true,
+            devices,
+        },
+    })
+}
+
+/// The fleet device roster endpoint security tests of `workspace` read, composed across every
+/// active (not disconnected) device connector that has recorded a roster row. `None` before any
+/// active device connector recorded one.
 pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Recorded>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, Json<Roster>)>(
-        "SELECT provider, roster FROM device_rosters WHERE workspace_id = $1
-         ORDER BY as_of DESC, provider LIMIT 1",
+    let rows = sqlx::query_as::<_, (String, bool, Json<Roster>)>(
+        "SELECT dr.provider, dr.complete, dr.roster
+         FROM device_rosters dr
+         LEFT JOIN connector_inventory ci
+           ON ci.workspace_id = dr.workspace_id AND ci.provider = dr.provider
+         WHERE dr.workspace_id = $1
+           AND ci.disconnected_at IS NULL
+         ORDER BY dr.provider ASC",
     )
     .bind(workspace)
-    .fetch_optional(connection)
+    .fetch_all(connection)
     .await?;
-    row.map(|(provider, Json(roster))| {
-        Provider::parse(&provider)
-            .map(|provider| Recorded { provider, roster })
-            .ok_or_else(|| sqlx::Error::Decode("unknown device roster provider".into()))
-    })
-    .transpose()
+    let parsed = rows
+        .into_iter()
+        .map(|(provider, complete, Json(roster))| {
+            Provider::parse(&provider)
+                .map(|provider| (provider, complete, roster))
+                .ok_or_else(|| sqlx::Error::Decode("unknown device roster provider".into()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(compose(parsed))
 }
 
 #[cfg(test)]
@@ -447,9 +914,9 @@ mod tests {
     #[test]
     fn recorded_roster_json_round_trips_with_expected_field_names_and_rejects_unknown_fields() {
         let as_of = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
-        let recorded = Recorded {
-            provider: Provider::Rippling,
-            roster: Roster {
+        let recorded = Recorded::single(
+            Provider::Rippling,
+            Roster {
                 as_of,
                 complete: true,
                 devices: vec![Device {
@@ -461,7 +928,7 @@ mod tests {
                     source_platform: Some("MACOS".to_owned()),
                 }],
             },
-        };
+        );
         let encoded = serde_json::to_value(&recorded).unwrap();
         assert_eq!(
             encoded,
@@ -483,9 +950,505 @@ mod tests {
         );
         let decoded: Recorded = serde_json::from_value(encoded.clone()).unwrap();
         assert_eq!(decoded, recorded);
+        assert_eq!(decoded.providers(), vec![Provider::Rippling]);
+        assert!(decoded.incomplete_providers().is_empty());
+        assert_eq!(decoded.source_label(), "Rippling");
+        assert_eq!(decoded.incomplete_source_label(), None);
 
         let mut tampered = encoded;
         tampered["roster"]["unexpected"] = json!(true);
         assert!(serde_json::from_value::<Recorded>(tampered).is_err());
+
+        // Legacy single-MDM incomplete receipt without `providers`/`incompleteProviders` keys
+        // still reports its single provider as incomplete.
+        let legacy_incomplete: Recorded = serde_json::from_value(json!({
+            "provider": "kandji",
+            "roster": {
+                "asOf": "2026-12-07T12:00:00Z",
+                "complete": false,
+                "devices": []
+            }
+        }))
+        .unwrap();
+        assert_eq!(legacy_incomplete.providers(), vec![Provider::Kandji]);
+        assert_eq!(
+            legacy_incomplete.incomplete_providers(),
+            vec![Provider::Kandji]
+        );
+        assert_eq!(legacy_incomplete.source_label(), "Kandji (Iru)");
+        assert_eq!(
+            legacy_incomplete.incomplete_source_label().as_deref(),
+            Some("Kandji (Iru)")
+        );
+    }
+
+    #[test]
+    fn compose_preserves_single_mdm_parity_and_clears_preserved_devices_when_incomplete() {
+        let t = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+        assert_eq!(compose(Vec::new()), None);
+
+        let single_complete = compose(vec![(
+            Provider::Kandji,
+            true,
+            Roster {
+                as_of: t,
+                complete: true,
+                devices: vec![device("mac-1", Platform::Macos)],
+            },
+        )])
+        .unwrap();
+        assert_eq!(single_complete.provider, Provider::Kandji);
+        assert!(single_complete.providers.is_empty());
+        assert!(single_complete.incomplete_providers.is_empty());
+        assert!(single_complete.roster.complete);
+        assert_eq!(single_complete.roster.devices.len(), 1);
+        assert_eq!(single_complete.roster.devices[0].id, "mac-1");
+        assert_eq!(single_complete.source_label(), "Kandji (Iru)");
+        assert_eq!(single_complete.incomplete_source_label(), None);
+
+        // Even when the DB JSONB preserved devices after `record_incomplete`, `compose` must
+        // clear `devices` and return `complete = false`.
+        let single_incomplete = compose(vec![(
+            Provider::Kandji,
+            false,
+            Roster {
+                as_of: t,
+                complete: false,
+                devices: vec![device("mac-1", Platform::Macos)],
+            },
+        )])
+        .unwrap();
+        assert_eq!(single_incomplete.provider, Provider::Kandji);
+        assert!(!single_incomplete.roster.complete);
+        assert!(single_incomplete.roster.devices.is_empty());
+        assert_eq!(single_incomplete.roster.computers(), None);
+        assert_eq!(
+            single_incomplete.incomplete_source_label().as_deref(),
+            Some("Kandji (Iru)")
+        );
+    }
+
+    #[test]
+    fn compose_merges_disjoint_multi_mdm_fleets_and_namespaces_colliding_ids() {
+        let older = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+        let newer = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+
+        let composed = compose(vec![
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: newer,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "42".to_owned(),
+                        serial_number: Some("C02KANDJI42".to_owned()),
+                        hostname: Some("mac-42.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("Mac".to_owned()),
+                    }],
+                },
+            ),
+            (
+                Provider::JamfPro,
+                true,
+                Roster {
+                    as_of: older,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "42".to_owned(),
+                        serial_number: Some("C02JAMF42".to_owned()),
+                        hostname: Some("jamf-42.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            ),
+        ])
+        .unwrap();
+
+        assert_eq!(composed.provider, Provider::JamfPro);
+        assert_eq!(composed.providers(), vec![Provider::JamfPro, Provider::Kandji]);
+        assert!(composed.incomplete_providers().is_empty());
+        assert_eq!(composed.source_label(), "Jamf Pro, Kandji (Iru)");
+        assert_eq!(composed.incomplete_source_label(), None);
+        assert_eq!(composed.roster.as_of, older);
+        assert!(composed.roster.complete);
+        let ids: Vec<&str> = composed
+            .roster
+            .devices
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["jamf_pro:42", "kandji:42"]);
+    }
+
+    #[test]
+    fn compose_fails_closed_when_any_active_mdm_is_incomplete_and_names_only_incomplete_mdms() {
+        let older = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+        let newer = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+
+        let composed = compose(vec![
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: older,
+                    complete: true,
+                    devices: vec![device("win-1", Platform::Windows)],
+                },
+            ),
+            (
+                Provider::Kandji,
+                false,
+                Roster {
+                    as_of: newer,
+                    complete: false,
+                    devices: vec![device("mac-1", Platform::Macos)],
+                },
+            ),
+        ])
+        .unwrap();
+
+        assert!(!composed.roster.complete);
+        assert!(composed.roster.devices.is_empty());
+        assert_eq!(composed.roster.as_of, older);
+        assert_eq!(composed.providers(), vec![Provider::Intune, Provider::Kandji]);
+        assert_eq!(composed.incomplete_providers(), vec![Provider::Kandji]);
+        assert_eq!(composed.source_label(), "Microsoft Intune, Kandji (Iru)");
+        assert_eq!(
+            composed.incomplete_source_label().as_deref(),
+            Some("Kandji (Iru)")
+        );
+    }
+
+    #[test]
+    fn compose_deduplicates_dual_enrolled_computers_with_freshest_precedence_and_backfill() {
+        let older = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+        let newer = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+
+        let composed = compose(vec![
+            // Newer Kandji row: has normalized serial match, hostname, `Platform::Other` with
+            // `"Unknown"` source_platform, and no Entra ID.
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: newer,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "k-1".to_owned(),
+                        serial_number: Some("  c02dual01  ".to_owned()),
+                        hostname: Some("fresh-mac.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Other,
+                        source_platform: Some("Unknown".to_owned()),
+                    }],
+                },
+            ),
+            // Older Intune row: has Entra ID, older hostname, real platform & source_platform.
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: older,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "i-1".to_owned(),
+                            serial_number: Some("C02DUAL01".to_owned()),
+                            hostname: Some("old-mac.corp.example".to_owned()),
+                            entra_device_id: Some("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE".to_owned()),
+                            platform: Platform::Macos,
+                            source_platform: Some("macOS 15.1".to_owned()),
+                        },
+                        // Also test dedup purely by Entra device ID (Kandji/Rippling missing serial).
+                        Device {
+                            id: "i-2".to_owned(),
+                            serial_number: Some("SN-WIN-AAD-ONLY".to_owned()),
+                            hostname: None,
+                            entra_device_id: Some("11111111-2222-4333-8444-555555555555".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows 11".to_owned()),
+                        },
+                    ],
+                },
+            ),
+            (
+                Provider::Rippling,
+                true,
+                Roster {
+                    as_of: newer,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "r-2".to_owned(),
+                        serial_number: None,
+                        hostname: Some("win-aad-02.corp.example".to_owned()),
+                        entra_device_id: Some(" 11111111-2222-4333-8444-555555555555 ".to_owned()),
+                        platform: Platform::Windows,
+                        source_platform: None,
+                    }],
+                },
+            ),
+        ])
+        .unwrap();
+
+        assert!(composed.roster.complete);
+        assert_eq!(composed.roster.devices.len(), 2);
+
+        let mac = composed
+            .roster
+            .devices
+            .iter()
+            .find(|d| d.id == "kandji:k-1")
+            .expect("fresher Kandji ID must win");
+        assert_eq!(mac.hostname.as_deref(), Some("fresh-mac.corp.example"));
+        assert_eq!(
+            mac.entra_device_id.as_deref(),
+            Some("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE")
+        );
+        assert_eq!(mac.platform, Platform::Macos);
+        assert_eq!(mac.source_platform.as_deref(), Some("macOS 15.1"));
+
+        let win = composed
+            .roster
+            .devices
+            .iter()
+            .find(|d| d.id == "rippling:r-2")
+            .expect("fresher Rippling ID must win");
+        assert_eq!(win.serial_number.as_deref(), Some("SN-WIN-AAD-ONLY"));
+        assert_eq!(win.hostname.as_deref(), Some("win-aad-02.corp.example"));
+        assert_eq!(win.source_platform.as_deref(), Some("Windows 11"));
+    }
+
+    #[test]
+    fn compose_refuses_conflicting_identities_preserves_within_provider_duplicates_and_bridges_three_mdms()
+    {
+        let t1 = Utc.with_ymd_and_hms(2026, 12, 8, 8, 0, 0).unwrap();
+        let t2 = Utc.with_ymd_and_hms(2026, 12, 8, 9, 0, 0).unwrap();
+        let t3 = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
+
+        // 1. Symmetric conflict refusal: same placeholder serial "0" with different Entra IDs,
+        //    and same Entra ID with different serials, must NEVER merge.
+        let conflicted = compose(vec![
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "i-oem".to_owned(),
+                            serial_number: Some("0".to_owned()),
+                            hostname: Some("win-a.corp.example".to_owned()),
+                            entra_device_id: Some("aaaa0000-0000-4000-8000-000000000001".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                        Device {
+                            id: "i-aad".to_owned(),
+                            serial_number: Some("SN-REAL-1".to_owned()),
+                            hostname: Some("win-c.corp.example".to_owned()),
+                            entra_device_id: Some("bbbb0000-0000-4000-8000-000000000001".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                    ],
+                },
+            ),
+            (
+                Provider::Rippling,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "r-oem".to_owned(),
+                            serial_number: Some("0".to_owned()),
+                            hostname: Some("win-b.corp.example".to_owned()),
+                            entra_device_id: Some("aaaa0000-0000-4000-8000-000000000002".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                        Device {
+                            id: "r-aad".to_owned(),
+                            serial_number: Some("SN-REAL-2".to_owned()),
+                            hostname: Some("win-d.corp.example".to_owned()),
+                            entra_device_id: Some("bbbb0000-0000-4000-8000-000000000001".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                    ],
+                },
+            ),
+        ])
+        .unwrap();
+        assert_eq!(conflicted.roster.devices.len(), 4);
+
+        // 2. Within-provider duplicates stay distinct, and multi-candidate cross-provider serial
+        //    match refuses to pick arbitrarily.
+        let ambiguous = compose(vec![
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "dup-1".to_owned(),
+                            serial_number: Some("DUP-SERIAL".to_owned()),
+                            hostname: Some("dup-1.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                        Device {
+                            id: "dup-2".to_owned(),
+                            serial_number: Some("DUP-SERIAL".to_owned()),
+                            hostname: Some("dup-2.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                    ],
+                },
+            ),
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "k-dup".to_owned(),
+                        serial_number: Some("DUP-SERIAL".to_owned()),
+                        hostname: Some("k-dup.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Windows,
+                        source_platform: Some("Windows".to_owned()),
+                    }],
+                },
+            ),
+        ])
+        .unwrap();
+        assert_eq!(ambiguous.roster.devices.len(), 3);
+
+        // 3. 3-MDM transitive bridge: Kandji (newest, serial only) + Intune (middle, Entra ID only)
+        //    + Rippling (oldest, both serial and Entra ID) collapse into one device keeping
+        //    Kandji's fresher ID/hostname and Intune's Entra ID.
+        let bridged = compose(vec![
+            (
+                Provider::Kandji,
+                true,
+                Roster {
+                    as_of: t3,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "k-bridge".to_owned(),
+                        serial_number: Some("SN-BRIDGE-1".to_owned()),
+                        hostname: Some("freshest-host.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("Mac".to_owned()),
+                    }],
+                },
+            ),
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "i-bridge".to_owned(),
+                        serial_number: None,
+                        hostname: Some("middle-host.corp.example".to_owned()),
+                        entra_device_id: Some("cccc0000-0000-4000-8000-000000000001".to_owned()),
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            ),
+            (
+                Provider::Rippling,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "r-bridge".to_owned(),
+                        serial_number: Some("SN-BRIDGE-1".to_owned()),
+                        hostname: Some("oldest-host.corp.example".to_owned()),
+                        entra_device_id: Some("cccc0000-0000-4000-8000-000000000001".to_owned()),
+                        platform: Platform::Macos,
+                        source_platform: Some("MACOS".to_owned()),
+                    }],
+                },
+            ),
+        ])
+        .unwrap();
+        assert_eq!(bridged.roster.devices.len(), 1);
+        let dev = &bridged.roster.devices[0];
+        assert_eq!(dev.id, "kandji:k-bridge");
+        assert_eq!(dev.serial_number.as_deref(), Some("SN-BRIDGE-1"));
+        assert_eq!(
+            dev.entra_device_id.as_deref(),
+            Some("cccc0000-0000-4000-8000-000000000001")
+        );
+        assert_eq!(dev.hostname.as_deref(), Some("freshest-host.corp.example"));
+
+        // 4. Incompatible bridge: provider A owns two separate entries (one with serial, one with
+        //    Entra ID); provider B carrying both must NOT collapse provider A's two entries.
+        let blocked_bridge = compose(vec![
+            (
+                Provider::Intune,
+                true,
+                Roster {
+                    as_of: t2,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "i-only-serial".to_owned(),
+                            serial_number: Some("SN-SPLIT".to_owned()),
+                            hostname: Some("split-1.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                        Device {
+                            id: "i-only-aad".to_owned(),
+                            serial_number: None,
+                            hostname: Some("split-2.corp.example".to_owned()),
+                            entra_device_id: Some("dddd0000-0000-4000-8000-000000000001".to_owned()),
+                            platform: Platform::Windows,
+                            source_platform: Some("Windows".to_owned()),
+                        },
+                    ],
+                },
+            ),
+            (
+                Provider::Rippling,
+                true,
+                Roster {
+                    as_of: t1,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "r-both".to_owned(),
+                        serial_number: Some("SN-SPLIT".to_owned()),
+                        hostname: Some("split-both.corp.example".to_owned()),
+                        entra_device_id: Some("dddd0000-0000-4000-8000-000000000001".to_owned()),
+                        platform: Platform::Windows,
+                        source_platform: Some("Windows".to_owned()),
+                    }],
+                },
+            ),
+        ])
+        .unwrap();
+        assert_eq!(blocked_bridge.roster.devices.len(), 3);
     }
 }

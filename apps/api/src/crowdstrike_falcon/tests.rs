@@ -1759,15 +1759,23 @@ async fn falcon_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() {
                 Vec::new(),
             )),
             Page::ok(hosts_page(
-                vec![host(
-                    "aid-jamf-1",
-                    Some("C02SN401"),
-                    Some("mac-jamf-401.corp.example"),
-                    Some(recent),
-                )],
+                vec![
+                    host(
+                        "aid-intune-1",
+                        Some("SN-INTUNE-FALCON-1"),
+                        Some("win-intune-01.corp.example"),
+                        Some(recent),
+                    ),
+                    host(
+                        "aid-jamf-1",
+                        Some("C02SN401"),
+                        Some("mac-jamf-401.corp.example"),
+                        Some(recent),
+                    ),
+                ],
                 None,
                 None,
-                Some(1),
+                Some(2),
                 Vec::new(),
             )),
         ],
@@ -1854,12 +1862,914 @@ async fn falcon_evaluates_managed_computers_recorded_by_intune_and_jamf_pro() {
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_falcon_runs(&pool, &workspace, 2).await;
-    let (_, conn_jamf) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
-    assert_eq!(conn_jamf["latestRun"]["outcome"], "passed");
+    let (_, conn_combined) =
+        get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(conn_combined["latestRun"]["outcome"], "passed");
     assert_eq!(
-        conn_jamf["latestRun"]["assessment"]["rosterSource"],
-        "Jamf Pro"
+        conn_combined["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Jamf Pro"
     );
-    assert_eq!(conn_jamf["latestRun"]["assessment"]["inScope"], 1);
-    assert_eq!(conn_jamf["latestRun"]["assessment"]["covered"], 1);
+    assert_eq!(conn_combined["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(conn_combined["latestRun"]["assessment"]["covered"], 2);
+}
+
+async fn configure_falcon_settings(deployment: &Router, operator: &str) {
+    for (key, value) in [
+        (
+            MAX_DAYS_SINCE_LAST_SEEN.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        ),
+        (
+            MAX_COMPUTERS_WITHOUT_SERIAL.key,
+            json!({"state": "operator", "value": {"kind": "count", "count": 0}}),
+        ),
+        (EXCLUDED_SERIAL_NUMBERS.key, json!({"state": "none"})),
+    ] {
+        let (status, _) = put(
+            deployment,
+            &format!("/api/test-catalog/{}/settings/{key}", RULE.id),
+            operator,
+            value,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+}
+
+async fn disconnect_mdm(
+    pool: &PgPool,
+    workspace: &str,
+    provider: open_compliance_connectors::connector_contract::Provider,
+) {
+    let mut tx = pool.begin().await.unwrap();
+    let resources = [provider.as_str().to_owned()];
+    open_compliance_connectors::connector_inventory::store::lock(
+        &mut tx, workspace, provider, &resources, "priya",
+    )
+    .await
+    .unwrap();
+    open_compliance_connectors::connector_inventory::store::set_connected(
+        &mut tx, workspace, provider, false, "priya",
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn check_observation_details(pool: &PgPool, workspace: &str, check_id: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT detail FROM observations WHERE workspace_id = $1 AND check_id = $2 ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn falcon_multi_mdm_disjoint_fleets_and_disconnect_exclusion() {
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        device_roster::{self, Device, Platform, Roster},
+    };
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake_falcon = FakeFalcon::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+    let older_as_of = DateTime::parse_from_rfc3339("2026-12-08T09:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let newer_as_of = DateTime::parse_from_rfc3339("2026-12-08T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+    let deployment = app(&pool, None).layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_falcon_settings(&deployment, &operator).await;
+
+    // Seed two active MDMs with disjoint fleets: older Intune Windows + newer Kandji Mac.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Intune,
+            &Roster {
+                as_of: older_as_of,
+                complete: true,
+                devices: vec![Device {
+                    id: "intune-win-1".to_owned(),
+                    serial_number: Some("SN-INTUNE-DISJ-1".to_owned()),
+                    hostname: Some("win-disj-1.corp.example".to_owned()),
+                    entra_device_id: Some("11111111-1111-4111-8111-111111111111".to_owned()),
+                    platform: Platform::Windows,
+                    source_platform: Some("Windows".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Kandji,
+            &Roster {
+                as_of: newer_as_of,
+                complete: true,
+                devices: vec![Device {
+                    id: "kandji-mac-1".to_owned(),
+                    serial_number: Some("C02KANDJI-DISJ-1".to_owned()),
+                    hostname: Some("mac-disj-1.corp.example".to_owned()),
+                    entra_device_id: None,
+                    platform: Platform::Macos,
+                    source_platform: Some("Mac".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+
+    // 1) Falcon reports ONLY Kandji's Mac -> MUST fail because Intune's Windows computer lacks a sensor.
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-kandji-1",
+                Some("C02KANDJI-DISJ-1"),
+                Some("mac-disj-1.corp.example"),
+                Some(recent),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    let (_, failed_conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(failed_conn["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        failed_conn["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Kandji (Iru)"
+    );
+    assert_eq!(failed_conn["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(failed_conn["latestRun"]["assessment"]["covered"], 1);
+    assert_eq!(failed_conn["latestRun"]["assessment"]["unmatched"], 1);
+
+    // 2) Falcon reports BOTH sensors -> passes, naming both MDMs and preserving oldest `asOf`.
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![
+                host(
+                    "aid-kandji-1",
+                    Some("C02KANDJI-DISJ-1"),
+                    Some("mac-disj-1.corp.example"),
+                    Some(recent),
+                ),
+                host(
+                    "aid-intune-1",
+                    Some("SN-INTUNE-DISJ-1"),
+                    Some("win-disj-1.corp.example"),
+                    Some(recent),
+                ),
+            ],
+            None,
+            None,
+            Some(2),
+            Vec::new(),
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+    let (_, passed_conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(passed_conn["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        passed_conn["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune, Kandji (Iru)"
+    );
+    assert_eq!(passed_conn["latestRun"]["assessment"]["inScope"], 2);
+    assert_eq!(passed_conn["latestRun"]["assessment"]["covered"], 2);
+    let stored_receipt: sqlx::types::Json<Receipt> = sqlx::query_scalar(
+        "SELECT receipt FROM crowdstrike_falcon_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_receipt.0.inputs.roster.as_ref().unwrap().roster.as_of,
+        older_as_of
+    );
+
+    // 3) Disconnecting Intune excludes its devices immediately so Kandji alone passes.
+    disconnect_mdm(&pool, &workspace, Provider::Intune).await;
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-kandji-1",
+                Some("C02KANDJI-DISJ-1"),
+                Some("mac-disj-1.corp.example"),
+                Some(recent),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 3).await;
+    let (_, after_disconnect) =
+        get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(after_disconnect["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        after_disconnect["latestRun"]["assessment"]["rosterSource"],
+        "Kandji (Iru)"
+    );
+    assert_eq!(after_disconnect["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(after_disconnect["latestRun"]["assessment"]["covered"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn falcon_multi_mdm_incomplete_kandji_preserves_devices_and_fails_closed() {
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        device_roster::{self, Device, Platform, Roster},
+    };
+
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake_falcon = FakeFalcon::start().await;
+    let fake_kandji = crate::kandji::test_support::FakeKandji::start().await;
+    let recent = Utc::now() - Duration::hours(1);
+
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+    let deployment = app(&pool, None).layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    configure_falcon_settings(&deployment, &operator).await;
+
+    // Seed healthy Intune Windows device.
+    {
+        let mut tx = pool.begin().await.unwrap();
+        device_roster::record(
+            &mut tx,
+            &workspace,
+            Provider::Intune,
+            &Roster {
+                as_of: Utc::now() - Duration::minutes(10),
+                complete: true,
+                devices: vec![Device {
+                    id: "intune-win-1".to_owned(),
+                    serial_number: Some("SN-INTUNE-HEALTHY-1".to_owned()),
+                    hostname: Some("win-healthy-1.corp.example".to_owned()),
+                    entra_device_id: Some("22222222-2222-4222-8222-222222222222".to_owned()),
+                    platform: Platform::Windows,
+                    source_platform: Some("Windows".to_owned()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    // Run real Kandji healthy collection -> stores healthy devices on device_rosters.
+    let kandji_devices = vec![crate::kandji::test_support::device_json(
+        crate::kandji::test_support::MAC_ENCRYPTED,
+        "mac-kandji-1.corp.example",
+        Some("Mac"),
+        Some("C02KANDJI-INC-1"),
+        "priya@northwind.example",
+        crate::kandji::test_support::STANDARD_BLUEPRINT_ID,
+        Some(true),
+        Some(1),
+    )];
+    let kandji_fv = vec![crate::kandji::test_support::filevault_json(
+        crate::kandji::test_support::MAC_ENCRYPTED,
+        "mac-kandji-1.corp.example",
+        Some("C02KANDJI-INC-1"),
+        crate::kandji::test_support::STANDARD_BLUEPRINT_ID,
+        Some(true),
+        Some(true),
+    )];
+    fake_kandji.set_device_page(
+        0,
+        vec![crate::kandji::test_support::Page::ok(
+            crate::kandji::test_support::prism_page(0, 300, Some(1), kandji_devices),
+        )],
+    );
+    fake_kandji.set_filevault_page(
+        0,
+        vec![crate::kandji::test_support::Page::ok(
+            crate::kandji::test_support::prism_page(0, 300, Some(1), kandji_fv),
+        )],
+    );
+    let (_kandji_dir, kandji_token) = crate::kandji::test_support::token_file();
+    let kandji_config = crate::kandji::Config::with_origin_for_test(
+        &workspace,
+        fake_kandji.origin.clone(),
+        kandji_token,
+    );
+    let healthy_kandji = crate::kandji::observe(
+        &kandji_config,
+        &crate::kandji::test_support::filevault_settings_from(
+            &crate::kandji::test_support::filevault_parameters(),
+        ),
+        crate::kandji::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::kandji::store_run(
+            &mut tx,
+            &kandji_config,
+            crate::kandji::Trigger::Manual,
+            Some("priya"),
+            healthy_kandji,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    // Subsequent failed Kandji run (HTTP 403) must mark Kandji incomplete WITHOUT overwriting
+    // its stored healthy `devices` array in `device_rosters.roster` JSONB.
+    fake_kandji.set_device_page(
+        0,
+        vec![crate::kandji::test_support::Page::status(
+            StatusCode::FORBIDDEN,
+        )],
+    );
+    let failed_kandji = crate::kandji::observe(
+        &kandji_config,
+        &crate::kandji::test_support::filevault_settings_from(
+            &crate::kandji::test_support::filevault_parameters(),
+        ),
+        crate::kandji::deadline(),
+    )
+    .await;
+    {
+        let mut tx = pool.begin().await.unwrap();
+        crate::kandji::store_run(
+            &mut tx,
+            &kandji_config,
+            crate::kandji::Trigger::Manual,
+            Some("priya"),
+            failed_kandji,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    let (row_complete, preserved_device_count): (bool, i32) = sqlx::query_as(
+        "SELECT complete, jsonb_array_length(roster->'devices')
+         FROM device_rosters
+         WHERE workspace_id = $1 AND provider = 'kandji'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!row_complete);
+    assert_eq!(
+        preserved_device_count, 1,
+        "failed Kandji run must preserve previously stored healthy devices in JSONB"
+    );
+
+    let mut conn = pool.acquire().await.unwrap();
+    let latest = device_roster::latest(&mut conn, &workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!latest.roster.complete);
+    assert!(latest.roster.devices.is_empty());
+    assert_eq!(latest.source_label(), "Microsoft Intune, Kandji (Iru)");
+    assert_eq!(
+        latest.incomplete_source_label().as_deref(),
+        Some("Kandji (Iru)")
+    );
+    drop(conn);
+
+    // Falcon must fail closed with insufficient_evidence, naming ONLY Kandji (Iru) in
+    // `rosterSource` and naming both Kandji (Iru) and all active MDMs in the check observation.
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-intune-1",
+                Some("SN-INTUNE-HEALTHY-1"),
+                Some("win-healthy-1.corp.example"),
+                Some(recent),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    let (_, inc_conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(inc_conn["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        inc_conn["latestRun"]["assessment"]["rosterSource"],
+        "Kandji (Iru)"
+    );
+    assert_eq!(
+        inc_conn["latestRun"]["assessment"]["rosterComplete"],
+        false
+    );
+    let check_id = inc_conn["latestRun"]["checkId"].as_str().unwrap();
+    let details = check_observation_details(&pool, &workspace, check_id).await;
+    assert!(
+        details.iter().any(|detail| {
+            detail.contains("Kandji (Iru) is incomplete")
+                && detail.contains("active device connectors: Microsoft Intune, Kandji (Iru)")
+        }),
+        "expected incomplete observation naming Kandji and active MDMs, got {details:?}"
+    );
+
+    // Disconnecting incomplete Kandji restores passing coverage for healthy Intune.
+    disconnect_mdm(&pool, &workspace, Provider::Kandji).await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+    let (_, recovered) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(recovered["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        recovered["latestRun"]["assessment"]["rosterSource"],
+        "Microsoft Intune"
+    );
+    assert_eq!(recovered["latestRun"]["assessment"]["inScope"], 1);
+    assert_eq!(recovered["latestRun"]["assessment"]["covered"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn falcon_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legacy_replay() {
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        device_roster::{self, Device, Platform, Roster},
+    };
+
+    let pool = pool().await;
+    let recent = Utc::now() - Duration::hours(1);
+
+    // Part 1: Dual-enrolled migrating computer + colliding provider-local IDs ("101" in Jamf Pro
+    // and "101" in Kandji).
+    {
+        let workspace = access::random_token().unwrap();
+        let fake_falcon = FakeFalcon::start().await;
+        let (_falcon_dir, falcon_secret) = secret_file();
+        let falcon_config = Config::fixture(
+            &workspace,
+            fake_falcon.origin.clone(),
+            CLIENT_ID,
+            falcon_secret,
+        );
+        let deployment = app(&pool, None).layer(Extension(falcon_config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+        configure_falcon_settings(&deployment, &operator).await;
+
+        let t_older = Utc::now() - Duration::minutes(10);
+        let t_newer = Utc::now() - Duration::minutes(5);
+        {
+            let mut tx = pool.begin().await.unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Intune,
+                &Roster {
+                    as_of: t_older,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "intune-mig-1".to_owned(),
+                        serial_number: Some("C02MIGRATE01".to_owned()),
+                        hostname: Some("mig-old.corp.example".to_owned()),
+                        entra_device_id: Some(
+                            "33333333-3333-4333-8333-333333333333".to_owned(),
+                        ),
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Kandji,
+                &Roster {
+                    as_of: t_newer,
+                    complete: true,
+                    devices: vec![
+                        Device {
+                            id: "kandji-mig-1".to_owned(),
+                            serial_number: Some("  c02migrate01  ".to_owned()),
+                            hostname: Some("mig-new.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Macos,
+                            source_platform: Some("Mac".to_owned()),
+                        },
+                        Device {
+                            id: "101".to_owned(),
+                            serial_number: Some("C02KANDJI101".to_owned()),
+                            hostname: Some("kandji-101.corp.example".to_owned()),
+                            entra_device_id: None,
+                            platform: Platform::Macos,
+                            source_platform: Some("Mac".to_owned()),
+                        },
+                    ],
+                },
+            )
+            .await
+            .unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::JamfPro,
+                &Roster {
+                    as_of: t_newer,
+                    complete: true,
+                    devices: vec![Device {
+                        id: "101".to_owned(),
+                        serial_number: Some("C02JAMF101".to_owned()),
+                        hostname: Some("jamf-101.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("macOS".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        fake_falcon.set(
+            HOSTS_FIRST_PAGE,
+            vec![Page::ok(hosts_page(
+                vec![
+                    host(
+                        "aid-mig-1",
+                        Some("C02MIGRATE01"),
+                        Some("mig-new.corp.example"),
+                        Some(recent),
+                    ),
+                    host(
+                        "aid-kandji-101",
+                        Some("C02KANDJI101"),
+                        Some("kandji-101.corp.example"),
+                        Some(recent),
+                    ),
+                    host(
+                        "aid-jamf-101",
+                        Some("C02JAMF101"),
+                        Some("jamf-101.corp.example"),
+                        Some(recent),
+                    ),
+                ],
+                None,
+                None,
+                Some(3),
+                Vec::new(),
+            ))],
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/runs",
+            &operator,
+            json!({"workspaceId": workspace, "memberId": "priya"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_falcon_runs(&pool, &workspace, 1).await;
+        let (_, conn) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+        assert_eq!(conn["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn["latestRun"]["assessment"]["rosterSource"],
+            "Microsoft Intune, Jamf Pro, Kandji (Iru)"
+        );
+        assert_eq!(conn["latestRun"]["assessment"]["inScope"], 3);
+        assert_eq!(conn["latestRun"]["assessment"]["covered"], 3);
+        assert_eq!(conn["latestRun"]["assessment"]["undecided"], 0);
+        let computers = conn["latestRun"]["assessment"]["computers"]
+            .as_array()
+            .unwrap();
+        assert!(computers.iter().all(|c| c["standing"] == "covered"));
+    }
+
+    // Part 2: JumpCloud dropping back to identity-only (both 200 OK empty and HTTP 403
+    // ScopeDenied) deletes JumpCloud's device_rosters row, leaving Kandji intact and passing.
+    {
+        let workspace = access::random_token().unwrap();
+        let fake_jc = crate::jumpcloud_connector::test_support::FakeJumpCloud::start().await;
+        let fake_falcon = FakeFalcon::start().await;
+        let jc_dir = tempfile::tempdir().unwrap();
+        let jc_key = jc_dir.path().join("jc-api-key");
+        std::fs::write(
+            &jc_key,
+            crate::jumpcloud_connector::test_support::SYNTHETIC_API_KEY,
+        )
+        .unwrap();
+        let jc_config = crate::jumpcloud_connector::Config::fixture(
+            &workspace,
+            fake_jc.origin.clone(),
+            fake_jc.insights_origin.clone(),
+            jc_key,
+        );
+        let (_falcon_dir, falcon_secret) = secret_file();
+        let falcon_config = Config::fixture(
+            &workspace,
+            fake_falcon.origin.clone(),
+            CLIENT_ID,
+            falcon_secret,
+        );
+        let deployment = app(&pool, None)
+            .layer(Extension(jc_config))
+            .layer(Extension(falcon_config));
+        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+        configure_falcon_settings(&deployment, &operator).await;
+
+        // Seed healthy Kandji Mac.
+        {
+            let mut tx = pool.begin().await.unwrap();
+            device_roster::record(
+                &mut tx,
+                &workspace,
+                Provider::Kandji,
+                &Roster {
+                    as_of: Utc::now() - Duration::minutes(5),
+                    complete: true,
+                    devices: vec![Device {
+                        id: "kandji-only-1".to_owned(),
+                        serial_number: Some("C02KANDJI-ONLY-1".to_owned()),
+                        hostname: Some("kandji-only.corp.example".to_owned()),
+                        entra_device_id: None,
+                        platform: Platform::Macos,
+                        source_platform: Some("Mac".to_owned()),
+                    }],
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/connect",
+            &operator,
+            json!({ "orgId": crate::jumpcloud_connector::test_support::ORG_ID }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let managed_systems = json!({
+            "totalCount": 1,
+            "results": [{
+                "_id": "jc-sys-1",
+                "hostname": "jc-win-1.corp.example",
+                "displayName": "JC Win 1",
+                "serialNumber": "SN-JC-DROP-1",
+                "os": "Windows",
+                "version": "11 Pro",
+                "active": true,
+                "lastContact": recent.to_rfc3339(),
+                "fde": { "active": true, "keyPresent": true }
+            }]
+        });
+        let member_body = json!({"workspaceId": workspace, "memberId": "priya"});
+        fake_falcon.set(
+            HOSTS_FIRST_PAGE,
+            vec![Page::ok(hosts_page(
+                vec![host(
+                    "aid-kandji-only",
+                    Some("C02KANDJI-ONLY-1"),
+                    Some("kandji-only.corp.example"),
+                    Some(recent),
+                )],
+                None,
+                None,
+                Some(1),
+                Vec::new(),
+            ))],
+        );
+
+        // (a) Managed -> 200 OK empty removes JumpCloud row.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
+        );
+        let (status, _) =
+            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            1
+        );
+
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(
+                json!({ "totalCount": 0, "results": [] }),
+            ),
+        );
+        let (status, _) =
+            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            0
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/runs",
+            &operator,
+            member_body.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_falcon_runs(&pool, &workspace, 1).await;
+        let (_, conn_after_empty) =
+            get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+        assert_eq!(conn_after_empty["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn_after_empty["latestRun"]["assessment"]["rosterSource"],
+            "Kandji (Iru)"
+        );
+
+        // (b) Managed -> HTTP 403 ScopeDenied removes JumpCloud row.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(managed_systems.clone()),
+        );
+        let (status, _) =
+            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            1
+        );
+
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::status(StatusCode::FORBIDDEN),
+        );
+        let (status, _) =
+            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            0
+        );
+
+        // (c) Managed -> Disconnect removes JumpCloud's device_rosters row directly.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            crate::jumpcloud_connector::test_support::Reply::ok(managed_systems),
+        );
+        let (status, _) =
+            post(&deployment, "/api/connectors/jumpcloud/runs", &operator, json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            1
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/jumpcloud/disconnect",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace
+            )
+            .await,
+            0
+        );
+        let (status, _) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/runs",
+            &operator,
+            member_body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        recorded_falcon_runs(&pool, &workspace, 2).await;
+        let (_, conn_after_403) =
+            get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+        assert_eq!(conn_after_403["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            conn_after_403["latestRun"]["assessment"]["rosterSource"],
+            "Kandji (Iru)"
+        );
+
+        // Part 3: Legacy single-MDM receipt JSON (without `providers`/`incompleteProviders`)
+        // stored in PostgreSQL deserializes and replays identically.
+        let stored: sqlx::types::Json<Value> = sqlx::query_scalar(
+            "SELECT receipt FROM crowdstrike_falcon_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let mut legacy = stored.0;
+        let roster_obj = legacy["inputs"]["roster"].as_object_mut().unwrap();
+        roster_obj.remove("providers");
+        roster_obj.remove("incompleteProviders");
+        let replayed: Receipt = serde_json::from_value(legacy).unwrap();
+        assert_eq!(replayed.replay_recorded(), Some(Outcome::Passed));
+    }
 }
