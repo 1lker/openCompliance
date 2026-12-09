@@ -25,6 +25,16 @@ export type EntraViewState =
 
 export type EntraCatalogState = "loading" | "error" | "ready";
 
+export type EntraDataFailure = {
+  connectionRefetchFailed: boolean;
+  connectionLoadedAt: string | null;
+  testsLoadFailed: boolean;
+  testsRefetchFailed: boolean;
+  testsLoadedAt: string | null;
+  retrying: boolean;
+  retry: () => void;
+};
+
 export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
@@ -125,23 +135,52 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
       ? { kind: "ready", connection: data }
       : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
 
+  const catalogEntries: TestCatalogEntry[] | undefined =
+    unavailable || !configured ? undefined : testsQuery.data?.entries;
   const catalogState: EntraCatalogState = !configured
     ? "ready"
-    : testsQuery.isError
-      ? testsQuery.isFetching ? "loading" : "error"
-      : testsQuery.data
-        ? "ready"
+    : testsQuery.data
+      ? "ready"
+      : testsQuery.isError
+        ? "error"
         : "loading";
-  const catalogEntries: TestCatalogEntry[] | undefined =
-    unavailable || catalogState !== "ready" ? undefined : testsQuery.data?.entries;
 
+  const { refetch: refetchConnection } = query;
+  const { refetch: refetchTests } = testsQuery;
   const retry = useCallback(() => {
-    void query.refetch();
-  }, [query]);
+    void refetchConnection();
+  }, [refetchConnection]);
 
-  const retryCatalog = useCallback(() => {
-    void testsQuery.refetch();
-  }, [testsQuery]);
+  const connectionRefetchFailed = Boolean(data) && query.isRefetchError;
+  const testsLoadFailed = configured && !testsQuery.data && testsQuery.isError;
+  const testsRefetchFailed = configured && Boolean(testsQuery.data) && testsQuery.isRefetchError;
+  const retrying =
+    (connectionRefetchFailed && query.isFetching)
+    || ((testsLoadFailed || testsRefetchFailed) && testsQuery.isFetching);
+  const retryFailed = useCallback(() => {
+    if (connectionRefetchFailed && !query.isFetching) void refetchConnection();
+    if ((testsLoadFailed || testsRefetchFailed) && !testsQuery.isFetching) void refetchTests();
+  }, [
+    connectionRefetchFailed,
+    query.isFetching,
+    refetchConnection,
+    refetchTests,
+    testsLoadFailed,
+    testsQuery.isFetching,
+    testsRefetchFailed,
+  ]);
+  const dataFailure: EntraDataFailure | null =
+    !unavailable && (connectionRefetchFailed || testsLoadFailed || testsRefetchFailed)
+      ? {
+        connectionRefetchFailed,
+        connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
+        testsLoadFailed,
+        testsRefetchFailed,
+        testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
+        retrying,
+        retry: retryFailed,
+      }
+      : null;
 
   const runNow = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -213,11 +252,11 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     viewState,
     catalogEntries,
     catalogState,
+    dataFailure,
     starting: runMutation.isPending,
     savingSchedule: scheduleMutation.isPending,
     togglingConnection: connectionMutation.isPending,
     retry,
-    retryCatalog,
     runNow,
     saveSchedule,
     setConnectionState,

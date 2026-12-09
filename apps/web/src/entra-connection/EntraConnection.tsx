@@ -114,11 +114,11 @@ export default function EntraConnection({ access, onAccessChange }: {
     viewState,
     catalogEntries,
     catalogState,
+    dataFailure,
     starting,
     savingSchedule,
     togglingConnection,
     retry,
-    retryCatalog,
     runNow,
     saveSchedule,
     setConnectionState,
@@ -255,7 +255,7 @@ export default function EntraConnection({ access, onAccessChange }: {
       mark={ENTRA_MARK}
       status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
       actions={headerActions}
-      notice={<EntraNotice connection={connection} />}
+      notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
       overlays={overlays}
     >
@@ -263,7 +263,6 @@ export default function EntraConnection({ access, onAccessChange }: {
         connection={connection}
         catalogEntries={catalogEntries}
         catalogState={catalogState}
-        onRetryCatalog={retryCatalog}
       />
       <EntraPermissions
         permissions={connection.permissions}

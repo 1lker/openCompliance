@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -8,6 +7,7 @@ import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -111,16 +111,14 @@ export default function EntraResultRegion({
   connection,
   catalogEntries,
   catalogState = "ready",
-  onRetryCatalog,
 }: {
   connection: EntraConnection;
   catalogEntries?: readonly TestCatalogEntry[];
   catalogState?: EntraCatalogState;
-  onRetryCatalog?: () => void;
 }) {
   const { result } = connection;
   const running = connection.lastRun?.running ?? false;
-  const rows = buildTestRows(connection, catalogState === "ready" ? catalogEntries : undefined);
+  const rows = buildTestRows(connection, catalogEntries);
 
   const resultCell = (row: TestRow) => (
     row.outcome ? (
@@ -190,10 +188,6 @@ export default function EntraResultRegion({
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        actions={catalogState === "error" && onRetryCatalog
-          ? <Button label="Retry" variant="secondary" onClick={onRetryCatalog} />
-          : undefined}
-        aria-busy={catalogState === "loading" || undefined}
         description={!anyOutcome
           ? running
             ? "The first run is in progress. Results appear here when it finishes."
@@ -211,10 +205,7 @@ export default function EntraResultRegion({
           narrowColumns={narrowColumns}
         />
         {catalogState === "loading" && (
-          <Text color="secondary">Loading additional Entra ID and Microsoft 365 tests…</Text>
-        )}
-        {catalogState === "error" && (
-          <Text color="secondary">Additional Entra ID and Microsoft 365 tests could not be loaded.</Text>
+          <RegionSkeleton label="Loading additional Microsoft Entra ID and Microsoft 365 tests" />
         )}
       </Region>
 
