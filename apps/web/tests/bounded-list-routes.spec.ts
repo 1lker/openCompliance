@@ -68,6 +68,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
+  "/api/vendors/{id}/review-questions": "the review questionnaire ships with the product as a fixed set of at most 78 questions across 10 domains, filtered for the vendor's tier and conditions",
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
   "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
