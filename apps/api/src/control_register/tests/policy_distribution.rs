@@ -5446,6 +5446,9 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
     let (policy_id, _) = f
         .publish_v1("conc-pol", "Concurrency Policy", "Policy text.")
         .await;
+    let people_path = format!("{AUDIENCE}/people");
+    let groups_path = format!("{AUDIENCE}/groups");
+    let exclusions_path = format!("{AUDIENCE}/exclusions");
 
     // 1. Concurrent identical create_person with externalRef: null (same requestId) -> {201, 200}.
     for i in 0..8 {
@@ -5461,16 +5464,11 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
         let ((s1, b1), (s2, b2)) = tokio::join!(
             call(
                 &f.app,
-                &format!("{AUDIENCE}/people"),
+                &people_path,
                 Some(&f.operator),
                 Some(body.clone()),
             ),
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/people"),
-                Some(&f.operator),
-                Some(body),
-            ),
+            call(&f.app, &people_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
         statuses.sort();
@@ -5494,7 +5492,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
     }
     let (status, conflict) = call(
         &f.app,
-        &format!("{AUDIENCE}/people"),
+        &people_path,
         Some(&f.operator),
         Some(json!({
             "workspaceId": f.workspace,
@@ -5522,16 +5520,11 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
         let ((s1, b1), (s2, b2)) = tokio::join!(
             call(
                 &f.app,
-                &format!("{AUDIENCE}/people"),
+                &people_path,
                 Some(&f.operator),
                 Some(body.clone()),
             ),
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/people"),
-                Some(&f.operator),
-                Some(body),
-            ),
+            call(&f.app, &people_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
         statuses.sort();
@@ -5556,16 +5549,11 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
         let ((s1, b1), (s2, b2)) = tokio::join!(
             call(
                 &f.app,
-                &format!("{AUDIENCE}/groups"),
+                &groups_path,
                 Some(&f.operator),
                 Some(body.clone()),
             ),
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/groups"),
-                Some(&f.operator),
-                Some(body),
-            ),
+            call(&f.app, &groups_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
         statuses.sort();
@@ -5578,7 +5566,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
     }
     let (status, conflict) = call(
         &f.app,
-        &format!("{AUDIENCE}/groups"),
+        &groups_path,
         Some(&f.operator),
         Some(json!({
             "workspaceId": f.workspace,
@@ -5633,16 +5621,11 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
         let ((s1, b1), (s2, b2)) = tokio::join!(
             call(
                 &f.app,
-                &format!("{AUDIENCE}/exclusions"),
+                &exclusions_path,
                 Some(&f.operator),
                 Some(body.clone()),
             ),
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/exclusions"),
-                Some(&f.operator),
-                Some(body),
-            ),
+            call(&f.app, &exclusions_path, Some(&f.operator), Some(body)),
         );
         let mut statuses = [s1, s2];
         statuses.sort();
@@ -5657,7 +5640,7 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
     }
     let (status, conflict) = call(
         &f.app,
-        &format!("{AUDIENCE}/exclusions"),
+        &exclusions_path,
         Some(&f.operator),
         Some(json!({
             "workspaceId": f.workspace,
@@ -5698,18 +5681,8 @@ async fn concurrent_identical_double_submits_replay_200_on_audience_create_route
             "reason": "Second concurrent exclusion",
         });
         let ((s1, b1), (s2, b2)) = tokio::join!(
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/exclusions"),
-                Some(&f.operator),
-                Some(body_a),
-            ),
-            call(
-                &f.app,
-                &format!("{AUDIENCE}/exclusions"),
-                Some(&f.operator),
-                Some(body_b),
-            ),
+            call(&f.app, &exclusions_path, Some(&f.operator), Some(body_a)),
+            call(&f.app, &exclusions_path, Some(&f.operator), Some(body_b)),
         );
         let pairs = [(s1, b1), (s2, b2)];
         let created = pairs.iter().filter(|(s, _)| *s == StatusCode::CREATED).count();
