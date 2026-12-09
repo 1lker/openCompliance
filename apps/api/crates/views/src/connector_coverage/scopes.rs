@@ -171,6 +171,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Gitlab => ScopeKind::Project,
         Provider::CrowdstrikeFalcon => ScopeKind::Tenant,
         Provider::MicrosoftDefenderEndpoint => ScopeKind::Tenant,
+        Provider::Pagerduty => ScopeKind::Account,
     }
 }
 
