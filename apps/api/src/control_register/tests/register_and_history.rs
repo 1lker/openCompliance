@@ -733,7 +733,12 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "alice", Role::Operator).await;
 
-    let base = control_payload(&workspace, "interval-c1", "Access review cadence", json!({}));
+    let base = control_payload(
+        &workspace,
+        "interval-c1",
+        "Access review cadence",
+        json!({}),
+    );
     let (status, created) = call(&app, CONTROLS, Some(&alice), Some(base.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["control"]["id"].as_str().unwrap().to_owned();
@@ -847,7 +852,8 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
 
     // A control that starts with a review interval on revision 1 keeps that original value on
     // revision 1 after later changes.
-    let initial_payload = control_payload(&workspace, "interval-c2", "Backup verification", json!({}));
+    let initial_payload =
+        control_payload(&workspace, "interval-c2", "Backup verification", json!({}));
     let (status, created_b) = call(&app, CONTROLS, Some(&alice), Some(initial_payload)).await;
     assert_eq!(status, StatusCode::CREATED, "{created_b}");
     let id_b = created_b["control"]["id"].as_str().unwrap().to_owned();
@@ -869,7 +875,13 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     .await;
     assert_eq!(status, StatusCode::OK, "{updated_b}");
     assert_eq!(updated_b["schedule"]["revision"], 2);
-    let (status, history_b) = call(&app, &format!("{CONTROLS}/{id_b}/revisions"), Some(&alice), None).await;
+    let (status, history_b) = call(
+        &app,
+        &format!("{CONTROLS}/{id_b}/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{history_b}");
     assert_eq!(history_b["revisions"][0]["revision"], 2);
     assert_eq!(history_b["revisions"][0]["reviewIntervalMonths"], 6);
@@ -886,7 +898,12 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
 
     // Legacy revisions written before reviewIntervalMonths lived in definition JSONB show no
     // false interval change, either between legacy revisions or when a newer edit follows them.
-    let legacy_base = control_payload(&workspace, "interval-legacy-c3", "Legacy control", json!({}));
+    let legacy_base = control_payload(
+        &workspace,
+        "interval-legacy-c3",
+        "Legacy control",
+        json!({}),
+    );
     let (status, created_c) = call(&app, CONTROLS, Some(&alice), Some(legacy_base.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{created_c}");
     let id_c = created_c["control"]["id"].as_str().unwrap().to_owned();
@@ -932,7 +949,13 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     .await
     .unwrap();
 
-    let (status, legacy_history) = call(&app, &format!("{CONTROLS}/{id_c}/revisions"), Some(&alice), None).await;
+    let (status, legacy_history) = call(
+        &app,
+        &format!("{CONTROLS}/{id_c}/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{legacy_history}");
     assert_eq!(legacy_history["revisions"][0]["revision"], 3);
     assert_eq!(legacy_history["revisions"][0]["reviewIntervalMonths"], 12);
@@ -970,8 +993,13 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     .await;
     assert_eq!(status, StatusCode::CREATED, "{edited_c}");
     assert_eq!(edited_c["control"]["reviewIntervalMonths"], 12);
-    let (status, after_legacy_history) =
-        call(&app, &format!("{CONTROLS}/{id_c}/revisions"), Some(&alice), None).await;
+    let (status, after_legacy_history) = call(
+        &app,
+        &format!("{CONTROLS}/{id_c}/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{after_legacy_history}");
     assert_eq!(
         after_legacy_history["revisions"][0]["changes"],
@@ -983,7 +1011,12 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     );
 
     // Changing the review interval directly on top of a legacy revision records old -> new.
-    let legacy_d_base = control_payload(&workspace, "interval-legacy-c4", "Legacy interval target", json!({}));
+    let legacy_d_base = control_payload(
+        &workspace,
+        "interval-legacy-c4",
+        "Legacy interval target",
+        json!({}),
+    );
     let (status, created_d) = call(&app, CONTROLS, Some(&alice), Some(legacy_d_base)).await;
     assert_eq!(status, StatusCode::CREATED, "{created_d}");
     let id_d = created_d["control"]["id"].as_str().unwrap().to_owned();
@@ -1017,7 +1050,13 @@ async fn control_review_interval_changes_record_revisions_history_diffs_and_igno
     .await;
     assert_eq!(status, StatusCode::OK, "{updated_d}");
     assert_eq!(updated_d["schedule"]["revision"], 3);
-    let (status, history_d) = call(&app, &format!("{CONTROLS}/{id_d}/revisions"), Some(&alice), None).await;
+    let (status, history_d) = call(
+        &app,
+        &format!("{CONTROLS}/{id_d}/revisions"),
+        Some(&alice),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{history_d}");
     assert_eq!(
         history_d["revisions"][0]["changes"],

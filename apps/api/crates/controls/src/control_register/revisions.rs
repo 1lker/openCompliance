@@ -280,8 +280,10 @@ fn field_changes(previous: &Control, current: &Control) -> Vec<ControlFieldChang
         });
     }
     let interval_change = if previous.review_interval_recorded && current.review_interval_recorded {
-        (previous.review_interval_months != current.review_interval_months)
-            .then_some((previous.review_interval_months, current.review_interval_months))
+        (previous.review_interval_months != current.review_interval_months).then_some((
+            previous.review_interval_months,
+            current.review_interval_months,
+        ))
     } else if current.review_interval_recorded && current.previous_review_interval_recorded {
         (current.previous_review_interval_months != current.review_interval_months).then_some((
             current.previous_review_interval_months,

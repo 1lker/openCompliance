@@ -1161,7 +1161,10 @@ async fn activity_shows_every_okta_roster_decision_after_change_and_removal() {
 
     assert_eq!(events[1]["oktaAdministrator"], UNOBSERVED_USER);
     assert_eq!(events[1]["oktaRosterDecision"], "expected");
-    assert_eq!(events[1]["oktaRosterReason"], "Primary backup administrator");
+    assert_eq!(
+        events[1]["oktaRosterReason"],
+        "Primary backup administrator"
+    );
     assert!(events[1].get("oktaRosterExpiresOn").is_none());
 
     let lena_events = &events[2..5];
@@ -1232,7 +1235,10 @@ async fn activity_shows_every_okta_roster_decision_after_change_and_removal() {
     )
     .unwrap();
     assert!(csv.contains("lena.novak@northwind.example"), "{csv}");
-    assert!(csv.contains("Covers support until the new hire starts"), "{csv}");
+    assert!(
+        csv.contains("Covers support until the new hire starts"),
+        "{csv}"
+    );
     assert!(csv.contains("Extended while onboarding finishes"), "{csv}");
     assert!(csv.contains("Support handover finished"), "{csv}");
     assert!(csv.contains("2999-01-31"), "{csv}");

@@ -2678,8 +2678,15 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator, None).await;
     let _owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
     let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator, None).await;
-    let other_operator =
-        sign_in(&pool, &app, &other_workspace, "operator", Role::Operator, None).await;
+    let other_operator = sign_in(
+        &pool,
+        &app,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
     let _other_owner = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
 
     let post_json = |path: String, cookie: String, body: Value| {
@@ -2711,9 +2718,17 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
         None,
     )
     .await;
-    let (status, review) = get(&app, &format!("/api/checks/{check_id}/review"), Some(&operator)).await;
+    let (status, review) = get(
+        &app,
+        &format!("/api/checks/{check_id}/review"),
+        Some(&operator),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{review}");
-    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest = review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let expires = (chrono::Utc::now() + chrono::Duration::days(20)).to_rfc3339();
     let route = format!("/api/checks/{check_id}/exceptions");
 
@@ -2953,7 +2968,9 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
     );
 
     assert!(
-        !body.to_string().contains("Other workspace confidential rationale"),
+        !body
+            .to_string()
+            .contains("Other workspace confidential rationale"),
         "foreign workspace rationale leaked: {body}"
     );
 
@@ -2985,7 +3002,10 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
     .await;
     assert_eq!(status, StatusCode::OK, "{by_free_text}");
     assert_eq!(by_free_text["events"].as_array().unwrap().len(), 1);
-    assert_eq!(by_free_text["events"][0]["kind"], "check_exception_approved");
+    assert_eq!(
+        by_free_text["events"][0]["kind"],
+        "check_exception_approved"
+    );
 
     // CSV export summary carries the plain-English reason label and free text.
     let (status, _, csv_bytes) = get_raw(

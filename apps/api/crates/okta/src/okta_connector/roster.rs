@@ -256,7 +256,10 @@ mod tests {
     #[test]
     fn normalized_accounts_trims_deduplicates_and_filters_invalid_ids() {
         let accounts = vec![
-            account("00ulena0novak0000005", Some("  lena.novak@northwind.example  ")),
+            account(
+                "00ulena0novak0000005",
+                Some("  lena.novak@northwind.example  "),
+            ),
             account("00ulena0novak0000005", Some("   ")),
             account("00upriya0shah0000001", None),
             account("bad-id-with-hyphens", Some("ignored@northwind.example")),
