@@ -632,3 +632,30 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
 });
+
+test("lists Datadog probes with their marks, connection states and setting names", async ({ page }) => {
+  await mockSession(page, operator);
+  const datadogProbes: Probe[] = [
+    ...working,
+    {
+      id: "datadog_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DATADOG_API_KEY_FILE and OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE before restarting.",
+    },
+    { id: "datadog_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(datadogProbes, "fix_failed_probes") }));
+  await page.goto("/setup-check");
+
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const datadog = connectors.getByRole("listitem").filter({ hasText: "Datadog connection" });
+  await expect(datadog.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(datadog.locator("[data-mark]")).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE" })).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE" })).toHaveCount(1);
+
+  const datadogWorkspace = connectors.getByRole("listitem").filter({ hasText: "Datadog connector workspace" });
+  await expect(datadogWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
+});

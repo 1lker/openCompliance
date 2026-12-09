@@ -561,6 +561,21 @@ test("CrowdStrike Falcon and Microsoft Defender for Endpoint connections needing
   await expect(rowLink(page, defenderRow, "Microsoft Defender for Endpoint", "Open connection")).toHaveAttribute("href", "/microsoft-defender-endpoint");
 });
 
+test("a Datadog connection needing attention opens the Datadog screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([
+        item({ kind: "connector_attention", id: "datadog", title: "Datadog", waitingSince: "2026-12-02" }),
+      ]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const datadogRow = waiting.getByRole("row").filter({ hasText: "Datadog" });
+  await expect(rowLink(page, datadogRow, "Datadog", "Open connection")).toHaveAttribute("href", "/datadog");
+});
+
 test("lists a risk acceptance waiting on an approver and one due for review, each opening the risk register", async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,

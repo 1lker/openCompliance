@@ -155,6 +155,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
       guideAnchor: "microsoft-defender-for-endpoint-setup",
     },
   },
+  datadog: {
+    label: "Datadog",
+    resources: "Site",
+    setup: { href: workspaceHref("datadog"), label: "Open Datadog", guideAnchor: "datadog-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
