@@ -13137,6 +13137,77 @@
       ]
     },
     {
+      "rule": "jumpcloud.disk-encryption",
+      "source": {
+        "file": "tests-jumpcloud.json",
+        "test": "jumpcloud-disk-encryption"
+      },
+      "review": "Evidences that every managed macOS, Windows, and Linux computer in JumpCloud reports full-disk encryption enabled without an unescrowed recovery key (where reported), a non-empty serial number, and a recent lastContact, and that no System Insights device is missing from the managed systems roster. For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.3.2.4",
+            "5.1.1.22"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "jumpcloud.leavers-suspended",
       "source": {
         "file": "tests-jumpcloud.json",

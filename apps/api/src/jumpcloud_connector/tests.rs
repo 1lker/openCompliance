@@ -8,7 +8,11 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, NaiveDate, Utc};
+use open_compliance_connectors::{
+    device_roster::{self, Device as RosterDevice, Platform, Roster as DeviceRoster},
+    test_settings::{self, Change as SettingChange, Value as SettingValue},
+};
 use open_compliance_views::ops_metrics;
 use serde_json::{Value, json};
 use sqlx::{
@@ -20,11 +24,13 @@ use tower::ServiceExt;
 use super::{
     Config,
     rules::{
-        ADMIN_MFA, DIRECTORY_INSIGHTS_ENABLED, LEAVERS_SUSPENDED, Receipt, USERS_MFA_CONFIGURED,
+        ADMIN_MFA, DIRECTORY_INSIGHTS_ENABLED, DISK_ENCRYPTION, LEAVERS_SUSPENDED, Receipt,
+        USERS_MFA_CONFIGURED,
     },
     schedule::{self, RunError},
     test_support::{
-        FakeJumpCloud, ORG_ID, ORG_NAME, PROVIDER_ID, Reply, SYNTHETIC_API_KEY, write_key_file,
+        FakeJumpCloud, ORG_ID, ORG_NAME, PROVIDER_ID, Reply, SYNTHETIC_API_KEY, SYS_LINUX_ID,
+        SYS_LINUX_SERIAL, SYS_MAC_ID, SYS_MAC_SERIAL, SYS_WIN_ID, SYS_WIN_SERIAL, write_key_file,
     },
 };
 use crate::{
@@ -157,7 +163,7 @@ fn leaver(id: &str, email: &str, end_date: NaiveDate) -> Person {
 }
 
 /// Full provider (MSP) tenant flow: connect with `x-org-id` + `providerId`, verify, configure
-/// `leaver_grace_days` via test settings, seed HR people roster, run all four checks, export and
+/// `leaver_grace_days` via test settings, seed HR people roster, run all five checks, export and
 /// replay every check offline, pin `jumpcloud.admin-mfa` to an access control, confirm Activity
 /// events, and verify the API key never appears in responses, exports, receipts, or DB plaintext.
 #[tokio::test]
@@ -196,6 +202,14 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(
+        &router,
+        "/api/test-catalog/jumpcloud.disk-encryption/settings/max_days_since_last_checkin",
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 7 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
 
     // Connect as MSP provider tenant.
     let (status, connected) = post(
@@ -229,16 +243,18 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["health"], "verified");
 
-    // Run all four critical tests.
+    // Run all five critical tests.
     let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{ran}");
     assert_eq!(ran["latestRun"]["trigger"], "manual");
     assert_eq!(ran["latestRun"]["complete"], true);
     assert_eq!(ran["latestRun"]["failure"], Value::Null);
-    for scope in ran["scopes"].as_array().unwrap() {
+    let scopes = ran["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 6, "expected 6 JumpCloud scopes: {scopes:?}");
+    for scope in scopes {
         assert_eq!(
             scope["granted"], true,
-            "all four scopes should be granted: {scope}"
+            "all six scopes should be granted: {scope}"
         );
     }
     let seen_by_path = fake.seen_org_headers_by_path();
@@ -264,6 +280,10 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
         "provider administrators endpoint should have been called"
     );
     assert!(
+        fake.hits().iter().all(|hit| !hit.contains("fdekey")),
+        "JumpCloud must NEVER request /fdekey recovery keys"
+    );
+    assert!(
         fake.insights_hits()
             .iter()
             .any(|hit| hit == "/insights/directory/v1/events/count"),
@@ -277,12 +297,13 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
     );
 
     let checks = ran["latestRun"]["checks"].as_array().unwrap();
-    assert_eq!(checks.len(), 4);
+    assert_eq!(checks.len(), 5);
     for (idx, rule_id) in [
         ADMIN_MFA.id,
         USERS_MFA_CONFIGURED.id,
         LEAVERS_SUSPENDED.id,
         DIRECTORY_INSIGHTS_ENABLED.id,
+        DISK_ENCRYPTION.id,
     ]
     .iter()
     .enumerate()
@@ -444,6 +465,7 @@ async fn single_org_connect_and_run_never_passes_admin_mfa_on_flag_alone() {
         "healthy single-org run without HR roster must mark jumpcloud_runs.complete = true"
     );
     let checks = ran["latestRun"]["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 5);
     assert_eq!(checks[0]["ruleId"], ADMIN_MFA.id);
     assert_eq!(
         checks[0]["outcome"], "insufficient_evidence",
@@ -455,6 +477,11 @@ async fn single_org_connect_and_run_never_passes_admin_mfa_on_flag_alone() {
         "no HR roster seeded yet -> leavers-suspended must be insufficient_evidence"
     );
     assert_eq!(checks[3]["outcome"], "passed");
+    assert_eq!(checks[4]["ruleId"], DISK_ENCRYPTION.id);
+    assert_eq!(
+        checks[4]["outcome"], "insufficient_evidence",
+        "unset max_days_since_last_checkin -> disk-encryption must be insufficient_evidence"
+    );
 
     // providers.readonly is null (not applicable) on a single-org tenant.
     let providers_scope = ran["scopes"]
@@ -508,7 +535,16 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // 1. Missing users.readonly (403) + Directory Insights off with HTTP 402.
+    let (status, _) = put(
+        &router,
+        "/api/test-catalog/jumpcloud.disk-encryption/settings/max_days_since_last_checkin",
+        &operator,
+        json!({ "state": "operator", "value": { "kind": "days", "days": 7 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. Missing users.readonly (403) + Directory Insights off with HTTP 402 + System Insights HTTP 402.
     fake.set(
         &format!("/api/organizations/{ORG_ID}"),
         Reply::ok(json!({
@@ -528,6 +564,14 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         "/insights/directory/v1/events/count",
         Reply::status(StatusCode::PAYMENT_REQUIRED),
     );
+    fake.set(
+        "/api/v2/systeminsights/disk_encryption?limit=100&skip=0&sort=system_id",
+        Reply::status(StatusCode::PAYMENT_REQUIRED),
+    );
+    fake.set(
+        "/api/v2/systeminsights/bitlocker_info?limit=100&skip=0&sort=system_id",
+        Reply::status(StatusCode::PAYMENT_REQUIRED),
+    );
 
     let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{ran}");
@@ -541,6 +585,10 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         .iter()
         .find(|s| s["scope"] == "directoryinsights.readonly")
         .unwrap();
+    let si_scope = scopes
+        .iter()
+        .find(|s| s["scope"] == "systeminsights.readonly")
+        .unwrap();
     assert_eq!(users_scope["granted"], false);
     assert_eq!(
         di_scope["granted"],
@@ -548,14 +596,25 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         "HTTP 402 must not mark directoryinsights.readonly as missing"
     );
     assert_eq!(
+        si_scope["granted"],
+        Value::Null,
+        "HTTP 402 must not mark systeminsights.readonly as missing"
+    );
+    assert_eq!(
         ran["latestRun"]["receipt"]["inputs"]["missingScopes"],
         json!(["users.readonly"])
     );
     let checks = ran["latestRun"]["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 5);
     assert_eq!(checks[1]["outcome"], "insufficient_evidence");
     assert_eq!(checks[3]["outcome"], "failed");
+    assert_eq!(checks[4]["outcome"], "insufficient_evidence");
     assert_eq!(
         ran["latestRun"]["receipt"]["assessment"]["directoryInsights"]["coverageReasons"],
+        json!(["out_of_licence"])
+    );
+    assert_eq!(
+        ran["latestRun"]["receipt"]["assessment"]["diskEncryption"]["coverageReasons"],
         json!(["out_of_licence"])
     );
 
@@ -966,12 +1025,14 @@ async fn healthy_single_org_without_hr_is_complete_in_ops_metrics_and_inventory(
     assert_eq!(view["latestRun"]["complete"], true);
     assert_eq!(view["latestRun"]["failure"], Value::Null);
     let checks = view["latestRun"]["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 5);
     assert_eq!(checks[0]["outcome"], "insufficient_evidence");
     assert_eq!(checks[1]["outcome"], "passed");
     assert_eq!(checks[2]["outcome"], "insufficient_evidence");
     assert_eq!(checks[3]["outcome"], "passed");
+    assert_eq!(checks[4]["outcome"], "insufficient_evidence");
 
-    // Per-check coverage stays strictly incomplete where JumpCloud/HR data is absent.
+    // Per-check coverage stays strictly incomplete where JumpCloud/HR data or settings are absent.
     assert_eq!(
         check_coverage(
             &schema.pool,
@@ -1007,6 +1068,15 @@ async fn healthy_single_org_without_hr_is_complete_in_ops_metrics_and_inventory(
         )
         .await,
         "complete"
+    );
+    assert_eq!(
+        check_coverage(
+            &schema.pool,
+            &workspace,
+            checks[4]["checkId"].as_str().unwrap()
+        )
+        .await,
+        "partial"
     );
 
     // Connector inventory reports complete coverage and a populated lastCompleteRunAt.
@@ -2064,4 +2134,469 @@ async fn overlong_display_name_connects_verifies_and_runs_without_500() {
             .count(),
         256
     );
+}
+
+async fn wait_for_falcon_runs(pool: &PgPool, workspace: &str, expected: i64) {
+    for _ in 0..1000 {
+        if count(
+            pool,
+            "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
+            workspace,
+        )
+        .await
+            >= expected
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the CrowdStrike Falcon run did not record");
+}
+
+async fn seed_falcon_settings(pool: &PgPool, workspace: &str, member: &str) {
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        workspace,
+        crate::crowdstrike_falcon::RULE.id,
+        &crate::crowdstrike_falcon::rules::MAX_DAYS_SINCE_LAST_SEEN,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 7 },
+        },
+        member,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        workspace,
+        crate::crowdstrike_falcon::RULE.id,
+        &crate::crowdstrike_falcon::rules::MAX_COMPUTERS_WITHOUT_SERIAL,
+        SettingChange::Operator {
+            value: SettingValue::Count { count: 0 },
+        },
+        member,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// Verifies both halves of the JumpCloud MDM `device_rosters` contract (IAN-562 Acceptance #2):
+///
+/// 1. A complete JumpCloud MDM run (including an `active: false` sleeping laptop) populates
+///    `device_rosters` under `Provider::Jumpcloud` and feeds CrowdStrike Falcon sensor coverage
+///    cleanly; a subsequent JumpCloud scope failure overwrites JumpCloud's own row with
+///    `complete = false` so no stale complete roster persists.
+/// 2. On a hybrid workspace where another MDM (Kandji) already supplies `device_rosters`, a
+///    JumpCloud identity-only run (HTTP 403 on `/api/systems` OR zero enrolled systems, with no
+///    prior JumpCloud roster) MUST NOT write a JumpCloud row or clobber Kandji's roster read by
+///    CrowdStrike Falcon.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn jumpcloud_mdm_feeds_crowdstrike_falcon_and_identity_only_does_not_clobber_other_mdm() {
+    let pool = database().await;
+    let recent = Utc::now() - ChronoDuration::hours(1);
+
+    // -------------------------------------------------------------------------
+    // Part A: JumpCloud MDM workspace populates device_rosters -> Falcon passes
+    // -------------------------------------------------------------------------
+    {
+        let workspace = access::random_token().unwrap();
+        let fake_jc = FakeJumpCloud::start().await;
+        let fake_falcon = crate::crowdstrike_falcon::test_support::FakeFalcon::start().await;
+        let (_jc_dir, jc_key_file) = write_key_file(SYNTHETIC_API_KEY);
+        let jc_config = Config::fixture(
+            &workspace,
+            fake_jc.origin.clone(),
+            fake_jc.insights_origin.clone(),
+            jc_key_file,
+        );
+        let (_falcon_dir, falcon_secret) = crate::crowdstrike_falcon::test_support::secret_file();
+        let falcon_config = crate::crowdstrike_falcon::Config::fixture(
+            &workspace,
+            fake_falcon.origin.clone(),
+            crate::crowdstrike_falcon::test_support::CLIENT_ID,
+            falcon_secret,
+        );
+        let router = app(&pool, None)
+            .layer(Extension(jc_config))
+            .layer(Extension(falcon_config));
+        let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+        seed_falcon_settings(&pool, &workspace, "priya").await;
+
+        // Include a sleeping laptop (active: false) alongside online systems.
+        let recent_iso = recent.to_rfc3339();
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::ok(json!({
+                "totalCount": 3,
+                "results": [
+                    {
+                        "_id": SYS_MAC_ID,
+                        "hostname": "priya-mbp.northwind.example",
+                        "displayName": "Priya MacBook Pro",
+                        "serialNumber": SYS_MAC_SERIAL,
+                        "os": "Mac OS X",
+                        "version": "15.1",
+                        "active": false,
+                        "lastContact": recent_iso,
+                        "fde": { "active": true, "keyPresent": true }
+                    },
+                    {
+                        "_id": SYS_WIN_ID,
+                        "hostname": "marcus-win.northwind.example",
+                        "displayName": "Marcus ThinkPad",
+                        "serialNumber": SYS_WIN_SERIAL,
+                        "os": "Windows",
+                        "version": "11 Pro",
+                        "active": true,
+                        "lastContact": recent_iso,
+                        "fde": { "active": true, "keyPresent": true }
+                    },
+                    {
+                        "_id": SYS_LINUX_ID,
+                        "hostname": "dev-ubuntu.northwind.example",
+                        "displayName": "Dev Ubuntu",
+                        "serialNumber": SYS_LINUX_SERIAL,
+                        "os": "Ubuntu",
+                        "version": "24.04",
+                        "active": true,
+                        "lastContact": recent_iso
+                    }
+                ]
+            })),
+        );
+
+        let (status, _) = post(
+            &router,
+            "/api/connectors/jumpcloud/connect",
+            &operator,
+            Some(json!({ "orgId": ORG_ID })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK);
+
+        let mut conn = pool.acquire().await.unwrap();
+        let recorded = device_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("complete JumpCloud MDM run must record a shared device roster");
+        assert_eq!(recorded.provider, Provider::Jumpcloud);
+        assert!(recorded.roster.complete);
+        assert_eq!(recorded.roster.devices.len(), 3);
+        assert!(
+            recorded
+                .roster
+                .devices
+                .iter()
+                .any(|d| d.id == SYS_MAC_ID && d.platform == Platform::Macos),
+            "sleeping active:false Mac must be included in device_rosters"
+        );
+        drop(conn);
+
+        // CrowdStrike Falcon reads JumpCloud's roster and passes with rosterSource == "JumpCloud".
+        fake_falcon.set(
+            crate::crowdstrike_falcon::test_support::HOSTS_FIRST_PAGE,
+            vec![crate::crowdstrike_falcon::test_support::Page::ok(
+                crate::crowdstrike_falcon::test_support::hosts_page(
+                    vec![
+                        crate::crowdstrike_falcon::test_support::host(
+                            "aid-jc-mac-1",
+                            Some(SYS_MAC_SERIAL),
+                            Some("priya-mbp.northwind.example"),
+                            Some(recent),
+                        ),
+                        crate::crowdstrike_falcon::test_support::host(
+                            "aid-jc-win-2",
+                            Some(SYS_WIN_SERIAL),
+                            Some("marcus-win.northwind.example"),
+                            Some(recent),
+                        ),
+                        crate::crowdstrike_falcon::test_support::host(
+                            "aid-jc-lnx-3",
+                            Some(SYS_LINUX_SERIAL),
+                            Some("dev-ubuntu.northwind.example"),
+                            Some(recent),
+                        ),
+                    ],
+                    None,
+                    None,
+                    Some(3),
+                    Vec::new(),
+                ),
+            )],
+        );
+        let (status, _) = post(
+            &router,
+            "/api/connectors/crowdstrike-falcon/runs",
+            &operator,
+            Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        wait_for_falcon_runs(&pool, &workspace, 1).await;
+
+        let (_, falcon_conn) = get(&router, "/api/connectors/crowdstrike-falcon", &operator).await;
+        assert_eq!(falcon_conn["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            falcon_conn["latestRun"]["assessment"]["rosterSource"],
+            "JumpCloud"
+        );
+        assert_eq!(falcon_conn["latestRun"]["assessment"]["inScope"], 3);
+        assert_eq!(falcon_conn["latestRun"]["assessment"]["covered"], 3);
+
+        // Subsequent JumpCloud HTTP 403 on /api/systems overwrites JumpCloud's own existing row
+        // with complete = false so no stale complete roster lingers.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::status(StatusCode::FORBIDDEN),
+        );
+        let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let mut conn = pool.acquire().await.unwrap();
+        let degraded = device_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("JumpCloud row must still exist");
+        assert_eq!(degraded.provider, Provider::Jumpcloud);
+        assert!(!degraded.roster.complete);
+        assert!(degraded.roster.devices.is_empty());
+    }
+
+    // -------------------------------------------------------------------------
+    // Part B: Hybrid workspace (Kandji MDM + JumpCloud Identity-only) MUST NOT
+    //         overwrite Kandji's device_rosters row on 403 OR empty /api/systems
+    // -------------------------------------------------------------------------
+    {
+        let workspace = access::random_token().unwrap();
+        let fake_jc = FakeJumpCloud::start().await;
+        let fake_falcon = crate::crowdstrike_falcon::test_support::FakeFalcon::start().await;
+        let (_jc_dir, jc_key_file) = write_key_file(SYNTHETIC_API_KEY);
+        let jc_config = Config::fixture(
+            &workspace,
+            fake_jc.origin.clone(),
+            fake_jc.insights_origin.clone(),
+            jc_key_file,
+        );
+        let (_falcon_dir, falcon_secret) = crate::crowdstrike_falcon::test_support::secret_file();
+        let falcon_config = crate::crowdstrike_falcon::Config::fixture(
+            &workspace,
+            fake_falcon.origin.clone(),
+            crate::crowdstrike_falcon::test_support::CLIENT_ID,
+            falcon_secret,
+        );
+        let router = app(&pool, None)
+            .layer(Extension(jc_config))
+            .layer(Extension(falcon_config));
+        let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+        seed_falcon_settings(&pool, &workspace, "priya").await;
+
+        // Seed an earlier complete Kandji MDM roster in device_rosters.
+        {
+            let mut tx = pool.begin().await.unwrap();
+            let kandji_roster = DeviceRoster {
+                as_of: Utc::now() - ChronoDuration::minutes(5),
+                complete: true,
+                devices: vec![RosterDevice {
+                    id: "kandji-mac-1".to_owned(),
+                    serial_number: Some("C02KANDJIHYB1".to_owned()),
+                    hostname: Some("hybrid-mac.northwind.example".to_owned()),
+                    entra_device_id: None,
+                    platform: Platform::Macos,
+                    source_platform: Some("Mac".to_owned()),
+                }],
+            };
+            device_roster::record(&mut tx, &workspace, Provider::Kandji, &kandji_roster)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        let (status, _) = post(
+            &router,
+            "/api/connectors/jumpcloud/connect",
+            &operator,
+            Some(json!({ "orgId": ORG_ID })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // Subcase B1: Identity-only JumpCloud gets HTTP 403 on /api/systems -> must NOT write
+        // to device_rosters or clobber Kandji's roster.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::status(StatusCode::FORBIDDEN),
+        );
+        let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK);
+
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace,
+            )
+            .await,
+            0,
+            "identity-only JumpCloud (403 on /api/systems) must not create a device_rosters row"
+        );
+
+        // Subcase B2: Identity-only JumpCloud gets 200 OK with empty systems list -> must NOT
+        // write to device_rosters or clobber Kandji's roster.
+        fake_jc.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::ok(json!({ "totalCount": 0, "results": [] })),
+        );
+        let (status, _) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+        assert_eq!(status, StatusCode::OK);
+
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT count(*) FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud'",
+                &workspace,
+            )
+            .await,
+            0,
+            "identity-only JumpCloud (empty /api/systems) must not create a device_rosters row"
+        );
+
+        let mut conn = pool.acquire().await.unwrap();
+        let still_kandji = device_roster::latest(&mut conn, &workspace)
+            .await
+            .unwrap()
+            .expect("Kandji device roster must stay intact");
+        assert_eq!(still_kandji.provider, Provider::Kandji);
+        assert!(still_kandji.roster.complete);
+        assert_eq!(still_kandji.roster.devices.len(), 1);
+        drop(conn);
+
+        // CrowdStrike Falcon still reads Kandji's roster and passes!
+        fake_falcon.set(
+            crate::crowdstrike_falcon::test_support::HOSTS_FIRST_PAGE,
+            vec![crate::crowdstrike_falcon::test_support::Page::ok(
+                crate::crowdstrike_falcon::test_support::hosts_page(
+                    vec![crate::crowdstrike_falcon::test_support::host(
+                        "aid-kandji-hyb-1",
+                        Some("C02KANDJIHYB1"),
+                        Some("hybrid-mac.northwind.example"),
+                        Some(recent),
+                    )],
+                    None,
+                    None,
+                    Some(1),
+                    Vec::new(),
+                ),
+            )],
+        );
+        let (status, _) = post(
+            &router,
+            "/api/connectors/crowdstrike-falcon/runs",
+            &operator,
+            Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        wait_for_falcon_runs(&pool, &workspace, 1).await;
+
+        let (_, falcon_conn) = get(&router, "/api/connectors/crowdstrike-falcon", &operator).await;
+        assert_eq!(falcon_conn["latestRun"]["outcome"], "passed");
+        assert_eq!(
+            falcon_conn["latestRun"]["assessment"]["rosterSource"],
+            "Kandji (Iru)"
+        );
+        assert_eq!(falcon_conn["latestRun"]["assessment"]["covered"], 1);
+    }
+}
+
+/// Historical pre-MDM 4-rule `jumpcloud-receipt@1` rows stored in `jumpcloud_runs` continue to
+/// deserialize cleanly via `GET /api/connectors/jumpcloud`, leave MDM scopes unknown (`null`),
+/// and replay identically offline.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn legacy_four_rule_jumpcloud_run_in_database_reads_and_replays_cleanly() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeJumpCloud::start().await;
+    let (_dir, key_file) = write_key_file(SYNTHETIC_API_KEY);
+    let config = Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        fake.insights_origin.clone(),
+        key_file,
+    );
+    let router = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &router, &workspace, "priya", Role::Operator).await;
+
+    let (status, _) = post(
+        &router,
+        "/api/connectors/jumpcloud/connect",
+        &operator,
+        Some(json!({ "orgId": ORG_ID, "providerId": PROVIDER_ID })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{ran}");
+
+    // Rewrite the stored run row into a genuine pre-MDM 4-rule jumpcloud-receipt@1 payload.
+    let mut legacy_receipt = ran["latestRun"]["receipt"].clone();
+    let inputs_obj = legacy_receipt["inputs"].as_object_mut().unwrap();
+    for key in [
+        "systems",
+        "systemsError",
+        "diskEncryptionVolumes",
+        "diskEncryptionError",
+        "bitlockerVolumes",
+        "bitlockerError",
+        "diskEncryptionSettings",
+    ] {
+        inputs_obj.remove(key);
+    }
+    let assessment_obj = legacy_receipt["assessment"].as_object_mut().unwrap();
+    assessment_obj.remove("diskEncryption");
+    assessment_obj.remove("diskEncryptionDetail");
+    let legacy_checks: Vec<Value> = ran["latestRun"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .take(4)
+        .cloned()
+        .collect();
+
+    sqlx::query(
+        "UPDATE jumpcloud_runs SET checks = $2, receipt = $3 WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .bind(sqlx::types::Json(legacy_checks))
+    .bind(sqlx::types::Json(legacy_receipt))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, view) = get(&router, "/api/connectors/jumpcloud", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["latestRun"]["checks"].as_array().unwrap().len(), 4);
+    assert!(view["latestRun"]["receipt"]["assessment"].get("diskEncryption").is_none());
+    assert!(view["latestRun"]["receipt"]["assessment"].get("diskEncryptionDetail").is_none());
+
+    let scopes = view["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 6);
+    for mdm_scope in ["systems.readonly", "systeminsights.readonly"] {
+        let entry = scopes.iter().find(|s| s["scope"] == mdm_scope).unwrap();
+        assert_eq!(
+            entry["granted"],
+            Value::Null,
+            "legacy 4-rule run must leave {mdm_scope} unknown (null)"
+        );
+    }
+
+    let decoded: Receipt =
+        serde_json::from_value(view["latestRun"]["receipt"].clone()).unwrap();
+    assert_eq!(decoded.replay(&workspace), Some(decoded.assessment.clone()));
 }

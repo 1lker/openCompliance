@@ -1,4 +1,4 @@
-//! Runs the four JumpCloud critical tests on schedule and on operator demand, keeping every
+//! Runs the five JumpCloud critical tests on schedule and on operator demand, keeping every
 //! network call outside database transactions and refusing to record if the connection changed
 //! or was disconnected while JumpCloud answered.
 
@@ -14,7 +14,7 @@ use super::{
     client::ApiKey,
     rules::{
         self, DIRECTORY_INSIGHTS_SCOPE, Inputs, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
-        RecordedRoster, SourceError, USERS_SCOPE,
+        RecordedRoster, SYSTEM_INSIGHTS_SCOPE, SYSTEMS_SCOPE, SourceError, USERS_SCOPE,
     },
     store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
@@ -26,7 +26,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as checks,
     },
-    connector_inventory, hr_roster,
+    connector_inventory, device_roster, hr_roster,
     test_settings::{self, Settings},
 };
 
@@ -96,6 +96,9 @@ pub(crate) fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthCha
         inputs.administrators_error,
         inputs.users_error,
         inputs.insights_error,
+        inputs.systems_error,
+        inputs.disk_encryption_error,
+        inputs.bitlocker_error,
     ];
     if errors.contains(&Some(SourceError::Authentication)) {
         return HealthChange {
@@ -134,6 +137,9 @@ pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
         && inputs.users_error.is_none()
         && inputs.insights_event_count.is_some()
         && inputs.insights_error.is_none()
+        && inputs.systems_error.is_none()
+        && inputs.disk_encryption_error.is_none()
+        && inputs.bitlocker_error.is_none()
 }
 
 /// Performs all read-only JumpCloud calls for one run, with no database transaction open.
@@ -148,6 +154,7 @@ pub(crate) async fn observe(
     roster: Option<RecordedRoster>,
     users_mfa_settings: Settings,
     leavers_settings: Settings,
+    disk_encryption_settings: Settings,
     deadline: Instant,
 ) -> Observed {
     let started_at = Utc::now();
@@ -170,6 +177,13 @@ pub(crate) async fn observe(
         hr_roster: roster,
         users_mfa_settings: users_mfa_settings.into_vec(),
         leavers_settings: leavers_settings.into_vec(),
+        systems: Vec::new(),
+        systems_error: None,
+        disk_encryption_volumes: Vec::new(),
+        disk_encryption_error: None,
+        bitlocker_volumes: Vec::new(),
+        bitlocker_error: None,
+        disk_encryption_settings: disk_encryption_settings.into_vec(),
     };
 
     let failure = match api_key {
@@ -180,6 +194,9 @@ pub(crate) async fn observe(
             }
             inputs.users_error = Some(SourceError::Authentication);
             inputs.insights_error = Some(SourceError::Authentication);
+            inputs.systems_error = Some(SourceError::Authentication);
+            inputs.disk_encryption_error = Some(SourceError::Authentication);
+            inputs.bitlocker_error = Some(SourceError::Authentication);
             Some(Failure::KeyUnreadable)
         }
         Some(key) => {
@@ -201,6 +218,9 @@ pub(crate) async fn observe(
                     }
                     inputs.users_error = Some(SourceError::Authentication);
                     inputs.insights_error = Some(SourceError::Authentication);
+                    inputs.systems_error = Some(SourceError::Authentication);
+                    inputs.disk_encryption_error = Some(SourceError::Authentication);
+                    inputs.bitlocker_error = Some(SourceError::Authentication);
                     inputs.observed_at = Utc::now().max(started_at);
                     let health = run_health(&inputs, Some(Failure::KeyRefused));
                     return Observed {
@@ -252,23 +272,63 @@ pub(crate) async fn observe(
             inputs.insights_event_count = probe.event_count;
             inputs.insights_error = probe.error;
 
+            let systems = config
+                .jumpcloud()
+                .list_systems(&key, org_header, deadline)
+                .await;
+            if systems.error == Some(SourceError::ScopeDenied) {
+                inputs.missing_scopes.push(SYSTEMS_SCOPE.to_owned());
+            }
+            inputs.systems = systems.items;
+            inputs.systems_error = systems.error;
+
+            let disk_encryption = config
+                .jumpcloud()
+                .list_system_insights_disk_encryption(&key, org_header, deadline)
+                .await;
+            if disk_encryption.error == Some(SourceError::ScopeDenied) {
+                inputs
+                    .missing_scopes
+                    .push(SYSTEM_INSIGHTS_SCOPE.to_owned());
+            }
+            inputs.disk_encryption_volumes = disk_encryption.items;
+            inputs.disk_encryption_error = disk_encryption.error;
+
+            let bitlocker = config
+                .jumpcloud()
+                .list_system_insights_bitlocker(&key, org_header, deadline)
+                .await;
+            if bitlocker.error == Some(SourceError::ScopeDenied) {
+                inputs
+                    .missing_scopes
+                    .push(SYSTEM_INSIGHTS_SCOPE.to_owned());
+            }
+            inputs.bitlocker_volumes = bitlocker.items;
+            inputs.bitlocker_error = bitlocker.error;
+
             inputs.missing_scopes.sort();
             inputs.missing_scopes.dedup();
 
             // Check whether every applicable call failed with Authentication or Unavailable and
-            // read nothing. On provider (MSP) connections `list_provider_administrators` counts
-            // alongside the other three endpoints, matching `run_health` and `run_complete`.
+            // read nothing. All endpoints count alongside organisation/users/insights, matching
+            // `run_health` and `run_complete`.
             let observed_any = inputs.organization.is_some()
                 || !inputs.users.is_empty()
                 || inputs
                     .administrators
                     .as_ref()
                     .is_some_and(|list| !list.is_empty())
-                || inputs.insights_event_count.is_some();
+                || inputs.insights_event_count.is_some()
+                || !inputs.systems.is_empty()
+                || !inputs.disk_encryption_volumes.is_empty()
+                || !inputs.bitlocker_volumes.is_empty();
             let mut all_errors = vec![
                 inputs.organization_error,
                 inputs.users_error,
                 inputs.insights_error,
+                inputs.systems_error,
+                inputs.disk_encryption_error,
+                inputs.bitlocker_error,
             ];
             if provider_id.is_some() {
                 all_errors.push(inputs.administrators_error);
@@ -305,6 +365,7 @@ struct ClaimContext {
     roster: Option<RecordedRoster>,
     users_mfa_settings: Settings,
     leavers_settings: Settings,
+    disk_encryption_settings: Settings,
 }
 
 async fn load_context(
@@ -319,11 +380,18 @@ async fn load_context(
         test_settings::resolve(&mut *connection, workspace, &rules::USERS_MFA_PARAMETERS).await?;
     let leavers_settings =
         test_settings::resolve(&mut *connection, workspace, &rules::LEAVERS_PARAMETERS).await?;
+    let disk_encryption_settings = test_settings::resolve(
+        &mut *connection,
+        workspace,
+        &rules::DISK_ENCRYPTION_PARAMETERS,
+    )
+    .await?;
     Ok(ClaimContext {
         claimed,
         roster,
         users_mfa_settings,
         leavers_settings,
+        disk_encryption_settings,
     })
 }
 
@@ -333,6 +401,7 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
         roster,
         users_mfa_settings,
         leavers_settings,
+        disk_encryption_settings,
     } = context;
     let administrators_error = claimed
         .provider_id
@@ -356,6 +425,13 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
         hr_roster: roster,
         users_mfa_settings: users_mfa_settings.into_vec(),
         leavers_settings: leavers_settings.into_vec(),
+        systems: Vec::new(),
+        systems_error: Some(SourceError::Unavailable),
+        disk_encryption_volumes: Vec::new(),
+        disk_encryption_error: Some(SourceError::Unavailable),
+        bitlocker_volumes: Vec::new(),
+        bitlocker_error: Some(SourceError::Unavailable),
+        disk_encryption_settings: disk_encryption_settings.into_vec(),
     };
     let failure = Some(Failure::Unavailable);
     let health = run_health(&inputs, failure);
@@ -367,9 +443,10 @@ fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Obser
     }
 }
 
-/// Runs a claimed JumpCloud observation pass under the lease deadline, records all four checks,
-/// health transitions, and the run receipt if `context.claimed.claim_fence` is still current, and
-/// releases only this claim's lease however the run finishes.
+/// Runs a claimed JumpCloud observation pass under the lease deadline, records all five checks,
+/// updates `device_rosters` when guarded, records health transitions and the run receipt if
+/// `context.claimed.claim_fence` is still current, and releases only this claim's lease however
+/// the run finishes.
 async fn execute_claimed(
     pool: &PgPool,
     config: &Config,
@@ -414,14 +491,14 @@ async fn run_claimed_body(
             context.roster.clone(),
             context.users_mfa_settings.clone(),
             context.leavers_settings.clone(),
+            context.disk_encryption_settings.clone(),
             deadline,
         ),
     )
     .await;
     let observed = timed.unwrap_or_else(|_| timed_out_observed(context, started_at));
 
-    let results = rules::evaluate_all(workspace, &observed.inputs);
-    let assessment = rules::assessment_from_results(&results);
+    let (results, assessment) = rules::evaluate_run(workspace, &observed.inputs);
     let complete = run_complete(&observed.inputs, observed.failure);
     let receipt = Receipt {
         receipt_version: rules::RECEIPT_VERSION.to_owned(),
@@ -468,6 +545,17 @@ async fn run_claimed_body(
             description: result.description().to_owned(),
         });
     }
+    // Guarded shared device_rosters write: identity-only JumpCloud workspaces (HTTP 403 on
+    // `/api/systems` or zero enrolled systems, with no prior JumpCloud roster) never clobber
+    // another MDM's device roster read by EDR sensor-coverage checks. Once JumpCloud has recorded
+    // a roster for the workspace, later runs always overwrite it (including `complete = false` on
+    // error) so stale complete rosters never persist.
+    let roster = rules::device_roster(&receipt.inputs);
+    if (roster.complete && !roster.devices.is_empty())
+        || store::has_device_roster(&mut tx, workspace).await?
+    {
+        device_roster::record(&mut tx, workspace, Provider::Jumpcloud, &roster).await?;
+    }
     health::record_change(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
     store::record_run(
         &mut tx,
@@ -494,8 +582,8 @@ async fn run_claimed_body(
     Ok(recorded)
 }
 
-/// Claims the connection lease, reads JumpCloud once for `config.workspace()`, records all four
-/// checks, connection health, and the run receipt, and returns the four recorded test results.
+/// Claims the connection lease, reads JumpCloud once for `config.workspace()`, records all five
+/// checks, connection health, and the run receipt, and returns the five recorded test results.
 /// Refuses to record if the connection was disconnected, replaced, or superseded while JumpCloud
 /// answered.
 pub(crate) async fn run_tests(

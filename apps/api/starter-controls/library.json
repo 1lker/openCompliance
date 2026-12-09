@@ -3573,7 +3573,8 @@
         "microsoft-intune.defender-protection-state@2",
         "jamf-pro.filevault-enabled@1",
         "jamf-pro.antimalware-installed@1",
-        "kandji.filevault-enabled@1"
+        "kandji.filevault-enabled@1",
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {
@@ -4705,7 +4706,8 @@
         "mongodb-atlas-cmk-private-networking@1",
         "microsoft-intune.disk-encryption@1",
         "jamf-pro.filevault-enabled@1",
-        "kandji.filevault-enabled@1"
+        "kandji.filevault-enabled@1",
+        "jumpcloud.disk-encryption@1"
       ],
       "mappings": [
         {

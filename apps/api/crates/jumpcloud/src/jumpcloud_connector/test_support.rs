@@ -17,7 +17,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use chrono::DateTime;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{net::TcpListener, sync::Notify};
@@ -26,6 +26,12 @@ use url::Url;
 pub const ORG_ID: &str = "5f1a2b3c4d5e6f7a8b9c0d1e";
 pub const ORG_NAME: &str = "Northwind Labs";
 pub const PROVIDER_ID: &str = "prov-northwind-001";
+pub const SYS_MAC_ID: &str = "sys-mac-001";
+pub const SYS_MAC_SERIAL: &str = "C02JCMAC001";
+pub const SYS_WIN_ID: &str = "sys-win-002";
+pub const SYS_WIN_SERIAL: &str = "WINJC002";
+pub const SYS_LINUX_ID: &str = "sys-linux-003";
+pub const SYS_LINUX_SERIAL: &str = "LNXJC003";
 /// Synthetic API key placeholder written only to a temporary server key file in tests (never a
 /// live credential, and tests assert this string never appears in logs, responses, receipts or
 /// database plaintext).
@@ -312,6 +318,89 @@ impl FakeJumpCloud {
             "/insights/directory/v1/events/count",
             Reply::ok(json!({ "count": 2 })),
         );
+        let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+        self.set(
+            "/api/systems?limit=100&skip=0&sort=_id",
+            Reply::ok(json!({
+                "totalCount": 3,
+                "results": [
+                    {
+                        "_id": SYS_MAC_ID,
+                        "hostname": "priya-mbp.northwind.example",
+                        "displayName": "Priya MacBook Pro",
+                        "serialNumber": SYS_MAC_SERIAL,
+                        "os": "Mac OS X",
+                        "version": "15.1",
+                        "osVersionDetail": { "osName": "macOS", "version": "15.1" },
+                        "active": true,
+                        "lastContact": recent,
+                        "fde": { "active": true, "keyPresent": true }
+                    },
+                    {
+                        "_id": SYS_WIN_ID,
+                        "hostname": "marcus-win.northwind.example",
+                        "displayName": "Marcus ThinkPad",
+                        "serialNumber": SYS_WIN_SERIAL,
+                        "os": "Windows",
+                        "version": "11 Pro",
+                        "osVersionDetail": { "osName": "Windows 11", "version": "24H2" },
+                        "active": true,
+                        "lastContact": recent,
+                        "fde": { "active": true, "keyPresent": true }
+                    },
+                    {
+                        "_id": SYS_LINUX_ID,
+                        "hostname": "dev-ubuntu.northwind.example",
+                        "displayName": "Dev Ubuntu Workstation",
+                        "serialNumber": SYS_LINUX_SERIAL,
+                        "os": "Ubuntu",
+                        "version": "24.04",
+                        "osVersionDetail": { "osName": "Ubuntu", "version": "24.04" },
+                        "active": true,
+                        "lastContact": recent
+                    }
+                ]
+            })),
+        );
+        self.set(
+            "/api/v2/systeminsights/disk_encryption?limit=100&skip=0&sort=system_id",
+            Reply::ok(json!([
+                {
+                    "system_id": SYS_MAC_ID,
+                    "encrypted": 1,
+                    "encryption_status": "encrypted",
+                    "name": "/dev/disk3s5",
+                    "type": "APFS Encryption",
+                    "uuid": "uuid-mac-data-001",
+                    "collection_time": recent
+                },
+                {
+                    "system_id": SYS_LINUX_ID,
+                    "encrypted": 1,
+                    "encryption_status": "encrypted",
+                    "name": "/dev/mapper/ubuntu--vg-root",
+                    "type": "LUKS",
+                    "uuid": "uuid-linux-root-003",
+                    "collection_time": recent
+                }
+            ])),
+        );
+        self.set(
+            "/api/v2/systeminsights/bitlocker_info?limit=100&skip=0&sort=system_id",
+            Reply::ok(json!([
+                {
+                    "system_id": SYS_WIN_ID,
+                    "device_id": "\\\\?\\Volume{00000000-0000-0000-0000-000000000002}\\",
+                    "persistent_volume_id": "vol-win-c-002",
+                    "drive_letter": "C:",
+                    "protection_status": 1,
+                    "conversion_status": 1,
+                    "percentage_encrypted": 100,
+                    "encryption_method": "XTS_AES_256",
+                    "collection_time": recent
+                }
+            ])),
+        );
     }
 
     pub fn set(&self, path_and_query: &str, reply: Reply) {
@@ -399,6 +488,9 @@ fn is_provider_admins_path(path: &str) -> bool {
 fn is_org_scoped_path(path: &str) -> bool {
     path.starts_with("/api/organizations/")
         || path == "/api/systemusers"
+        || path == "/api/systems"
+        || path == "/api/v2/systeminsights/disk_encryption"
+        || path == "/api/v2/systeminsights/bitlocker_info"
         || path == "/insights/directory/v1/events/count"
 }
 

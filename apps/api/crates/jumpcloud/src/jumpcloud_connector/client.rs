@@ -15,13 +15,17 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDateTime, Utc};
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, DeserializeOwned},
+};
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{
-    Administrator, DirectoryInsightsPremium, DirectoryInsightsStatus, MfaEnrollment, Organization,
-    SourceError, SystemUser, UserMfa,
+    Administrator, BitlockerVolume, DirectoryInsightsPremium, DirectoryInsightsStatus,
+    DiskEncryptionVolume, ManagedSystem, MfaEnrollment, Organization, SourceError, SystemFde,
+    SystemUser, UserMfa,
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
@@ -387,6 +391,126 @@ struct RawMfaEnrollment {
     jc_go_status: Option<String>,
 }
 
+fn trimmed(value: Option<String>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
+/// `None` and rejecting malformed strings or unexpected JSON types cleanly.
+fn deserialize_optional_timestamp<'de, D>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = Option::<String>::deserialize(deserializer)?;
+    let Some(text) = raw else {
+        return Ok(None);
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    DateTime::parse_from_rfc3339(trimmed)
+        .map(|dt| Some(dt.with_timezone(&Utc)))
+        .map_err(de::Error::custom)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSystemsPage {
+    #[serde(default)]
+    total_count: Option<usize>,
+    results: Vec<RawSystem>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSystem {
+    #[serde(default, rename = "_id")]
+    underscore_id: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    hostname: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    serial_number: Option<String>,
+    #[serde(default)]
+    os: Option<String>,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    os_version_detail: Option<RawOsVersionDetail>,
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_optional_timestamp")]
+    last_contact: Option<DateTime<Utc>>,
+    #[serde(default)]
+    fde: Option<RawSystemFde>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawOsVersionDetail {
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    os_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSystemFde {
+    #[serde(default)]
+    active: Option<bool>,
+    #[serde(default)]
+    key_present: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct RawDiskEncryptionRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    encrypted: Option<i64>,
+    #[serde(default)]
+    encryption_status: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, rename = "type")]
+    volume_type: Option<String>,
+    #[serde(default)]
+    uuid: Option<String>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawBitlockerRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    device_id: Option<String>,
+    #[serde(default)]
+    persistent_volume_id: Option<String>,
+    #[serde(default)]
+    drive_letter: Option<String>,
+    #[serde(default)]
+    protection_status: Option<i64>,
+    #[serde(default)]
+    conversion_status: Option<i64>,
+    #[serde(default)]
+    percentage_encrypted: Option<i64>,
+    #[serde(default)]
+    encryption_method: Option<String>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
 /// Minimal request body for `POST /insights/directory/v1/events/count`
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
 /// `operationId: directoryInsights_eventsCountPost`, `#/components/schemas/EventServiceTimeQuery`:
@@ -432,7 +556,7 @@ fn classify_status(status: StatusCode, headers: &header::HeaderMap) -> Refusal {
     match status {
         // 401 Unauthorized: invalid, revoked or reset API key — NEVER a missing permission.
         StatusCode::UNAUTHORIZED => Refusal::from(SourceError::Authentication),
-        // 402 Payment Required: Directory Insights is not enabled for the organisation.
+        // 402 Payment Required: Directory Insights or System Insights is not enabled on the plan.
         StatusCode::PAYMENT_REQUIRED => Refusal::from(SourceError::PaymentRequired),
         // 403 Forbidden: missing read-only scope (or Command Runner role on Directory Insights).
         StatusCode::FORBIDDEN => Refusal::from(SourceError::ScopeDenied),
@@ -1035,6 +1159,360 @@ impl JumpCloud {
                 event_count: None,
                 error: Some(error),
             },
+        }
+    }
+
+    /// Lists all managed systems (`GET /api/systems`, scope `systems.readonly`; documented max
+    /// `limit = 100` via `trait_limit_limit`), paging with `skip` and `sort=_id`. Sends `x-org-id`
+    /// when configured for MSP tenants. Never requests recovery-key endpoints.
+    pub(crate) async fn list_systems(
+        &self,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Listing<ManagedSystem> {
+        let mut items = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut expected_total: Option<usize> = None;
+        let mut skip: usize = 0;
+        loop {
+            if Instant::now() >= deadline {
+                return Listing {
+                    items,
+                    error: Some(if skip > 0 {
+                        SourceError::PaginationGap
+                    } else {
+                        SourceError::Unavailable
+                    }),
+                };
+            }
+            let Ok(mut url) = self.api_origin.join("api/systems") else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::Unavailable),
+                };
+            };
+            url.query_pairs_mut()
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "_id");
+            let page: RawSystemsPage = match self
+                .get_with_retry(url, api_key, org_header, deadline)
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => {
+                    let error = if skip > 0
+                        && !matches!(
+                            error,
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::PaymentRequired
+                                | SourceError::RateLimited
+                        ) {
+                        SourceError::PaginationGap
+                    } else {
+                        error
+                    };
+                    return Listing {
+                        items,
+                        error: Some(error),
+                    };
+                }
+            };
+            if let Some(total) = page.total_count {
+                expected_total = Some(expected_total.map_or(total, |prev| prev.max(total)));
+            }
+            let count = page.results.len();
+            let mut added = 0_usize;
+            for raw in page.results {
+                let Ok(id) = resolve_record_id(raw.underscore_id, raw.id) else {
+                    return Listing {
+                        items,
+                        error: Some(if skip > 0 {
+                            SourceError::PaginationGap
+                        } else {
+                            SourceError::InvalidResponse
+                        }),
+                    };
+                };
+                if seen.insert(id.clone()) {
+                    let os_detail_name = raw
+                        .os_version_detail
+                        .as_ref()
+                        .and_then(|detail| trimmed(detail.os_name.clone()));
+                    let os_detail_version = raw
+                        .os_version_detail
+                        .as_ref()
+                        .and_then(|detail| trimmed(detail.version.clone()));
+                    items.push(ManagedSystem {
+                        id,
+                        hostname: trimmed(raw.hostname),
+                        display_name: trimmed(raw.display_name),
+                        serial_number: trimmed(raw.serial_number),
+                        os: trimmed(raw.os).or(os_detail_name),
+                        os_version: os_detail_version.or_else(|| trimmed(raw.version)),
+                        active: raw.active,
+                        last_contact: raw.last_contact,
+                        fde: raw.fde.map(|fde| SystemFde {
+                            active: fde.active,
+                            key_present: fde.key_present,
+                        }),
+                    });
+                    added += 1;
+                }
+            }
+            if count < MAX_PAGE_LIMIT {
+                if expected_total.is_some_and(|total| seen.len() < total) {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
+                return Listing { items, error: None };
+            }
+            if added == 0 {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            }
+            let Some(next_skip) = skip.checked_add(count) else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            };
+            skip = next_skip;
+        }
+    }
+
+    /// Lists System Insights disk encryption rows for macOS and Linux
+    /// (`GET /api/v2/systeminsights/disk_encryption`, scope `systeminsights.readonly`; returns a
+    /// raw JSON array, documented max `limit = 100`). Sends `x-org-id` when configured for MSP
+    /// tenants and deduplicates multi-volume systems by `(system_id, name, uuid)`.
+    /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
+    pub(crate) async fn list_system_insights_disk_encryption(
+        &self,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Listing<DiskEncryptionVolume> {
+        let mut items = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut skip: usize = 0;
+        loop {
+            if Instant::now() >= deadline {
+                return Listing {
+                    items,
+                    error: Some(if skip > 0 {
+                        SourceError::PaginationGap
+                    } else {
+                        SourceError::Unavailable
+                    }),
+                };
+            }
+            let Ok(mut url) = self
+                .api_origin
+                .join("api/v2/systeminsights/disk_encryption")
+            else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::Unavailable),
+                };
+            };
+            url.query_pairs_mut()
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "system_id");
+            let page: Vec<RawDiskEncryptionRow> = match self
+                .get_with_retry(url, api_key, org_header, deadline)
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => {
+                    let error = if skip > 0
+                        && !matches!(
+                            error,
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::PaymentRequired
+                                | SourceError::RateLimited
+                        ) {
+                        SourceError::PaginationGap
+                    } else {
+                        error
+                    };
+                    return Listing {
+                        items,
+                        error: Some(error),
+                    };
+                }
+            };
+            let count = page.len();
+            let mut added = 0_usize;
+            for raw in page {
+                let Some(system_id) = raw.system_id.filter(|id| valid_jumpcloud_id(id)) else {
+                    return Listing {
+                        items,
+                        error: Some(if skip > 0 {
+                            SourceError::PaginationGap
+                        } else {
+                            SourceError::InvalidResponse
+                        }),
+                    };
+                };
+                let name = trimmed(raw.name);
+                let uuid = trimmed(raw.uuid);
+                let key = (system_id.clone(), name.clone(), uuid.clone());
+                if seen.insert(key) {
+                    items.push(DiskEncryptionVolume {
+                        system_id,
+                        encrypted: raw.encrypted,
+                        encryption_status: trimmed(raw.encryption_status),
+                        name,
+                        volume_type: trimmed(raw.volume_type),
+                        uuid,
+                        collection_time: trimmed(raw.collection_time),
+                    });
+                    added += 1;
+                }
+            }
+            if count < MAX_PAGE_LIMIT {
+                return Listing { items, error: None };
+            }
+            if added == 0 {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            }
+            let Some(next_skip) = skip.checked_add(count) else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            };
+            skip = next_skip;
+        }
+    }
+
+    /// Lists System Insights BitLocker rows for Windows
+    /// (`GET /api/v2/systeminsights/bitlocker_info`, scope `systeminsights.readonly`; returns a
+    /// raw JSON array, documented max `limit = 100`). Sends `x-org-id` when configured for MSP
+    /// tenants and deduplicates multi-volume systems by
+    /// `(system_id, device_id, drive_letter, persistent_volume_id)`.
+    /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
+    pub(crate) async fn list_system_insights_bitlocker(
+        &self,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Listing<BitlockerVolume> {
+        let mut items = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut skip: usize = 0;
+        loop {
+            if Instant::now() >= deadline {
+                return Listing {
+                    items,
+                    error: Some(if skip > 0 {
+                        SourceError::PaginationGap
+                    } else {
+                        SourceError::Unavailable
+                    }),
+                };
+            }
+            let Ok(mut url) = self
+                .api_origin
+                .join("api/v2/systeminsights/bitlocker_info")
+            else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::Unavailable),
+                };
+            };
+            url.query_pairs_mut()
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
+                .append_pair("skip", &skip.to_string())
+                .append_pair("sort", "system_id");
+            let page: Vec<RawBitlockerRow> = match self
+                .get_with_retry(url, api_key, org_header, deadline)
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => {
+                    let error = if skip > 0
+                        && !matches!(
+                            error,
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::PaymentRequired
+                                | SourceError::RateLimited
+                        ) {
+                        SourceError::PaginationGap
+                    } else {
+                        error
+                    };
+                    return Listing {
+                        items,
+                        error: Some(error),
+                    };
+                }
+            };
+            let count = page.len();
+            let mut added = 0_usize;
+            for raw in page {
+                let Some(system_id) = raw.system_id.filter(|id| valid_jumpcloud_id(id)) else {
+                    return Listing {
+                        items,
+                        error: Some(if skip > 0 {
+                            SourceError::PaginationGap
+                        } else {
+                            SourceError::InvalidResponse
+                        }),
+                    };
+                };
+                let device_id = trimmed(raw.device_id);
+                let drive_letter = trimmed(raw.drive_letter);
+                let persistent_volume_id = trimmed(raw.persistent_volume_id);
+                let key = (
+                    system_id.clone(),
+                    device_id.clone(),
+                    drive_letter.clone(),
+                    persistent_volume_id.clone(),
+                );
+                if seen.insert(key) {
+                    items.push(BitlockerVolume {
+                        system_id,
+                        device_id,
+                        persistent_volume_id,
+                        drive_letter,
+                        protection_status: raw.protection_status,
+                        conversion_status: raw.conversion_status,
+                        percentage_encrypted: raw.percentage_encrypted,
+                        encryption_method: trimmed(raw.encryption_method),
+                        collection_time: trimmed(raw.collection_time),
+                    });
+                    added += 1;
+                }
+            }
+            if count < MAX_PAGE_LIMIT {
+                return Listing { items, error: None };
+            }
+            if added == 0 {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            }
+            let Some(next_skip) = skip.checked_add(count) else {
+                return Listing {
+                    items,
+                    error: Some(SourceError::PaginationGap),
+                };
+            };
+            skip = next_skip;
         }
     }
 }

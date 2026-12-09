@@ -388,6 +388,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     jumpcloud_connector::rules::CATALOG[1],
     jumpcloud_connector::rules::CATALOG[2],
     jumpcloud_connector::rules::CATALOG[3],
+    jumpcloud_connector::rules::CATALOG[4],
     supabase::CATALOG[0],
     supabase::CATALOG[1],
     supabase::CATALOG[2],

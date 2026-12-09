@@ -448,3 +448,20 @@ pub(crate) async fn latest_run(
     .fetch_optional(connection)
     .await
 }
+
+/// Returns whether `workspace` already has a JumpCloud row in `device_rosters`.
+///
+/// Used so JumpCloud identity-only workspaces (HTTP 403 on `/api/systems` or zero enrolled
+/// systems) do not clobber another MDM's device roster, while workspaces where JumpCloud has
+/// previously recorded a roster still overwrite stale data on later failures or scope loss.
+pub(crate) async fn has_device_roster(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM device_rosters WHERE workspace_id = $1 AND provider = 'jumpcloud')",
+    )
+    .bind(workspace)
+    .fetch_one(connection)
+    .await
+}

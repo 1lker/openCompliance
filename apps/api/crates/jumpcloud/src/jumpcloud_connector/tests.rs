@@ -18,17 +18,20 @@ use super::{
         INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id,
     },
     rules::{
-        self, ADMIN_MFA, Administrator, CATALOG, DIRECTORY_INSIGHTS_ENABLED,
-        DIRECTORY_INSIGHTS_SCOPE, DirectoryInsightsPremium, DirectoryInsightsStatus,
-        EXCLUDED_ACCOUNTS, Inputs, JUDGES, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS,
-        LEAVERS_SUSPENDED, MfaEnrollment, ORGANIZATIONS_SCOPE, Organization, Outcome,
-        PROVIDERS_SCOPE, RULES, Receipt, RecordedRoster, SourceError, SystemUser,
-        USERS_MFA_CONFIGURED, USERS_MFA_CONFIGURED_V1, USERS_MFA_PARAMETERS, USERS_SCOPE, UserMfa,
-        V1_RULES,
+        self, ADMIN_MFA, Administrator, BitlockerVolume, CATALOG, DIRECTORY_INSIGHTS_ENABLED,
+        DIRECTORY_INSIGHTS_SCOPE, DISK_ENCRYPTION, DISK_ENCRYPTION_PARAMETERS,
+        DirectoryInsightsPremium, DirectoryInsightsStatus, DiskEncryptionStanding,
+        DiskEncryptionVolume, EXCLUDED_ACCOUNTS, EXCLUDED_SYSTEM_IDS, Inputs, JUDGES,
+        LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, LEAVERS_SUSPENDED, MAX_DAYS_SINCE_LAST_CHECKIN,
+        ManagedSystem, MfaEnrollment, ORGANIZATIONS_SCOPE, Organization, Outcome, PROVIDERS_SCOPE,
+        RULES, Receipt, RecordedRoster, SYSTEM_INSIGHTS_SCOPE, SYSTEMS_SCOPE, SourceError,
+        SystemFde, SystemUser, USERS_MFA_CONFIGURED, USERS_MFA_CONFIGURED_V1, USERS_MFA_PARAMETERS,
+        USERS_SCOPE, UserMfa, V1_RULES,
     },
     schedule, store,
     test_support::{
-        FakeJumpCloud, ORG_ID, ORG_NAME, PROVIDER_ID, Reply, SYNTHETIC_API_KEY, write_key_file,
+        FakeJumpCloud, ORG_ID, ORG_NAME, PROVIDER_ID, Reply, SYNTHETIC_API_KEY, SYS_LINUX_ID,
+        SYS_LINUX_SERIAL, SYS_MAC_ID, SYS_MAC_SERIAL, SYS_WIN_ID, SYS_WIN_SERIAL, write_key_file,
     },
 };
 use crate::{
@@ -38,6 +41,7 @@ use crate::{
         health::{HealthChange, HealthState},
         portable,
     },
+    device_roster::Platform,
     hr_roster::{Person, Roster, Status},
     server_secret::EncryptionSecret,
     test_settings::{Settings, Value},
@@ -147,10 +151,75 @@ fn roster(complete: bool, people: Vec<Person>) -> RecordedRoster {
     }
 }
 
+fn managed_system(
+    id: &str,
+    os: Option<&str>,
+    serial: Option<&str>,
+    active: Option<bool>,
+    last_contact: Option<DateTime<Utc>>,
+    fde: Option<SystemFde>,
+) -> ManagedSystem {
+    ManagedSystem {
+        id: id.to_owned(),
+        hostname: Some(format!("{id}.northwind.example")),
+        display_name: Some(format!("Device {id}")),
+        serial_number: serial.map(str::to_owned),
+        os: os.map(str::to_owned),
+        os_version: Some("1.0".to_owned()),
+        active,
+        last_contact,
+        fde,
+    }
+}
+
+fn de_volume(
+    system_id: &str,
+    name: &str,
+    uuid: &str,
+    encrypted: Option<i64>,
+    status: Option<&str>,
+) -> DiskEncryptionVolume {
+    DiskEncryptionVolume {
+        system_id: system_id.to_owned(),
+        encrypted,
+        encryption_status: status.map(str::to_owned),
+        name: Some(name.to_owned()),
+        volume_type: Some("APFS Encryption".to_owned()),
+        uuid: Some(uuid.to_owned()),
+        collection_time: Some("2026-12-07T09:30:00Z".to_owned()),
+    }
+}
+
+fn bitlocker_volume(
+    system_id: &str,
+    drive_letter: Option<&str>,
+    protection_status: Option<i64>,
+    conversion_status: Option<i64>,
+) -> BitlockerVolume {
+    BitlockerVolume {
+        system_id: system_id.to_owned(),
+        device_id: Some(format!("dev-{system_id}")),
+        persistent_volume_id: Some(format!(
+            "vol-{system_id}-{}",
+            drive_letter.unwrap_or("none")
+        )),
+        drive_letter: drive_letter.map(str::to_owned),
+        protection_status,
+        conversion_status,
+        percentage_encrypted: Some(100),
+        encryption_method: Some("XTS_AES_256".to_owned()),
+        collection_time: Some("2026-12-07T09:30:00Z".to_owned()),
+    }
+}
+
 fn passing_provider_inputs() -> Inputs {
     let observed_at = fixed_time("2026-12-07T10:00:00Z");
+    let recent_contact = fixed_time("2026-12-07T09:00:00Z");
     let leavers_settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
         .with(LEAVER_GRACE_DAYS.key, Value::Days { days: 1 })
+        .into_vec();
+    let disk_encryption_settings = Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
+        .with(MAX_DAYS_SINCE_LAST_CHECKIN.key, Value::Days { days: 7 })
         .into_vec();
     Inputs {
         org_id: ORG_ID.to_owned(),
@@ -239,6 +308,59 @@ fn passing_provider_inputs() -> Inputs {
         )),
         users_mfa_settings: Settings::defaults(USERS_MFA_PARAMETERS.parameters).into_vec(),
         leavers_settings,
+        systems: vec![
+            managed_system(
+                SYS_MAC_ID,
+                Some("Mac OS X"),
+                Some(SYS_MAC_SERIAL),
+                Some(true),
+                Some(recent_contact),
+                Some(SystemFde {
+                    active: Some(true),
+                    key_present: Some(true),
+                }),
+            ),
+            managed_system(
+                SYS_WIN_ID,
+                Some("Windows"),
+                Some(SYS_WIN_SERIAL),
+                Some(true),
+                Some(recent_contact),
+                Some(SystemFde {
+                    active: Some(true),
+                    key_present: Some(true),
+                }),
+            ),
+            managed_system(
+                SYS_LINUX_ID,
+                Some("Ubuntu"),
+                Some(SYS_LINUX_SERIAL),
+                Some(true),
+                Some(recent_contact),
+                None,
+            ),
+        ],
+        systems_error: None,
+        disk_encryption_volumes: vec![
+            de_volume(
+                SYS_MAC_ID,
+                "/dev/disk3s5",
+                "uuid-mac-data-001",
+                Some(1),
+                Some("encrypted"),
+            ),
+            de_volume(
+                SYS_LINUX_ID,
+                "/dev/mapper/root",
+                "uuid-linux-root-003",
+                Some(1),
+                Some("encrypted"),
+            ),
+        ],
+        disk_encryption_error: None,
+        bitlocker_volumes: vec![bitlocker_volume(SYS_WIN_ID, Some("C:"), Some(1), Some(1))],
+        bitlocker_error: None,
+        disk_encryption_settings,
     }
 }
 
@@ -791,6 +913,18 @@ async fn client_omits_x_org_id_on_provider_administrators_for_msp_connections() 
         if uri.path() == "/api/systemusers" {
             return (StatusCode::OK, axum::Json(json!({ "results": [] }))).into_response();
         }
+        if uri.path() == "/api/systems" {
+            return (
+                StatusCode::OK,
+                axum::Json(json!({ "totalCount": 0, "results": [] })),
+            )
+                .into_response();
+        }
+        if uri.path() == "/api/v2/systeminsights/disk_encryption"
+            || uri.path() == "/api/v2/systeminsights/bitlocker_info"
+        {
+            return (StatusCode::OK, axum::Json(json!([]))).into_response();
+        }
         if uri.path() == "/insights/directory/v1/events/count" {
             return (StatusCode::OK, axum::Json(json!({ "count": 1 }))).into_response();
         }
@@ -822,6 +956,7 @@ async fn client_omits_x_org_id_on_provider_administrators_for_msp_connections() 
         None,
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
         deadline,
     )
     .await;
@@ -831,12 +966,30 @@ async fn client_omits_x_org_id_on_provider_administrators_for_msp_connections() 
     assert_eq!(observed.inputs.administrators_error, None);
     assert_eq!(observed.inputs.users_error, None);
     assert_eq!(observed.inputs.insights_error, None);
+    assert_eq!(observed.inputs.systems_error, None);
+    assert_eq!(observed.inputs.disk_encryption_error, None);
+    assert_eq!(observed.inputs.bitlocker_error, None);
     assert_eq!(
         observed.inputs.administrators.as_ref().map(Vec::len),
         Some(1)
     );
 
     let seen = rec.requests.lock().unwrap();
+    for expected_path in [
+        "/api/systems",
+        "/api/v2/systeminsights/disk_encryption",
+        "/api/v2/systeminsights/bitlocker_info",
+    ] {
+        let req = seen
+            .iter()
+            .find(|(path, _)| path == expected_path)
+            .unwrap_or_else(|| panic!("expected MSP call to {expected_path}"));
+        assert_eq!(
+            req.1.as_deref(),
+            Some(ORG_ID),
+            "MSP call to {expected_path} must include x-org-id"
+        );
+    }
     let admin_req = seen
         .iter()
         .find(|(path, _)| path == &format!("/api/v2/providers/{PROVIDER_ID}/administrators"))
@@ -2841,6 +2994,8 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters)
             .with(LEAVER_GRACE_DAYS.key, Value::Days { days: 1 }),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
+            .with(MAX_DAYS_SINCE_LAST_CHECKIN.key, Value::Days { days: 7 }),
         deadline,
     )
     .await;
@@ -2852,14 +3007,20 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
             reason: None,
         }
     );
+    assert!(
+        fake.hits().iter().all(|hit| !hit.contains("fdekey")),
+        "JumpCloud collector must NEVER request /fdekey recovery keys: {:?}",
+        fake.hits()
+    );
     let receipt = Receipt::new(WORKSPACE, observed.inputs.clone());
     assert_eq!(
         receipt.assessment.outcomes(),
-        [
+        vec![
             (ADMIN_MFA.id, Outcome::Passed),
             (USERS_MFA_CONFIGURED.id, Outcome::Passed),
             (LEAVERS_SUSPENDED.id, Outcome::Passed),
             (DIRECTORY_INSIGHTS_ENABLED.id, Outcome::Passed),
+            (DISK_ENCRYPTION.id, Outcome::Passed),
         ]
     );
     assert_offline_replay_matches(&observed.inputs);
@@ -2877,6 +3038,7 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         None,
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
         deadline,
     )
     .await;
@@ -3013,6 +3175,31 @@ fn run_complete_ignores_by_design_single_org_and_missing_hr_gaps_but_flags_sourc
     let mut insights_skipped = single_org_no_hr.clone();
     insights_skipped.insights_event_count = None;
     assert!(!schedule::run_complete(&insights_skipped, None));
+
+    let mut systems_err = single_org_no_hr.clone();
+    systems_err.systems_error = Some(SourceError::ScopeDenied);
+    assert!(!schedule::run_complete(&systems_err, None));
+
+    let mut de_402 = single_org_no_hr.clone();
+    de_402.disk_encryption_error = Some(SourceError::PaymentRequired);
+    assert!(!schedule::run_complete(&de_402, None));
+
+    let mut bl_err = single_org_no_hr.clone();
+    bl_err.bitlocker_error = Some(SourceError::PaginationGap);
+    assert!(!schedule::run_complete(&bl_err, None));
+
+    // Unset max_days_since_last_checkin stays complete at the run level while the disk encryption
+    // check records SettingNotSet.
+    let mut unset_checkin = single_org_no_hr;
+    unset_checkin.disk_encryption_settings =
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters).into_vec();
+    assert!(schedule::run_complete(&unset_checkin, None));
+    let unset_res = &rules::evaluate_all(WORKSPACE, &unset_checkin)[4];
+    assert_eq!(unset_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        unset_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
 }
 
 #[test]
@@ -3057,15 +3244,27 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0&sort=id");
     let users_path = "/api/systemusers?limit=100&skip=0&sort=_id";
     let insights_path = "/insights/directory/v1/events/count";
+    let systems_path = "/api/systems?limit=100&skip=0&sort=_id";
+    let disk_enc_path = "/api/v2/systeminsights/disk_encryption?limit=100&skip=0&sort=system_id";
+    let bitlocker_path = "/api/v2/systeminsights/bitlocker_info?limit=100&skip=0&sort=system_id";
 
-    // 1. Provider tenant where org, users and insights return 503 Unavailable, while provider
-    //    administrators returns 401 Authentication: must classify as KeyRefused -> Revoked,
-    //    never masked as Failure::Unavailable -> Degraded(SourceUnavailable).
+    // 1. Provider tenant where org, users, insights, and MDM endpoints return 503 Unavailable,
+    //    while provider administrators returns 401 Authentication: must classify as KeyRefused ->
+    //    Revoked, never masked as Failure::Unavailable -> Degraded(SourceUnavailable).
     fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(&admins_path, Reply::status(StatusCode::UNAUTHORIZED));
     fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
         insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        disk_enc_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(
+        bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let auth_failure = schedule::observe(
@@ -3078,6 +3277,7 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         None,
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
         deadline,
     )
     .await;
@@ -3094,9 +3294,10 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         auth_failure.failure
     ));
 
-    // 2. Provider tenant where org, users and insights return 503 Unavailable, while provider
-    //    administrators succeeds with HTTP 200 and an empty roster: an error-free administrators
-    //    read counts as answered so failure stays None and providers.readonly stays granted.
+    // 2. Provider tenant where org, users, insights, and MDM return 503 Unavailable, while
+    //    provider administrators succeeds with HTTP 200 and an empty roster: an error-free
+    //    administrators read counts as answered so failure stays None and providers.readonly stays
+    //    granted.
     fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
         &admins_path,
@@ -3105,6 +3306,15 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
     fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
         insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        disk_enc_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(
+        bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let empty_admins_ok = schedule::observe(
@@ -3117,6 +3327,7 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         None,
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
         deadline,
     )
     .await;
@@ -3138,12 +3349,21 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         "expected providers.readonly to be reported granted, got {grants:?}"
     );
 
-    // 3. Provider tenant where all four endpoints return 503 Unavailable: failure is Unavailable.
+    // 3. Provider tenant where all endpoints return 503 Unavailable: failure is Unavailable.
     fake.set(&org_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(&admins_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(users_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
     fake.set(
         insights_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(systems_path, Reply::status(StatusCode::SERVICE_UNAVAILABLE));
+    fake.set(
+        disk_enc_path,
+        Reply::status(StatusCode::SERVICE_UNAVAILABLE),
+    );
+    fake.set(
+        bitlocker_path,
         Reply::status(StatusCode::SERVICE_UNAVAILABLE),
     );
     let all_unavailable = schedule::observe(
@@ -3156,6 +3376,7 @@ async fn observe_provider_connection_counts_administrators_endpoint_in_failure_c
         None,
         Settings::defaults(USERS_MFA_PARAMETERS.parameters),
         Settings::defaults(LEAVERS_PARAMETERS.parameters),
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters),
         deadline,
     )
     .await;
@@ -3486,10 +3707,11 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
             ContractOutcome::InsufficientEvidence,
             "{user_id}"
         );
+        let detail = rules::assess_disk_encryption(&absent_mfa_portal_false);
         let v1_receipt = Receipt {
             receipt_version: rules::RECEIPT_VERSION.to_owned(),
             inputs: absent_mfa_portal_false,
-            assessment: rules::assessment_from_results(&v1_results),
+            assessment: rules::assessment_from_results(&v1_results, detail),
         };
         assert_eq!(
             v1_receipt.assessment.users_mfa.outcome,
@@ -3575,10 +3797,11 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
         );
         assert_eq!(results[1].outcome(), ContractOutcome::Passed);
 
+        let detail = rules::assess_disk_encryption(historical_inputs);
         let mut v1_receipt = Receipt {
             receipt_version: rules::RECEIPT_VERSION.to_owned(),
             inputs: historical_inputs.clone(),
-            assessment: rules::assessment_from_results(&results),
+            assessment: rules::assessment_from_results(&results, detail),
         };
         assert_eq!(
             v1_receipt.assessment.users_mfa.rule_version,
@@ -3613,4 +3836,746 @@ fn users_mfa_requires_user_portal_mfa_and_preserves_v1_offline_replay() {
         .replay_judged(all_rules.iter().copied(), &JUDGES)
         .expect("@2 bundle must replay offline");
     assert_eq!(v2_verified.outcome, ContractOutcome::Failed);
+}
+
+// ============================================================================
+// Rule 5: jumpcloud.disk-encryption (IAN-562) & shared device_rosters
+// ============================================================================
+
+#[tokio::test]
+async fn client_paginates_systems_and_system_insights_with_composite_dedup_and_402_403_401() {
+    let fake = FakeJumpCloud::start().await;
+    fake.require_org_header(ORG_ID);
+    let trap = FakeJumpCloud::start().await;
+    let client = JumpCloud::new(fake.origin.clone(), fake.insights_origin.clone()).unwrap();
+    let key = ApiKey::parse(SYNTHETIC_API_KEY).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+
+    // 1. /api/systems: multi-page pagination (100 + 3), exact multiple (100 then []),
+    //    totalCount shortfall -> PaginationGap, repeated full page -> PaginationGap,
+    //    conflicting _id/id -> InvalidResponse, redirect refused without leaking x-api-key.
+    let make_sys = |i: usize| {
+        json!({
+            "_id": format!("sys-{i:03}"),
+            "hostname": format!("host-{i:03}.northwind.example"),
+            "displayName": format!("Host {i:03}"),
+            "serialNumber": format!("SN{i:06}"),
+            "os": "Mac OS X",
+            "version": "15.1",
+            "active": i.is_multiple_of(2),
+            "lastContact": "2026-12-07T09:00:00Z",
+            "fde": { "active": true, "keyPresent": true }
+        })
+    };
+    let s1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_sys).collect();
+    let s2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3)
+        .map(make_sys)
+        .collect();
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT + 3, "results": s1 })),
+    );
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT + 3, "results": s2 })),
+    );
+    let systems = client.list_systems(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(systems.error, None);
+    assert_eq!(systems.items.len(), MAX_PAGE_LIMIT + 3);
+    assert_eq!(systems.items[1].active, Some(false));
+
+    // Exact multiple of 100 terminates cleanly on empty trailing page.
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT, "results": s1 })),
+    );
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT, "results": [] })),
+    );
+    let exact = client.list_systems(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(exact.error, None);
+    assert_eq!(exact.items.len(), MAX_PAGE_LIMIT);
+
+    // totalCount shortfall on short page -> PaginationGap.
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        Reply::ok(json!({ "totalCount": 5, "results": [make_sys(0), make_sys(1)] })),
+    );
+    let short = client.list_systems(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(short.error, Some(SourceError::PaginationGap));
+    assert_eq!(short.items.len(), 2);
+
+    // Repeated full page -> PaginationGap.
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT * 2, "results": s1 })),
+    );
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=_id"),
+        Reply::ok(json!({ "totalCount": MAX_PAGE_LIMIT * 2, "results": s1 })),
+    );
+    let looped = client.list_systems(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(looped.error, Some(SourceError::PaginationGap));
+    assert_eq!(looped.items.len(), MAX_PAGE_LIMIT);
+
+    // 302 redirect on /api/systems never forwards x-api-key off-origin.
+    fake.set(
+        &format!("/api/systems?limit={MAX_PAGE_LIMIT}&skip=0&sort=_id"),
+        Reply::redirect(StatusCode::FOUND, &format!("{}api/systems", trap.origin)),
+    );
+    let redir = client.list_systems(&key, Some(ORG_ID), deadline).await;
+    assert_eq!(redir.error, Some(SourceError::Unavailable));
+    assert!(trap.hits().is_empty() && trap.seen_api_keys().is_empty());
+
+    // 2. /api/v2/systeminsights/disk_encryption: multi-volume composite dedup (same system_id,
+    //    distinct name/uuid), exact multiple, loop guard, HTTP 402 vs 403 vs 401.
+    let make_de = |i: usize| {
+        json!({
+            "system_id": format!("sys-mv-{:02}", i / 2),
+            "encrypted": i % 2,
+            "encryption_status": if !i.is_multiple_of(2) { "encrypted" } else { "not encrypted" },
+            "name": format!("/dev/disk1s{}", i % 2 + 1),
+            "type": "APFS Encryption",
+            "uuid": format!("uuid-{i:03}"),
+            "collection_time": "2026-12-07T09:30:00Z"
+        })
+    };
+    let de1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_de).collect();
+    let de2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2)
+        .map(make_de)
+        .collect();
+    let de_p0 = format!(
+        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
+    );
+    let de_p1 = format!(
+        "/api/v2/systeminsights/disk_encryption?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=system_id"
+    );
+    fake.set(&de_p0, Reply::ok(json!(de1)));
+    fake.set(&de_p1, Reply::ok(json!(de2)));
+    let de = client
+        .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+        .await;
+    assert_eq!(de.error, None);
+    assert_eq!(de.items.len(), MAX_PAGE_LIMIT + 2);
+
+    // Exact multiple terminates cleanly on empty page 2.
+    fake.set(&de_p1, Reply::ok(json!([])));
+    let de_exact = client
+        .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+        .await;
+    assert_eq!(de_exact.error, None);
+    assert_eq!(de_exact.items.len(), MAX_PAGE_LIMIT);
+
+    // Repeated full page -> PaginationGap.
+    fake.set(&de_p1, Reply::ok(json!(de1)));
+    let de_loop = client
+        .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+        .await;
+    assert_eq!(de_loop.error, Some(SourceError::PaginationGap));
+
+    // HTTP 402 -> PaymentRequired (distinct from 403 ScopeDenied and 401 Authentication).
+    fake.set(&de_p0, Reply::status(StatusCode::PAYMENT_REQUIRED));
+    assert_eq!(
+        client
+            .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+            .await
+            .error,
+        Some(SourceError::PaymentRequired)
+    );
+    fake.set(&de_p0, Reply::status(StatusCode::FORBIDDEN));
+    assert_eq!(
+        client
+            .list_system_insights_disk_encryption(&key, Some(ORG_ID), deadline)
+            .await
+            .error,
+        Some(SourceError::ScopeDenied)
+    );
+
+    // 3. /api/v2/systeminsights/bitlocker_info: multi-volume composite dedup by
+    //    (system_id, device_id, drive_letter, persistent_volume_id), exact multiple, 402 & 403.
+    let make_bl = |i: usize| {
+        json!({
+            "system_id": format!("sys-win-{:02}", i / 2),
+            "device_id": format!("dev-{i:03}"),
+            "persistent_volume_id": format!("pvid-{i:03}"),
+            "drive_letter": if i.is_multiple_of(2) { "C:" } else { "D:" },
+            "protection_status": 1,
+            "conversion_status": 1,
+            "percentage_encrypted": 100,
+            "encryption_method": "XTS_AES_256",
+            "collection_time": "2026-12-07T09:30:00Z"
+        })
+    };
+    let bl1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_bl).collect();
+    let bl2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 2)
+        .map(make_bl)
+        .collect();
+    let bl_p0 = format!(
+        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip=0&sort=system_id"
+    );
+    let bl_p1 = format!(
+        "/api/v2/systeminsights/bitlocker_info?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}&sort=system_id"
+    );
+    fake.set(&bl_p0, Reply::ok(json!(bl1)));
+    fake.set(&bl_p1, Reply::ok(json!(bl2)));
+    let bl = client
+        .list_system_insights_bitlocker(&key, Some(ORG_ID), deadline)
+        .await;
+    assert_eq!(bl.error, None);
+    assert_eq!(bl.items.len(), MAX_PAGE_LIMIT + 2);
+
+    fake.set(&bl_p0, Reply::status(StatusCode::PAYMENT_REQUIRED));
+    assert_eq!(
+        client
+            .list_system_insights_bitlocker(&key, Some(ORG_ID), deadline)
+            .await
+            .error,
+        Some(SourceError::PaymentRequired)
+    );
+
+    assert!(
+        fake.hits().iter().all(|hit| !hit.contains("fdekey")),
+        "client must NEVER request /fdekey recovery keys"
+    );
+}
+
+#[test]
+fn disk_encryption_evaluates_all_standings_multi_volume_sleeping_laptops_and_precedence() {
+    let observed_at = fixed_time("2026-12-07T10:00:00Z");
+    let recent = fixed_time("2026-12-07T09:00:00Z");
+    let exact_boundary = observed_at - chrono::Duration::days(7);
+    let just_stale = exact_boundary - chrono::Duration::seconds(1);
+    let future_skew = observed_at + chrono::Duration::minutes(10);
+
+    // 1. Passing multi-OS & multi-volume fleet including sleeping laptop (active: false),
+    //    macOS APFS helper partition (encrypted: 0) + encrypted data volume (encrypted: 1),
+    //    Windows C: encrypted (1, 1) + D: unencrypted (0, 0), Linux /boot (0) + root (1),
+    //    non-computer iOS/Android out of scope, and excluded_system_ids.
+    let mut passing = passing_provider_inputs();
+    passing.systems = vec![
+        managed_system(
+            "sys-mac-sleeping",
+            Some("Mac OS X"),
+            Some("C02SLEEP1"),
+            Some(false),
+            Some(exact_boundary),
+            Some(SystemFde {
+                active: Some(true),
+                key_present: Some(true),
+            }),
+        ),
+        managed_system(
+            "sys-win-multi",
+            Some("Windows"),
+            Some("WINMULTI2"),
+            Some(false),
+            Some(future_skew),
+            Some(SystemFde {
+                active: Some(true),
+                key_present: Some(true),
+            }),
+        ),
+        managed_system(
+            "sys-win-no-c",
+            Some("Windows 11"),
+            Some("WINNOC3"),
+            Some(true),
+            Some(recent),
+            None,
+        ),
+        managed_system(
+            "sys-linux-boot",
+            Some("Ubuntu"),
+            Some("LNXBOOT4"),
+            Some(false),
+            Some(recent),
+            None,
+        ),
+        managed_system(
+            "sys-ios-phone",
+            Some("iOS"),
+            Some("IOS005"),
+            Some(true),
+            Some(recent),
+            None,
+        ),
+        managed_system(
+            "sys-kiosk-excl",
+            Some("Windows"),
+            Some("KIOSK006"),
+            Some(true),
+            Some(recent),
+            Some(SystemFde {
+                active: Some(false),
+                key_present: Some(false),
+            }),
+        ),
+    ];
+    passing.disk_encryption_volumes = vec![
+        de_volume(
+            "sys-mac-sleeping",
+            "/dev/disk3s2",
+            "uuid-preboot",
+            Some(0),
+            Some("not encrypted"),
+        ),
+        de_volume(
+            "sys-mac-sleeping",
+            "/dev/disk3s5",
+            "uuid-data",
+            Some(1),
+            Some("encrypted"),
+        ),
+        de_volume(
+            "sys-linux-boot",
+            "/dev/nvme0n1p1",
+            "uuid-boot",
+            Some(0),
+            Some("not encrypted"),
+        ),
+        de_volume(
+            "sys-linux-boot",
+            "/dev/mapper/root",
+            "uuid-root",
+            Some(1),
+            Some("encrypted"),
+        ),
+    ];
+    passing.bitlocker_volumes = vec![
+        bitlocker_volume("sys-win-multi", Some(" c: "), Some(1), Some(1)),
+        bitlocker_volume("sys-win-multi", Some("D:"), Some(0), Some(0)),
+        bitlocker_volume("sys-win-no-c", Some("E:"), Some(1), Some(1)),
+        bitlocker_volume("sys-win-no-c", Some("F:"), Some(1), Some(1)),
+    ];
+    passing.disk_encryption_settings = Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters)
+        .with(MAX_DAYS_SINCE_LAST_CHECKIN.key, Value::Days { days: 7 })
+        .with(
+            EXCLUDED_SYSTEM_IDS.key,
+            Value::Names {
+                names: vec!["sys-kiosk-excl".to_owned()],
+            },
+        )
+        .into_vec();
+
+    let pass_res = &rules::evaluate_all(WORKSPACE, &passing)[4];
+    assert_eq!(pass_res.collection().rule.id, DISK_ENCRYPTION.id);
+    assert_eq!(pass_res.outcome(), ContractOutcome::Passed);
+    let detail = rules::assess_disk_encryption(&passing);
+    assert_eq!(detail.in_scope, 4);
+    assert_eq!(detail.encrypted, 4);
+    assert_offline_replay_matches(&passing);
+
+    // 2. Sleeping laptop (active: false) with fde.active: false MUST fail (never excluded!).
+    let mut sleeping_unencrypted = passing.clone();
+    sleeping_unencrypted.systems[0].fde = Some(SystemFde {
+        active: Some(false),
+        key_present: Some(false),
+    });
+    assert_eq!(
+        rules::evaluate_all(WORKSPACE, &sleeping_unencrypted)[4].outcome(),
+        ContractOutcome::Failed
+    );
+    assert_offline_replay_matches(&sleeping_unencrypted);
+
+    // 3. KeyNotEscrowed (fde.keyPresent: false) -> Failed.
+    let mut key_not_escrowed = passing.clone();
+    key_not_escrowed.systems[0].fde = Some(SystemFde {
+        active: Some(true),
+        key_present: Some(false),
+    });
+    let kne_detail = rules::assess_disk_encryption(&key_not_escrowed);
+    assert_eq!(kne_detail.outcome, Outcome::Failed);
+    assert_eq!(kne_detail.key_not_escrowed, 1);
+    assert_offline_replay_matches(&key_not_escrowed);
+
+    // 4. Windows BitLocker failing states: protection_status = 0, conversion_status in {0, 3, 5}.
+    for (prot, conv) in [(0, 1), (1, 0), (1, 3), (1, 5)] {
+        let mut win_fail = passing.clone();
+        win_fail.bitlocker_volumes = vec![
+            bitlocker_volume("sys-win-multi", Some("C:"), Some(prot), Some(conv)),
+            bitlocker_volume("sys-win-no-c", Some("E:"), Some(1), Some(1)),
+        ];
+        assert_eq!(
+            rules::evaluate_all(WORKSPACE, &win_fail)[4].outcome(),
+            ContractOutcome::Failed,
+            "Windows BitLocker ({prot}, {conv}) must fail"
+        );
+        assert_offline_replay_matches(&win_fail);
+    }
+
+    // 5. Windows BitLocker in-progress / paused / missing status -> UndecidedState (InsufficientEvidence).
+    for (prot, conv) in [
+        (Some(1), Some(2)),
+        (Some(1), Some(4)),
+        (None, Some(1)),
+        (Some(1), None),
+    ] {
+        let mut win_undecided = passing.clone();
+        win_undecided.bitlocker_volumes = vec![
+            bitlocker_volume("sys-win-multi", Some("C:"), prot, conv),
+            bitlocker_volume("sys-win-no-c", Some("E:"), Some(1), Some(1)),
+        ];
+        let detail = rules::assess_disk_encryption(&win_undecided);
+        assert_eq!(detail.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(detail.undecided, 1);
+        assert_offline_replay_matches(&win_undecided);
+    }
+
+    // 6. MissingEncryptionReport: fde: None and no System Insights rows when endpoints completed cleanly -> Failed.
+    let mut missing_report = passing.clone();
+    missing_report.systems.push(managed_system(
+        "sys-linux-silent",
+        Some("Debian 12"),
+        Some("SN-SILENT"),
+        Some(true),
+        Some(recent),
+        None,
+    ));
+    let mr_detail = rules::assess_disk_encryption(&missing_report);
+    assert_eq!(mr_detail.outcome, Outcome::Failed);
+    assert_eq!(mr_detail.missing_encryption_report, 1);
+    assert_offline_replay_matches(&missing_report);
+
+    // 7. MissingFromRoster: System Insights system_id absent from complete /api/systems -> Failed.
+    let mut unrostered = passing.clone();
+    unrostered.disk_encryption_volumes.push(de_volume(
+        "sys-orphan-mac",
+        "/dev/disk3s5",
+        "uuid-orphan",
+        Some(1),
+        Some("encrypted"),
+    ));
+    let ur_detail = rules::assess_disk_encryption(&unrostered);
+    assert_eq!(ur_detail.outcome, Outcome::Failed);
+    assert_eq!(ur_detail.missing_from_roster, 1);
+    assert_offline_replay_matches(&unrostered);
+
+    // 8. MissingSerial on encrypted computer -> InsufficientEvidence,
+    //    BUT confirmed NotEncrypted on computer with missing serial -> Failed (precedence!).
+    let mut missing_serial_encrypted = passing.clone();
+    missing_serial_encrypted.systems[0].serial_number = Some("   ".to_owned());
+    let ms_detail = rules::assess_disk_encryption(&missing_serial_encrypted);
+    assert_eq!(ms_detail.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(ms_detail.undecided, 1);
+    assert_offline_replay_matches(&missing_serial_encrypted);
+
+    let mut missing_serial_unencrypted = missing_serial_encrypted.clone();
+    missing_serial_unencrypted.systems[0].fde = Some(SystemFde {
+        active: Some(false),
+        key_present: Some(false),
+    });
+    let msu_detail = rules::assess_disk_encryption(&missing_serial_unencrypted);
+    assert_eq!(msu_detail.outcome, Outcome::Failed);
+    assert_eq!(msu_detail.not_encrypted, 1);
+    assert_offline_replay_matches(&missing_serial_unencrypted);
+
+    // 9. Stale check-in (1 second past window) -> CheckinStale (InsufficientEvidence).
+    let mut stale = passing.clone();
+    stale.systems[0].last_contact = Some(just_stale);
+    let stale_detail = rules::assess_disk_encryption(&stale);
+    assert_eq!(stale_detail.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        stale_detail
+            .devices
+            .iter()
+            .any(|d| d.system_id == "sys-mac-sleeping"
+                && d.standing == DiskEncryptionStanding::CheckinStale)
+    );
+    assert_offline_replay_matches(&stale);
+
+    // 10. Unset max_days_since_last_checkin -> SettingNotSet + blocking_settings.
+    let mut unset = passing.clone();
+    unset.disk_encryption_settings =
+        Settings::defaults(DISK_ENCRYPTION_PARAMETERS.parameters).into_vec();
+    let unset_res = &rules::evaluate_all(WORKSPACE, &unset)[4];
+    assert_eq!(unset_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        unset_res.collection().coverage.reasons(),
+        &[CoverageReason::SettingNotSet]
+    );
+    assert_eq!(
+        unset_res.blocking_settings(),
+        &[MAX_DAYS_SINCE_LAST_CHECKIN.key]
+    );
+    assert_offline_replay_matches(&unset);
+
+    // 11. HTTP 402 on System Insights -> OutOfLicence, NEVER missing systeminsights.readonly.
+    let mut si_402 = passing.clone();
+    si_402.disk_encryption_volumes.clear();
+    si_402.disk_encryption_error = Some(SourceError::PaymentRequired);
+    si_402.bitlocker_volumes.clear();
+    si_402.bitlocker_error = Some(SourceError::PaymentRequired);
+    let si_402_res = &rules::evaluate_all(WORKSPACE, &si_402)[4];
+    assert_eq!(si_402_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        si_402_res.collection().coverage.reasons(),
+        &[CoverageReason::OutOfLicence]
+    );
+    let si_grants = rules::scope_grants(&si_402);
+    assert_eq!(
+        si_grants
+            .iter()
+            .find(|(s, _)| *s == SYSTEM_INSIGHTS_SCOPE)
+            .unwrap()
+            .1,
+        None,
+        "HTTP 402 must NEVER mark systeminsights.readonly as missing"
+    );
+    let si_402_doc = record_json(si_402_res);
+    assert!(
+        si_402_doc.contains("System Insights"),
+        "System Insights HTTP 402 observation must identify System Insights: {si_402_doc}"
+    );
+    assert_offline_replay_matches(&si_402);
+
+    // 12. HTTP 403 on /api/systems -> MissingPermission naming systems.readonly.
+    let mut sys_403 = passing.clone();
+    sys_403.systems.clear();
+    sys_403.systems_error = Some(SourceError::ScopeDenied);
+    let sys_403_res = &rules::evaluate_all(WORKSPACE, &sys_403)[4];
+    assert_eq!(sys_403_res.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        sys_403_res.collection().coverage.reasons(),
+        &[CoverageReason::MissingPermission]
+    );
+    assert!(record_json(sys_403_res).contains(SYSTEMS_SCOPE));
+    assert_offline_replay_matches(&sys_403);
+
+    // 13. Partial error on unrelated OS endpoint (macOS-only fleet + bitlocker_error) ->
+    //     InsufficientEvidence AND matches offline replay via source_incomplete.
+    let mut mac_only_bl_err = passing_provider_inputs();
+    mac_only_bl_err.systems = vec![passing_provider_inputs().systems[0].clone()];
+    mac_only_bl_err.disk_encryption_volumes =
+        vec![passing_provider_inputs().disk_encryption_volumes[0].clone()];
+    mac_only_bl_err.bitlocker_volumes.clear();
+    mac_only_bl_err.bitlocker_error = Some(SourceError::Unavailable);
+    assert_eq!(
+        rules::evaluate_all(WORKSPACE, &mac_only_bl_err)[4].outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_offline_replay_matches(&mac_only_bl_err);
+
+    // 14. Unknown OS -> PlatformUnknown; empty in-scope fleet -> InsufficientEvidence (never Passed).
+    let mut unknown_os = passing.clone();
+    unknown_os.systems.push(managed_system(
+        "sys-bsd",
+        Some("FreeBSD"),
+        Some("SNBSD1"),
+        Some(true),
+        Some(recent),
+        None,
+    ));
+    let uo_detail = rules::assess_disk_encryption(&unknown_os);
+    assert_eq!(uo_detail.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        uo_detail
+            .devices
+            .iter()
+            .any(|d| d.system_id == "sys-bsd"
+                && d.standing == DiskEncryptionStanding::PlatformUnknown)
+    );
+    assert_offline_replay_matches(&unknown_os);
+
+    let mut empty_fleet = passing;
+    empty_fleet.systems.clear();
+    empty_fleet.disk_encryption_volumes.clear();
+    empty_fleet.bitlocker_volumes.clear();
+    assert_eq!(
+        rules::evaluate_all(WORKSPACE, &empty_fleet)[4].outcome(),
+        ContractOutcome::InsufficientEvidence
+    );
+    assert_offline_replay_matches(&empty_fleet);
+}
+
+#[test]
+fn disk_encryption_offline_replay_catches_setting_tampering_and_trims_under_64kib() {
+    let observed_at = fixed_time("2026-12-07T10:00:00Z");
+    let mut inputs = passing_provider_inputs();
+    // Oldest encrypted device checked in 3 days ago; window is 7 days -> Passed.
+    inputs.systems[0].last_contact = Some(observed_at - chrono::Duration::days(3));
+    let pass_res = &rules::evaluate_all(WORKSPACE, &inputs)[4];
+    assert_eq!(pass_res.outcome(), ContractOutcome::Passed);
+
+    // Sanity check: unmodified readdressed bundle verifies.
+    assert!(
+        readdressed_bundle(pass_res, |_| {})
+            .replay_judged(RULES, &JUDGES)
+            .is_ok()
+    );
+
+    // Tampering max_days_since_last_checkin from 7 down to 1 (recomputing check_id) makes the
+    // 3-day-old device stale -> judge computes InsufficientEvidence != Passed -> REJECTED!
+    let tampered_window = readdressed_bundle(pass_res, |record| {
+        for setting in record["settings"].as_array_mut().unwrap() {
+            if setting["key"] == MAX_DAYS_SINCE_LAST_CHECKIN.key {
+                setting["value"] = json!({ "kind": "days", "days": 1 });
+            }
+        }
+    });
+    assert!(tampered_window.replay_judged(RULES, &JUDGES).is_err());
+
+    // Tampering excluded_system_ids (recomputing check_id) fails consistent() -> REJECTED!
+    let tampered_excluded = readdressed_bundle(pass_res, |record| {
+        for setting in record["settings"].as_array_mut().unwrap() {
+            if setting["key"] == EXCLUDED_SYSTEM_IDS.key {
+                setting["state"] = json!("operator");
+                setting["value"] = json!({ "kind": "names", "names": ["sys-extra"] });
+            }
+        }
+    });
+    assert!(tampered_excluded.replay_judged(RULES, &JUDGES).is_err());
+
+    // Tampering judged timestamp invariant (encrypted > 0 with null oldestEncryptedCheckinAt) -> REJECTED!
+    let tampered_timestamp = readdressed_bundle(pass_res, |record| {
+        record["judged"]["oldestEncryptedCheckinAt"] = json!(null);
+    });
+    assert!(tampered_timestamp.replay_judged(RULES, &JUDGES).is_err());
+
+    // Large fleet (600 managed computers) trims cleanly under portable::MAX_BYTES (64 KiB)
+    // and verifies offline via portable::verify_judged.
+    let mut large = passing_provider_inputs();
+    large.systems.clear();
+    large.disk_encryption_volumes.clear();
+    large.bitlocker_volumes.clear();
+    let recent = observed_at - chrono::Duration::hours(2);
+    for i in 0..600 {
+        let id = format!("sys-fleet-{i:04}");
+        large.systems.push(managed_system(
+            &id,
+            Some("Mac OS X"),
+            Some(&format!("C02FLEET{i:04}")),
+            Some(true),
+            Some(recent),
+            Some(SystemFde {
+                active: Some(i != 0),
+                key_present: Some(true),
+            }),
+        ));
+        large.disk_encryption_volumes.push(de_volume(
+            &id,
+            "/dev/disk3s5",
+            &format!("uuid-{i:04}"),
+            Some(if i == 0 { 0 } else { 1 }),
+            Some(if i == 0 { "not encrypted" } else { "encrypted" }),
+        ));
+    }
+    let large_res = &rules::evaluate_all(WORKSPACE, &large)[4];
+    assert_eq!(large_res.outcome(), ContractOutcome::Failed);
+    assert!(
+        portable::fits(WORKSPACE, large_res),
+        "600-device JumpCloud disk encryption record must fit within portable::MAX_BYTES"
+    );
+    assert!(
+        large_res
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "devices-not-listed"),
+        "trimmed export must include a devices-not-listed summary observation"
+    );
+    let bundle = portable::export(WORKSPACE, large_res).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let digest = format!("sha256:{}", sha256_hex(&bytes));
+    let verified = portable::verify_judged(bytes.as_slice(), &digest, RULES, &JUDGES)
+        .expect("trimmed 600-device bundle must verify offline");
+    assert_eq!(verified.outcome, ContractOutcome::Failed);
+    assert_offline_replay_matches(&large);
+}
+
+#[test]
+fn legacy_four_rule_jumpcloud_receipt_deserializes_and_replays_identically() {
+    // Build a real receipt, then strip every post-MDM field to simulate a historical pre-MDM
+    // jumpcloud-receipt@1 row persisted in jumpcloud_runs.receipt JSONB.
+    let inputs = passing_provider_inputs();
+    let current = Receipt::new(WORKSPACE, inputs);
+    let mut raw = serde_json::to_value(&current).unwrap();
+    let raw_inputs = raw["inputs"].as_object_mut().unwrap();
+    for key in [
+        "systems",
+        "systemsError",
+        "diskEncryptionVolumes",
+        "diskEncryptionError",
+        "bitlockerVolumes",
+        "bitlockerError",
+        "diskEncryptionSettings",
+    ] {
+        raw_inputs.remove(key);
+    }
+    let raw_assessment = raw["assessment"].as_object_mut().unwrap();
+    raw_assessment.remove("diskEncryption");
+    raw_assessment.remove("diskEncryptionDetail");
+
+    let mut legacy: Receipt =
+        serde_json::from_value(raw).expect("legacy 4-rule jumpcloud-receipt@1 must deserialize");
+    assert!(legacy.inputs.systems.is_empty());
+    assert!(legacy.assessment.disk_encryption.is_none());
+    assert!(legacy.assessment.disk_encryption_detail.is_none());
+    assert_eq!(
+        legacy.replay(WORKSPACE).as_ref(),
+        Some(&legacy.assessment),
+        "legacy 4-rule receipt must replay offline identically"
+    );
+
+    // Scopes for a historical 4-rule receipt leave systems.readonly & systeminsights.readonly None.
+    let grants = rules::receipt_scope_grants(&legacy);
+    assert_eq!(
+        grants.iter().find(|(s, _)| *s == SYSTEMS_SCOPE).unwrap().1,
+        None
+    );
+    assert_eq!(
+        grants
+            .iter()
+            .find(|(s, _)| *s == SYSTEM_INSIGHTS_SCOPE)
+            .unwrap()
+            .1,
+        None
+    );
+    assert_eq!(
+        grants.iter().find(|(s, _)| *s == USERS_SCOPE).unwrap().1,
+        Some(true)
+    );
+
+    // Unknown disk_encryption rule_version fails closed with None on Receipt::replay().
+    let mut bad_de = current;
+    bad_de
+        .assessment
+        .disk_encryption
+        .as_mut()
+        .unwrap()
+        .rule_version = "jumpcloud.disk-encryption@999".to_owned();
+    assert!(bad_de.replay(WORKSPACE).is_none());
+
+    // Inconsistent legacy receipt (disk_encryption: None with disk_encryption_detail: Some) -> None.
+    legacy.assessment.disk_encryption_detail = bad_de.assessment.disk_encryption_detail;
+    assert!(legacy.replay(WORKSPACE).is_none());
+}
+
+#[test]
+fn device_roster_includes_sleeping_laptops_and_is_incomplete_on_systems_error() {
+    let mut inputs = passing_provider_inputs();
+    inputs.systems[0].active = Some(false);
+    inputs.systems[1].serial_number = Some("   ".to_owned());
+
+    let complete = rules::device_roster(&inputs);
+    assert!(complete.complete);
+    assert_eq!(complete.devices.len(), 3);
+    let mac = complete
+        .devices
+        .iter()
+        .find(|d| d.id == SYS_MAC_ID)
+        .expect("sleeping active:false Mac must remain in device_rosters");
+    assert_eq!(mac.platform, Platform::Macos);
+    assert_eq!(mac.serial_number.as_deref(), Some(SYS_MAC_SERIAL));
+    let win = complete
+        .devices
+        .iter()
+        .find(|d| d.id == SYS_WIN_ID)
+        .unwrap();
+    assert_eq!(win.platform, Platform::Windows);
+    assert_eq!(win.serial_number, None);
+
+    inputs.systems_error = Some(SourceError::ScopeDenied);
+    let incomplete = rules::device_roster(&inputs);
+    assert!(!incomplete.complete);
+    assert!(incomplete.devices.is_empty());
 }
