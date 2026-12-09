@@ -106606,6 +106606,21 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "unmatchedActiveApproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedActiveUnapproved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedWaitingApproval": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -106624,6 +106639,7 @@
           "running",
           "scopes",
           "parameters",
+          "mfaParameters",
           "latestRun"
         ],
         "properties": {
@@ -106665,6 +106681,10 @@
               }
             ]
           },
+          "mfaParameters": {
+            "$ref": "#/components/schemas/OnepasswordMfaParameters",
+            "description": "Current operator parameters resolved from `onepassword-mfa-not-disabled` settings; null where unset."
+          },
           "nextRunAt": {
             "type": [
               "string",
@@ -106675,7 +106695,7 @@
           },
           "parameters": {
             "$ref": "#/components/schemas/OnepasswordParameters",
-            "description": "Current operator parameters resolved from the test's settings; null where unset."
+            "description": "Current operator parameters resolved from `onepassword-enrolment-and-leavers` settings; null where unset."
           },
           "running": {
             "type": "boolean",
@@ -106710,6 +106730,221 @@
           "token_unavailable"
         ]
       },
+      "OnepasswordMfaAccountResult": {
+        "type": "object",
+        "description": "Per-account MFA-disable evaluation result stored in [`MfaAssessment`].",
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "state",
+          "rawState",
+          "standing",
+          "reason",
+          "mfaDisableCount",
+          "lastMfaDisableAt",
+          "mfaCreateCount",
+          "lastMfaCreateAt",
+          "accountMfaDisableApplied"
+        ],
+        "properties": {
+          "accountMfaDisableApplied": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastMfaCreateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastMfaDisableAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfaCreateCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "mfaDisableCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rawState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OnepasswordMfaAccountStanding"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OnepasswordVaultState"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordMfaAccountStanding": {
+        "type": "string",
+        "description": "What [`MFA_RULE`] established for one 1Password user account.",
+        "enum": [
+          "no_disable_event",
+          "reenrolled",
+          "mfa_disabled",
+          "timestamp_ambiguous",
+          "vault_state_unknown",
+          "inactive_suspended",
+          "sso_enforced",
+          "sso_setting_not_set"
+        ]
+      },
+      "OnepasswordMfaAssessment": {
+        "type": "object",
+        "description": "Full assessment of [`MFA_RULE`] stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "scimUnsupported",
+          "lookbackDays",
+          "eventsScanned",
+          "mfaEventsTotal",
+          "accountMfaDisabledEvents",
+          "unattributedUserMfaDisableEvents",
+          "activeAccounts",
+          "suspendedAccounts",
+          "activeClean",
+          "activeReenrolled",
+          "activeMfaDisabled",
+          "undecided",
+          "accounts"
+        ],
+        "properties": {
+          "accountMfaDisabledEvents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnepasswordMfaAccountResult"
+            }
+          },
+          "activeAccounts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeClean": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeMfaDisabled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "activeReenrolled": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "eventsScanned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mfaEventsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "CamelCase names of unset parameters that block deciding (`[\"ssoEnforced\"]` while unset)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OnepasswordOutcome"
+          },
+          "scimUnsupported": {
+            "type": "boolean"
+          },
+          "suspendedAccounts": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unattributedUserMfaDisableEvents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OnepasswordMfaParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`MFA_PARAMETERS`]. Starts unset (`None`).",
+        "required": [
+          "ssoEnforced"
+        ],
+        "properties": {
+          "ssoEnforced": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether Unlock with SSO is enforced for this 1Password account; null while unset."
+          }
+        },
+        "additionalProperties": false
+      },
       "OnepasswordOperatorRequest": {
         "type": "object",
         "required": [
@@ -106731,16 +106966,28 @@
         "enum": [
           "passed",
           "failed",
+          "not_applicable",
           "insufficient_evidence"
         ]
       },
       "OnepasswordParameters": {
         "type": "object",
-        "description": "Operator settings resolved for [`PARAMETERS`]. Starts unset (`None`).",
+        "description": "Operator settings resolved for [`PARAMETERS`]. Both parameters start unset (`None`).",
         "required": [
-          "leaverGraceDays"
+          "leaverGraceDays",
+          "approvedUnmatchedAccounts"
         ],
         "properties": {
+          "approvedUnmatchedAccounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Approved unmatched 1Password account emails or user IDs (normalized lowercase); null while\nunset, empty array when operator confirmed none."
+          },
           "leaverGraceDays": {
             "type": [
               "integer",
@@ -106865,7 +107112,9 @@
           "outcome",
           "failure",
           "checkId",
-          "assessment"
+          "assessment",
+          "mfaCheckId",
+          "mfaAssessment"
         ],
         "properties": {
           "assessment": {
@@ -106888,6 +107137,24 @@
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mfaAssessment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OnepasswordMfaAssessment",
+                "description": "Full assessment for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs."
+              }
+            ]
+          },
+          "mfaCheckId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recorded check ID for `onepassword-mfa-not-disabled@1`, or null for legacy `@1` runs."
           },
           "outcome": {
             "$ref": "#/components/schemas/OnepasswordOutcome"
@@ -107013,6 +107280,12 @@
               "null"
             ]
           },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/OnepasswordUnmatchedStanding"
+          },
           "state": {
             "$ref": "#/components/schemas/OnepasswordVaultState"
           },
@@ -107021,6 +107294,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "OnepasswordUnmatchedStanding": {
+        "type": "string",
+        "description": "What `@2` established for an unmatched 1Password account (no HR roster email match).",
+        "enum": [
+          "approved",
+          "unapproved_active",
+          "approval_not_set",
+          "suspended",
+          "vault_state_unknown",
+          "recorded_only"
+        ]
       },
       "OnepasswordUserEventMetadata": {
         "type": "object",
