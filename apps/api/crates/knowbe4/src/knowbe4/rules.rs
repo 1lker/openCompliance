@@ -1289,7 +1289,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                 let Some(matched) = active_users_by_email.get(&addr) else {
                     continue;
                 };
-                if matched.len() == 1 && let Some(list) = enrollments_by_email.get(&addr) {
+                if matched.len() == 1
+                    && let Some(list) = enrollments_by_email.get(&addr)
+                {
                     for enrollment in list {
                         matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
                     }
