@@ -1439,8 +1439,8 @@ mod tests {
         invalid.bamboohr = OptionalConfiguration::Invalid;
         assert!(!invalid.ready());
 
-        let policy = crate::access::AccessPolicy::new("https://compliance.example", false, false)
-            .unwrap();
+        let policy =
+            crate::access::AccessPolicy::new("https://compliance.example", false, false).unwrap();
         let directory = tempfile::tempdir().unwrap();
         let key_file = directory.path().join("bamboohr-api-key");
         let token_file = directory.path().join("bamboohr-access-token");

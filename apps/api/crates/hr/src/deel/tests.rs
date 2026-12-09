@@ -47,7 +47,15 @@ fn token_validation_and_debug_redaction() {
     assert_eq!(token.as_str(), Some("Bearer deel-org-token-123"));
     assert!(!format!("{token:?}").contains("deel-org-token-123"));
 
-    for bad in ["", "   ", "tok en", "tok\ten", "tok\nen", "tok\x00en", "tok\x7fen"] {
+    for bad in [
+        "",
+        "   ",
+        "tok en",
+        "tok\ten",
+        "tok\nen",
+        "tok\x00en",
+        "tok\x7fen",
+    ] {
         assert!(Token::new(bad).is_none(), "bad token accepted: {bad:?}");
     }
 }
@@ -84,7 +92,11 @@ fn config_loading_enforces_oidc_non_demo_and_required_settings() {
     let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
 
     // Unconfigured -> Ok(None).
-    assert!(Config::from_settings(&shared, true, lookup(&[])).unwrap().is_none());
+    assert!(
+        Config::from_settings(&shared, true, lookup(&[]))
+            .unwrap()
+            .is_none()
+    );
 
     // Public demo refused.
     assert!(
@@ -223,7 +235,10 @@ async fn complete_offset_paged_roster_passes_omits_limit_and_discards_personal_p
     // Scopes granted: both people:read and worker:read granted.
     assert_eq!(
         rules::granted(&collected.receipt.inputs),
-        [(PEOPLE_READ_SCOPE, Some(true)), (WORKER_READ_SCOPE, Some(true))]
+        [
+            (PEOPLE_READ_SCOPE, Some(true)),
+            (WORKER_READ_SCOPE, Some(true))
+        ]
     );
 
     // Zero token or personal PII anywhere in receipt, roster, or check result.
@@ -1186,7 +1201,10 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
     );
     assert_eq!(
         rules::granted(&forbidden.receipt.inputs),
-        [(PEOPLE_READ_SCOPE, Some(false)), (WORKER_READ_SCOPE, Some(false))]
+        [
+            (PEOPLE_READ_SCOPE, Some(false)),
+            (WORKER_READ_SCOPE, Some(false))
+        ]
     );
     let forbidden_check = serde_json::to_string(&rules::result(
         WORKSPACE,

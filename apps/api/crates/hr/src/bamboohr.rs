@@ -17,13 +17,13 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
 use utoipa::ToSchema;
 
-pub use self::{
-    client::{CredentialSource, Credentials},
-    rules::{CATALOG, COLLECTOR_VERSION, RULE},
-};
 use self::{
     client::{AuthHeader, BambooHr, origin_for_subdomain, valid_subdomain},
     rules::{Inputs, Receipt, SourceError},
+};
+pub use self::{
+    client::{CredentialSource, Credentials},
+    rules::{CATALOG, COLLECTOR_VERSION, RULE},
 };
 use crate::{
     access,
@@ -293,8 +293,8 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
         }
         Some(auth) => {
             let listing = config.bamboohr.employees(&auth, deadline).await;
-            let refused = listing.error == Some(SourceError::Authentication)
-                && listing.items.is_empty();
+            let refused =
+                listing.error == Some(SourceError::Authentication) && listing.items.is_empty();
             if listing.error == Some(SourceError::ScopeDenied) {
                 inputs.missing_scopes.push(rules::EMPLOYEE_SCOPE.to_owned());
             }

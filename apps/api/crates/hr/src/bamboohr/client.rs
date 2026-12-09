@@ -321,8 +321,8 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
     let mut employees = Vec::with_capacity(raw.data.len());
     for row in &raw.data {
         let object = row.as_object().ok_or(DecodeError::InvalidResponse)?;
-        let id = optional_trimmed_string(object, "employeeId")?
-            .ok_or(DecodeError::InvalidResponse)?;
+        let id =
+            optional_trimmed_string(object, "employeeId")?.ok_or(DecodeError::InvalidResponse)?;
         let status = optional_trimmed_string(object, "status")?;
         let hire_date = optional_date(object, "hireDate")?;
         let termination_date = optional_date(object, "terminationDate")?;
@@ -548,8 +548,8 @@ impl BambooHr {
 
             let Some(next) = decoded.next_cursor else {
                 let distinct_ids: BTreeSet<&str> = items.iter().map(|e| e.id.as_str()).collect();
-                let error = (distinct_ids.len() < max_seen_total)
-                    .then_some(SourceError::PaginationGap);
+                let error =
+                    (distinct_ids.len() < max_seen_total).then_some(SourceError::PaginationGap);
                 return Listing {
                     items,
                     error,

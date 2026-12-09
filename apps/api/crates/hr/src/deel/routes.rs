@@ -252,7 +252,8 @@ async fn read_connection(
             interval_hours,
         })
     });
-    let disconnected = connector_inventory::collection_state(tx, &workspace, PROVIDER, true).await?
+    let disconnected = connector_inventory::collection_state(tx, &workspace, PROVIDER, true)
+        .await?
         == CollectionState::Disconnected;
     let latest = latest_receipt(tx, &workspace).await?;
     let mut roster = None;

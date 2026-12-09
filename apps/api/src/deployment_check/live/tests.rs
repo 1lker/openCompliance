@@ -4199,7 +4199,11 @@ async fn bamboohr_probe_reports_dual_credentials_both_modes_unreadable_and_works
         Status::Ok,
         "access_token_configured",
     );
-    assert!(!serde_json::to_string(&ok_token).unwrap().contains(token_secret));
+    assert!(
+        !serde_json::to_string(&ok_token)
+            .unwrap()
+            .contains(token_secret)
+    );
 }
 
 #[tokio::test]

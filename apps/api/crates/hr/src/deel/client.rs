@@ -366,9 +366,9 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
     }
     let page_offset = match page_obj.get("offset").filter(|value| !value.is_null()) {
         None => None,
-        Some(value) => Some(
-            parse_exact_non_negative_usize(value).ok_or(DecodeError::InvalidResponse)?,
-        ),
+        Some(value) => {
+            Some(parse_exact_non_negative_usize(value).ok_or(DecodeError::InvalidResponse)?)
+        }
     };
 
     let mut presence = KeyPresence::default();
@@ -478,8 +478,18 @@ fn decode_page(bytes: &[u8]) -> Result<DecodedPage, DecodeError> {
                         .filter_map(|emp| emp.completion_date)
                         .max()
                 })
-                .or_else(|| employments.iter().filter_map(|emp| emp.termination_last_day).max())
-                .or_else(|| employments.iter().filter_map(|emp| emp.completion_date).max())
+                .or_else(|| {
+                    employments
+                        .iter()
+                        .filter_map(|emp| emp.termination_last_day)
+                        .max()
+                })
+                .or_else(|| {
+                    employments
+                        .iter()
+                        .filter_map(|emp| emp.completion_date)
+                        .max()
+                })
         });
 
         let manager_id = decode_nested_string(obj, "direct_manager", "id")?;
@@ -669,8 +679,7 @@ impl Deel {
                 };
             }
 
-            if let Some(previous) =
-                last_request_started.filter(|_| !self.request_spacing.is_zero())
+            if let Some(previous) = last_request_started.filter(|_| !self.request_spacing.is_zero())
             {
                 let wait = self.request_spacing.saturating_sub(previous.elapsed());
                 if !wait.is_zero() {

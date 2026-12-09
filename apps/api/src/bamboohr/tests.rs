@@ -224,11 +224,7 @@ async fn disconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provi
     .await
     .unwrap();
     open_compliance_connectors::connector_inventory::store::set_connected(
-        &mut tx,
-        workspace,
-        provider,
-        false,
-        "priya",
+        &mut tx, workspace, provider, false, "priya",
     )
     .await
     .unwrap();
@@ -238,11 +234,7 @@ async fn disconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provi
 async fn reconnect_in_inventory(pool: &PgPool, workspace: &str, provider: Provider) {
     let mut tx = pool.begin().await.unwrap();
     open_compliance_connectors::connector_inventory::store::set_connected(
-        &mut tx,
-        workspace,
-        provider,
-        true,
-        "priya",
+        &mut tx, workspace, provider, true, "priya",
     )
     .await
     .unwrap();
@@ -680,12 +672,8 @@ async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstr
         users: Ok(vec![active_cleo_user.clone()]),
         policies: Ok(Vec::new()),
     };
-    let failed_check = google_directory::leavers_result(
-        &run,
-        &failing_reading,
-        Some(&latest_bamboohr),
-        &settings,
-    );
+    let failed_check =
+        google_directory::leavers_result(&run, &failing_reading, Some(&latest_bamboohr), &settings);
     assert_eq!(failed_check.outcome(), ContractOutcome::Failed);
     let failed_text = serde_json::to_string(&failed_check).unwrap();
     assert!(failed_text.contains("BambooHR"));
@@ -697,12 +685,8 @@ async fn multi_provider_hr_roster_disconnect_fallback_and_bamboohr_feeds_downstr
         users: Ok(vec![suspended_cleo]),
         policies: Ok(Vec::new()),
     };
-    let passed_check = google_directory::leavers_result(
-        &run,
-        &passing_reading,
-        Some(&latest_bamboohr),
-        &settings,
-    );
+    let passed_check =
+        google_directory::leavers_result(&run, &passing_reading, Some(&latest_bamboohr), &settings);
     assert_eq!(passed_check.outcome(), ContractOutcome::Passed);
 
     // 5. Disconnect BambooHR in connector_inventory -> hr_roster::latest immediately falls back

@@ -271,10 +271,9 @@ async fn handle(State(inner): State<Arc<Mutex<Inner>>>, uri: Uri, headers: Heade
     }
 
     let expected = match inner.expected_auth.unwrap_or(ExpectedAuth::ApiKey) {
-        ExpectedAuth::ApiKey => format!(
-            "Basic {}",
-            encode_base64(format!("{API_KEY}:x").as_bytes())
-        ),
+        ExpectedAuth::ApiKey => {
+            format!("Basic {}", encode_base64(format!("{API_KEY}:x").as_bytes()))
+        }
         ExpectedAuth::AccessToken => format!("Bearer {ACCESS_TOKEN}"),
     };
     let authorized = !inner.revoked

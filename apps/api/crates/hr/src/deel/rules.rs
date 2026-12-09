@@ -677,9 +677,7 @@ pub fn result(
         facts.push(Observation {
             key: format!("scope-{scope}"),
             label: "Scope not granted".to_owned(),
-            detail: format!(
-                "Deel refused the people listing that requires the {scope} scope."
-            ),
+            detail: format!("Deel refused the people listing that requires the {scope} scope."),
             source: SOURCE.to_owned(),
             observed_at: finished_at,
         });

@@ -675,12 +675,8 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
         users: Ok(vec![active_cleo_user.clone()]),
         policies: Ok(Vec::new()),
     };
-    let failed_check = google_directory::leavers_result(
-        &run,
-        &failing_reading,
-        Some(&latest_deel),
-        &settings,
-    );
+    let failed_check =
+        google_directory::leavers_result(&run, &failing_reading, Some(&latest_deel), &settings);
     assert_eq!(failed_check.outcome(), ContractOutcome::Failed);
     let failed_text = serde_json::to_string(&failed_check).unwrap();
     assert!(failed_text.contains("Deel"));
@@ -692,12 +688,8 @@ async fn three_provider_hr_roster_disconnect_fallback_and_deel_feeds_downstream_
         users: Ok(vec![suspended_cleo]),
         policies: Ok(Vec::new()),
     };
-    let passed_check = google_directory::leavers_result(
-        &run,
-        &passing_reading,
-        Some(&latest_deel),
-        &settings,
-    );
+    let passed_check =
+        google_directory::leavers_result(&run, &passing_reading, Some(&latest_deel), &settings);
     assert_eq!(passed_check.outcome(), ContractOutcome::Passed);
 
     // 5. Disconnect Deel -> hr_roster::latest falls back to BambooHR.
