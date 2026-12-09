@@ -6,7 +6,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -21,15 +21,21 @@ use crate::{
 };
 
 pub mod acknowledgements;
+pub mod audience;
 pub mod comparison;
+pub mod distribution;
 pub mod governance;
 pub mod links;
+pub mod roster;
+pub mod timeline;
 pub mod transitions;
 
 /// Longest policy title, in Unicode characters.
 pub const TITLE_MAX: usize = super::TITLE_MAX;
 /// Longest policy body, in Unicode characters.
 pub const CONTENT_MAX: usize = 16_000;
+/// Maximum number of target identifiers accepted in one batch audience or reminder request.
+pub const MAX_BATCH_IDS: usize = 500;
 
 const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
@@ -109,15 +115,15 @@ pub struct RevisePolicy {
     change_reason: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, PartialEq, ToSchema, Clone, Copy, Debug)]
+#[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum PolicyChangeClass {
+pub enum PolicyChangeClass {
     Material,
     Minor,
 }
 
 impl PolicyChangeClass {
-    fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Material => "material",
             Self::Minor => "minor",
@@ -125,27 +131,27 @@ impl PolicyChangeClass {
     }
 }
 
-#[derive(Deserialize, Serialize, PartialEq, ToSchema)]
+#[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-struct PolicyChange {
-    class: PolicyChangeClass,
+pub struct PolicyChange {
+    pub class: PolicyChangeClass,
     #[schema(required = true)]
-    reason: Option<String>,
+    pub reason: Option<String>,
 }
 
-#[derive(Deserialize, Serialize, PartialEq, sqlx::Type, ToSchema, Clone, Copy)]
+#[derive(Deserialize, Serialize, PartialEq, Eq, sqlx::Type, ToSchema, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "policy_review_decision", rename_all = "snake_case")]
-enum PolicyReviewDecision {
+pub enum PolicyReviewDecision {
     Approved,
     ChangesRequested,
 }
 
 /// Computed by the server from reviews, publications and effective dates.
-#[derive(Serialize, sqlx::Type, ToSchema, PartialEq, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, sqlx::Type, ToSchema, PartialEq, Eq, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "policy_lifecycle_state", rename_all = "snake_case")]
-pub(crate) enum PolicyLifecycleState {
+pub enum PolicyLifecycleState {
     Draft,
     InReview,
     ChangesRequested,
@@ -765,11 +771,30 @@ async fn record_event(
     revision: i32,
     kind: &str,
 ) -> Result<(), AppError> {
+    record_event_for_actor(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        id,
+        revision,
+        kind,
+    )
+    .await
+}
+
+pub(crate) async fn record_event_for_actor(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    actor_member_id: &str,
+    id: i64,
+    revision: i32,
+    kind: &str,
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,policy_id,policy_revision) VALUES ($1,$2,$3,$4,$5)",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace_id)
+    .bind(actor_member_id)
     .bind(kind)
     .bind(id)
     .bind(revision)
@@ -779,6 +804,34 @@ async fn record_event(
     Ok(())
 }
 
+pub(crate) async fn record_optional_policy_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    policy_id: Option<i64>,
+    kind: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,policy_id) VALUES ($1,$2,$3,$4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(policy_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 fn revision_number(value: &str) -> Result<i32, AppError> {
     i32::try_from(positive_id(value)?).map_err(|_| invalid())
+}
+
+/// Rejects BCE or extreme dates outside the safe 4-digit calendar year range (`1..=9999`),
+/// preventing PostgreSQL `22008 datetime_field_overflow` errors from escaping as HTTP 500.
+pub(crate) fn validate_calendar_date(date: NaiveDate) -> Result<NaiveDate, AppError> {
+    if !(1..=9999).contains(&date.year()) {
+        return Err(invalid());
+    }
+    Ok(date)
 }

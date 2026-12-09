@@ -189,13 +189,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("policy", "tab", "status"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("assignment"),
     ...screenOptions("assigned-policies", () => import("./screens/AssignedPoliciesScreen")),
   });
   const membersRoute = createRoute({
