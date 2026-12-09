@@ -457,7 +457,7 @@ test("queries joiners and leavers for a period and handles 200, 400, and 409 ros
   periodStatus = 409;
   await region.getByLabel("To").fill("2026-04-02");
   await region.getByRole("button", { name: "Show" }).click();
-  await expect(region.getByRole("status")).toContainText(/incomplete/i);
+  await expect(region.getByRole("status").filter({ hasText: /\S/ })).toContainText(/incomplete/i);
   await expect.poll(() => connectionReads).toBeGreaterThan(readsBeforeConflict);
 });
 
