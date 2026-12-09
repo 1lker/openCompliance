@@ -878,6 +878,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -946,6 +947,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::GitlabConnection,
             ProbeId::CrowdstrikeFalconConnection,
             ProbeId::MicrosoftDefenderEndpointConnection,
+            ProbeId::DatadogConnection,
             ProbeId::Knowbe4Connection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
@@ -2617,6 +2619,7 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -3972,6 +3975,7 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
                 ),
             ]),
         ),
+        datadog: ConnectorSetup::Disabled,
         knowbe4: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -4027,6 +4031,116 @@ async fn crowdstrike_falcon_and_defender_workspace_probes_check_existence_and_sc
         ProbeId::MicrosoftDefenderEndpointWorkspace,
         Status::Skipped,
         "database_unavailable",
+    );
+}
+
+#[tokio::test]
+async fn datadog_probe_reports_configured_missing_setting_unreadable_and_workspace_scope() {
+    let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let api_file = dir.path().join("datadog-api-key");
+    let app_file = dir.path().join("datadog-app-key");
+    let api_sentinel = "datadog-probe-api-sentinel-111";
+    let app_sentinel = "datadog-probe-app-sentinel-222";
+
+    let disabled = datadog::load_with(&policy, true, lookup(&[]));
+    assert_probe(
+        &datadog::probes(&disabled, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let full = [
+        ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_DATADOG_SITE", "datadoghq.eu"),
+        (
+            "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+            api_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+            app_file.to_str().unwrap(),
+        ),
+    ];
+
+    let public_demo = datadog::load_with(&demo, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&public_demo, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "public_demo",
+    );
+
+    let no_oidc = datadog::load_with(&policy, false, lookup(&full));
+    assert_probe(
+        &datadog::probes(&no_oidc, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "shared_sign_in_required",
+    );
+
+    let bad_site = datadog::load_with(
+        &policy,
+        true,
+        lookup(&[
+            ("OPEN_COMPLIANCE_DATADOG_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_DATADOG_SITE", "https://evil.example"),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
+                api_file.to_str().unwrap(),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                app_file.to_str().unwrap(),
+            ),
+        ]),
+    );
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Installation).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "site_missing",
+    );
+    // Another workspace sees byte-identical not_enabled even when misconfigured.
+    assert_probe(
+        &datadog::probes(&bad_site, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
+
+    let configured = datadog::load_with(&policy, true, lookup(&full));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "api_key_unreadable",
+    );
+    std::fs::write(&api_file, format!("{api_sentinel}\n")).unwrap();
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Failed,
+        "app_key_unreadable",
+    );
+    std::fs::write(&app_file, format!("{app_sentinel}\n")).unwrap();
+    let ready = datadog::probes(&configured, Scope::Workspace("northwind")).await;
+    assert_probe(
+        &ready[0],
+        ProbeId::DatadogConnection,
+        Status::Ok,
+        "configured",
+    );
+    let serialized = serde_json::to_string(&ready).unwrap();
+    assert!(!serialized.contains(api_sentinel));
+    assert!(!serialized.contains(app_sentinel));
+    assert_probe(
+        &datadog::probes(&configured, Scope::Workspace("other")).await[0],
+        ProbeId::DatadogConnection,
+        Status::Skipped,
+        "not_enabled",
     );
 }
 
@@ -4242,6 +4356,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         gitlab: ConnectorSetup::Disabled,
         crowdstrike_falcon: ConnectorSetup::Disabled,
         microsoft_defender_endpoint: ConnectorSetup::Disabled,
+        datadog: ConnectorSetup::Disabled,
         knowbe4: knowbe4::load_with(
             &policy,
             true,

@@ -211,6 +211,23 @@ const notSetUpConnectors: ReadonlyArray<{
     },
   },
   {
+    name: "Datadog",
+    path: viewPaths.datadog,
+    apiPath: "**/api/connectors/datadog",
+    payload: {
+      access: operator, configured: false, site: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false,
+      permissions: [
+        { permission: "logs_read_config", purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.", granted: null },
+        { permission: "logs_read_archives", purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).", granted: null },
+        { permission: "security_monitoring_rules_read", purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.", granted: null },
+        { permission: "monitors_read", purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.", granted: null },
+      ],
+      parameters: { minLogRetentionDays: null },
+      latestRun: null,
+    },
+  },
+  {
     name: "KnowBe4",
     path: viewPaths.knowbe4,
     apiPath: "**/api/connectors/knowbe4",

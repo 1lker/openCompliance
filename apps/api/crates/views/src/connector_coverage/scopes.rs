@@ -19,7 +19,7 @@ use crate::{
     azure, azure_devops, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, digitalocean_connector,
+    crowdstrike_falcon, datadog, digitalocean_connector,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
@@ -171,6 +171,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Gitlab => ScopeKind::Project,
         Provider::CrowdstrikeFalcon => ScopeKind::Tenant,
         Provider::MicrosoftDefenderEndpoint => ScopeKind::Tenant,
+        Provider::Datadog => ScopeKind::Organization,
         Provider::Knowbe4 => ScopeKind::Account,
     }
 }
@@ -178,7 +179,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
 /// The scopes of each connector that lists them, plus whether settings and latest runs are
 /// decided enough to count as coverage. GitHub, Azure DevOps, Bitbucket, and email domains split
 /// configured scopes per rule, while Rippling devices, Intune, Jamf Pro, CrowdStrike Falcon,
-/// Microsoft Defender for Endpoint, and KnowBe4 track decidedness separately so partial or
+/// Microsoft Defender for Endpoint, Datadog, and KnowBe4 track decidedness separately so partial or
 /// unset-setting runs still report unread scopes, partial reasons, unset settings, and earlier
 /// complete run times.
 pub(super) struct Configured {
@@ -189,6 +190,7 @@ pub(super) struct Configured {
     jamf_pro_decided: BTreeSet<&'static str>,
     crowdstrike_decided: bool,
     defender_decided: bool,
+    datadog_decided: bool,
     knowbe4_decided: bool,
     sending_domains: BTreeSet<String>,
     parked_domains: BTreeSet<String>,
@@ -435,6 +437,21 @@ impl Configured {
             Provider::MicrosoftDefenderEndpoint,
             Listed::Only(defender_scopes),
         ));
+        // Datadog reads the deployment's official Datadog site. Keeping that target in scope
+        // preserves unread scopes, partial reasons, and earlier complete run times while
+        // `datadog_decided` keeps the test uncovered unless the latest run replays to a decided
+        // outcome under current settings.
+        let mut datadog_scopes = BTreeSet::new();
+        let mut datadog_decided = false;
+        if let Some(config) = datadog::routes::configured_for(&platforms.datadog, workspace) {
+            datadog_scopes.insert(config.site().to_owned());
+            let settings =
+                test_settings::resolve(connection, workspace, &datadog::PARAMETERS).await?;
+            datadog_decided =
+                datadog::latest_run_decided(connection, workspace, config.site(), &settings)
+                    .await?;
+        }
+        listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
         // KnowBe4 reads the deployment's regional base URL. Keeping that target in scope preserves
         // unread scopes, partial reasons, unset settings, and earlier complete run times while
         // `knowbe4_decided` keeps the test uncovered unless the latest run replays to a decided
@@ -632,6 +649,7 @@ impl Configured {
             jamf_pro_decided,
             crowdstrike_decided,
             defender_decided,
+            datadog_decided,
             knowbe4_decided,
             sending_domains,
             parked_domains,
@@ -671,6 +689,7 @@ impl Configured {
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided,
             Provider::MicrosoftDefenderEndpoint => self.defender_decided,
+            Provider::Datadog => self.datadog_decided,
             Provider::Knowbe4 => self.knowbe4_decided,
             _ => true,
         }

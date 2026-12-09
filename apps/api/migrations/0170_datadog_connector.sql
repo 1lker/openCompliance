@@ -1,4 +1,4 @@
--- KnowBe4 joins the providers a connector check, connection health and the inventory can name.
+-- Datadog joins the providers a connector check, connection health and the inventory can name.
 ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
 ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
     CHECK (provider IN (
@@ -8,8 +8,7 @@ ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provi
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'knowbe4'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog'
     ));
 ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
 ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
@@ -20,8 +19,7 @@ ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provi
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'knowbe4'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog'
     ));
 ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
@@ -31,16 +29,15 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
         'heroku', 'render', 'digitalocean', 'mongodb_atlas',
         'intune', 'jamf_pro',
         'azure_devops', 'bitbucket', 'gitlab',
-        'crowdstrike_falcon', 'microsoft_defender_endpoint',
-        'knowbe4'
+        'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog'
     ));
 
--- The schedule of the KnowBe4 training completion check of a workspace, as an operator saved it,
--- and the lease of the run in progress. No scheduled run starts until an operator enables the
--- schedule. Run now takes the lease through the same row, so a workspace that never saved a
--- schedule has a row with no interval. Every claim raises claim_fence, and only the run holding
--- the newest claim may record.
-CREATE TABLE knowbe4_check_schedules (
+-- The schedule of the Datadog log retention, archives, and detection rules check of a workspace,
+-- as an operator saved it, and the lease of the run in progress. No scheduled run starts until an
+-- operator enables the schedule. Run now takes the lease through the same row, so a workspace that
+-- never saved a schedule has a row with no interval. Every claim raises claim_fence, and only the
+-- run holding the newest claim may record.
+CREATE TABLE datadog_check_schedules (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
     enabled boolean NOT NULL DEFAULT false,
@@ -54,25 +51,26 @@ CREATE TABLE knowbe4_check_schedules (
     CHECK (interval_hours IS NOT NULL OR NOT enabled)
 );
 
--- One run of the KnowBe4 training completion check: its outcome, the check it recorded and the
--- receipt that replays offline. The receipt holds no Reporting API token or secret file path.
-CREATE TABLE knowbe4_runs (
+-- One run of the Datadog log retention, archives, and detection rules check: its outcome, the
+-- check it recorded and the receipt that replays offline. The receipt holds no API key,
+-- Application key, or archive destination credentials.
+CREATE TABLE datadog_runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    base_url text NOT NULL,
+    site text NOT NULL,
     trigger text NOT NULL CHECK (trigger IN ('scheduled', 'manual')),
     requested_by_member_id text,
     started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL,
     outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
     complete boolean NOT NULL,
-    failure text CHECK (failure IN ('secret_unreadable')),
+    failure text CHECK (failure IN ('secret_unreadable', 'credentials_refused', 'rate_limited', 'source_unavailable')),
     check_id text NOT NULL,
     receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'object'),
     CHECK ((trigger = 'manual') = (requested_by_member_id IS NOT NULL)),
     CHECK (failure IS NULL OR NOT complete)
 );
-CREATE INDEX knowbe4_runs_latest ON knowbe4_runs (workspace_id, id DESC);
+CREATE INDEX datadog_runs_latest ON datadog_runs (workspace_id, id DESC);
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -169,4 +167,9 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured',
-    'knowbe4_collected', 'knowbe4_schedule_configured'));
+    'policy_distribution_settings_updated', 'policy_distribution_round_created',
+    'policy_acknowledgement_reassigned', 'policy_acknowledgement_reminded',
+    'policy_audience_group_updated', 'policy_directory_exclusion_recorded',
+    'audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied',
+    'datadog_collected', 'datadog_schedule_configured'
+));

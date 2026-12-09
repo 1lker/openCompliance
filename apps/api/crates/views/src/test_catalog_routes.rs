@@ -20,8 +20,8 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, digitalocean_connector, errors, github_inventory as github, gitlab,
-    google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
+    crowdstrike_falcon, datadog, digitalocean_connector, errors, github_inventory as github,
+    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jumpcloud_connector, knowbe4,
     microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     render_connector, rippling, supabase,
@@ -63,6 +63,7 @@ pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
 pub(crate) type MicrosoftDefenderEndpointConfig =
     Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
+pub(crate) type DatadogConfig = Option<Extension<Arc<datadog::Config>>>;
 pub(crate) type Knowbe4Config = Option<Extension<Arc<knowbe4::Config>>>;
 
 /// Deployment configurations of the platform, device, and code-host connectors bundled into one
@@ -84,6 +85,7 @@ pub struct PlatformConfigs {
     pub gitlab: GitlabConfig,
     pub crowdstrike_falcon: CrowdstrikeFalconConfig,
     pub microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
+    pub datadog: DatadogConfig,
     pub knowbe4: Knowbe4Config,
 }
 
@@ -165,6 +167,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             microsoft_defender_endpoint: parts
                 .extensions
                 .get::<Arc<microsoft_defender_endpoint::Config>>()
+                .cloned()
+                .map(Extension),
+            datadog: parts
+                .extensions
+                .get::<Arc<datadog::Config>>()
                 .cloned()
                 .map(Extension),
             knowbe4: parts
@@ -837,6 +844,36 @@ pub(crate) async fn sources(
         } else {
             None
         };
+    // Datadog is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let datadog_configured =
+        datadog::routes::configured_for(&platforms.datadog, workspace).is_some();
+    let datadog = if datadog_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Datadog, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Datadog)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let datadog_interval_hours = if datadog != HealthState::NotConfigured {
+        datadog::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     // KnowBe4 is configured by the deployment for one workspace; before its first run it reads as
     // configured.
     let knowbe4_configured =
@@ -898,6 +935,7 @@ pub(crate) async fn sources(
                 Provider::MicrosoftDefenderEndpoint,
                 microsoft_defender_endpoint,
             ),
+            (Provider::Datadog, datadog),
             (Provider::Knowbe4, knowbe4),
         ],
         github_installation,
@@ -925,6 +963,7 @@ pub(crate) async fn sources(
         gitlab_interval_hours,
         crowdstrike_falcon_interval_hours,
         microsoft_defender_endpoint_interval_hours,
+        datadog_interval_hours,
         knowbe4_interval_hours,
     })
 }

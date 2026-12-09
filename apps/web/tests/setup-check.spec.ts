@@ -604,9 +604,9 @@ test("lists Azure DevOps, Bitbucket Cloud and GitLab probes with their marks, co
   await expect(connectors.getByRole("listitem").filter({ hasText: "GitLab connector workspace" })).toBeVisible();
 });
 
-test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with their marks, connection states and setting names", async ({ page }) => {
+test("lists CrowdStrike Falcon, Microsoft Defender for Endpoint, and Datadog probes with their marks, connection states and setting names", async ({ page }) => {
   await mockSession(page, operator);
-  const edrProbes: Probe[] = [
+  const probes: Probe[] = [
     ...working,
     { id: "crowdstrike_falcon_connection", status: "ok", code: "crowdstrike_falcon_configured" },
     { id: "crowdstrike_falcon_workspace", status: "ok", code: "workspace_exists" },
@@ -618,6 +618,13 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
     },
     { id: "microsoft_defender_endpoint_workspace", status: "skipped", code: "not_configured" },
     {
+      id: "datadog_connection",
+      status: "failed",
+      code: "missing_setting",
+      hint: "Set OPEN_COMPLIANCE_DATADOG_API_KEY_FILE and OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE before restarting.",
+    },
+    { id: "datadog_workspace", status: "ok", code: "workspace_exists" },
+    {
       id: "knowbe4_connection",
       status: "failed",
       code: "api_key_unreadable",
@@ -625,7 +632,7 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
     },
     { id: "knowbe4_workspace", status: "ok", code: "workspace_exists" },
   ];
-  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(edrProbes, "fix_failed_probes") }));
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "fix_failed_probes") }));
   await page.goto("/setup-check");
 
   const connectors = page.getByRole("list", { name: "Connectors items" });
@@ -645,6 +652,16 @@ test("lists CrowdStrike Falcon and Microsoft Defender for Endpoint probes with t
   const defenderWorkspace = connectors.getByRole("listitem").filter({ hasText: "Microsoft Defender for Endpoint connector workspace" });
   await expect(defenderWorkspace.locator('[data-status-form="plain"]')).toBeVisible();
   await expect(defenderWorkspace.locator("[data-mark]")).toHaveCount(1);
+
+  const datadog = connectors.getByRole("listitem").filter({ hasText: "Datadog connection" });
+  await expect(datadog.locator('[data-status-form="failure"]')).toBeVisible();
+  await expect(datadog.locator("[data-mark]")).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE" })).toHaveCount(1);
+  await expect(datadog.locator("code", { hasText: "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE" })).toHaveCount(1);
+
+  const datadogWorkspace = connectors.getByRole("listitem").filter({ hasText: "Datadog connector workspace" });
+  await expect(datadogWorkspace.locator('[data-status-form="on"]')).toBeVisible();
+  await expect(datadogWorkspace.locator("[data-mark]")).toHaveCount(1);
 
   const knowbe4 = connectors.getByRole("listitem").filter({ hasText: "KnowBe4 connection" });
   await expect(knowbe4.locator('[data-status-form="failure"]')).toBeVisible();
