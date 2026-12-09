@@ -66,7 +66,7 @@ export default function DeelAccessRegion({
           Customer Due Diligence (CDD) requirement: creating Deel API tokens requires a completed Customer Due Diligence (CDD) check for your organization and the <MachineText>developer_center.manage</MachineText> permission. If Deel returns HTTP 403 when creating a token, contact your Deel representative.
         </Text>
         <Text color="secondary">
-          Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Connect one active HR source per workspace at a time and disconnect any unused HR connector on Connectors.
+          Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so downstream offboarding checks use only the active people roster.
         </Text>
       </ContentStack>
     </Region>

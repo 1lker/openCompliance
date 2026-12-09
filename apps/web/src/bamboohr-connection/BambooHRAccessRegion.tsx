@@ -77,7 +77,7 @@ export default function BambooHRAccessRegion({
           Read-only verification caveat: BambooHR&apos;s API documentation still lists the plain employee scope on write endpoints (Update Employee), and an API key inherits its BambooHR user&apos;s access level. Create a dedicated BambooHR user with a custom View-only access level (no Edit permissions on any employee fields) and verify that writes are refused before production use.
         </Text>
         <Text color="secondary">
-          BambooHR offers Core, Pro, and Elite plans (BambooHR does not publish a minimum plan for Open API access). Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so it does not shadow the active people roster.
+          BambooHR offers Core, Pro, and Elite plans (BambooHR does not publish a minimum plan for Open API access). Connect one active HR source per workspace at a time — disconnect any unused HR connector on Connectors so downstream offboarding checks use only the active people roster.
         </Text>
       </ContentStack>
     </Region>

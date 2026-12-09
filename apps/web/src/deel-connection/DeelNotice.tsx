@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ReactNode } from "react";
+import type { PeriodFailure } from "../hr-roster/HrRosterRegion";
 import { DateText } from "../ui/DateText";
 import { SettingCode } from "../ui/layout";
 import type { DeelConnection, DeelRunFailure } from "./transport";
@@ -11,6 +12,7 @@ export type DataFailure = {
   testsLoadFailed: boolean;
   testsRefetchFailed: boolean;
   testsLoadedAt: string | null;
+  periodFailure: PeriodFailure | null;
   retry: () => void;
 };
 
@@ -48,6 +50,71 @@ export default function DeelNotice({ connection, dataFailure }: {
   dataFailure: DataFailure | null;
 }) {
   if (dataFailure) {
+    const { periodFailure } = dataFailure;
+    const hasCoreFailure = dataFailure.connectionRefetchFailed || dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed;
+
+    if (periodFailure && !hasCoreFailure) {
+      if (periodFailure.kind === "invalid_period") {
+        return (
+          <Banner
+            status="error"
+            role="alert"
+            title="Invalid date range"
+            description="Choose valid start and end dates where the last day is on or after the first."
+          />
+        );
+      }
+      if (periodFailure.kind === "refetch_failed") {
+        return (
+          <Banner
+            status="warning"
+            role="status"
+            title="Joiners and leavers could not be refreshed"
+            description={periodFailure.loadedAt
+              ? <>Showing results loaded at <DateText value={periodFailure.loadedAt} withTime />.</>
+              : "Try again."}
+            endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+          />
+        );
+      }
+      return (
+        <Banner
+          status="error"
+          role="alert"
+          title="Joiners and leavers could not be listed"
+          description="Try again."
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+        />
+      );
+    }
+
+    if (periodFailure && hasCoreFailure) {
+      const parts: string[] = [];
+      if (dataFailure.connectionRefetchFailed) parts.push("Deel data");
+      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push("the tests catalog");
+      parts.push("joiners and leavers");
+      const joined = listFormat.format(parts);
+      const subject = joined.charAt(0).toUpperCase() + joined.slice(1);
+      const hasHardError = dataFailure.testsLoadFailed || periodFailure.kind !== "refetch_failed";
+      const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt ?? periodFailure.loadedAt;
+      const description = periodFailure.kind === "invalid_period"
+        ? loadedAt
+          ? <>Choose valid start and end dates where the last day is on or after the first. Showing results loaded at <DateText value={loadedAt} withTime />.</>
+          : "Choose valid start and end dates where the last day is on or after the first, then try again."
+        : loadedAt
+          ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</>
+          : "Try again.";
+      return (
+        <Banner
+          status={hasHardError ? "error" : "warning"}
+          role={hasHardError ? "alert" : "status"}
+          title={hasHardError ? `${subject} could not be updated` : `${subject} could not be refreshed`}
+          description={description}
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
+        />
+      );
+    }
+
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <Banner

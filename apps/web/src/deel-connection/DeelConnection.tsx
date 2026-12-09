@@ -38,15 +38,16 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import HrRosterRegion, { type PeriodFailure } from "../hr-roster/HrRosterRegion";
 import DeelAccessRegion from "./DeelAccessRegion";
 import DeelNotice, { type DataFailure } from "./DeelNotice";
-import DeelRosterRegion from "./DeelRosterRegion";
 import {
   deelConnectionKeys,
   deelConnectionQuery,
   deelTestsQuery,
 } from "./queries";
 import {
+  loadDeelJoinersAndLeavers,
   ROSTER_COMPLETE_RULE_ID,
   runDeelCheck,
   scheduleDeelCheck,
@@ -297,7 +298,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
 
   return (
     <RegisterTable
-      kind="records"
+      kind="log"
       aria-label="Deel tests"
       data={rows}
       idKey="ruleId"
@@ -336,6 +337,7 @@ export default function DeelConnection({ access }: {
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
+  const [periodFailure, setPeriodFailure] = useState<PeriodFailure | null>(null);
 
   const queryClient = useQueryClient();
   const query = useQuery(deelConnectionQuery(access));
@@ -377,7 +379,18 @@ export default function DeelConnection({ access }: {
   const retryFailed = useCallback(() => {
     if (connectionErrored) void refetchConnection();
     if (testsErrored) void refetchTests();
-  }, [connectionErrored, refetchConnection, testsErrored, refetchTests]);
+    if (periodFailure && periodFailure.kind !== "invalid_period") periodFailure.retry();
+  }, [connectionErrored, refetchConnection, testsErrored, refetchTests, periodFailure]);
+
+  const connectionQueryKey = useMemo(() => deelConnectionKeys.connection(access), [access]);
+  const joinersAndLeaversQueryKey = useCallback(
+    (asOf: string, from: string, to: string) => deelConnectionKeys.joinersAndLeavers(access, asOf, from, to),
+    [access],
+  );
+  const loadPeriod = useCallback(
+    (from: string, to: string, signal: AbortSignal) => loadDeelJoinersAndLeavers(access, from, to, signal),
+    [access],
+  );
 
   const writeConnection = useCallback((next: Connection) => {
     queryClient.setQueryData(deelConnectionKeys.connection(access), next);
@@ -583,13 +596,14 @@ export default function DeelConnection({ access }: {
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = catalogState !== "forbidden" && testsQuery.isRefetchError;
   const testsLoadFailed = catalogState === "error";
-  const dataFailure: DataFailure | null = connectionRefetchFailed || testsRefetchFailed || testsLoadFailed
+  const dataFailure: DataFailure | null = connectionRefetchFailed || testsRefetchFailed || testsLoadFailed || periodFailure !== null
     ? {
       connectionRefetchFailed,
       connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
       testsLoadFailed,
       testsRefetchFailed,
       testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
+      periodFailure,
       retry: retryFailed,
     }
     : null;
@@ -661,12 +675,23 @@ export default function DeelConnection({ access }: {
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Every test that runs on Deel or reads the workspace's people roster. Open a test to inspect its history and details."
+        description="The Deel roster test and related offboarding tests that read the workspace's people roster. Open a test to inspect its history and details."
       >
         <DeelTestsTable rows={testRows} running={running} />
       </Region>
 
-      <DeelRosterRegion access={access} connection={connection} runLabel={runLabel} />
+      <HrRosterRegion
+        providerName="Deel"
+        peopleNoun="people"
+        rosterDescription="Each person's status, start and completion dates, work email, manager, department, and job title. Personal email, birth date, address, nationality, and pay are never stored."
+        roster={connection.roster}
+        latestRun={connection.latestRun}
+        runLabel={runLabel}
+        connectionQueryKey={connectionQueryKey}
+        joinersAndLeaversQueryKey={joinersAndLeaversQueryKey}
+        loadJoinersAndLeavers={loadPeriod}
+        onPeriodFailureChange={setPeriodFailure}
+      />
 
       <DeelAccessRegion scopes={connection.scopes} configured />
     </Page>

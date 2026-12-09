@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -6,8 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { isControlDate } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -24,18 +22,24 @@ import {
   TightStack,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { bamboohrConnectionKeys } from "./queries";
-import {
-  loadBamboohrJoinersAndLeavers,
-  type BamboohrConnection,
-  type BamboohrMissingField,
-  type BamboohrPersonResult,
-  type HrPerson,
+import type {
+  HrAssessment,
+  HrJoinersAndLeavers,
+  HrMissingField,
+  HrPerson,
+  HrPersonResult,
+  HrRoster,
 } from "./transport";
 
 type Period = { from: string; to: string };
 
-const MISSING_FIELD_LABELS: Record<BamboohrMissingField, string> = {
+export type PeriodFailure = {
+  kind: "invalid_period" | "load_failed" | "refetch_failed";
+  loadedAt: string | null;
+  retry: () => void;
+};
+
+const MISSING_FIELD_LABELS: Record<HrMissingField, string> = {
   status: "status",
   start_date: "start date",
   work_email: "work email",
@@ -53,7 +57,7 @@ function isInvalidPeriod(error: unknown): boolean {
   return error instanceof ApiError && error.status === 400;
 }
 
-function missingSummary(person: BamboohrPersonResult): string | null {
+function missingSummary(person: HrPersonResult): string | null {
   if (person.missingFields.length === 0) return null;
   const labels = person.missingFields.map((field) => {
     if (field === "status" && person.sourceStatus.trim() !== "") {
@@ -69,26 +73,26 @@ function personDisplayName(person: { workEmail: string | null; id: string }): Re
   return <MachineText as="span"><BreakAtSeparators value={person.id} /></MachineText>;
 }
 
-function RosterPeopleTable({ people }: { people: readonly BamboohrPersonResult[] }) {
-  const personCell = (person: BamboohrPersonResult) => {
-    const missing = missingSummary(person);
-    return (
-      <TightStack>
-        <Text weight="semibold">{personDisplayName(person)}</Text>
-        {missing && <Text type="supporting" color="secondary">{missing}</Text>}
-      </TightStack>
-    );
-  };
+function RosterPeopleTable({
+  providerName,
+  people,
+}: {
+  providerName: string;
+  people: readonly HrPersonResult[];
+}) {
+  const personCell = (person: HrPersonResult) => (
+    <Text weight="semibold">{personDisplayName(person)}</Text>
+  );
 
-  const statusCell = (person: BamboohrPersonResult) => (
+  const statusCell = (person: HrPersonResult) => (
     <LifecycleText kind="hr_person" state={person.status} />
   );
 
-  const startDateCell = (person: BamboohrPersonResult) => (
+  const startDateCell = (person: HrPersonResult) => (
     person.startDate ? <DateText value={person.startDate} /> : <Text color="secondary">Not recorded</Text>
   );
 
-  const endDateCell = (person: BamboohrPersonResult) => (
+  const endDateCell = (person: HrPersonResult) => (
     person.endDate
       ? <DateText value={person.endDate} />
       : person.status === "leaver"
@@ -96,12 +100,12 @@ function RosterPeopleTable({ people }: { people: readonly BamboohrPersonResult[]
         : <Text color="secondary">—</Text>
   );
 
-  const missingCell = (person: BamboohrPersonResult) => {
+  const missingCell = (person: HrPersonResult) => {
     const missing = missingSummary(person);
     return missing ? <Text>{missing}</Text> : <Text color="secondary">None</Text>;
   };
 
-  const narrowColumns: TableColumn<BamboohrPersonResult>[] = [{
+  const narrowColumns: TableColumn<HrPersonResult>[] = [{
     key: "person",
     header: "Person",
     width: proportional(1),
@@ -123,7 +127,7 @@ function RosterPeopleTable({ people }: { people: readonly BamboohrPersonResult[]
     },
   }];
 
-  const columns: TableColumn<BamboohrPersonResult>[] = [
+  const columns: TableColumn<HrPersonResult>[] = [
     { key: "person", header: "Person", width: proportional(1.7, { minWidth: 0 }), renderCell: personCell },
     { key: "status", header: "Status", width: proportional(0.9, { minWidth: 0 }), renderCell: statusCell },
     { key: "startDate", header: "Start date", width: proportional(0.9, { minWidth: 0 }), renderCell: startDateCell },
@@ -133,8 +137,8 @@ function RosterPeopleTable({ people }: { people: readonly BamboohrPersonResult[]
 
   return (
     <RegisterTable
-      kind="records"
-      aria-label="BambooHR people roster"
+      kind="log"
+      aria-label={`${providerName} people roster`}
       data={people}
       idKey="id"
       columns={columns}
@@ -185,7 +189,7 @@ function PeriodPeopleTable({
 
   return (
     <RegisterTable
-      kind="records"
+      kind="log"
       aria-label={label}
       data={people}
       idKey="id"
@@ -195,14 +199,22 @@ function PeriodPeopleTable({
   );
 }
 
-function JoinersAndLeaversQuery({
-  access,
+function JoinersAndLeaversRegion({
+  providerName,
   asOf,
   complete,
+  connectionQueryKey,
+  joinersAndLeaversQueryKey,
+  loadJoinersAndLeavers,
+  onPeriodFailureChange,
 }: {
-  access: WorkspaceAccess;
+  providerName: string;
   asOf: string;
   complete: boolean;
+  connectionQueryKey: readonly unknown[];
+  joinersAndLeaversQueryKey: (asOf: string, from: string, to: string) => readonly unknown[];
+  loadJoinersAndLeavers: (from: string, to: string, signal: AbortSignal) => Promise<HrJoinersAndLeavers>;
+  onPeriodFailureChange: (failure: PeriodFailure | null) => void;
 }) {
   const [from, setFrom] = useState<DateInputProps["value"]>(undefined);
   const [to, setTo] = useState<DateInputProps["value"]>(undefined);
@@ -214,13 +226,13 @@ function JoinersAndLeaversQuery({
   const shown = period !== null && period.from === fromDay && period.to === toDay;
 
   const query = useQuery({
-    queryKey: bamboohrConnectionKeys.joinersAndLeavers(access, asOf, period?.from ?? "", period?.to ?? ""),
+    queryKey: joinersAndLeaversQueryKey(asOf, period?.from ?? "", period?.to ?? ""),
     queryFn: async ({ signal }) => {
       try {
-        return await loadBamboohrJoinersAndLeavers(access, period!.from, period!.to, signal);
+        return await loadJoinersAndLeavers(period!.from, period!.to, signal);
       } catch (error) {
         if (isRosterIncomplete(error)) {
-          void queryClient.invalidateQueries({ queryKey: bamboohrConnectionKeys.connection(access), exact: true });
+          void queryClient.invalidateQueries({ queryKey: connectionQueryKey, exact: true });
         }
         throw error;
       }
@@ -228,6 +240,44 @@ function JoinersAndLeaversQuery({
     enabled: period !== null && complete,
     retry: false,
   });
+
+  const refetchRef = useRef(query.refetch);
+  refetchRef.current = query.refetch;
+  const stableRetry = useCallback(() => {
+    void refetchRef.current();
+  }, []);
+
+  const rosterIncompleteError = shown && isRosterIncomplete(query.error);
+  const invalidPeriodError = shown && isInvalidPeriod(query.error);
+  const showTables = complete && shown && !rosterIncompleteError && !invalidPeriodError && Boolean(query.data);
+  const regionLoadedAt = showTables && query.dataUpdatedAt > 0
+    ? new Date(query.dataUpdatedAt).toISOString()
+    : null;
+
+  const failureKind: PeriodFailure["kind"] | null = !complete || !shown || !query.isError || rosterIncompleteError
+    ? null
+    : invalidPeriodError
+      ? "invalid_period"
+      : query.data
+        ? "refetch_failed"
+        : "load_failed";
+  const failureLoadedAt = failureKind === "refetch_failed" ? regionLoadedAt : null;
+
+  useEffect(() => {
+    if (!failureKind) {
+      onPeriodFailureChange(null);
+      return;
+    }
+    onPeriodFailureChange({
+      kind: failureKind,
+      loadedAt: failureLoadedAt,
+      retry: stableRetry,
+    });
+  }, [failureKind, failureLoadedAt, onPeriodFailureChange, stableRetry]);
+
+  useEffect(() => () => {
+    onPeriodFailureChange(null);
+  }, [onPeriodFailureChange]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -237,36 +287,9 @@ function JoinersAndLeaversQuery({
   }
 
   let result: ReactNode = null;
-  if (!complete) {
+  if (!complete || rosterIncompleteError) {
     result = <Text color="secondary">The latest roster was not read in full, so joiners and leavers cannot be listed.</Text>;
-  } else if (shown && isRosterIncomplete(query.error)) {
-    result = (
-      <Banner
-        status="warning"
-        role="status"
-        title="The BambooHR roster is incomplete"
-        description="The latest run did not read a complete non-empty roster, so joiners and leavers cannot be listed until a full run completes."
-      />
-    );
-  } else if (shown && isInvalidPeriod(query.error)) {
-    result = (
-      <Banner
-        status="error"
-        role="alert"
-        title="Invalid date range"
-        description="Choose valid start and end dates where the last day is on or after the first."
-      />
-    );
-  } else if (shown && query.isError) {
-    result = (
-      <Banner
-        status="error"
-        role="alert"
-        title="Joiners and leavers could not be listed"
-        endContent={<Button label="Retry" onClick={() => void query.refetch()} />}
-      />
-    );
-  } else if (shown && query.data) {
+  } else if (showTables && query.data) {
     result = (
       <ContentStack>
         <TightStack>
@@ -282,64 +305,94 @@ function JoinersAndLeaversQuery({
   }
 
   return (
-    <ContentStack>
-      <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
-        <FilterBar>
-          <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} />
-          <DateField
-            label="To"
-            value={to}
-            onChange={setTo}
-            isDisabled={!complete}
-            status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined}
-          />
-          <Button
-            type="submit"
-            label="Show"
-            variant="secondary"
-            isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
-            isLoading={shown && query.isFetching}
-          />
-        </FilterBar>
-      </form>
-      {result}
-    </ContentStack>
+    <Region
+      title="Joiners and leavers"
+      meta={regionLoadedAt ? <>Loaded <DateText value={regionLoadedAt} withTime /></> : undefined}
+      description={`People whose start or end date falls in a period, from the latest ${providerName} roster. Both days are included.`}
+    >
+      <ContentStack>
+        <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
+          <FilterBar>
+            <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} />
+            <DateField
+              label="To"
+              value={to}
+              onChange={setTo}
+              isDisabled={!complete}
+              status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined}
+            />
+            <Button
+              type="submit"
+              label="Show"
+              variant="secondary"
+              isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
+              isLoading={shown && query.isFetching}
+            />
+          </FilterBar>
+        </form>
+        {result}
+      </ContentStack>
+    </Region>
   );
 }
 
 /**
- * The BambooHR people roster summary, evaluated employee records (missing fields first, then leavers and active),
+ * Shared HR people roster summary, evaluated people records (missing fields first, then leavers and active),
  * and the period query for joiners and leavers.
  */
-export default function BambooHRRosterRegion({
-  access,
-  connection,
+export default function HrRosterRegion({
+  providerName,
+  peopleNoun,
+  rosterDescription,
+  roster,
+  latestRun: run,
   runLabel,
+  connectionQueryKey,
+  joinersAndLeaversQueryKey,
+  loadJoinersAndLeavers,
+  onPeriodFailureChange,
 }: {
-  access: WorkspaceAccess;
-  connection: BamboohrConnection;
+  providerName: string;
+  peopleNoun: string;
+  rosterDescription: string;
+  roster: HrRoster | null;
+  latestRun: { failure: string | null; assessment: HrAssessment } | null;
   runLabel: string;
+  connectionQueryKey: readonly unknown[];
+  joinersAndLeaversQueryKey: (asOf: string, from: string, to: string) => readonly unknown[];
+  loadJoinersAndLeavers: (from: string, to: string, signal: AbortSignal) => Promise<HrJoinersAndLeavers>;
+  onPeriodFailureChange: (failure: PeriodFailure | null) => void;
 }) {
-  const { roster, latestRun: run } = connection;
   const assessment = run && run.failure === null ? run.assessment : null;
   const completeAssessment = assessment && assessment.rosterComplete ? assessment : null;
+
+  const fourthSummary = completeAssessment
+    ? completeAssessment.notStarted > 0 && completeAssessment.other > 0
+      ? {
+        label: "Not started · Other",
+        value: `${completeAssessment.notStarted} not started · ${completeAssessment.other} other`,
+      }
+      : completeAssessment.other > 0
+        ? { label: "Other status", value: completeAssessment.other }
+        : { label: "Not started", value: completeAssessment.notStarted }
+    : null;
 
   return (
     <>
       <Region
         title="People roster"
         meta={roster ? <>Read <DateText value={roster.asOf} withTime /></> : undefined}
-        description="Each person's status, hire and termination dates, work email, manager, department, and job title. No home email, birth date, address, SSN, or pay is read."
+        description={rosterDescription}
       >
         {!run ? (
-          <Text color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read BambooHR employees.`}</Text>
+          <Text color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read ${providerName} ${peopleNoun}.`}</Text>
         ) : !completeAssessment ? (
           <Text color="secondary">
             {run.failure !== null
-              ? "The latest run could not read employees from BambooHR, so no roster is recorded."
+              ? `The latest run could not read ${peopleNoun} from ${providerName}, so no roster is recorded.`
               : assessment?.coverage === "complete" && assessment.totalPeople === 0
-                ? "BambooHR returned zero employees in the latest run, so the roster is incomplete and lists nobody."
-                : "The latest run did not read the BambooHR employee listing in full, so the roster lists nobody."}
+                ? `${providerName} returned zero ${peopleNoun} in the latest run, so the roster is incomplete and lists nobody.`
+                : `The latest run did not read the ${providerName} ${peopleNoun === "employees" ? "employee" : "people"} listing in full, so the roster lists nobody.`}
           </Text>
         ) : (
           <>
@@ -347,25 +400,28 @@ export default function BambooHRRosterRegion({
               <MetadataListItem label="People">{completeAssessment.totalPeople}</MetadataListItem>
               <MetadataListItem label="Active">{completeAssessment.active}</MetadataListItem>
               <MetadataListItem label="Left">{completeAssessment.leavers}</MetadataListItem>
-              <MetadataListItem label={completeAssessment.other > 0 ? "Other status" : "Not started"}>
-                {completeAssessment.other > 0 ? completeAssessment.other : completeAssessment.notStarted}
-              </MetadataListItem>
+              {fourthSummary && (
+                <MetadataListItem label={fourthSummary.label}>{fourthSummary.value}</MetadataListItem>
+              )}
               <MetadataListItem label="Missing fields">{completeAssessment.peopleWithMissingFields}</MetadataListItem>
             </Facts>
             {completeAssessment.people.length > 0 && (
-              <RosterPeopleTable people={completeAssessment.people} />
+              <RosterPeopleTable providerName={providerName} people={completeAssessment.people} />
             )}
           </>
         )}
       </Region>
 
       {roster && (
-        <Region
-          title="Joiners and leavers"
-          description="People whose start or end date falls in a period, from the latest BambooHR roster. Both days are included."
-        >
-          <JoinersAndLeaversQuery access={access} asOf={roster.asOf} complete={roster.complete} />
-        </Region>
+        <JoinersAndLeaversRegion
+          providerName={providerName}
+          asOf={roster.asOf}
+          complete={roster.complete}
+          connectionQueryKey={connectionQueryKey}
+          joinersAndLeaversQueryKey={joinersAndLeaversQueryKey}
+          loadJoinersAndLeavers={loadJoinersAndLeavers}
+          onPeriodFailureChange={onPeriodFailureChange}
+        />
       )}
     </>
   );

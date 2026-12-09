@@ -23,6 +23,8 @@ const CONNECTOR_KIND_PREFIXES = [
   "entra_",
   "okta_",
   "rippling_",
+  "bamboohr_",
+  "deel_",
   "jumpcloud_",
   "supabase_",
   "vercel_",
