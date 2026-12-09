@@ -20,8 +20,8 @@ use super::{
     rules::{EXCLUDED_EMAILS, ONBOARDING_GRACE_DAYS, Outcome, RULE, Receipt, TRAINING_WINDOW_DAYS},
     run_scheduled,
     test_support::{
-        ACCOUNT_PATH, API_KEY, FakeKnowBe4, Page, complete_roster, incomplete_roster,
-        northwind_roster, secret_file,
+        ACCOUNT_PATH, API_KEY, ENROLLMENTS_FIRST_PAGE, FakeKnowBe4, Page, complete_roster,
+        incomplete_roster, northwind_roster, secret_file,
     },
 };
 use crate::{
@@ -816,7 +816,7 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
         &deployment,
         "/api/connectors/knowbe4/runs",
         &operator,
-        member_body,
+        member_body.clone(),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -834,6 +834,83 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
+
+    // Run 6: 403 access denied on /v1/account -> only /v1/account refused; uncalled scopes null.
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "message": "Access denied" }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 6).await;
+
+    let (_, account_denied) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(account_denied["health"], "degraded");
+    assert_eq!(
+        account_denied["latestRun"]["assessment"]["sourceError"],
+        "access_denied"
+    );
+    assert_eq!(
+        account_denied["latestRun"]["assessment"]["coverageReasons"],
+        json!(["missing_permission"])
+    );
+    let account_scopes: Vec<Option<bool>> = account_denied["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope["granted"].as_bool())
+        .collect();
+    assert_eq!(account_scopes, vec![Some(false), None, None, None]);
+
+    // Run 7: 403 access denied on /v1/training/enrollments -> earlier three endpoints granted,
+    // only /v1/training/enrollments marked refused.
+    fake.serve_all_completed(now);
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![Page::json_status(
+            StatusCode::FORBIDDEN,
+            json!({ "message": "Access denied" }),
+        )],
+    );
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/knowbe4/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_knowbe4_runs(&pool, &workspace, 7).await;
+
+    let (_, enrollments_denied) = get(&deployment, "/api/connectors/knowbe4", &operator).await;
+    assert_eq!(enrollments_denied["health"], "degraded");
+    assert_eq!(
+        enrollments_denied["latestRun"]["assessment"]["sourceError"],
+        "access_denied"
+    );
+    assert_eq!(
+        enrollments_denied["latestRun"]["assessment"]["coverageReasons"],
+        json!(["missing_permission"])
+    );
+    let enrollment_scopes: Vec<Option<bool>> = enrollments_denied["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope["granted"].as_bool())
+        .collect();
+    assert_eq!(
+        enrollment_scopes,
+        vec![Some(true), Some(true), Some(true), Some(false)]
+    );
 }
 
 /// Non-operators get 403, mismatched members get 403, another workspace sees an unconfigured

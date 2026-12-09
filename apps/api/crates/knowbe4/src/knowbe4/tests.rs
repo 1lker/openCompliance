@@ -17,8 +17,9 @@ use super::{
     Config, Failure,
     client::{ApiKey, PAGE_LIMIT, parse_region_origin, retry_after},
     observe,
+    routes::resolve_scope_grants,
     rules::{
-        self, Account, EXCLUDED_EMAILS, EXCLUDED_EMAILS_PARAMETER, Inputs, JudgedInputs,
+        self, Account, EXCLUDED_EMAILS, EXCLUDED_EMAILS_PARAMETER, Endpoint, Inputs, JudgedInputs,
         KnowBe4User, ONBOARDING_GRACE_DAYS, ONBOARDING_GRACE_DAYS_PARAMETER, Outcome,
         PARAMETER_INPUTS, PARAMETERS, Receipt, RecordedRoster, SourceError, Standing,
         TRAINING_WINDOW_DAYS, TRAINING_WINDOW_DAYS_PARAMETER, TrainingCampaign, TrainingEnrollment,
@@ -270,7 +271,11 @@ async fn all_completed_and_within_grace_passes_and_uses_read_only_cursor_queries
 
     // Every request was GET-only and never used deprecated page=.
     assert!(fake.methods().iter().all(|method| method == "GET"));
-    assert!(fake.uris().iter().all(|uri| !uri.contains("?page=") && !uri.contains("&page=")));
+    assert!(
+        fake.uris()
+            .iter()
+            .all(|uri| !uri.contains("?page=") && !uri.contains("&page="))
+    );
     assert_eq!(fake.hits(ACCOUNT_PATH), 1);
     assert_eq!(fake.hits(USERS_FIRST_PAGE), 1);
     assert_eq!(fake.hits(CAMPAIGNS_FIRST_PAGE), 1);
@@ -781,6 +786,7 @@ fn rule_edge_cases_anonymization_collisions_grace_and_undated_completions() {
         campaigns,
         enrollments,
         source_error: None,
+        failed_endpoint: None,
         observed_any: true,
     };
 
@@ -1260,6 +1266,7 @@ fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
             },
         ],
         source_error: None,
+        failed_endpoint: None,
         observed_any: true,
     };
 
@@ -1334,6 +1341,7 @@ fn unset_settings_blocking_settings_offline_replay_and_tamper_refusal() {
         campaigns: vec![],
         enrollments: vec![],
         source_error: None,
+        failed_endpoint: None,
         observed_any: true,
     };
     let grace_unset = settings_with(Some(365), None, Some(vec![]));
@@ -1484,6 +1492,7 @@ fn large_workforce_export_trims_within_64_kib_putting_failures_first() {
         campaigns: vec![],
         enrollments,
         source_error: None,
+        failed_endpoint: None,
         observed_any: true,
     };
     let settings = settings_with(Some(365), Some(30), Some(vec![]));
@@ -1577,4 +1586,217 @@ async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
     for haystack in [&receipt_json, &export_json, &config_debug, &logs] {
         assert!(!haystack.contains(unique_secret));
     }
+}
+
+#[test]
+fn alias_matched_person_unions_primary_email_enrollments_without_user_id() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    let today = observed_at.date_naive();
+    let primary = "alice@northwind.example";
+    let alias = "alice.alias@northwind.example";
+    let shared = "shared@northwind.example";
+    let full_settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let roster = complete_roster(
+        Provider::Rippling,
+        observed_at,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some(alias),
+            Some(today - ChronoDuration::days(120)),
+            None,
+        )],
+    );
+    let make_user = |id: i64, email: &str, aliases: &[&str]| KnowBe4User {
+        id,
+        email: Some(email.to_owned()),
+        aliases: aliases.iter().map(|s| (*s).to_owned()).collect(),
+        first_name: None,
+        last_name: None,
+        employee_number: None,
+        status: Some("active".to_owned()),
+        department: Some("Security".to_owned()),
+        joined_on: None,
+        employee_start_date: None,
+        archived_at: None,
+        last_sign_in: None,
+    };
+    let make_enr = |id: i64, email: &str, status: &str, completed| TrainingEnrollment {
+        enrollment_id: id,
+        campaign_id: Some(10),
+        campaign_name: Some("Annual".to_owned()),
+        store_purchase_id: Some(1),
+        content_type: Some("Store Purchase".to_owned()),
+        module_name: Some("SAT".to_owned()),
+        user_id: None,
+        user_email: Some(email.to_owned()),
+        user_employee_number: None,
+        enrollment_date: Some(observed_at - ChronoDuration::days(20)),
+        start_date: None,
+        completion_date: completed,
+        status: Some(status.to_owned()),
+        time_spent: Some(600),
+        policy_acknowledged: None,
+    };
+    let make_inputs = |users: Vec<KnowBe4User>, enrollments: Vec<TrainingEnrollment>| Inputs {
+        observed_at,
+        roster: Some(RecordedRoster::from(roster.clone())),
+        account: Some(Account {
+            name: Some("Northwind".to_owned()),
+            account_type: Some("paid".to_owned()),
+            subscription_level: Some("Diamond".to_owned()),
+            number_of_seats: Some(25),
+            domains: vec!["northwind.example".to_owned()],
+        }),
+        users,
+        campaigns: vec![],
+        enrollments,
+        source_error: None,
+        failed_endpoint: None,
+        observed_any: true,
+    };
+    let recent = Some(observed_at - ChronoDuration::days(10));
+
+    // 1. Sole Completed enrollment keyed by primary email (user_id: None) -> Passed.
+    let inputs = make_inputs(
+        vec![make_user(42, primary, &[alias])],
+        vec![make_enr(100, primary, "Completed", recent)],
+    );
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Passed);
+    assert_eq!(res.people[0].standing, Standing::Completed);
+
+    // 2. Past Due enrollment keyed by primary email (user_id: None) overrides alias Completed.
+    let inputs = make_inputs(
+        vec![make_user(42, primary, &[alias])],
+        vec![
+            make_enr(100, alias, "Completed", recent),
+            make_enr(101, primary, "Past Due", None),
+        ],
+    );
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Failed);
+    assert_eq!(res.people[0].standing, Standing::Overdue);
+
+    // 3. Non-unique primary email shared with another active user is NOT blindly attributed.
+    let u1 = make_user(42, shared, &[alias]);
+    let u2 = make_user(99, shared, &[]);
+    let enr = make_enr(200, shared, "Completed", recent);
+    let inputs = make_inputs(vec![u1, u2], vec![enr]);
+    let res = assess(&inputs, &full_settings);
+    assert_eq!(res.outcome, Outcome::Failed);
+    assert_eq!(res.people[0].standing, Standing::NotEnrolled);
+}
+
+#[tokio::test]
+async fn explicit_terminal_cursor_does_not_fall_through_to_echoed_cursor() {
+    let now = Utc::now();
+    let email = "alice@northwind.example";
+    let roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![hr_person(
+            ALICE,
+            HrStatus::Active,
+            Some(email),
+            Some(now.date_naive() - ChronoDuration::days(90)),
+            None,
+        )],
+    );
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let recent = now - ChronoDuration::days(5);
+    let alice_user = user_json(101, Some(email), Some("active"), &[]);
+    let alice_enr = enrollment_json(
+        9001,
+        Some(101),
+        Some(email),
+        Some(500),
+        Some("Annual"),
+        Some("SAT"),
+        Some("Completed"),
+        Some(now - ChronoDuration::days(20)),
+        Some(recent),
+    );
+
+    // Top-level next_cursor: null + echoed cursor, nested pagination.next_cursor: null,
+    // and x-next-cursor: "" + echoed x-cursor: 0 all terminate cleanly without PaginationGap.
+    let fake = FakeKnowBe4::start().await;
+    fake.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 10))],
+    );
+    fake.set(
+        USERS_FIRST_PAGE,
+        vec![
+            Page::ok(json!({
+                "data": [alice_user],
+                "cursor": "0",
+                "next_cursor": null,
+            }))
+            .header("x-cursor", "0"),
+        ],
+    );
+    fake.set(
+        CAMPAIGNS_FIRST_PAGE,
+        vec![Page::ok(json!({
+            "data": [campaign_json(500, "Annual", "In Progress")],
+            "pagination": {"cursor": 0, "next_cursor": null},
+        }))],
+    );
+    fake.set(
+        ENROLLMENTS_FIRST_PAGE,
+        vec![
+            Page::ok(json!([alice_enr]))
+                .header("x-next-cursor", "")
+                .header("x-cursor", "0"),
+        ],
+    );
+
+    let collected = run_fixture(&fake, Some(roster), &settings).await;
+    let got = &collected.receipt.assessment;
+    assert_eq!(got.source_error, None);
+    assert_eq!(got.outcome, Outcome::Passed);
+    assert_eq!(collected.health.state, HealthState::Verified);
+}
+
+#[tokio::test]
+async fn access_denied_tracks_failed_endpoint_and_per_endpoint_scope_grants() {
+    let now = Utc::now();
+    let roster = northwind_roster(now);
+    let settings = settings_with(Some(365), Some(30), Some(vec![]));
+    let empty = || vec![Page::ok(json!([]))];
+    let forbidden = || {
+        let body = json!({"message": "Forbidden"});
+        vec![Page::status_json(StatusCode::FORBIDDEN, body)]
+    };
+
+    // 1. 403 on /v1/account -> Account refused, remaining 3 endpoints stay unchecked (None).
+    let account_403 = FakeKnowBe4::start().await;
+    account_403.set(ACCOUNT_PATH, forbidden());
+    let collected = run_fixture(&account_403, Some(roster.clone()), &settings).await;
+    let inp = &collected.receipt.inputs;
+    let err = inp.source_error;
+    assert_eq!(err, Some(SourceError::AccessDenied));
+    assert_eq!(inp.failed_endpoint, Some(Endpoint::Account));
+    let grants = resolve_scope_grants(inp, collected.failure);
+    assert_eq!(grants, [Some(false), None, None, None]);
+
+    // 2. 403 on /v1/training/enrollments (even with empty users & campaigns!) -> first 3 granted.
+    let enroll_403 = FakeKnowBe4::start().await;
+    enroll_403.set(
+        ACCOUNT_PATH,
+        vec![Page::ok(account_json("Northwind", "Diamond", 10))],
+    );
+    enroll_403.set(USERS_FIRST_PAGE, empty());
+    enroll_403.set(CAMPAIGNS_FIRST_PAGE, empty());
+    enroll_403.set(ENROLLMENTS_FIRST_PAGE, forbidden());
+    let collected = run_fixture(&enroll_403, Some(roster), &settings).await;
+    let inp = &collected.receipt.inputs;
+    let err = inp.source_error;
+    let ep = inp.failed_endpoint;
+    assert_eq!(err, Some(SourceError::AccessDenied));
+    assert_eq!(ep, Some(Endpoint::Enrollments));
+    let grants = resolve_scope_grants(inp, collected.failure);
+    let expected = [Some(true), Some(true), Some(true), Some(false)];
+    assert_eq!(grants, expected);
 }

@@ -380,6 +380,29 @@ impl From<hr_roster::Recorded> for RecordedRoster {
     }
 }
 
+/// Which KnowBe4 Reporting API endpoint stopped collection on error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = Knowbe4Endpoint)]
+pub enum Endpoint {
+    Account,
+    Users,
+    Campaigns,
+    Enrollments,
+}
+
+impl Endpoint {
+    /// Zero-based index matching [`super::routes::SCOPE_PURPOSES`].
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Account => 0,
+            Self::Users => 1,
+            Self::Campaigns => 2,
+            Self::Enrollments => 3,
+        }
+    }
+}
+
 /// Everything one run read from KnowBe4 and the workspace's recorded HR roster. Stored in full in
 /// `knowbe4_runs.receipt` for offline replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -396,6 +419,9 @@ pub struct Inputs {
     pub enrollments: Vec<TrainingEnrollment>,
     #[schema(required = true)]
     pub source_error: Option<SourceError>,
+    /// Which KnowBe4 endpoint stopped collection on error, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_endpoint: Option<Endpoint>,
     /// Whether any KnowBe4 response arrived before a mid-collection error (preserved for partial
     /// coverage even when page 1 returned zero items before page 2 failed).
     #[serde(default)]
@@ -1253,11 +1279,21 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
 
         let active_user = active_matches.first().copied();
         let mut matched_enrollments_map: BTreeMap<i64, &TrainingEnrollment> = BTreeMap::new();
-        if let Some(user) = active_user
-            && let Some(list) = enrollments_by_user_id.get(&user.id)
-        {
-            for enrollment in list {
-                matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+        if let Some(user) = active_user {
+            if let Some(list) = enrollments_by_user_id.get(&user.id) {
+                for enrollment in list {
+                    matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                }
+            }
+            for addr in user_addresses(user) {
+                let Some(matched) = active_users_by_email.get(&addr) else {
+                    continue;
+                };
+                if matched.len() == 1 && let Some(list) = enrollments_by_email.get(&addr) {
+                    for enrollment in list {
+                        matched_enrollments_map.insert(enrollment.enrollment_id, *enrollment);
+                    }
+                }
             }
         }
         if let Some(list) = enrollments_by_email.get(&email) {

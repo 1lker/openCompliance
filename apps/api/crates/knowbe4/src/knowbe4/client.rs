@@ -360,6 +360,13 @@ fn classify_forbidden(bytes: &[u8]) -> SourceError {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum CursorSignal {
+    Found(String),
+    ExplicitEnd,
+    Absent,
+}
+
 fn parse_cursor_value(value: &Value) -> Result<Option<String>, SourceError> {
     match value {
         Value::Null => Ok(None),
@@ -378,40 +385,79 @@ fn parse_cursor_value(value: &Value) -> Result<Option<String>, SourceError> {
     }
 }
 
-fn extract_envelope_cursor(
+fn extract_keys_cursor(
     object: &serde_json::Map<String, Value>,
-) -> Result<Option<String>, SourceError> {
-    for key in ["next_cursor", "nextCursor", "cursor"] {
-        if let Some(value) = object.get(key)
-            && let Some(cursor) = parse_cursor_value(value)?
-        {
-            return Ok(Some(cursor));
-        }
-    }
-    if let Some(pagination) = object.get("pagination") {
-        if pagination.is_null() {
-            return Ok(None);
-        }
-        let Some(pag_obj) = pagination.as_object() else {
-            return Err(SourceError::PaginationGap);
+    keys: &[&str],
+) -> Result<CursorSignal, SourceError> {
+    let mut seen = false;
+    let mut found: Option<String> = None;
+    for &key in keys {
+        let Some(value) = object.get(key) else {
+            continue;
         };
-        for key in ["next_cursor", "nextCursor", "cursor"] {
-            if let Some(value) = pag_obj.get(key)
-                && let Some(cursor) = parse_cursor_value(value)?
-            {
-                return Ok(Some(cursor));
+        seen = true;
+        if let Some(cursor) = parse_cursor_value(value)? {
+            if let Some(existing) = &found {
+                if *existing != cursor {
+                    return Err(SourceError::PaginationGap);
+                }
+            } else {
+                found = Some(cursor);
             }
         }
     }
-    Ok(None)
+    match (seen, found) {
+        (_, Some(cursor)) => Ok(CursorSignal::Found(cursor)),
+        (true, None) => Ok(CursorSignal::ExplicitEnd),
+        (false, None) => Ok(CursorSignal::Absent),
+    }
+}
+
+fn extract_envelope_cursor(
+    object: &serde_json::Map<String, Value>,
+) -> Result<CursorSignal, SourceError> {
+    let mut pagination_null = false;
+    let pagination = match object.get("pagination") {
+        None => None,
+        Some(Value::Null) => {
+            pagination_null = true;
+            None
+        }
+        Some(Value::Object(pag_obj)) => Some(pag_obj),
+        Some(_) => return Err(SourceError::PaginationGap),
+    };
+    let next_keys = ["next_cursor", "nextCursor"];
+    match extract_keys_cursor(object, &next_keys)? {
+        CursorSignal::Absent => {}
+        signal => return Ok(signal),
+    }
+    if let Some(pag_obj) = pagination {
+        match extract_keys_cursor(pag_obj, &next_keys)? {
+            CursorSignal::Absent => {}
+            signal => return Ok(signal),
+        }
+    }
+    match extract_keys_cursor(object, &["cursor"])? {
+        CursorSignal::Absent => {}
+        signal => return Ok(signal),
+    }
+    if let Some(pag_obj) = pagination {
+        return extract_keys_cursor(pag_obj, &["cursor"]);
+    }
+    if pagination_null {
+        return Ok(CursorSignal::ExplicitEnd);
+    }
+    Ok(CursorSignal::Absent)
 }
 
 fn single_header_cursor(
     headers: &header::HeaderMap,
     name: &'static str,
-) -> Result<Option<String>, SourceError> {
+) -> Result<CursorSignal, SourceError> {
+    let mut seen = false;
     let mut found: Option<String> = None;
     for value in headers.get_all(name) {
+        seen = true;
         let raw = value.to_str().map_err(|_| SourceError::PaginationGap)?;
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -425,7 +471,11 @@ fn single_header_cursor(
             found = Some(trimmed.to_owned());
         }
     }
-    Ok(found)
+    match (seen, found) {
+        (_, Some(cursor)) => Ok(CursorSignal::Found(cursor)),
+        (true, None) => Ok(CursorSignal::ExplicitEnd),
+        (false, None) => Ok(CursorSignal::Absent),
+    }
 }
 
 /// Parses RFC 8288 `Link` header entries, returning target URLs whose `rel` includes `next`.
@@ -567,11 +617,15 @@ fn extract_header_cursor(
     origin: &Url,
     expected_path: &str,
 ) -> Result<Option<String>, SourceError> {
-    if let Some(cursor) = single_header_cursor(headers, "x-next-cursor")? {
-        return Ok(Some(cursor));
+    match single_header_cursor(headers, "x-next-cursor")? {
+        CursorSignal::Found(cursor) => return Ok(Some(cursor)),
+        CursorSignal::ExplicitEnd => return Ok(None),
+        CursorSignal::Absent => {}
     }
-    if let Some(cursor) = single_header_cursor(headers, "x-cursor")? {
-        return Ok(Some(cursor));
+    match single_header_cursor(headers, "x-cursor")? {
+        CursorSignal::Found(cursor) => return Ok(Some(cursor)),
+        CursorSignal::ExplicitEnd => return Ok(None),
+        CursorSignal::Absent => {}
     }
     extract_link_cursor(headers, origin, expected_path)
 }
@@ -783,7 +837,7 @@ impl KnowBe4 {
             };
 
             let (array_value, envelope_cursor) = match value {
-                Value::Array(arr) => (Value::Array(arr), None),
+                Value::Array(arr) => (Value::Array(arr), CursorSignal::Absent),
                 Value::Object(mut obj) => {
                     let Some(data) = obj.remove("data").filter(Value::is_array) else {
                         return Listing {
@@ -841,8 +895,9 @@ impl KnowBe4 {
             items.extend(raw_items.into_iter().map(convert));
 
             let next_cursor = match envelope_cursor {
-                Some(next) => Some(next),
-                None => match extract_header_cursor(&headers, &self.origin, path) {
+                CursorSignal::Found(next) => Some(next),
+                CursorSignal::ExplicitEnd => None,
+                CursorSignal::Absent => match extract_header_cursor(&headers, &self.origin, path) {
                     Ok(next) => next,
                     Err(error) => {
                         let observed_any = !items.is_empty() || !first;

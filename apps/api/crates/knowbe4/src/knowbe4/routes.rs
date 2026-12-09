@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use super::{
     Config, Failure, PROVIDER, RunTrigger,
-    rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
+    rules::{self, Assessment, Inputs, Outcome, Parameters, Receipt, SourceError},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -169,6 +169,48 @@ fn unread_scopes() -> Vec<Scope> {
         .collect()
 }
 
+pub(crate) fn resolve_scope_grants(inputs: &Inputs, failure: Option<Failure>) -> [Option<bool>; 4] {
+    let mut granted = [None; 4];
+    if failure.is_some() {
+        return granted;
+    }
+    match inputs.source_error {
+        None => granted.fill(Some(true)),
+        Some(SourceError::AccessDenied) => {
+            if let Some(failed) = inputs.failed_endpoint {
+                let idx = failed.index();
+                granted[..idx].fill(Some(true));
+                granted[idx] = Some(false);
+            } else if inputs.account.is_none() {
+                granted[0] = Some(false);
+            } else {
+                granted[0] = Some(true);
+                if !inputs.users.is_empty() {
+                    granted[1] = Some(true);
+                }
+                if !inputs.campaigns.is_empty() {
+                    granted[2] = Some(true);
+                }
+                if let Some(slot) = granted.iter_mut().find(|slot| slot.is_none()) {
+                    *slot = Some(false);
+                }
+            }
+        }
+        Some(SourceError::Authentication | SourceError::OutOfLicence) => {}
+        Some(_) => {
+            if let Some(failed) = inputs.failed_endpoint {
+                granted[..failed.index()].fill(Some(true));
+            } else {
+                granted[0] = inputs.account.is_some().then_some(true);
+                granted[1] = (!inputs.users.is_empty()).then_some(true);
+                granted[2] = (!inputs.campaigns.is_empty()).then_some(true);
+                granted[3] = (!inputs.enrollments.is_empty()).then_some(true);
+            }
+        }
+    }
+    granted
+}
+
 #[allow(clippy::type_complexity)]
 async fn latest_receipt(
     tx: &mut Transaction<'_, Postgres>,
@@ -251,29 +293,9 @@ async fn read_connection(
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
-            if failure.is_none() {
-                match receipt.inputs.source_error {
-                    None => {
-                        for scope in &mut scopes {
-                            scope.granted = Some(true);
-                        }
-                    }
-                    Some(SourceError::AccessDenied) => {
-                        let account_ok = receipt.inputs.account.is_some();
-                        scopes[0].granted = Some(account_ok);
-                        for scope in &mut scopes[1..] {
-                            scope.granted = Some(false);
-                        }
-                    }
-                    Some(SourceError::Authentication | SourceError::OutOfLicence) => {}
-                    Some(_) => {
-                        scopes[0].granted = receipt.inputs.account.is_some().then_some(true);
-                        scopes[1].granted = (!receipt.inputs.users.is_empty()).then_some(true);
-                        scopes[2].granted = (!receipt.inputs.campaigns.is_empty()).then_some(true);
-                        scopes[3].granted =
-                            (!receipt.inputs.enrollments.is_empty()).then_some(true);
-                    }
-                }
+            let grants = resolve_scope_grants(&receipt.inputs, failure);
+            for (scope, granted) in scopes.iter_mut().zip(grants) {
+                scope.granted = granted;
             }
             Run {
                 trigger: if trigger == "manual" {

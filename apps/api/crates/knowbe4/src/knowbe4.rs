@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 
 use self::{
     client::{ApiKey, KnowBe4},
-    rules::{Inputs, Outcome, Receipt, RecordedRoster, SourceError},
+    rules::{Endpoint, Inputs, Outcome, Receipt, RecordedRoster, SourceError},
 };
 use crate::{
     access,
@@ -271,6 +271,7 @@ pub async fn observe(
         campaigns: Vec::new(),
         enrollments: Vec::new(),
         source_error: None,
+        failed_endpoint: None,
         observed_any: false,
     };
 
@@ -294,22 +295,28 @@ pub async fn observe(
                     inputs.users = users.items;
                     if let Some(error) = users.error {
                         inputs.source_error = Some(error);
+                        inputs.failed_endpoint = Some(Endpoint::Users);
                     } else {
                         let campaigns = config.knowbe4.campaigns(&key, deadline).await;
                         inputs.observed_any |= campaigns.observed_any;
                         inputs.campaigns = campaigns.items;
                         if let Some(error) = campaigns.error {
                             inputs.source_error = Some(error);
+                            inputs.failed_endpoint = Some(Endpoint::Campaigns);
                         } else {
                             let enrollments = config.knowbe4.enrollments(&key, deadline).await;
                             inputs.observed_any |= enrollments.observed_any;
                             inputs.enrollments = enrollments.items;
-                            inputs.source_error = enrollments.error;
+                            if let Some(error) = enrollments.error {
+                                inputs.source_error = Some(error);
+                                inputs.failed_endpoint = Some(Endpoint::Enrollments);
+                            }
                         }
                     }
                 }
                 Err(error) => {
                     inputs.source_error = Some(error);
+                    inputs.failed_endpoint = Some(Endpoint::Account);
                 }
             }
             None
