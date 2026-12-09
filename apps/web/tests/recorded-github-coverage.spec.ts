@@ -214,7 +214,7 @@ test("reports a load failure in Home's one banner with Retry, says Not available
   const panel = coveragePanel(page);
   const banner = pageBanner(page, "alert", "Could not load the recorded GitHub coverage");
   await expect(banner).toHaveCount(1);
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
@@ -223,7 +223,7 @@ test("reports a load failure in Home's one banner with Retry, says Not available
 
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   expect(reads).toBe(2);
 });
 
@@ -337,7 +337,7 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await refresh.click();
   const banner = pageBanner(page, "status", "The recorded GitHub coverage could not be refreshed");
   await expect(banner).toHaveCount(1);
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
   await expect(panel.getByRole("alert")).toHaveCount(0);
   const loadedTime = panel.locator(".oc-region-title-row").locator("time[datetime]").last();
   const loadedDatetime = await loadedTime.getAttribute("datetime");

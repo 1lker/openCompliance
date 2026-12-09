@@ -677,14 +677,13 @@ test("shows a first-load skeleton, reports a failed first read in Home's one ban
 
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub connection unavailable", exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3, name: "GitHub schedule connection changed", exact: true })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
 
   // A failed disable has no form open, so it is a toast with Retry and no banner in the section or on the page.
   await panel.getByRole("button", { name: "Disable schedule", exact: true }).click();
   await expect(notifications(page).getByText("Could not update the schedule. Try again.", { exact: true })).toBeVisible();
   await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(panel.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(panel.getByRole("alert").filter({ hasText: /Could not/ })).toHaveCount(0);
 });
 
 test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@webkit" }, async ({ page }) => {

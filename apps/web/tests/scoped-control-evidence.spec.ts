@@ -136,6 +136,16 @@ async function withdrawUnnamedReads(page: Page) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 }
 
+/** A GitHub schedule that is not set up, so it reads fine and shows nothing. Register it after mockOverviewShell. */
+async function quietSchedule(page: Page) {
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+    json: {
+      workspaceId: actor.workspaceId, memberId: actor.memberId, configured: false, requiresScopeRefresh: false,
+      schedule: null, runs: [], nextBefore: null,
+    },
+  }));
+}
+
 async function mockOverviewShell(page: Page, getAccess: () => WorkspaceAccess | undefined = () => actor) {
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -550,6 +560,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
 test("paginates scoped controls, resets on snapshot changes, and preserves keyboard focus across stale responses", async ({ page }) => {
   await withdrawUnnamedReads(page);
   await mockOverviewShell(page);
+  await quietSchedule(page);
   const heldPageThree = deferred();
   const heldSwitch = deferred();
   const switchSettled = deferred();
@@ -1014,6 +1025,7 @@ test("shows a busy skeleton status on first load instead of a spinner and caps t
 test("keeps the last readiness on a failed manual refresh under Home's one banner and recovers on Retry", async ({ page }) => {
   await withdrawUnnamedReads(page);
   await mockOverviewShell(page);
+  await quietSchedule(page);
   let scopeReads = 0;
   let readinessReads = 0;
   const refreshedAsOf = "2026-12-03T10:30:00Z";
