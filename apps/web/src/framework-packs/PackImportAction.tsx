@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useRef, type ReactNode } from "react";
-import { useActionToast } from "../ui/feedback";
 
 /** The page header's "Import custom pack" button; cancelling the drawer returns focus to it. */
 export const IMPORT_PACK_BUTTON_ID = "import-custom-pack";
@@ -18,13 +17,12 @@ type Props = {
 function PackImportAction({ onImportPack, onAddStarter }: Props) {
   const packOpener = useRef<HTMLButtonElement>(null);
   const starterOpener = useRef<HTMLButtonElement>(null);
-  const toast = useActionToast();
   return (
     <>
       <Button id={IMPORT_PACK_BUTTON_ID} ref={packOpener} variant="secondary" label="Import custom pack"
-        onClick={() => { packOpener.current?.focus(); toast.clearFailures(); onImportPack(); }} />
+        onClick={() => { packOpener.current?.focus(); onImportPack(); }} />
       <Button id={ADD_STARTER_CONTROLS_BUTTON_ID} ref={starterOpener} variant="primary" label="Add starter controls"
-        onClick={() => { starterOpener.current?.focus(); toast.clearFailures(); onAddStarter(); }} />
+        onClick={() => { starterOpener.current?.focus(); onAddStarter(); }} />
     </>
   );
 }

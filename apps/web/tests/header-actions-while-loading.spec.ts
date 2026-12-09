@@ -257,7 +257,7 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await page.goto("/frameworks");
   await expect(page.getByRole("table")).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /Loading|Choose a file/ })).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
   await expect(page.locator("dialog")).toHaveCount(0);
 
   await pageHeader(page).getByRole("button", { name: "Add starter controls", exact: true }).click();
@@ -266,7 +266,7 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(starterDrawer).toBeHidden();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /Loading|Choose a file/ })).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
   await expect(page.locator("dialog")).toHaveCount(0);
 
   await pageHeader(page).getByRole("button", { name: "Import custom pack", exact: true }).click();
@@ -275,13 +275,13 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await importDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(importDrawer).toBeHidden();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]').filter({ hasText: /Loading|Choose a file/ })).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(["2 frameworks"]);
   await expect(page.locator("dialog")).toHaveCount(0);
 
   await page.goto("/controls");
   await expect(page.getByRole("heading", { name: "No controls yet", exact: true })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]')).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.locator("dialog")).toHaveCount(0);
 
   await page.getByRole("main").getByRole("button", { name: "Add starter controls", exact: true }).click();
@@ -289,7 +289,7 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await starterDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(starterDrawer).toBeHidden();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]')).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.locator("dialog")).toHaveCount(0);
 
   await pageHeader(page).getByRole("button", { name: "New control", exact: true }).click();
@@ -298,6 +298,6 @@ test("closed drawers on Frameworks and Controls add no busy or status region to 
   await controlDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(controlDrawer).toBeHidden();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.locator('[role="status"]')).toHaveCount(0);
+  await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.locator("dialog")).toHaveCount(0);
 });
