@@ -782,9 +782,7 @@ mod tests {
         // backup checks meet the ART-32 backup, protection and
         // recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
-        assert!(
-            direct_codes("microsoft-entra-id-m365-secure-score-controls").contains(&uk_art_32)
-        );
+        assert!(direct_codes("microsoft-entra-id-m365-secure-score-controls").contains(&uk_art_32));
         assert!(
             direct_codes("supabase-security-advisor-no-critical-findings").contains(&uk_art_32)
         );
