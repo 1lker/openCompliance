@@ -1,7 +1,12 @@
 //! The AWS rules this release runs, with the wording the test catalog shows. Rule IDs,
 //! conditions and permissions follow the audited AWS test research.
 
-pub use super::essential_eight_settings::{JUDGES, PARAMETER_INPUTS, PARAMETERS};
+pub use super::{
+    essential_eight_settings::{JUDGES, PARAMETER_INPUTS, PARAMETERS},
+    identity_center_settings::{
+        IDENTITY_CENTER_JUDGES, IDENTITY_CENTER_PARAMETER_INPUTS, IDENTITY_CENTER_PARAMETERS,
+    },
+};
 use crate::connector_contract::{
     Provider, RuleIdentity,
     catalog::{CatalogRule, RuleVersion},
@@ -856,8 +861,57 @@ pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
     "No active AWS Security Hub CSPM finding reports an unsupported Lambda runtime (Lambda.2) or unsupported EKS Kubernetes version (EKS.2, EKS.9) in any selected Region.",
 );
 
+pub(crate) const IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: RuleIdentity = identity(
+    "aws-identity-center-privileged-access-approved",
+    "aws-identity-center-privileged-access-approved@1",
+    "aws-identity-center-privileged-access-approved",
+    &[
+        "ec2:DescribeRegions",
+        "sso:ListInstances",
+        "sso:ListPermissionSets",
+        "sso:DescribePermissionSet",
+        "sso:ListManagedPoliciesInPermissionSet",
+        "sso:GetInlinePolicyForPermissionSet",
+        "sso:ListCustomerManagedPolicyReferencesInPermissionSet",
+        "sso:ListAccountsForProvisionedPermissionSet",
+        "sso:ListAccountAssignments",
+        "identitystore:ListUsers",
+        "identitystore:ListGroups",
+        "identitystore:ListGroupMemberships",
+    ],
+    "AWS IAM Identity Center privileged access approved",
+    "Every principal assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list.",
+);
+
+pub(crate) const IDENTITY_CENTER_LEAVERS_DEACTIVATED: RuleIdentity = identity(
+    "aws-identity-center-leavers-deactivated",
+    "aws-identity-center-leavers-deactivated@1",
+    "aws-identity-center-leavers-deactivated",
+    &[
+        "ec2:DescribeRegions",
+        "sso:ListInstances",
+        "identitystore:ListUsers",
+    ],
+    "AWS IAM Identity Center accounts disabled or removed for leavers",
+    "Every person the HR people roster records as having left has no enabled AWS IAM Identity Center account past the grace period.",
+);
+
+pub(crate) const IDENTITY_CENTER_SESSION_DURATION: RuleIdentity = identity(
+    "aws-identity-center-session-duration",
+    "aws-identity-center-session-duration@1",
+    "aws-identity-center-session-duration",
+    &[
+        "ec2:DescribeRegions",
+        "sso:ListInstances",
+        "sso:ListPermissionSets",
+        "sso:DescribePermissionSet",
+    ],
+    "AWS IAM Identity Center permission set session duration",
+    "Every AWS IAM Identity Center permission set enforces a session duration at or below the configured maximum.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 56] = [
+pub const ALL: [RuleIdentity; 59] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -914,6 +968,9 @@ pub const ALL: [RuleIdentity; 56] = [
     CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
     S3_OBJECT_LOCK_COMPLIANCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    IDENTITY_CENTER_SESSION_DURATION,
 ];
 
 /// Historical `@1` versions of the nine parameterized AWS Essential Eight rules, kept so older
@@ -1826,5 +1883,44 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
         passes_when: "Security Hub CSPM is enabled with a ready standard and Lambda.2, EKS.2, and EKS.9 enabled in every selected Region, and zero active non-suppressed findings for those controls report FAILED, WARNING, or NOT_AVAILABLE.",
         fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
         insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any of Lambda.2, EKS.2, or EKS.9 is disabled or cannot be verified as enabled, any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = catalog(
+    IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+    REGION_SCOPE,
+    "Set approved_admin_principals (or confirm none if no workforce user is approved for full administrator access) on this test's Settings page, remove unapproved user or group assignments from administrator permission sets in AWS IAM Identity Center, and avoid uninspectable cross-account customer-managed policies on assigned permission sets.",
+    &[RuleVersion {
+        version: "aws-identity-center-privileged-access-approved@1",
+        checks: "Every active AWS IAM Identity Center instance across selected Regions, inspecting each permission set's attached AWS managed policies (AdministratorAccess), inline IAM policy (Effect Allow on Action * and Resource *), and customer-managed policy references, then resolving every direct user assignment and group membership on administrator permission sets in AWS Identity Store against approved_admin_principals set on this test's Settings page.",
+        passes_when: "At least one active IAM Identity Center instance is read without gaps, approved_admin_principals is set (or explicitly confirmed none), no assigned permission set has an unreadable inline policy or uninspectable cross-account customer-managed policy references, and every resolved user holding an administrator permission set matches an entry in approved_admin_principals.",
+        fails_when: "approved_admin_principals is set (or confirmed none) and any resolved workforce user assigned an administrator permission set directly or through a group is not on approved_admin_principals.",
+        insufficient_when: "approved_admin_principals is unset, no active IAM Identity Center instance exists in the selected Regions, a non-active instance exists, an assigned permission set references cross-account customer-managed policies or has an unreadable inline policy, a principal or group member cannot be resolved, or any sso-admin or identitystore call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(
+    IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+    REGION_SCOPE,
+    "Disable or remove the AWS Identity Store user account for each listed leaver (or trigger SCIM deprovisioning from your identity provider), ensure an active HR connector has recorded a complete people roster, and set leaver_grace_days on this test's Settings page.",
+    &[RuleVersion {
+        version: "aws-identity-center-leavers-deactivated@1",
+        checks: "Every workforce user listed from AWS Identity Store across active IAM Identity Center instances in the selected Regions (deduplicated globally across multi-Region replications), reconciled by work email against leavers in the workspace's latest complete HR people roster and leaver_grace_days set on this test's Settings page.",
+        passes_when: "At least one active IAM Identity Center instance with listed users and a complete HR people roster exist, every leaver on the roster has no matching Identity Store account or a DISABLED account (or an enabled account still within its grace period alongside at least one disabled or removed leaver).",
+        fails_when: "Any leaver on the HR people roster still holds an ENABLED AWS Identity Store account past their end date plus leaver_grace_days.",
+        insufficient_when: "No active IAM Identity Center instance exists, Identity Store lists zero users, the HR people roster is missing, incomplete, or split across multiple active HR connectors, leaver_grace_days is unset while a leaver remains enabled past their end date, a matched user omits or reports an undocumented UserStatus, a leaver lacks a work email or end date or matches ambiguously, or an sso-admin or identitystore call could not be read to its last page. Returns not applicable when the complete HR roster lists no leavers.",
+    }],
+);
+
+pub const CATALOG_IDENTITY_CENTER_SESSION_DURATION: CatalogRule = catalog(
+    IDENTITY_CENTER_SESSION_DURATION,
+    REGION_SCOPE,
+    "Set max_session_duration_hours (1 to 12 hours) on this test's Settings page and lower SessionDuration on any AWS IAM Identity Center permission set that exceeds the configured maximum.",
+    &[RuleVersion {
+        version: "aws-identity-center-session-duration@1",
+        checks: "SessionDuration from DescribePermissionSet for every permission set in every active AWS IAM Identity Center instance across selected Regions, parsed strictly as an ISO-8601 time duration (PT[nH][nM][nS]) and compared against max_session_duration_hours (1 to 12) set on this test's Settings page.",
+        passes_when: "max_session_duration_hours is set, at least one active IAM Identity Center instance and permission set exist, and every permission set reports a valid SessionDuration at or below max_session_duration_hours.",
+        fails_when: "max_session_duration_hours is set and any permission set reports a SessionDuration strictly greater than max_session_duration_hours.",
+        insufficient_when: "max_session_duration_hours is unset, no active IAM Identity Center instance or permission set exists in the selected Regions, a non-active instance exists, a permission set omits SessionDuration or reports an unparseable duration, or any sso-admin call could not be read to its last page.",
     }],
 );

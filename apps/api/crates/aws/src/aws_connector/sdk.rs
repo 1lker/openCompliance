@@ -36,19 +36,23 @@ use super::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
         ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
-        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
-        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterManagedPolicy,
+        IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
+        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogEventsPage,
+        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
 mod essential_eight;
+mod identity_center;
 mod resources;
 mod sigv4;
 mod storage;
@@ -437,6 +441,7 @@ impl Session {
             Probe::Resource(probe) => resources::probe(self, probe, region).await,
             Probe::Storage(probe) => storage::probe(self, probe, region).await,
             Probe::EssentialEight(probe) => essential_eight::probe(self, probe, region).await,
+            Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -508,6 +513,8 @@ enum Probe {
     Storage(storage::StorageProbe),
     /// A read of the Essential Eight tests.
     EssentialEight(essential_eight::EssentialEightProbe),
+    /// A read of the IAM Identity Center tests.
+    IdentityCenter(identity_center::IdentityCenterProbe),
 }
 
 impl Probe {
@@ -553,6 +560,9 @@ impl Probe {
                     .or_else(|| storage::StorageProbe::of(action).map(Self::Storage))
                     .or_else(|| {
                         essential_eight::EssentialEightProbe::of(action).map(Self::EssentialEight)
+                    })
+                    .or_else(|| {
+                        identity_center::IdentityCenterProbe::of(action).map(Self::IdentityCenter)
                     });
             }
         })
@@ -2162,6 +2172,140 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
         essential_eight::security_hub_runtime_findings(&self.regional(region), token).await
+    }
+
+    async fn sso_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances(self, region, token).await
+    }
+
+    async fn sso_permission_sets(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        identity_center::sso_permission_sets(self, region, instance_arn, token).await
+    }
+
+    async fn sso_permission_set(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Result<IdentityCenterPermissionSet, CallError> {
+        identity_center::sso_permission_set(self, region, instance_arn, permission_set_arn).await
+    }
+
+    async fn sso_managed_policies(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterManagedPolicy>, CallError> {
+        identity_center::sso_managed_policies(self, region, instance_arn, permission_set_arn, token)
+            .await
+    }
+
+    async fn sso_inline_policy(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Result<Option<String>, CallError> {
+        identity_center::sso_inline_policy(self, region, instance_arn, permission_set_arn).await
+    }
+
+    async fn sso_customer_managed_policy_refs(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterCustomerManagedPolicyRef>, CallError> {
+        identity_center::sso_customer_managed_policy_refs(
+            self,
+            region,
+            instance_arn,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn sso_provisioned_accounts(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        identity_center::sso_provisioned_accounts(
+            self,
+            region,
+            instance_arn,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn sso_account_assignments(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        account_id: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterAssignment>, CallError> {
+        identity_center::sso_account_assignments(
+            self,
+            region,
+            instance_arn,
+            account_id,
+            permission_set_arn,
+            token,
+        )
+        .await
+    }
+
+    async fn identity_store_users(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterUser>, CallError> {
+        identity_center::identity_store_users(self, region, identity_store_id, token).await
+    }
+
+    async fn identity_store_groups(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterGroup>, CallError> {
+        identity_center::identity_store_groups(self, region, identity_store_id, token).await
+    }
+
+    async fn identity_store_group_memberships(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        group_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<IdentityCenterGroupMembership>, CallError> {
+        identity_center::identity_store_group_memberships(
+            self,
+            region,
+            identity_store_id,
+            group_id,
+            token,
+        )
+        .await
     }
 
     fn account_id(&self) -> &str {

@@ -13,28 +13,37 @@ use tokio::time::Instant;
 use super::{
     PasswordStandard, collect,
     essential_eight_settings::EssentialEightSettings,
+    identity_center_settings::IdentityCenterSettings,
     rules::{self},
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
         BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
         ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
-        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
-        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
-        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
-        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
-        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceStatus,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
+        IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus,
+        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogEventsPage,
+        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
 mod essential_eight;
 mod essential_eight_backup_r2;
+mod identity_center;
 mod resources;
 mod storage;
-use crate::connector_contract::{
-    CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
+use crate::{
+    connector_contract::{
+        CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
+    },
+    hr_roster,
 };
 
 const ACCOUNT: &str = "111122223333";
@@ -48,6 +57,20 @@ type DbPage = Answer<Page<DbResource>>;
 type InventoryEntry = BTreeMap<String, String>;
 type InventoryKey = (String, String, String, Option<String>);
 type InventoryAnswers = HashMap<InventoryKey, Answer<Page<InventoryEntry>>>;
+type SsoManagedPolicyAnswers =
+    HashMap<(String, String, String, Option<String>), Answer<Page<IdentityCenterManagedPolicy>>>;
+type SsoCustomerManagedRefAnswers = HashMap<
+    (String, String, String, Option<String>),
+    Answer<Page<IdentityCenterCustomerManagedPolicyRef>>,
+>;
+type SsoAccountAssignmentAnswers = HashMap<
+    (String, String, String, String, Option<String>),
+    Answer<Page<IdentityCenterAssignment>>,
+>;
+type IdentityStoreMembershipAnswers = HashMap<
+    (String, String, String, Option<String>),
+    Answer<Page<IdentityCenterGroupMembership>>,
+>;
 
 #[derive(Clone)]
 struct Fake {
@@ -156,6 +179,20 @@ struct Fake {
     security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
     security_hub_runtime_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
+    sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
+    sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    sso_permission_set: HashMap<(String, String, String), Answer<IdentityCenterPermissionSet>>,
+    sso_managed_policies: SsoManagedPolicyAnswers,
+    sso_inline_policy: HashMap<(String, String, String), Answer<Option<String>>>,
+    sso_customer_managed_policy_refs: SsoCustomerManagedRefAnswers,
+    sso_provisioned_accounts:
+        HashMap<(String, String, String, Option<String>), Answer<Page<String>>>,
+    sso_account_assignments: SsoAccountAssignmentAnswers,
+    identity_store_users:
+        HashMap<(String, String, Option<String>), Answer<Page<IdentityCenterUser>>>,
+    identity_store_groups:
+        HashMap<(String, String, Option<String>), Answer<Page<IdentityCenterGroup>>>,
+    identity_store_group_memberships: IdentityStoreMembershipAnswers,
 }
 
 fn regions() -> Vec<String> {
@@ -515,8 +552,20 @@ fn healthy() -> Fake {
         s3_object_lock: HashMap::new(),
         security_hub_runtime_controls: HashMap::new(),
         security_hub_runtime_findings: HashMap::new(),
+        sso_instances: HashMap::new(),
+        sso_permission_sets: HashMap::new(),
+        sso_permission_set: HashMap::new(),
+        sso_managed_policies: HashMap::new(),
+        sso_inline_policy: HashMap::new(),
+        sso_customer_managed_policy_refs: HashMap::new(),
+        sso_provisioned_accounts: HashMap::new(),
+        sso_account_assignments: HashMap::new(),
+        identity_store_users: HashMap::new(),
+        identity_store_groups: HashMap::new(),
+        identity_store_group_memberships: HashMap::new(),
     };
     essential_eight::healthy_account(&mut fake);
+    identity_center::healthy_account(&mut fake);
     for region in regions() {
         healthy_rds(&mut fake, &region);
         fake.trails
@@ -1025,6 +1074,163 @@ impl Source for Fake {
             &(region.to_owned(), token),
         )
     }
+    async fn sso_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterInstance>> {
+        get(&self.sso_instances, &(region.to_owned(), token))
+    }
+    async fn sso_permission_sets(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.sso_permission_sets,
+            &(region.to_owned(), instance_arn.to_owned(), token),
+        )
+    }
+    async fn sso_permission_set(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Answer<IdentityCenterPermissionSet> {
+        get(
+            &self.sso_permission_set,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                permission_set_arn.to_owned(),
+            ),
+        )
+    }
+    async fn sso_managed_policies(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterManagedPolicy>> {
+        get(
+            &self.sso_managed_policies,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                permission_set_arn.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn sso_inline_policy(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Answer<Option<String>> {
+        get(
+            &self.sso_inline_policy,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                permission_set_arn.to_owned(),
+            ),
+        )
+    }
+    async fn sso_customer_managed_policy_refs(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterCustomerManagedPolicyRef>> {
+        get(
+            &self.sso_customer_managed_policy_refs,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                permission_set_arn.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn sso_provisioned_accounts(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.sso_provisioned_accounts,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                permission_set_arn.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn sso_account_assignments(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        account_id: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterAssignment>> {
+        get(
+            &self.sso_account_assignments,
+            &(
+                region.to_owned(),
+                instance_arn.to_owned(),
+                account_id.to_owned(),
+                permission_set_arn.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn identity_store_users(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterUser>> {
+        get(
+            &self.identity_store_users,
+            &(region.to_owned(), identity_store_id.to_owned(), token),
+        )
+    }
+    async fn identity_store_groups(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterGroup>> {
+        get(
+            &self.identity_store_groups,
+            &(region.to_owned(), identity_store_id.to_owned(), token),
+        )
+    }
+    async fn identity_store_group_memberships(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        group_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterGroupMembership>> {
+        get(
+            &self.identity_store_group_memberships,
+            &(
+                region.to_owned(),
+                identity_store_id.to_owned(),
+                group_id.to_owned(),
+                token,
+            ),
+        )
+    }
     fn account_id(&self) -> &str {
         ACCOUNT
     }
@@ -1079,6 +1285,8 @@ async fn settled_with(
         &regions(),
         &PasswordStandard::default(),
         settings,
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -1560,6 +1768,8 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
         &regions,
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         fake.started + Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap()),
     )
@@ -1626,6 +1836,8 @@ async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> co
         regions,
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -3937,6 +4149,8 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -3977,6 +4191,8 @@ async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -4023,6 +4239,8 @@ async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -4064,6 +4282,8 @@ async fn a_run_past_its_deadline_starts_no_rds_read() {
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         Instant::now(),
     )
@@ -4098,6 +4318,8 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
             &regions(),
             &PasswordStandard::default(),
             &essential_eight::healthy_settings(),
+            &identity_center::healthy_settings(),
+            &identity_center::healthy_roster(),
             fake.now_utc,
             deadline,
         ),
@@ -4156,6 +4378,8 @@ async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
         &regions,
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -4197,13 +4421,17 @@ fn replayed(
     use sha2::{Digest, Sha256};
     record.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&record).unwrap());
+    let judges: Vec<_> = rules::JUDGES
+        .into_iter()
+        .chain(rules::IDENTITY_CENTER_JUDGES)
+        .collect();
     crate::connector_contract::portable::Bundle {
         format: crate::connector_contract::portable::FORMAT.into(),
         workspace_id: "northwind".into(),
         check_id: format!("{prefix}-{digest:x}"),
         record,
     }
-    .replay_judged(rules::ALL, &rules::JUDGES)
+    .replay_judged(rules::ALL, &judges)
 }
 
 /// The healthy account, except that each test added with the IAM, EC2 and RDS reads fails.
@@ -4295,6 +4523,7 @@ fn failing() -> Fake {
     resources::failing_account(&mut fake);
     storage::failing_account(&mut fake);
     essential_eight::failing_account(&mut fake);
+    identity_center::failing_account(&mut fake);
     fake
 }
 
@@ -4304,6 +4533,7 @@ fn denied() -> Fake {
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
     essential_eight::denied_account(&mut fake);
+    identity_center::denied_account(&mut fake);
     for region in regions() {
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
@@ -4343,6 +4573,8 @@ fn denied() -> Fake {
 async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
     let regions = regions();
     let e8_settings = essential_eight::healthy_settings();
+    let idc_settings = identity_center::healthy_settings();
+    let roster = identity_center::healthy_roster();
     let mut recorded: HashMap<&str, Vec<Outcome>> = HashMap::new();
     let mut denied_record = None;
     for (case, fake) in [
@@ -4355,6 +4587,8 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
             &regions,
             &PasswordStandard::default(),
             &e8_settings,
+            &idc_settings,
+            &roster,
             fake.now_utc,
             lease(),
         )
@@ -4423,6 +4657,9 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
         rules::S3_OBJECT_LOCK_COMPLIANCE,
         rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
+        rules::IDENTITY_CENTER_LEAVERS_DEACTIVATED,
+        rules::IDENTITY_CENTER_SESSION_DURATION,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4441,9 +4678,12 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
 
     // A run that listed no Region records the account as its scope, so its receipts replay.
     let now = Utc::now();
-    for (rule, evaluation) in
-        collect::not_read(CallError::Denied, "EC2 DescribeRegions", &e8_settings)
-    {
+    for (rule, evaluation) in collect::not_read(
+        CallError::Denied,
+        "EC2 DescribeRegions",
+        &e8_settings,
+        &idc_settings,
+    ) {
         let check = collect::result(ACCOUNT, &[], rule, evaluation, now, now);
         assert_eq!(
             check.collection().run.requested_scope,
@@ -4825,6 +5065,119 @@ impl Source for Hanging {
     ) -> Answer<Page<SecurityHubRuntimeFinding>> {
         self.0.security_hub_runtime_findings(region, token).await
     }
+    async fn sso_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterInstance>> {
+        self.0.sso_instances(region, token).await
+    }
+    async fn sso_permission_sets(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0
+            .sso_permission_sets(region, instance_arn, token)
+            .await
+    }
+    async fn sso_permission_set(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Answer<IdentityCenterPermissionSet> {
+        self.0
+            .sso_permission_set(region, instance_arn, permission_set_arn)
+            .await
+    }
+    async fn sso_managed_policies(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterManagedPolicy>> {
+        self.0
+            .sso_managed_policies(region, instance_arn, permission_set_arn, token)
+            .await
+    }
+    async fn sso_inline_policy(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+    ) -> Answer<Option<String>> {
+        self.0
+            .sso_inline_policy(region, instance_arn, permission_set_arn)
+            .await
+    }
+    async fn sso_customer_managed_policy_refs(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterCustomerManagedPolicyRef>> {
+        self.0
+            .sso_customer_managed_policy_refs(region, instance_arn, permission_set_arn, token)
+            .await
+    }
+    async fn sso_provisioned_accounts(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0
+            .sso_provisioned_accounts(region, instance_arn, permission_set_arn, token)
+            .await
+    }
+    async fn sso_account_assignments(
+        &self,
+        region: &str,
+        instance_arn: &str,
+        account_id: &str,
+        permission_set_arn: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterAssignment>> {
+        self.0
+            .sso_account_assignments(region, instance_arn, account_id, permission_set_arn, token)
+            .await
+    }
+    async fn identity_store_users(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterUser>> {
+        self.0
+            .identity_store_users(region, identity_store_id, token)
+            .await
+    }
+    async fn identity_store_groups(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterGroup>> {
+        self.0
+            .identity_store_groups(region, identity_store_id, token)
+            .await
+    }
+    async fn identity_store_group_memberships(
+        &self,
+        region: &str,
+        identity_store_id: &str,
+        group_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<IdentityCenterGroupMembership>> {
+        self.0
+            .identity_store_group_memberships(region, identity_store_id, group_id, token)
+            .await
+    }
     fn account_id(&self) -> &str {
         self.0.account_id()
     }
@@ -4848,6 +5201,8 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
             &regions,
             &PasswordStandard::default(),
             &essential_eight::healthy_settings(),
+            &identity_center::healthy_settings(),
+            &identity_center::healthy_roster(),
             started_at,
             deadline,
         ),
@@ -4879,6 +5234,7 @@ fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
         CallError::Denied,
         "STS AssumeRole",
         &EssentialEightSettings::defaults(),
+        &IdentityCenterSettings::defaults(),
     ) {
         let result = collect::result(ACCOUNT, &regions(), rule, evaluation, now, now);
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
@@ -4904,6 +5260,8 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -4945,6 +5303,8 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
         &regions(),
         &PasswordStandard::default(),
         &essential_eight::healthy_settings(),
+        &identity_center::healthy_settings(),
+        &identity_center::healthy_roster(),
         required_denied.now_utc,
         lease(),
     )
@@ -4973,6 +5333,8 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
         &regions(),
         &PasswordStandard::default(),
         &EssentialEightSettings::defaults(),
+        &IdentityCenterSettings::defaults(),
+        &identity_center::healthy_roster(),
         fake.now_utc,
         lease(),
     )
@@ -5110,6 +5472,8 @@ async fn aws_unset_essential_eight_settings_record_setting_not_set_and_blocking_
             &regions(),
             &PasswordStandard::default(),
             &settings,
+            &IdentityCenterSettings::defaults(),
+            &identity_center::healthy_roster(),
             fake.now_utc,
             lease(),
         )
@@ -5215,6 +5579,9 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "iam:GetAccountPasswordPolicy",
         "iam:GetAccountSummary",
         "iam:GetCredentialReport",
+        "identitystore:ListGroupMemberships",
+        "identitystore:ListGroups",
+        "identitystore:ListUsers",
         "inspector2:BatchGetAccountStatus",
         "inspector2:GetConfiguration",
         "inspector2:ListCoverage",
@@ -5253,6 +5620,14 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         "ssm:ListComplianceItems",
         "ssm:ListDocuments",
         "ssm:ListInventoryEntries",
+        "sso:DescribePermissionSet",
+        "sso:GetInlinePolicyForPermissionSet",
+        "sso:ListAccountAssignments",
+        "sso:ListAccountsForProvisionedPermissionSet",
+        "sso:ListCustomerManagedPolicyReferencesInPermissionSet",
+        "sso:ListInstances",
+        "sso:ListManagedPoliciesInPermissionSet",
+        "sso:ListPermissionSets",
     ];
 
     struct DefaultRoleProbe {
@@ -6005,6 +6380,8 @@ mod lease {
             &regions,
             &PasswordStandard::default(),
             &super::essential_eight::healthy_settings(),
+            &super::identity_center::healthy_settings(),
+            &super::identity_center::healthy_roster(),
             started_at,
             lease(),
         )
@@ -6242,6 +6619,8 @@ mod lease {
             &regions,
             &PasswordStandard::default(),
             &resolved_a,
+            &super::IdentityCenterSettings::defaults(),
+            &super::hr_roster::Latest::None,
             started_at,
             lease(),
         )
@@ -6251,6 +6630,8 @@ mod lease {
             &regions,
             &PasswordStandard::default(),
             &resolved_b,
+            &super::IdentityCenterSettings::defaults(),
+            &super::hr_roster::Latest::None,
             started_at,
             lease(),
         )
@@ -6632,6 +7013,8 @@ mod lease {
             &regions,
             &PasswordStandard::default(),
             &EssentialEightSettings::defaults(),
+            &super::IdentityCenterSettings::defaults(),
+            &super::identity_center::healthy_roster(),
             started_at,
             lease(),
         )

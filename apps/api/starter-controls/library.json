@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 52,
+  "version": 53,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1420,7 +1420,8 @@
         "bitbucket-accounts-linked-to-current-people@1",
         "onepassword-enrolment-and-leavers@1",
         "bamboohr.roster-complete@1",
-        "deel.roster-complete@1"
+        "deel.roster-complete@1",
+        "aws-identity-center-leavers-deactivated@1"
       ],
       "mappings": [
         {
@@ -2160,7 +2161,8 @@
         "mongodb-atlas-database-users-least-privilege@1",
         "mongodb-atlas-service-account-secret-hygiene@1",
         "ado-collection-admins-approved@1",
-        "bitbucket-workspace-admins-approved@1"
+        "bitbucket-workspace-admins-approved@1",
+        "aws-identity-center-privileged-access-approved@1"
       ],
       "mappings": [
         {
@@ -2476,7 +2478,8 @@
         "ado-advsec-secret-alerts-resolved@1",
         "bitbucket-workspace-2fa-required@1",
         "bitbucket-members-2fa@1",
-        "microsoft-entra-id-m365-sharepoint-external-sharing@1"
+        "microsoft-entra-id-m365-sharepoint-external-sharing@1",
+        "aws-identity-center-session-duration@1"
       ],
       "mappings": [
         {
